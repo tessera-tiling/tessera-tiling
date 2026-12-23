@@ -59,12 +59,9 @@ impl Win32Translation {
     pub const TITLE_PIXELS: u32 = 28;
     pub const TITLE_LINE: u32 = 36;
 
-    /// The space above a page's title (`.page` `padding-top`, 22 px, less the line box the 28 px title has over the prototype's): 18 px, 16 px in the narrow form.
-    pub const PAGE_TOP: u32 = 18;
-    pub const PAGE_TOP_COMPACT: u32 = 16;
+    pub const PAGE_TOP_COMPACT: u32 = DesignValues::PAGE_TOP_COMPACT;
 
     /// The slider control's logical height; its track is 4 px thick.
-    pub const NUMBER_BOX_WIDTH: u32 = 76;
     pub const SLIDER_HEIGHT: u32 = 16;
 
     /// The switch: a 40x20 px
@@ -278,41 +275,18 @@ impl TranslationTable for Win32Translation {
     fn spacing(&self, name: Spacing) -> u32 {
         match name {
             Spacing::Page => 36,
-            Spacing::Section => 24,
-            Spacing::Related => 8,
-            Spacing::Tight => 4,
-            // The head of a page, a banner and the groups of a page stand apart like sections.
-            Spacing::Head | Spacing::Banner | Spacing::Group => 24,
-            Spacing::Row | Spacing::RowCompact => DesignValues::spacing(name),
-            // A heading and the padding of a row read as one group.
-            Spacing::Heading | Spacing::RowPadH | Spacing::RowPadV | Spacing::RuleRowPadH => 8,
-            // The help line under a title, the inset of a heading and the second line of a row
-            // in the compact form take the tightest space.
-            Spacing::Help | Spacing::HeadingIndent | Spacing::CompactIndent => 4,
-            Spacing::ControlPadV => 10,
-            Spacing::ControlPadH => 12,
-            Spacing::Symbol => 6,
-            Spacing::PanelInset => 10,
-            Spacing::TextInset => 9,
-            Spacing::Float => 14,
-            Spacing::BelowPagePicture => 14,
-            Spacing::NavBand => 4,
-            // The rows of a group are cards of their own, 4 px apart (`.list { gap: 4px }`).
-            Spacing::ListRowGap => 4,
-            Spacing::Stacked => 8,
-            Spacing::InlineOption => 18,
-            Spacing::InlineOptionLine => 6,
-            // The filter line of Atalhos over the list: `.sc-filter { margin-bottom: 14px }`.
-            Spacing::FilterRow => 14,
-            // A caption follows its label flush and the options of a column stand 8 px apart
-            // (`.check small`, `.radios { gap: 8px }`), on every design.
-            Spacing::Caption => 0,
-            Spacing::OptionColumn => 8,
-            Spacing::RowDescription => 2,
-            // The keys of a combination stand the drawn key cap gap apart (`.keys`).
-            Spacing::Keycap => tessera_ui::toolkit::drawn::DrawnValues::DEFAULT.keycap.gap,
-            // A sheet is padded and heads its body as a dialog does until this library measures it.
-            Spacing::Sheet | Spacing::SheetHead => 8,
+            Spacing::Section | Spacing::Head | Spacing::Banner | Spacing::Group => 24,
+            Spacing::Related
+            | Spacing::Heading
+            | Spacing::RowPadH
+            | Spacing::RowPadV
+            | Spacing::RuleRowPadH
+            | Spacing::Stacked
+            | Spacing::Sheet
+            | Spacing::SheetHead => 8,
+            Spacing::Tight | Spacing::Help | Spacing::HeadingIndent | Spacing::ListRowGap => 4,
+            Spacing::CompactIndent => 44,
+            _ => DesignValues::spacing(name),
         }
     }
 
@@ -328,10 +302,7 @@ impl TranslationTable for Win32Translation {
 
     /// The height of a standard Windows 11 control (32 px) and of its compact form (24 px).
     fn control_size(&self, name: ControlSize) -> u32 {
-        match name {
-            ControlSize::Regular => 32,
-            ControlSize::Compact => 24,
-        }
+        DesignValues::control_size(name)
     }
 
     /// Line heights of the Windows 11 type ramp (Segoe UI Variable): Title 28/36 is the page
@@ -339,128 +310,45 @@ impl TranslationTable for Win32Translation {
     fn text(&self, name: Text) -> u32 {
         match name {
             Text::Title | Text::Brand => Self::TITLE_LINE,
-            Text::Heading => 20,
-            Text::CardTitle => 23,
-            Text::SheetTitle => 24,
-            Text::Body | Text::Mono => 20,
-            Text::Caption | Text::Hint | Text::Note | Text::Status | Text::Subhead => 16,
+            Text::Heading | Text::Body | Text::Mono => 20,
+            _ => DesignValues::text(name),
         }
     }
 
     fn metric(&self, name: Measure) -> u32 {
         match name {
-            // Sidebar and page start at the title bar's foot: its own padding
-            // (`.sidebar`, `.page`) is the only space under it.
             Measure::HeaderGap => 0,
-            // A Windows 11 settings card is 70.55 px tall at its least.
-            Measure::MinRowHeight => 71,
-            // A row that carries a description under its title is as tall as the settings card
-            // of Windows 11: the description's line stands inside the card's own insets.
-            Measure::DescribedRowHeight => 71,
-            // `.list>.row` on Windows: a single-line row is 62 px.
+            Measure::MinRowHeight | Measure::DescribedRowHeight => 71,
             Measure::SingleRowHeight => 62,
-            // `.app-ic`: a 32 px square.
-            Measure::AppTileSize => 32,
-            // A rule row is 88.8 px tall.
-            Measure::RuleRowMinHeight => 58,
-            // The text of a row keeps the width of a column of values.
-            Measure::MinTextWidth => 200,
-            // How hard a label resists being squeezed: the room it keeps.
-            Measure::RowTextCompressionResistance => 200,
-            Measure::ButtonCompressionResistance => 200,
-            // The navigation pane of the Settings app.
-            Measure::SidebarWidth => 250,
-            Measure::FooterHeight => 32,
-            Measure::ValueWidth => 200,
-            Measure::SwatchWidth => 50,
-            // A whole number beside its title keeps the value column's NumberBox.
-            Measure::NumberBoxWidth => 200,
+            Measure::RuleRowMinHeight => {
+                tessera_ui::toolkit::drawn::DrawnValues::for_design(
+                    tessera_ui::provider::Design::Windows,
+                )
+                .rules
+                .row_min_height
+            }
+            Measure::MinTextWidth
+            | Measure::RowTextCompressionResistance
+            | Measure::ButtonCompressionResistance
+            | Measure::ValueWidth
+            | Measure::NumberBoxWidth
+            | Measure::CardMinWidth => 200,
+            Measure::FooterHeight | Measure::SearchHeight | Measure::ControlHeight => 32,
             Measure::EntryMinWidth => 160,
-            Measure::FilterFieldMinWidth => 180,
-            // The core owns this width; this library does not pick another.
-            Measure::SelectorWidth => 158,
-            Measure::AgentCommandMinWidth => 160,
-            // `.page-head p`: 62ch.
-            Measure::IntroChars => 62,
-            // A Windows 11 slider is 150 px wide.
-            Measure::SliderWidth => 150,
-            // The slider already has this width, so its look does not change.
-            Measure::SliderPreferredWidth => 150,
-            // The slider has no narrow form in Windows; it keeps the width of the slider.
             Measure::SliderNarrowWidth => 150,
             Measure::PopupMaxWidth => 320,
-            Measure::CompactInset => 12,
-            // Fluent card/control corner radius and the 1 px card stroke.
             Measure::CardRadius => 4,
-            Measure::CardBorder => 1,
-            // The native group draws its title in the heading type at the top of its own frame:
-            // the band above its children is the line height of that heading.
             Measure::GroupTitleBand => self.text(Text::Heading),
-            // A card is as wide as a column of values.
-            Measure::CardMinWidth => 200,
-            Measure::GalleryCardMinWidth => 130,
-            // A card of the areas board and the monitor name before a cell of the layouts table.
-            Measure::AreaCardMinWidth => 170,
-            // A `NavigationViewItem` is 38 px tall with a 16 px icon, an `AutoSuggestBox` 32 px,
-            // a Windows 11 title bar 34 px.
             Measure::NavRowHeight => 38,
             Measure::NavIconSize => 16,
-            Measure::SearchHeight => 32,
-            Measure::SearchPopupExtra => 140,
             Measure::TitlebarHeight => 34,
-            Measure::SearchResultRows => 8,
-            Measure::NavLabelChars => 30,
-            Measure::SearchLabelChars => 22,
-            Measure::SearchPlaceChars => 16,
-            Measure::SearchEntryChars => 12,
-            // `.page-head p`: 62ch.
-            Measure::DescriptionChars => 62,
-            // `.copy>p`: 64ch.
-            Measure::RowDescriptionChars => 64,
-            Measure::StateTextChars => 24,
-            // The sheets a dialog opens with: the form of the rule editor and the wide one.
-            Measure::FormDialogWidth => 520,
-            Measure::FormDialogMinHeight => 648,
-            Measure::WideDialogWidth => 640,
-            // The application's mark in the identity card: the large icon size of the shell.
+            Measure::SearchResultRows | Measure::SidebarInset => 8,
             Measure::BrandMarkSize => 48,
-            Measure::IdentityCardMinHeight => 130,
-            Measure::LicenseSummaryMinHeight => 113,
-            Measure::PageFadeMillis => 160,
-            Measure::HudFadeStepMillis => 16,
-            // The row of the Win32 page: a 12 px font line plus its padding.
             Measure::RowHeight => 26,
-            // An average character of the page's 12 px font: 3/5 of it, rounded down.
             Measure::CharPx => 7,
-            Measure::MonitorNameMinWidth => 64,
-            // Windows touch targeting guidance sets 40 x 40 epx for touch only; a pointer target keeps
-            // the WCAG 2.2 SC 2.5.8 floor of 24 x 24 px.
-            // https://learn.microsoft.com/windows/apps/design/input/guidelines-for-targeting
-            Measure::MinTarget => 24,
-            // Wide page cap: 1000 px less 36 px side padding on each side: 928.
             Measure::PageColumnMaxWidth => 928,
-            Measure::Hairline => 1,
-            // The three cards of the Layouts gallery take one line of the 704 px column: a
-            // paragraph of a card wraps at this width.
             Measure::ParagraphMaxWidth => 240,
-            // The bar of the failure band (`inset 4px 0`) and the 16 px icon of the tree.
-            Measure::BannerBar => 4,
-            Measure::DropLine => 2,
-            Measure::IconSide => 16,
-            // The side of the tray icon: the small icon size of the shell (`SM_CXSMICON`,
-            // `util::small_icon_side`), 16 px at the 96 dpi this table states values at.
-            Measure::StatusItemSide => 16,
-            // `.toast`: 560 px.
-            Measure::ToastMaxWidth => 560,
-            Measure::ControlHeight => 32,
-            Measure::SidebarMaxPercent => 140,
-            Measure::FormLabelPercent => 40,
-            Measure::HeadingTitleMaxPercent => 50,
-            Measure::MarkRadiusPercent => 25,
-            Measure::RadioTitleInset => 20,
-            Measure::SidebarRowInset => 16,
-            Measure::SidebarInset => 8,
-            Measure::SidebarIconGap => 10,
+            _ => DesignValues::metric(name).expect("remaining measures are core-owned"),
         }
     }
 

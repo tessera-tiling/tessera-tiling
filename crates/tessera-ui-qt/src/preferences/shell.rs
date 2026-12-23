@@ -12,6 +12,50 @@ use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::layout::container_hints;
 use tessera_ui::{SectionId, build_search_index};
 
+/// The panel viewport surrounds the finished page. Its Flickable scrolls
+/// with the page, including the inset around the first and last row. A node `whole` answers for
+/// is drawn by an item that places its own parts, so it is a leaf as tall as that item. The picture
+/// of a row is as tall as the realization draws it.
+pub fn panel_tree(page: Tree, drawn: &DrawnValues, whole: impl Fn(&str) -> bool) -> Option<Tree> {
+    use tessera_ui::toolkit::component::TreeNode;
+    use tessera_ui::toolkit::id::{NodeId, Surface};
+
+    let content = NodeId::root(Surface::Preferences)
+        .child("window")
+        .child("content");
+    fn as_drawn(node: &mut TreeNode, drawn: &DrawnValues, whole: &impl Fn(&str) -> bool) {
+        if let Some(diagram) = &mut node.diagram {
+            diagram.height = drawn.diagram.height;
+        }
+        if whole(&node.id.to_string()) {
+            node.children.clear();
+            node.layout.min_height = None;
+        }
+        for child in &mut node.children {
+            as_drawn(child, drawn, whole);
+        }
+    }
+
+    let mut root = page.root().clone();
+    // The window draws the head of the page above this panel, and the panel the suggestion in it.
+    for head in &mut root.children {
+        if head.id.name() == Some("page-head")
+            && let Some(at) = head
+                .children
+                .iter()
+                .position(|part| part.id.key("banner") == Some("layout-suggestion"))
+        {
+            let band = head.children.remove(at);
+            *head = TreeNode::new(head.id.clone(), NodeKind::Group).with_child(band);
+        }
+    }
+    as_drawn(&mut root, drawn, &whole);
+    let mut panel = TreeNode::new(content, NodeKind::Page).with_child(root);
+    // The outer ScrollView contains the whole page, including its padding.
+    panel.layout.scrolls = true;
+    Tree::new(panel).ok()
+}
+
 /// One row of the sidebar.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct NavEntry {
@@ -217,6 +261,33 @@ mod tests {
 
     fn model(localizer: &Localizer) -> PreferencesModel {
         PreferencesModel::new(localizer)
+    }
+
+    #[test]
+    fn the_suggestion_in_the_page_head_keeps_its_place_in_the_panel() {
+        use tessera_ui::toolkit::component::TreeNode;
+        use tessera_ui::toolkit::id::{NodeId, Surface};
+
+        let page = NodeId::root(Surface::Preferences)
+            .child("window")
+            .child("content")
+            .child("page");
+        let head = page.child("page-head");
+        let band = head.keyed("banner", "layout-suggestion");
+        let node = |id: &NodeId| TreeNode::new(id.clone(), NodeKind::Group);
+        let tree = Tree::new(
+            node(&page).with_child(
+                node(&head)
+                    .with_child(node(&head.child("title")))
+                    .with_child(node(&band)),
+            ),
+        )
+        .unwrap();
+
+        let panel = panel_tree(tree, &DrawnValues::DEFAULT, |_| false).expect("a panel");
+
+        assert!(panel.get(&band).is_some());
+        assert!(panel.get(&head.child("title")).is_none());
     }
 
     #[test]

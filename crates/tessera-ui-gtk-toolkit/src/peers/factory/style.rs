@@ -36,6 +36,7 @@ pub(super) const FOOTER_REASON_CLASS: &str = "tessera-footer-reason";
 /// and the selector matches the specificity of the card fill in the stylesheet of the look, which
 /// the two providers (same priority) would otherwise leave on top.
 pub(super) fn peer_rules(drawn: &DrawnValues) -> String {
+    let row_padding = frame_row_padding();
     // A health card holds the box of its look: the padding and, between its glyph and its
     // text, the gap the core reserves (`Solver::pad`).
     let status = drawn.look_box(Look::StatusBanner).map_or_else(String::new, |status| {
@@ -50,7 +51,7 @@ pub(super) fn peer_rules(drawn: &DrawnValues) -> String {
     format!(
         ".{ROW_CLASS} {{ padding: {NO_PADDING}; }}\n\
          frame.tessera-group-frame {{ border: {NO_BORDER}; outline: {width}px solid {border}; outline-offset: -{width}px; }}\n\
-         window.tessera-preferences.{COMPACT_CLASS} frame.tessera-group-frame list row.{ROW_CLASS} {{ padding: {FRAME_ROW_PADDING}; }}\n\
+         window.tessera-preferences.{COMPACT_CLASS} frame.tessera-group-frame list row.{ROW_CLASS} {{ padding: {row_padding}; }}\n\
          window.tessera-preferences:not(.tessera-adw) frame.tessera-group-frame .{CARD_CLASS} {{ background-color: transparent; border: none; \
          border-radius: {SQUARE_RADIUS}; padding: {NO_PADDING}; margin: {NO_MARGIN}; box-shadow: none; }}\n\
          window.tessera-preferences .{CARD_CLASS}.tessera-flush {{ margin: {NO_MARGIN}; }}\n\

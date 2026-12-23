@@ -62,6 +62,12 @@ pub enum SessionState {
     PopulatedMonitors,
     /// A fresh session with the Shortcuts "Base combinations" fold opened by its own toggle.
     ShortcutsBasesOpen,
+    /// A suggestion the session has not dismissed.
+    LayoutSuggestion,
+    /// The sheet for adding a rule.
+    RuleEditor,
+    /// A shortcut held by another application.
+    ShortcutCollision,
 }
 
 impl SessionState {
@@ -76,8 +82,13 @@ impl SessionState {
                 Self::PopulatedEmptyArea,
                 Self::PopulatedMonitors,
             ],
-            SectionId::Rules | SectionId::Layouts => &[Self::Fresh, Self::Populated],
-            SectionId::Shortcuts => &[Self::Fresh, Self::ShortcutsBasesOpen],
+            SectionId::Rules => &[Self::Fresh, Self::Populated, Self::RuleEditor],
+            SectionId::Layouts => &[Self::Fresh, Self::Populated, Self::LayoutSuggestion],
+            SectionId::Shortcuts => &[
+                Self::Fresh,
+                Self::ShortcutsBasesOpen,
+                Self::ShortcutCollision,
+            ],
             _ => &[Self::Fresh],
         }
     }
@@ -231,7 +242,12 @@ fn populated_session(
                 "Areas cannot be moved between".to_owned(),
             );
         }
-        SessionState::Fresh | SessionState::Populated | SessionState::ShortcutsBasesOpen => {}
+        SessionState::Fresh
+        | SessionState::Populated
+        | SessionState::ShortcutsBasesOpen
+        | SessionState::LayoutSuggestion
+        | SessionState::RuleEditor
+        | SessionState::ShortcutCollision => {}
     }
     model.outputs = vec!["DP-1".to_owned(), "DP-2".to_owned()];
     model.arrangement = ArrangementChoice::IndependentPerOutput;
@@ -277,7 +293,26 @@ fn populated_session(
 /// The session of `state` on `platform` and its open windows.
 fn session_in(state: SessionState, platform: Platform) -> (PreferencesModel, Vec<OpenWindowRow>) {
     match state {
-        SessionState::Fresh | SessionState::ShortcutsBasesOpen => (session(platform), Vec::new()),
+        SessionState::ShortcutCollision => {
+            let mut model = session(platform);
+            model
+                .shortcuts
+                .command_accelerators
+                .insert("focus-main".into(), "<Super>j".into());
+            model
+                .shortcuts
+                .collisions
+                .push(crate::preferences::ShortcutCollisionRow {
+                    command: "focus-main".into(),
+                    accelerator: "<Super>j".into(),
+                    owner: "Terminal".into(),
+                });
+            (model, Vec::new())
+        }
+        SessionState::Fresh
+        | SessionState::LayoutSuggestion
+        | SessionState::RuleEditor
+        | SessionState::ShortcutsBasesOpen => (session(platform), Vec::new()),
         populated => populated_session(populated, platform),
     }
 }
@@ -325,22 +360,35 @@ fn page_tree<P: Profile>(
                 Rc::new(move || OpenWindows::Listed(windows.clone())),
                 None,
             );
-            RulesPageState::new(window, rules, snapshot())
-                .tree()
-                .clone()
+            let mut page = RulesPageState::new(window, rules, snapshot());
+            if state == SessionState::RuleEditor {
+                page.open_new_rule(None, None);
+                return page.dialog().expect("the editor opens").clone();
+            }
+            page.tree().clone()
         }
         SectionId::Shortcuts => {
             let bases = shortcuts::page_id(&content).child("bases");
             let mut page = ShortcutsPageState::new(content, Rc::clone(localizer), snapshot());
             if state == SessionState::ShortcutsBasesOpen {
                 page.on_event(&bases, Edit::Press);
+            } else if state == SessionState::ShortcutCollision {
+                page.show_conflicts();
             }
             page.tree().clone()
         }
-        SectionId::Layouts => LayoutsPageState::<P>::new(content, Rc::clone(localizer), draft())
-            .expect("the layouts page builds")
-            .tree()
-            .clone(),
+        SectionId::Layouts => {
+            let page = LayoutsPageState::<P>::new(content.clone(), Rc::clone(localizer), draft())
+                .expect("the layouts page builds");
+            if state == SessionState::LayoutSuggestion {
+                use crate::preferences::pages::notices::{state::NoticesState, with_band};
+                let mut notices = NoticesState::new(window, content, true, false);
+                notices.offer_layout_suggestion(&model.layout_suggestions);
+                with_band(page.tree(), &notices)
+            } else {
+                page.tree().clone()
+            }
+        }
         SectionId::About => {
             let state = AboutState::new(model.clone(), Rc::clone(localizer));
             Tree::new(about::page(&content, &state, &model)).expect("the about page is a tree")
@@ -357,6 +405,10 @@ fn window_tree<P: Profile>(
 ) -> Tree {
     let localizer = Rc::new(Localizer::with_locale("en"));
     let page = page_tree::<P>(section, state, session, &localizer);
+    // The modal editor has its own root and viewport, outside the content column.
+    if state == SessionState::RuleEditor {
+        return page;
+    }
     let content = NodeId::root(Surface::Preferences)
         .child("window")
         .child("content");

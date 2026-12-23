@@ -1860,3 +1860,24 @@ error-session-partial = a sessão { $name } foi restaurada só em parte
 
 error-access-store-unavailable = A credencial do assento não pode ser lida nem salva neste computador.
 ui-preferences-license-deactivate = Desativar este computador
+
+ui-setting-on = ligado
+ui-setting-off = desligado
+ui-setting-changed = Alteração · { $label }: { $old } → { $value }
+ui-setting-undone = Desfeito{ $page }: { $label } voltou para { $value }.
+ui-setting-empty = Nada para desfazer. As Preferências estão como quando esta janela abriu.
+ui-restore-page = Restaurar esta página…
+ui-restore-confirm = Restaurar ({ $count })
+ui-restore-standard = Tudo nesta página já está no padrão.
+ui-restore-count = Ajustes fora do padrão: { $count }. { $key } — { ui-toast-undo }.
+ui-restore-only = Só estes ajustes mudam:
+ui-restore-rules = As suas regras não têm padrão e não entram na restauração.
+ui-restore-done = { $page } — Valores padrão restaurados ({ $count }).
+ui-setting-stale = Uma mudança posterior foi mantida.
+ui-restore-unreadable = Confira os atalhos ilegíveis no arquivo de ajustes.
+ui-setting-unbound = Sem atalho
+ui-setting-cycle = Seu ciclo
+ui-restore-safe = Nenhuma regra, layout próprio, sessão ou perfil será apagado.
+ui-setting-cycle-removed = “{ $name }” saiu do ciclo.
+ui-setting-cycle-added = “{ $name }” entrou no ciclo.
+ui-setting-cycle-moved = “{ $name }” foi para a posição { $position } do ciclo.

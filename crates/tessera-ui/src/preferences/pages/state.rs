@@ -140,7 +140,7 @@ impl<P: Profile> RowsState<P> {
         let Some(answer) = control_change(
             target,
             input.clone(),
-            &self.draft.model.preferences,
+            &self.unsaved.over(&self.draft).model.preferences,
             &self.localizer,
         ) else {
             return Ok(Vec::new());
@@ -195,7 +195,7 @@ impl<P: Profile> RowsState<P> {
             Err(failure) if failure.is_not_saved() => self.unsaved.failed(node, change),
             answer => {
                 self.unsaved.remove(node);
-                self.draft = (self.snapshot)();
+                self.follow_session();
                 refused = answer.is_err();
             }
         }
@@ -223,6 +223,11 @@ impl<P: Profile> RowsState<P> {
                 .is_some_and(|row| self.refusals.contains_key(row))
     }
 
+    /// What the user took back since the last call, for the band of the window.
+    pub(super) fn taken_back(&mut self) -> impl Iterator<Item = PageEffect> + use<P> {
+        self.unsaved.taken_back()
+    }
+
     /// Escape on the control `node`: its draft and the reason under its row are dropped, and
     /// nothing reaches the session. The answer is the node the library calls
     /// [`Realizer::refresh`](crate::toolkit::realize::Realizer::refresh) on, so the control
@@ -232,7 +237,8 @@ impl<P: Profile> RowsState<P> {
         let Some(id) = node.key("row") else {
             return Ok(None);
         };
-        let dropped = self.unsaved.remove(node) | self.refusals.remove(id).is_some();
+        let dropped = self.unsaved.take_back(node, &self.draft.model.preferences)
+            | self.refusals.remove(id).is_some();
         if !dropped {
             return Ok(None);
         }
@@ -257,10 +263,14 @@ impl<P: Profile> RowsState<P> {
     /// the session could not write gives way when its setting is no longer the one it was asked
     /// over.
     pub fn session_changed(&mut self) -> Result<(), RowsError> {
-        let before = std::mem::replace(&mut self.draft, (self.snapshot)());
-        self.unsaved
-            .follow(self.section, &self.localizer, &before, &self.draft);
+        self.follow_session();
         self.rebuild()
+    }
+
+    fn follow_session(&mut self) {
+        let before = std::mem::replace(&mut self.draft, (self.snapshot)());
+        let (before, now) = (&before.model.preferences, &self.draft.model.preferences);
+        self.unsaved.follow(before, now);
     }
 
     fn rebuild(&mut self) -> Result<(), RowsError> {
@@ -284,7 +294,8 @@ fn build<P: Profile>(
     refusals: &BTreeMap<String, tessera_i18n::Message>,
     unsaved: &UnsavedInputs,
 ) -> Result<Tree, RowsError> {
-    let mut nodes = match draft
+    let mut nodes = match unsaved
+        .over(draft)
         .pages(localizer)
         .into_iter()
         .find(|page| page.section == section)

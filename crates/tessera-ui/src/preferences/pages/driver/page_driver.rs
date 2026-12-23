@@ -67,7 +67,7 @@ impl<F: ToolkitFactory> PageDriver<F> {
         input: Edit,
         placement: Placement<'_>,
     ) -> Result<Vec<PageEffect>, RealizeError> {
-        let effects = page.handle_event(node, input);
+        let effects = page.handle_event(node, input).unwrap_or_default();
         self.apply_effects(page, &effects, placement)?;
         Ok(effects)
     }

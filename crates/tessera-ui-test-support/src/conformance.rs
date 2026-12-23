@@ -22,6 +22,7 @@ mod peers;
 mod reorder_hint;
 mod rows;
 mod sweep;
+mod undo;
 mod window;
 pub use accent::{RealizedAccent, assert_accent_ceiling, assert_accent_refresh_conforms};
 pub use announcements::RecordedAnnouncements;
@@ -37,7 +38,7 @@ pub use peers::{
     CONFORMANCE_COLOR, PeerFacts, PeerInventory, ProvidedNode, Realized, assert_names_follow_tree,
     assert_peers_conform, assert_preferences_window_policy, assert_probe_follows,
     assert_provider_repeats_no_core_value, assert_tolerance_ratchet, contributed_page_tree,
-    control_and_rule_form_tree, draws_drawn_values, layout_suggestion_page_tree,
+    control_and_rule_form_tree, drawn_violations, draws_drawn_values, layout_suggestion_page_tree,
     node_draws_drawn_values, peer_violations, realized_from_inventory, unchanged_by_probe,
 };
 pub use reorder_hint::assert_reorder_hint_keycaps;
@@ -51,6 +52,7 @@ pub use sweep::{
     SWEPT_SCHEMES, SWEPT_WIDTHS, SessionState, SweptPage, Transition, assert_patched_equals_fresh,
     dump_swept_page, node_dump, order_violations, patched_violations, sweep, transitions,
 };
+pub use undo::assert_undo_conforms;
 pub use window::{
     ReferenceHost, WindowHarness, assert_tiling_search_hits_header, assert_window_conforms,
 };

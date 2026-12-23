@@ -181,3 +181,11 @@ fn hud_window_is_frameless_on_top_and_see_through() {
     );
     assert_eq!(settings.size, size);
 }
+
+#[test]
+fn undo_is_local_to_any_focused_entry_even_when_empty() {
+    assert!(matches!(undo_target(&[false, true]), Message::Sink));
+    assert!(matches!(undo_target(&[true, false]), Message::Sink));
+    assert!(matches!(undo_target(&[false, false]), Message::Undo));
+    assert!(matches!(undo_target(&[]), Message::Undo));
+}

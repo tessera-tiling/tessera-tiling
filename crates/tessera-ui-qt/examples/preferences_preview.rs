@@ -20,7 +20,8 @@
 //!                                      over the platform theme (dark falls back to the dark
 //!                                      Adwaita palette), unless QT_QPA_PLATFORMTHEME is set
 //!   TESSERA_PREVIEW_STATE=<name>       a state below, a shared no-control state, or one of the two HUD capture states
-//!   TESSERA_PREVIEW_STATE_EVIDENCE=<file> writes `{"present": boolean}` from the Qt top-level-window probe (probe feature)
+//!   TESSERA_PREVIEW_MEASURE_INTERACTION=hover|pressed  the pointer over "New rule" of the Rules page, or holding it (probe feature)
+//!   TESSERA_PREVIEW_STATE_EVIDENCE=<file> writes `{"present": boolean}`: the HUD window is up, or the button reads the pointer (probe feature)
 //!   TESSERA_LANG=<tag>                 model language (default pt-BR)
 //!
 //! The preview accepts no edit and keeps the window up until `TESSERA_PREVIEW_DONE`
@@ -751,17 +752,38 @@ pub(crate) mod imp {
             settle();
         }
         #[cfg(feature = "probe")]
+        let interaction = std::env::var("TESSERA_PREVIEW_MEASURE_INTERACTION")
+            .ok()
+            .map(|which| {
+                assert_eq!(target, SectionId::Rules, "{which} is a Rules state");
+                let flag = match which.as_str() {
+                    "hover" => "hovered",
+                    "pressed" => "down",
+                    _ => panic!("unknown TESSERA_PREVIEW_MEASURE_INTERACTION {which}"),
+                };
+                assert!(
+                    root.point_at("rules-new", which == "pressed"),
+                    "the pointer reaches the new-rule button"
+                );
+                settle();
+                flag
+            });
+        #[cfg(feature = "probe")]
         if let Some(path) = std::env::var_os("TESSERA_PREVIEW_DUMP") {
             let tree = root.tree_dump().expect("the preview root is a window");
             std::fs::write(&path, tree).expect("the tree dump is written");
         }
         #[cfg(feature = "probe")]
         if let Some(path) = std::env::var_os("TESSERA_PREVIEW_STATE_EVIDENCE") {
-            assert!(
-                captured_hud.is_some(),
-                "state evidence requires a HUD capture state"
-            );
-            let present = hud_window_shown(&shim::windows());
+            let present = if let Some(flag) = interaction {
+                root.text_of("rules-new", flag).as_deref() == Some("true")
+            } else {
+                assert!(
+                    captured_hud.is_some(),
+                    "state evidence requires a HUD or a pointer state"
+                );
+                hud_window_shown(&shim::windows())
+            };
             std::fs::write(path, format!("{{\"present\":{present}}}\n"))
                 .expect("the HUD state evidence is written");
         }

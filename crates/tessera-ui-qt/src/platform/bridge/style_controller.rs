@@ -7,10 +7,10 @@ use cxx_qt_lib::QString;
 use std::rc::Rc;
 
 use tessera_ui::toolkit::component::Tree;
-use tessera_ui::toolkit::design_values::DesignValues;
+
 use tessera_ui::toolkit::drawn::DrawnValues;
-use tessera_ui::toolkit::names::Measure;
 use tessera_ui::toolkit::realize::Realizer;
+use tessera_ui_tables::qt::QtTable;
 
 use super::{app, qobject};
 use crate::peers::factory::{QtFactory, realize_tree};
@@ -28,14 +28,18 @@ fn active_drawn() -> DrawnValues {
 pub struct StyleCatalogRust {}
 
 impl qobject::StyleCatalog {
-    /// The core width of a number box.
-    pub fn number_box_width(&self) -> u32 {
-        DesignValues::metric(Measure::NumberBoxWidth).expect("number box width is core-owned")
+    pub fn body_points(&self) -> f64 {
+        QtTable::BODY_POINTS
     }
-    /// The core height of a row that carries a description note.
-    pub fn described_row_height(&self) -> u32 {
-        DesignValues::metric(Measure::DescribedRowHeight)
-            .expect("described row height is core-owned")
+
+    pub fn style_values(&self, units: &QString) -> QString {
+        let units = serde_json::from_str(&units.to_string()).expect("Kirigami measurements");
+        let table = QtTable::from_units(&units);
+        let mut values = serde_json::json!(table.values());
+        for (name, value) in table.chrome(&active_drawn()) {
+            values[name] = value.into();
+        }
+        QString::from(values.to_string().as_str())
     }
 
     /// The ink of the key hint in the search field, as `#rrggbb`.

@@ -33,6 +33,8 @@ pub struct FakeCustomLayouts {
     unreadable: Vec<String>,
     /// Scripts whose load was asked for and not taken yet; every one of them loads.
     unchecked: Vec<ActiveCustomLayout>,
+    /// The load checks answer only after an evaluation finished.
+    checks_wait: bool,
 }
 
 impl FakeCustomLayouts {
@@ -59,6 +61,12 @@ impl FakeCustomLayouts {
             answers: Arc::clone(answers),
             ..self
         }
+    }
+
+    /// Answers the load checks only after an evaluation finished.
+    pub fn checking_last(mut self) -> Self {
+        self.checks_wait = true;
+        self
     }
 
     /// Announces its finished evaluations itself, as an engine given a waker does.
@@ -191,6 +199,7 @@ impl CustomLayoutPort for FakeCustomLayouts {
             })?;
         let (output, result) = answers.remove(answer);
         let (_, layout) = self.in_flight.remove(job);
+        self.checks_wait = false;
         Some(FinishedLayoutJob {
             output,
             layout,
@@ -214,6 +223,9 @@ impl CustomLayoutPort for FakeCustomLayouts {
     }
 
     fn next_checked(&mut self) -> Option<(String, Result<(), AppError>)> {
+        if self.checks_wait {
+            return None;
+        }
         self.unchecked.pop().map(|script| (script.key, Ok(())))
     }
 }

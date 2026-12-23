@@ -9,8 +9,8 @@ impl Painter<'_, '_> {
     /// box keeps no least width, so the icon stays beside it, and the controls are the bare
     /// pop-up and button, not rows that repeat their title.
     pub(super) fn window_row(&self, node: &TreeNode) -> View {
-        /// The indent of the second line: check box, gap and icon of the first (D6).
-        const SECOND_LINE_INDENT: f64 = 44.0;
+        // The indent of the second line: check box, gap and icon of the first (D6).
+        let second_line_indent = f64::from(Win32Translation.spacing(Spacing::CompactIndent));
         let part = |suffix: &str| {
             node.children
                 .iter()
@@ -80,7 +80,7 @@ impl Painter<'_, '_> {
                     KeyedView::new(
                         "controls",
                         Border::new()
-                            .margin(Thickness::new(SECOND_LINE_INDENT, 0.0, 0.0, 0.0))
+                            .margin(Thickness::new(second_line_indent, 0.0, 0.0, 0.0))
                             .content(offers),
                     ),
                 ])
@@ -179,12 +179,13 @@ impl Painter<'_, '_> {
         if let Some((target, reference)) = &self.focus_button
             && *target == node.id
         {
-            return field.element_ref(*reference).into();
+            return self.editor(field.element_ref(*reference).into()).into();
         }
-        match &self.focus {
+        let field = match &self.focus {
             Some((target, reference)) if *target == node.id => field.element_ref(*reference).into(),
             _ => field.into(),
-        }
+        };
+        self.editor(field).into()
     }
 
     /// A row of a settings page: the label at the start and the control at the end.

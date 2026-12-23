@@ -24,7 +24,6 @@ use tessera_ui::preferences::pages::about::Action as AboutAction;
 use tessera_ui::preferences::pages::dialogs::window_id;
 use tessera_ui::preferences::pages::driver::{Follow, PageRenderer};
 use tessera_ui::preferences::pages::notices::state::NoticesState;
-use tessera_ui::preferences::pages::notices::with_band;
 use tessera_ui::preferences::pages::page_set::PageSet;
 use tessera_ui::preferences::pages::shell::{
     ShellOptions, ShellSearch, section_badges, shell_with,
@@ -332,8 +331,8 @@ impl WinUiApp {
 
     fn render_page(&self) {
         let controller = self.controller.borrow();
-        if let Some(page) = controller.page() {
-            let rendered = self.renderer.borrow_mut().render(page.tree());
+        if let Some(tree) = controller.finished_page() {
+            let rendered = self.renderer.borrow_mut().render(&tree);
             debug_assert!(rendered.is_ok(), "immediate renderer cannot fail");
         }
     }
@@ -425,4 +424,11 @@ impl WinUiApp {
         }
         (self.platform.on_native)(&command);
     }
+}
+
+/// Whether the permanent preview handler owns this key. Text editors and
+/// shortcut capture must receive even an otherwise unhandled Ctrl+Z.
+#[must_use]
+pub fn settings_undo(key: u32, control_only: bool, editing: bool, recording: bool) -> bool {
+    key == 0x5a && control_only && !editing && !recording
 }

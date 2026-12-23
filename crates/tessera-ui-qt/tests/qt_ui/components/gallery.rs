@@ -32,7 +32,8 @@ fn gallery_with(
             "import QtQuick\nimport QtQuick.Controls as QQC2\nimport app.tesseratiling.tessera\n\
              QQC2.ApplicationWindow {{\n width: {width}\n height: 900\n visible: true\n \
              property bool compact: {compact}\n \
-             LayoutGalleryPanel {{ anchors.fill: parent }}\n}}\n"
+             LayoutGalleryPanel {{ id: shown; anchors.fill: parent }}\n \
+             PanelLayout {{ panel: shown; compact: {compact} }}\n}}\n"
         ),
     );
     let open = OpenWindow::builder()
@@ -287,8 +288,8 @@ crate::support::qt_tests! {
 
     /// The Layouts page is one scroll: the cycle list beside the detail card stands in the page
     /// flow and holds every row, so the whole page (cycle and detail, where to use, on start-up,
-    /// behavior) is reached in one scroll with no capped box that cuts rows off and scrolls on
-    /// its own.
+    /// behavior) is reached in one scroll. In the compact window the core caps the list, which
+    /// then scrolls inside, so the card under it stays near.
     fn the_layouts_page_scrolls_as_one() {
         for (width, compact) in [(1120u32, false), (430, true)] {
             let mut model = gallery_model();
@@ -297,21 +298,25 @@ crate::support::qt_tests! {
             let last = format!("layout-card-{}", all.last().unwrap().key());
             let (_probe, open) = gallery_with(model, width, compact, "en");
             support::settle();
-            // The cycle rows stand in the page flow: the list holds them all in the space it is
-            // given, not a capped box that scrolls on its own and cuts the last one off.
             let content = open.number("layouts-cycle-scroll", "contentHeight");
             let visible = open.number("layouts-gallery", "height");
-            assert!(
-                content <= visible + 1.0,
-                "{width}px: the cycle list scrolls on its own ({content} px of rows in {visible} px)"
-            );
-            assert!(
-                open.number(&last, "y") + open.number(&last, "height") <= visible + 1.0,
-                "{width}px: the last cycle row is cut off; the page is not one scroll"
-            );
+            let bottom = open.number(&last, "y") + open.number(&last, "height");
+            if compact {
+                assert!((visible - 320.0).abs() <= 1.0, "{width}px: the list is {visible} px high");
+                assert!(bottom <= content + 1.0, "{width}px: the last cycle row cannot be reached");
+            } else {
+                assert!(
+                    content <= visible + 1.0,
+                    "{width}px: the cycle list scrolls on its own ({content} px of rows in {visible} px)"
+                );
+                assert!(
+                    bottom <= visible + 1.0,
+                    "{width}px: the last cycle row is cut off; the page is not one scroll"
+                );
+            }
             // The groups stand in one scroll, cycle and detail first and behavior last.
             assert!(
-                open.number("layouts-cycle", "y") < open.number("layouts-behavior", "y"),
+                open.corner("layouts-cycle")[1] < open.corner("layouts-behavior")[1],
                 "{width}px: the page does not run its groups in one scroll"
             );
         }
@@ -325,7 +330,7 @@ crate::support::qt_tests! {
         let localizer = tessera_i18n::Localizer::with_locale("en");
         let (switch, help) = (
             "layouts-switch-session.arrangement",
-            "layouts-switch-help-session.arrangement",
+            "layouts-switch-session.arrangement-description",
         );
         let mut seen = Vec::new();
         for checked in [true, false] {
@@ -434,14 +439,13 @@ crate::support::qt_tests! {
         let n = |object: &str, property: &str| panel.text(object, property).parse::<f64>().unwrap();
         let area = "tiling.layout";
         let row = format!("layouts-where-row-{area}");
-        // The head and the rows are children of one column, so their x share a space.
-        assert_eq!(n("layouts-where-head", "x"), n(&row, "x"), "head and row start together");
+        assert_eq!(panel.root.corner("layouts-where-head")[0], panel.root.corner(&row)[0], "head and row start together");
         let area_label = format!("layouts-where-area-{area}");
         for out in ["DP-2", "DP-0"] {
             let (head, cell) = (format!("layouts-where-column-{out}"), format!("layouts-where-cell-{area}-{out}"));
             let select = format!("layouts-where-{area}-{out}");
-            let head_x = n("layouts-where-head", "x") + n(&head, "x");
-            let cell_x = n(&row, "x") + n(&cell, "x");
+            let head_x = panel.root.corner(&head)[0];
+            let cell_x = panel.root.corner(&cell)[0];
             assert!((head_x - cell_x).abs() < 0.5, "{out}: header at {head_x}, choice at {cell_x}");
             assert!((n(&head, "width") - n(&cell, "width")).abs() < 0.5, "{out}: header and choice differ in width");
             assert!(n(&select, "x").abs() < 0.5 && (n(&select, "width") - n(&cell, "width")).abs() < 0.5, "{out}: choice does not fill its column");
@@ -535,7 +539,7 @@ crate::support::qt_tests! {
         let (_probe, open) = gallery_at(1000, false, "en");
         let tops: Vec<f64> = [
             "layouts-cycle",
-            "layouts-rows",
+            "settings-block-0",
             "layouts-behavior",
             "layouts-custom-heading",
         ]

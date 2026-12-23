@@ -62,7 +62,7 @@ crate::support::qt_tests! {
     /// value, and the picture takes the rest of the card's width.
     fn the_layout_picture_fills_a_half_column_card_inside_its_drawn_padding() {
         let open = OpenWindow::open();
-        assert!(open.root.set_text("preferences", "width", "1120"));
+        assert!(open.root.set_text("preferences", "fixedWidth", "1120"));
         crate::support::settle();
         open.show(SectionId::Layouts);
         crate::support::settle();

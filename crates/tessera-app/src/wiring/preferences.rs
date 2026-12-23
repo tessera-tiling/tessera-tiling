@@ -14,6 +14,7 @@ mod floating;
 mod layout;
 mod margins;
 pub(super) mod model;
+mod overrides;
 mod shortcuts;
 mod support;
 pub(super) use layout::set_workspace_output_layout;
@@ -123,9 +124,10 @@ fn area_of(change: &PreferencesChange) -> Area {
         | C::RemoveWorkspaceAssignment { .. }
         | C::MoveWorkspaceAssignment { .. }
         | C::RestoreWorkspaceAssignment { .. } => Area::Rules,
-        C::SetShortcut { .. } | C::SetCommandShortcut { .. } | C::SetModifierGroup { .. } => {
-            Area::Shortcuts
-        }
+        C::SetBindings(_)
+        | C::SetShortcut { .. }
+        | C::SetCommandShortcut { .. }
+        | C::SetModifierGroup { .. } => Area::Shortcuts,
         C::OpenPreferences
         | C::FocusMain
         | C::SwapFocused

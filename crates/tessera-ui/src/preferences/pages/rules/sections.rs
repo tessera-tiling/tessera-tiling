@@ -7,7 +7,12 @@ use super::*;
 /// The small-window rule: a row that says what it does, with the size, its unit and the switch
 /// that floats the windows below that size at its end. The size only counts while the switch
 /// is on. `draft` is the text typed into the size that the page did not take.
-pub(super) fn small_windows(model: &PreferencesModel, id: NodeId, draft: Option<&str>) -> TreeNode {
+pub(super) fn small_windows(
+    bindings: &mut Commands,
+    model: &PreferencesModel,
+    id: NodeId,
+    draft: Option<&str>,
+) -> TreeNode {
     let floating = &model.floating;
     let (low, high) = NumericField::SmallWindowThreshold.bounds();
     let help = id.child("description");
@@ -22,7 +27,9 @@ pub(super) fn small_windows(model: &PreferencesModel, id: NodeId, draft: Option<
             tessera_i18n::ids::UI_TOOLTIP_FLOAT_SMALL_WINDOWS,
         ))
         .with_child(
-            node(
+            command(
+                bindings,
+                Message::Threshold,
                 id.child(SMALL_WINDOWS_THRESHOLD),
                 NodeKind::Number,
                 tessera_i18n::ids::UI_LABEL_SMALL_WINDOW_THRESHOLD,
@@ -53,7 +60,9 @@ pub(super) fn small_windows(model: &PreferencesModel, id: NodeId, draft: Option<
                 }),
         )
         .with_child(
-            node(
+            command(
+                bindings,
+                Message::Small,
                 id.child(SMALL_WINDOWS_SWITCH),
                 NodeKind::Switch,
                 tessera_i18n::ids::UI_LABEL_FLOAT_SMALL_WINDOWS,
@@ -70,6 +79,7 @@ pub(super) fn small_windows(model: &PreferencesModel, id: NodeId, draft: Option<
 
 /// The default for the windows no rule names, and what it makes of the exceptions.
 pub(super) fn others(
+    bindings: &mut Commands,
     state: &RulesState,
     model: &PreferencesModel,
     page: &NodeId,
@@ -90,7 +100,9 @@ pub(super) fn others(
         ..LayoutSpec::of(NodeKind::Group)
     })
     .with_child(
-        node(
+        command(
+            bindings,
+            Message::Default(true),
             mode.keyed("option", "tile"),
             NodeKind::Radio,
             tessera_i18n::ids::UI_RULES_MODE_TILE_UNLISTED,
@@ -109,7 +121,9 @@ pub(super) fn others(
         )),
     )
     .with_child(
-        node(
+        command(
+            bindings,
+            Message::Default(false),
             mode.keyed("option", "float"),
             NodeKind::Radio,
             tessera_i18n::ids::UI_RULES_MODE_FLOAT_UNLISTED,
@@ -146,7 +160,7 @@ pub(super) fn others(
         .with_child(super::super::rows::card_at(
             card.clone(),
             vec![
-                small_windows(model, small_windows_id(page), threshold_draft),
+                small_windows(bindings, model, small_windows_id(page), threshold_draft),
                 choices.with_children(note),
             ],
         ))

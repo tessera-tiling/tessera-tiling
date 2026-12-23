@@ -85,9 +85,16 @@ mod native {
             on_monitor("Calc", 3, 1, 2),
         ]));
         let listed = Rc::clone(&windows);
+        let margins = Rc::new(Cell::new(false));
+        let read = margins.clone();
+        let snapshot = move || {
+            let mut current = model();
+            current.general.window_margins = read.get();
+            current
+        };
         adapter.configure_preferences(
-            model(),
-            Rc::new(model),
+            snapshot(),
+            Rc::new(snapshot),
             Rc::new(move || OpenWindows::Listed(listed.borrow().clone())),
             None,
             Rc::new({
@@ -100,6 +107,9 @@ mod native {
                                 .text("ui-feedback-not-saved-detail-hint"),
                             detail: "test".to_owned(),
                         });
+                    }
+                    if let PreferencesChange::SetWindowMargins(on) = change {
+                        margins.set(on);
                     }
                     if let PreferencesChange::MoveWindowToArea { window, area } = change {
                         for row in windows.borrow_mut().iter_mut() {
@@ -202,6 +212,67 @@ mod native {
             pill = parent;
         }
         pill
+    }
+
+    fn undo_menu_respects_the_field_editor(session: &Session) {
+        use objc2::{MainThreadOnly, sel};
+        use objc2_app_kit::{NSMenu, NSMenuItem, NSSearchField};
+        use objc2_foundation::NSString;
+
+        let mtm = MainThreadMarker::new().unwrap();
+        let window = present(session, SectionId::Spacing);
+        window.makeKeyWindow();
+        let content = window.contentView().unwrap();
+        let field = find(&content, &|v| {
+            v.downcast_ref::<NSSearchField>().is_some() && !v.isHiddenOrHasHiddenAncestor()
+        })
+        .unwrap();
+        let field = field.downcast_ref::<NSSearchField>().unwrap();
+        let menu = NSMenu::new(mtm);
+        // SAFETY: undo: takes the sender and resolves through the responder chain.
+        let item = unsafe {
+            NSMenuItem::initWithTitle_action_keyEquivalent(
+                NSMenuItem::alloc(mtm),
+                &NSString::from_str("Undo"),
+                Some(sel!(undo:)),
+                &NSString::from_str("z"),
+            )
+        };
+        menu.addItem(&item);
+        session.sent.borrow_mut().clear();
+        flip(&window);
+        assert_eq!(
+            *session.sent.borrow(),
+            [PreferencesChange::SetWindowMargins(true)]
+        );
+        for value in ["", "test"] {
+            assert!(window.makeFirstResponder(Some(field)));
+            field
+                .currentEditor()
+                .unwrap()
+                .setString(&NSString::from_str(value));
+            menu.update();
+            if item.isEnabled() {
+                menu.performActionForItemAtIndex(0);
+            }
+            settle(&window);
+            assert_eq!(session.sent.borrow().len(), 1, "field {value:?}");
+        }
+        assert!(window.makeFirstResponder(None));
+        menu.update();
+        assert!(item.isEnabled());
+        menu.performActionForItemAtIndex(0);
+        settle(&window);
+        assert_eq!(
+            *session.sent.borrow(),
+            [
+                PreferencesChange::SetWindowMargins(true),
+                PreferencesChange::SetWindowMargins(false)
+            ]
+        );
+        menu.update();
+        assert!(!item.isEnabled());
+        window.close();
     }
 
     /// A saved edit floats the toast the core declares: its text is the core's, it is centred
@@ -585,7 +656,11 @@ mod native {
         NSApplication::sharedApplication(mtm)
             .setActivationPolicy(NSApplicationActivationPolicy::Accessory);
         type Case = fn(&Session);
-        let cases: [(&str, Case); 6] = [
+        let cases: [(&str, Case); 7] = [
+            (
+                "undo_menu_respects_the_field_editor",
+                undo_menu_respects_the_field_editor,
+            ),
             (
                 "a_saved_edit_floats_the_toast_of_the_core",
                 a_saved_edit_floats_the_toast_of_the_core,

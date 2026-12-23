@@ -21,6 +21,7 @@ probe = []
 # Qt exists only on Linux here: on every other target the crate is empty, so the
 # cross-lints (Windows, macOS) never need Qt or a C++ toolchain.
 [target.'cfg(target_os = "linux")'.dependencies]
+tessera-ui-tables.workspace = true
 cxx = "1.0.205"
 cxx-qt = "0.10.0"
 cxx-qt-lib = { version = "0.10.0", features = ["qt_qml", "qt_quickcontrols"] }

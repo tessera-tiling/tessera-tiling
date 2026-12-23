@@ -2,8 +2,8 @@
 //! The modal question and the sheet over the preferences window: the core's
 //! `DialogsState` holds the open one, the iced factory realizes its tree into a mirror of its
 //! own, and the painter draws that mirror in a window of its own.
-//! shortcut: the window is always 520 px wide; read the width of the solved root when a sheet
-//! needs more.
+//! shortcut: the window has the width of a form dialog; read the width of the solved root when a
+//! sheet needs more.
 
 use tessera_i18n::Localizer;
 use tessera_ui::preferences::pages::dialogs::{CLOSE_KEY, FOOTER_KEY};
@@ -23,8 +23,14 @@ use crate::mirror::MirrorStore;
 use crate::surface_draw::{self, Item};
 use crate::view;
 
-/// The width of the dialog window, and the least height it opens with.
-const SIZE: (u32, u32) = (520, 420);
+/// The width of the dialog window, and the least height it opens with over a window as tall.
+const SIZE: (u32, u32) = {
+    use tessera_ui::toolkit::{design_values::DesignValues, names::Measure};
+    (
+        DesignValues::metric(Measure::FormDialogWidth).expect("form width"),
+        DesignValues::metric(Measure::FormDialogMinHeight).expect("form height"),
+    )
+};
 
 /// What the painter draws in the dialog window, and the size the window opens with.
 pub(crate) type Painted = (Vec<Item>, (u32, u32));
@@ -96,11 +102,12 @@ pub(crate) fn paint_tree(
         },
         compact: false,
     };
+    let least = SIZE.1.min(most);
     let measure = |node: &TreeNode, width| crate::preferences::measure(node, width, localizer);
     let frames = layout::solve(
         tree,
         &IcedTable,
-        viewport(SIZE.1),
+        viewport(least),
         Direction::Ltr,
         drawn,
         measure,
@@ -121,8 +128,8 @@ pub(crate) fn paint_tree(
     let height = frames
         .iter()
         .find(|frame| frame.id == footer)
-        .map_or(SIZE.1, |footer| {
-            (SIZE.1 + (form + gap).saturating_sub(footer.rect.y)).min(most.max(SIZE.1))
+        .map_or(least, |footer| {
+            (least + (form + gap).saturating_sub(footer.rect.y)).min(most)
         });
     let realized = view::draw(
         realizer,
@@ -136,6 +143,13 @@ pub(crate) fn paint_tree(
     );
     debug_assert!(realized.is_ok(), "the dialog realizes: {realized:?}");
     let mut items = surface_draw::plan(store, Surface::Preferences);
+    for item in &mut items {
+        if let Some(node) = tree.get(&item.id)
+            && node.layout.scrolls
+        {
+            item.style.scrolls = true;
+        }
+    }
     let close = root.child(HEAD_KEY).child(CLOSE_KEY);
     if let Some(item) = items.iter_mut().find(|item| item.id == close) {
         item.id = root.child(CLOSE_KEY);

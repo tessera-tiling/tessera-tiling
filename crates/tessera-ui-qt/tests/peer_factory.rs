@@ -17,8 +17,8 @@ use tessera_i18n::Localizer;
 use tessera_ui::toolkit::component::{Tree, TreeNode};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::id::NodeId;
-use tessera_ui::toolkit::layout::{Rect, Size, TranslationTable, Viewport};
-use tessera_ui::toolkit::names::{Color, ControlSize, Measure, Spacing, Text};
+use tessera_ui::toolkit::layout::{Rect, Size, Viewport};
+use tessera_ui::toolkit::names::Color;
 use tessera_ui::toolkit::native_exceptions::TRANSLATION_TABLES;
 use tessera_ui::toolkit::realize::{Placement, Realizer};
 use tessera_ui::toolkit::reference::reference_trees;
@@ -31,59 +31,7 @@ use tessera_ui_test_support::conformance::{
 
 const QML: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/qml/Translation.qml");
 
-/// `Translation.qml`'s own numbers: a name whose property is a literal has that value, one that
-/// reads `Kirigami.Units` or a palette has none a test can see and is 0.
-struct Table(String);
-
-impl Table {
-    fn value(&self, property: &str) -> u32 {
-        let needle = format!("property real {property}:");
-        self.0
-            .lines()
-            .find_map(|line| line.split_once(&needle))
-            .and_then(|(_, rest)| rest.trim().trim_end_matches(';').parse::<f64>().ok())
-            .map_or(0, |value| value as u32)
-    }
-}
-
-impl TranslationTable for Table {
-    fn spacing(&self, name: Spacing) -> u32 {
-        self.value(&format!("spacing{name:?}"))
-    }
-    fn control_size(&self, name: ControlSize) -> u32 {
-        self.value(&format!("control{name:?}"))
-    }
-    fn text(&self, name: Text) -> u32 {
-        self.value(&format!("text{name:?}"))
-    }
-    fn metric(&self, name: Measure) -> u32 {
-        self.value(&format!("measure{name:?}"))
-    }
-
-    fn rule_row_step(&self) -> u32 {
-        self.metric(tessera_ui::toolkit::names::Measure::RuleRowMinHeight)
-            + self.metric(tessera_ui::toolkit::names::Measure::Hairline)
-    }
-    fn one_control(&self, _look: tessera_ui::toolkit::component::Look) -> bool {
-        false
-    }
-    fn row_cards(&self) -> bool {
-        false
-    }
-    fn page_head_in_list(&self) -> bool {
-        true
-    }
-    fn shell_frame(&self, role: tessera_ui::toolkit::layout::ShellFrame) -> u32 {
-        match role {
-            tessera_ui::toolkit::layout::ShellFrame::PageBlock => 22,
-            tessera_ui::toolkit::layout::ShellFrame::TreeGap => {
-                self.spacing(tessera_ui::toolkit::names::Spacing::Tight)
-            }
-            tessera_ui::toolkit::layout::ShellFrame::SelectorMargin
-            | tessera_ui::toolkit::layout::ShellFrame::SelectorHeight => 0,
-        }
-    }
-}
+use tessera_ui_tables::qt::QtTable;
 
 /// The peers a Qt factory made, as the conformance helper reads them.
 struct Peers(BTreeMap<NodeId, QtPeerRecord>);
@@ -160,7 +108,7 @@ fn qt_inventory(tree: &Tree) -> Peers {
 /// Every reference tree (preferences, HUD, tray, notification, secondary) against its Qt peers.
 #[test]
 fn the_qt_peers_conform_to_the_trees_the_core_declared() {
-    let table = Table(std::fs::read_to_string(QML).expect("Translation.qml reads"));
+    let table = QtTable::REFERENCE;
     let mut failed = Vec::new();
     for tree in reference_trees() {
         let inventory = qt_inventory(&tree);
@@ -202,40 +150,15 @@ fn a_page_patched_through_each_transition_holds_what_a_fresh_one_holds() {
     });
 }
 
-/// C3(a): `Translation.qml` has a property for every name of `names.rs`, and the path
-/// `TRANSLATION_TABLES` declares for Qt is that file.
+/// The theme remains in QML. The dimensions come from the registered Rust table.
 #[test]
-fn translation_qml_holds_every_name_the_core_declares() {
+fn qt_registers_the_table_and_binds_every_colour() {
     let qml = std::fs::read_to_string(QML).expect("Translation.qml reads");
-    let has = |prefix: &str, name: String| {
-        let property = format!("property real {prefix}{name}:");
-        let colour = format!("property color {prefix}{name}:");
-        qml.contains(&property) || qml.contains(&colour)
-    };
     let mut missing = Vec::new();
-    for name in Spacing::ALL {
-        if !has("spacing", format!("{name:?}")) {
-            missing.push(format!("spacing {name:?}"));
-        }
-    }
-    for name in ControlSize::ALL {
-        if !has("control", format!("{name:?}")) {
-            missing.push(format!("control size {name:?}"));
-        }
-    }
-    for name in Text::ALL {
-        if !has("text", format!("{name:?}")) {
-            missing.push(format!("text {name:?}"));
-        }
-    }
+    let has = |prefix: &str, name: String| qml.contains(&format!("property color {prefix}{name}:"));
     for name in Color::ALL {
         if !has("color", format!("{name:?}")) {
             missing.push(format!("color {name:?}"));
-        }
-    }
-    for name in Measure::ALL {
-        if !has("measure", format!("{name:?}")) {
-            missing.push(format!("measure {name:?}"));
         }
     }
     assert!(missing.is_empty(), "Translation.qml lacks: {missing:?}");
@@ -243,7 +166,7 @@ fn translation_qml_holds_every_name_the_core_declares() {
         .iter()
         .find(|table| table.provider == "tessera-ui-qt")
         .expect("TRANSLATION_TABLES names the Qt table");
-    assert!(QML.ends_with(entry.path), "{} is not {QML}", entry.path);
+    assert_eq!(entry.path, "crates/tessera-ui-tables/src/qt.rs");
 }
 
 /// The tray and the notification are realized by the freedesktop renderer (StatusNotifierItem

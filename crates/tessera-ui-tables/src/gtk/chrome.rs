@@ -80,7 +80,14 @@ pub const BLOCK_PADDING: &str = "10px 12px";
 pub const NAV_ROW_MARGIN: &str = "1px 6px";
 pub const GROUP_TITLE_PADDING: &str = "12px 10px 4px";
 /// The padding of a row inside a group frame (`row.tessera-row`).
-pub const FRAME_ROW_PADDING: &str = "8px 12px";
+pub fn frame_row_padding() -> String {
+    use tessera_ui::toolkit::design_values::DesignValues;
+    format!(
+        "{}px {}px",
+        DesignValues::LIST_ROW_PAD_BLOCK,
+        DesignValues::LIST_ROW_PAD_INLINE
+    )
+}
 pub const KBD_PADDING: &str = "1px 5px";
 pub const BANNER_PADDING: &str = "12px 14px";
 pub const BANNER_MARGIN: &str = "0";

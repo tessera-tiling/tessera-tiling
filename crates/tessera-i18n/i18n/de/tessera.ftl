@@ -1837,3 +1837,24 @@ error-session-partial = die Sitzung { $name } wurde nur teilweise wiederhergeste
 
 error-access-store-unavailable = Die Platz-Anmeldedaten können auf diesem Computer weder gelesen noch gespeichert werden.
 ui-preferences-license-deactivate = Diesen Computer deaktivieren
+
+ui-setting-on = an
+ui-setting-off = aus
+ui-setting-changed = Geändert · { $label }: { $old } → { $value }
+ui-setting-undone = Rückgängig{ $page }: { $label } → { $value }.
+ui-setting-empty = Nichts rückgängig zu machen.
+ui-restore-page = Diese Seite zurücksetzen…
+ui-restore-confirm = Zurücksetzen ({ $count })
+ui-restore-standard = Alle Einstellungen haben den Standardwert.
+ui-restore-count = Geänderte Einstellungen: { $count }. { $key } — { ui-toast-undo }.
+ui-restore-only = Nur diese Einstellungen ändern sich:
+ui-restore-rules = Ihre Regeln bleiben erhalten.
+ui-restore-done = { $page } — Standardwerte wiederhergestellt ({ $count }).
+ui-setting-stale = Eine spätere Änderung wurde beibehalten.
+ui-restore-unreadable = Prüfen Sie unlesbare Tastenkürzel in der Datei.
+ui-setting-unbound = Kein Kürzel
+ui-setting-cycle = Ihr Zyklus
+ui-restore-safe = Regeln, Layouts, Sitzungen und Profile bleiben erhalten.
+ui-setting-cycle-removed = „{ $name }“ wurde aus dem Zyklus entfernt.
+ui-setting-cycle-added = „{ $name }“ wurde zum Zyklus hinzugefügt.
+ui-setting-cycle-moved = „{ $name }“ steht im Zyklus jetzt an Position { $position }.

@@ -16,11 +16,13 @@ FieldRow {
     property alias to: spinbox.to
     // A row inside a fold draws the short field and its unit alone, no slider.
     property bool plain: false
+    // The text box has no arrows. Only a visible slider offers steps.
+    numberStep: slider.visible ? slider.stepSize : 0
 
     // The controls start at the column's start and stop at the width of the slider and the field,
     // so the unit stays right after them.
     fillField: true
-    fieldMaximumWidth: (plain ? 0 : Translation.measureSliderWidth + Translation.spacingTight) + Translation.measureNumericWidth
+    fieldMaximumWidth: (plain ? 0 : Translation.values.measureSliderWidth + Translation.values.spacingTight) + Translation.measureNumericWidth
 
     signal valueModified()
     // The text the reader typed (Enter or focus loss) and Escape: the page decides on both.
@@ -39,7 +41,7 @@ FieldRow {
     RowLayout {
         parent: root.fieldHost
         Layout.fillWidth: true
-        spacing: Translation.spacingTight
+        spacing: Translation.values.spacingTight
 
         QQC2.Slider {
             id: slider
@@ -49,8 +51,8 @@ FieldRow {
             // The slider takes the width the row leaves, up to ten grid units, so the unit stays
             // inside a narrow row.
             Layout.fillWidth: true
-            Layout.preferredWidth: Translation.measureSliderWidth
-            Layout.maximumWidth: Translation.measureSliderWidth
+            Layout.preferredWidth: Translation.values.measureSliderWidth
+            Layout.maximumWidth: Translation.values.measureSliderWidth
             Layout.minimumWidth: Translation.measureFieldMinWidth
             // The scale bar is 16 px high.
             implicitHeight: Translation.measureSliderHandle
@@ -69,7 +71,7 @@ FieldRow {
                 height: Translation.measureSliderGroove
                 radius: height / 2
                 color: Qt.alpha(Kirigami.Theme.textColor, Translation.opacityOutline)
-                border.width: Translation.measureCardBorder
+                border.width: Translation.values.measureCardBorder
                 border.color: Ui.borderColor
                 Rectangle {
                     width: slider.visualPosition * parent.width
@@ -126,12 +128,12 @@ FieldRow {
             down.indicator: null
             background: Rectangle {
                 implicitWidth: Translation.measureNumericWidth
-                implicitHeight: Translation.measureControlHeight
+                implicitHeight: Translation.values.measureControlHeight
                 radius: Translation.measureControlRadius
                 Kirigami.Theme.inherit: false
                 Kirigami.Theme.colorSet: Kirigami.Theme.View
                 color: Kirigami.Theme.backgroundColor
-                border.width: Translation.measureCardBorder
+                border.width: Translation.values.measureCardBorder
                 border.color: spinbox.activeFocus ? Kirigami.Theme.highlightColor : Qt.alpha(Kirigami.Theme.textColor, Translation.opacityOutline)
             }
             onValueModified: root.valueModified()

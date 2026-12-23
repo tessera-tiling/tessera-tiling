@@ -8,7 +8,7 @@ use tessera_core::actions::chord::{ChordError, ModifierGroup, ParsedChord, parse
 use tessera_core::actions::keys::neutral_key;
 
 /// One enabled binding.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct KeyBinding {
     pub modifier: String,
     pub key: String,
@@ -20,7 +20,7 @@ pub fn parse_chord(binding: &KeyBinding) -> Result<ParsedChord, ChordError> {
 }
 
 /// A command is explicitly disabled, never by `true` or null.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum CommandBinding {
     Disabled,
     Key(KeyBinding),
@@ -28,7 +28,7 @@ pub enum CommandBinding {
 
 /// Effective defaults plus complete per-command overrides. Missing mod3/mod4
 /// stay absent; an explicit empty group is different from absence.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Bindings {
     pub mod1: Vec<String>,
     pub mod2: Vec<String>,
