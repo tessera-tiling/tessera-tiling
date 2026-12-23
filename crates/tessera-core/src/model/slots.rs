@@ -76,6 +76,8 @@ pub struct SlotLayout {
     pub options: LayoutOptions,
     /// The entry of the user while a profile shows its layout.
     beneath: Option<Box<SlotLayout>>,
+    /// An explicit choice displaced this profile's pin. Ends at the next switch.
+    pub(super) picked_over_profile: bool,
 }
 
 impl SlotLayout {
@@ -92,6 +94,7 @@ impl SlotLayout {
             selection,
             options,
             beneath: None,
+            picked_over_profile: false,
         }
     }
 
@@ -99,7 +102,9 @@ impl SlotLayout {
     /// shows it stays as it is.
     #[must_use]
     pub fn with_profile_layout(self, layout: LayoutId) -> Self {
-        if self.beneath.is_some() && self.selection == Selection::BuiltIn(layout) {
+        if self.picked_over_profile
+            || (self.beneath.is_some() && self.selection == Selection::BuiltIn(layout))
+        {
             return self;
         }
         let user = self.without_profile_layout();
@@ -170,7 +175,7 @@ impl SlotLayout {
         if self.choice() == choice {
             return;
         }
-        *self = self.user().clone();
+        self.begin_pick();
         let fallback = self.layout();
         match choice {
             LayoutChoice::Native => self.pick(fallback),
@@ -178,9 +183,16 @@ impl SlotLayout {
         }
     }
 
+    fn begin_pick(&mut self) {
+        if let Some(user) = self.beneath.take() {
+            *self = *user;
+            self.picked_over_profile = true;
+        }
+    }
+
     /// A built-in pick ends any custom layout and the layout of a profile.
     pub fn pick(&mut self, layout: LayoutId) {
-        *self = self.user().clone();
+        self.begin_pick();
         self.selection = Selection::BuiltIn(layout);
     }
 
