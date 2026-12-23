@@ -129,12 +129,6 @@ pub(crate) fn run_mode_with_ui_config(
     if claim_application(&application, mode)? {
         return Ok(());
     }
-    // Open before the start waits for the window manager, so a command is answered meanwhile.
-    let channel = crate::platform::wake_channel();
-    let control = crate::platform::ControlPort::start(match &channel {
-        Ok((waker, _)) => Ok(waker.clone()),
-        Err(error) => Err(error.clone()),
-    });
     // Serves native integration endpoints (e.g. KWin script D-Bus) before the backend
     // is selected, so the script can say Hello and the probe sees the session. The language
     // handle follows the switches from here on, so a refusal after the configuration is
@@ -142,6 +136,16 @@ pub(crate) fn run_mode_with_ui_config(
     let language = crate::ProcessLanguage::default();
     language.follow_switches();
     crate::platform::serve_integrations(&language)?;
+    // Open before the start waits for the window manager, so a command is answered meanwhile. After
+    // the endpoints: a second Tessera that is refused there must not take the port of the first.
+    let channel = crate::platform::wake_channel();
+    let control = crate::platform::ControlPort::start(match &channel {
+        Ok((waker, _)) => Ok(waker.clone()),
+        Err(error) => Err(error.clone()),
+    });
+    if let Some(chord) = App::harmless_shortcut(startup_config.config()) {
+        crate::platform::wake_integrations(chord);
+    }
     wait_without_window(mode, crate::platform::wait_for_integrations);
 
     // Capture the launch path while this executable still exists. After a

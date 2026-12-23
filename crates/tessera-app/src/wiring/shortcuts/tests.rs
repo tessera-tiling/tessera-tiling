@@ -494,3 +494,20 @@ fn an_update_leaves_the_key_of_the_user_with_its_command() {
     }
     assert_eq!(lost, Vec::<String>::new(), "keys the update took away");
 }
+
+/// The shortcut that wakes a compositor script shows the layout and changes no window; a user who
+/// has taken it away has none.
+#[test]
+fn the_harmless_shortcut_is_the_one_that_shows_the_layout() {
+    let mut config = AppConfig::default();
+    let chord = App::harmless_shortcut(&config).expect("the default binds it");
+    assert_eq!(chord.key, "i");
+
+    let mut bindings = config.bindings().expect("bindings");
+    bindings.commands.insert(
+        "display-current-layout".to_owned(),
+        tessera_settings::shortcuts::CommandBinding::Disabled,
+    );
+    config.set_bindings(&bindings).expect("bindings");
+    assert!(App::harmless_shortcut(&config).is_none());
+}
