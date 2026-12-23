@@ -61,6 +61,7 @@ pub struct NavigationShell {
     hint: gtk4::Label,
     /// The section the window shows: what the list highlights again when a search ends.
     active: Rc<Cell<SectionId>>,
+    index: Rc<RefCell<SearchIndex>>,
 }
 
 impl NavigationShell {
@@ -182,6 +183,7 @@ impl NavigationShell {
             state,
             hint,
             active: Rc::new(Cell::new(initial)),
+            index: Rc::new(RefCell::new(index)),
         };
 
         // The handlers live in shared cells, so the redraws triggered by the
@@ -225,7 +227,7 @@ impl NavigationShell {
         // Updated on debounced search-changed.
         search.connect_search_changed({
             let localizer = Rc::clone(&localizer);
-            let index = Rc::new(index);
+            let index = Rc::clone(&shell.index);
             let results = shell.results.clone();
             let state = Rc::clone(&shell.state);
             let status = status.clone();
@@ -242,7 +244,7 @@ impl NavigationShell {
                     return;
                 }
 
-                let hits = state.results(&index);
+                let hits = state.results(&index.borrow());
                 let count = tessera_ui::preferences::navigation::navigation_result_count(
                     &localizer,
                     hits.len(),
@@ -272,6 +274,20 @@ impl NavigationShell {
     pub fn mark_active(&self, section: SectionId) {
         self.active.set(section);
         select_section(&self.list, section);
+    }
+
+    /// Refresh both selectors and the current query when the offered entries change.
+    pub(super) fn follow_model(&self, words: &Localizer, model: &tessera_ui::PreferencesModel) {
+        let next = tessera_ui::preferences::navigation::build_search_index(words).offered(model);
+        if *self.index.borrow() == next {
+            return;
+        }
+        self.index.replace(next);
+        render_sections(&self.list, words, self.active.get());
+        self.offer_only(|section| section.offered(model));
+        if !self.state.borrow().is_blank() {
+            self.search.emit_by_name::<()>("search-changed", &[]);
+        }
     }
 
     /// Removes the row of each section `offered` refuses: the window lists only the sections its

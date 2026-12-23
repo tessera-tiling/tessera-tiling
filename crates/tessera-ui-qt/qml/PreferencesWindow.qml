@@ -97,6 +97,7 @@ QQC2.ApplicationWindow {
         sidebar.searchField.text = "";
         sidebar.reload();
         sectionModel.load();
+        window.section = ShellActions.initialSection();
         rows.showSection(section);
     }
 
@@ -444,7 +445,14 @@ QQC2.ApplicationWindow {
         function onRendered() {
             window.pageTail = ShellActions.pageFoot();
             rows.refresh();
+            const previousCount = sectionRoles.count;
             sectionModel.refreshNav();
+            if (sectionRoles.count !== previousCount) {
+                // Resolve the controller's page against the new rows without dismissing search.
+                window.section = ShellActions.initialSection();
+                const role = window.panelOf(window.section);
+                window.panel = ShellActions.inlinePanel(role) ? role : "";
+            }
         }
         // The controller closed the window: an Escape no page and no search took.
         function onCloseWindow() {

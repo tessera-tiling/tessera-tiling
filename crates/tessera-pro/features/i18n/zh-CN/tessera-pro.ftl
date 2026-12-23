@@ -121,7 +121,6 @@ ui-profiles-fact-unknown = { $fact ->
         [focused-app] 焦点应用
        *[network] 网络
     }在此无法读取，因此相关条件不成立。
-ui-profiles-requires-pro-note = 情境配置文件需要 Tessera Pro。
 ui-pro-feature-context-profiles = 情境配置文件
 # Configuration sync through a folder: `tessera sync` and its refusals.
 cli-sync-off = 同步：关闭
@@ -154,14 +153,11 @@ ui-sync-take-remote = 使用 { $label } 的值
 ui-sync-restored = 这些文件或文件夹已丢失，因此 Tessera 恢复了上次同步的内容。
 ui-sync-conflict-notice = 在您选择前，每台电脑都保留自己的值。其他更改已应用。
 ui-sync-privacy-note = 该文件夹以未加密的纯文本文件保存您的设置。已保存的会话会列出您使用的应用程序。
-ui-pro-feature-config-sync = 在电脑之间同步需要 Tessera Pro。
 # Window sessions: the Preferences page, tray submenu, restore report and session file errors.
 ui-tab-window-sessions = 窗口会话
 ui-header-desc-window-sessions = 保存已打开的应用及每个窗口的位置，以后再恢复。
 ui-window-sessions-heading = 保存当前会话
 ui-window-sessions-description = 保存每个已打开的窗口：其应用、显示器、工作区、位置和大小。
-ui-window-sessions-requires-pro = 保存和恢复会话属于 Tessera Pro。已保存的会话会保留在这里。
-ui-window-sessions-see-pro = 查看 Tessera Pro
 ui-window-sessions-name = 名称
 ui-window-sessions-name-help = 小写字母、数字和连字符。
 ui-window-sessions-launch-missing-help = 恢复时，启动已安装但未运行的应用。
@@ -211,6 +207,7 @@ ui-pro-activation-note = 激活需要联网，并占用许可证 3 个席位中�
 ui-pro-license-waiting = 正在等待激活服务响应。Tessera 会继续排列窗口。
 ui-pro-lease-until = 席位租约有效期至 { $time }
 ui-pro-deactivate-confirm = 释放这台电脑的席位
+ui-pro-data-retained = 数据将保留，重新激活 Pro 后即可再次使用。
 ui-pro-remove-note = 移除密钥可离线进行，但不会释放席位；请先停用，以便将席位留给另一台电脑。
 cli-license-lease = 席位租约有效期至 { $time }
 

@@ -23,7 +23,6 @@ ui-tray-state-line = { $state } · { $layout }
 ui-tray-state-permission = Organisation en pause : autorisation d’accessibilité manquante
 ui-feedback-open-permissions = Ouvrir l’autorisation d’accessibilité…
 ui-tray-preferences = Préférences…
-ui-tray-pro-required = Nécessite Pro
 ui-tray-quit = Quitter Tessera
 ui-verbatim = { $value }
 ui-tray-help = Aide
@@ -1231,7 +1230,6 @@ ui-preferences-mcp-status-running = Le serveur MCP est en cours d’exécution
 ui-preferences-mcp-status-failed = Le serveur MCP n’a pas pu démarrer
 ui-preferences-mcp-status-unsupported = Le serveur MCP n’est disponible que sous Linux, macOS et Windows
 ui-preferences-mcp-status-not-in-build = Le serveur MCP n’est pas inclus dans cette version ; il est fourni avec Tessera Pro
-ui-preferences-mcp-status-locked = Le serveur MCP nécessite Tessera Pro
 error-config-invalid-output-layout = les dispositions par écran sont mal formées et n’ont pas été appliquées
 error-app-layout-malformed = la disposition n’a pas été enregistrée car la configuration contient une valeur mal formée
 error-config-rule-selector-unsupported = le sélecteur de règle { $field } n’est jamais renseigné par le backend { $backend } ; la règle ne correspond donc à aucune fenêtre
@@ -1632,7 +1630,8 @@ ui-layouts-main-pane-not-in-use = Utilisez cette disposition pour modifier sa zo
 ui-layouts-position-changed = { $layout } est passé à la position { $position } sur { $count }.
 ui-layouts-change-refused = Le changement n’a pas été appliqué. { $reason }
 ui-layouts-add-title = Ajouter au cycle
-ui-layouts-gallery-count = { $available } dispositions sur { $total } disponibles à ajouter, en plus des dispositions personnalisées.
+ui-layouts-gallery-count = { $available } dispositions sur { $total } disponibles à ajouter.
+ui-layouts-gallery-count-custom = { $available } dispositions sur { $total } disponibles à ajouter, en plus des dispositions personnalisées.
 ui-layouts-add-layout = Ajouter une disposition…
 # The reorder hint runs around three keycaps. Preserve the spaces that touch the keys.
 ui-layouts-reorder-hint = Faites glisser une disposition pour changer sa position, ou appuyez sur { $alt } + ↑ ou ↓ quand elle a le focus.
@@ -1787,7 +1786,7 @@ ui-rules-verdict-chain = { $window } → { $rule } → { $outcome }
 # Licence: refusals of a Pro feature and of a licence key or file, and the HUD message on losing Pro.
 error-pro-required = Cette fonction nécessite Tessera Pro. Activez une clé de licence pour l’utiliser.
 error-access-platform-unavailable = Tessera Pro n’est pas disponible sur cette plateforme.
-ui-feature-gate-custom-layout-suspended = Disposition personnalisée suspendue, car elle nécessite Tessera Pro
+ui-pro-ended = Tessera Pro n’est plus actif.
 ui-custom-layout-not-restored = Disposition personnalisée non restaurée, le script est absent ou illisible : { $names }
 ui-custom-layout-not-restored-without-pro = Disposition personnalisée non restaurée, car elle nécessite Tessera Pro : { $names }
 
@@ -1820,14 +1819,11 @@ error-layout-suggestion-none = Aucune suggestion de disposition n’attend pour 
 
 ui-preferences-license-key-label = Clé de licence
 ui-preferences-license-remove = Retirer la licence
-ui-feature-gate-requires-pro = Nécessite Pro
-ui-feature-gate-open-pro = Ouvrir Tessera Pro
 error-profile-not-found = aucun profil nommé { $name } n’est défini dans la configuration
 error-profile-invalid = un profil n’est pas valide et n’a pas été utilisé
 error-profile-overlay-key = Le profil { $name } définit { $key }, qu’un profil ne peut pas modifier : le profil n’a pas été utilisé.
 
 ui-preferences-open-config-folder = Modifier dans le fichier de configuration
-ui-feature-gate-profiles-requires-pro = Nécessite Tessera Pro
 
 
 error-sync-off = la synchronisation est désactivée : choisissez d’abord un dossier de synchronisation

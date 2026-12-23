@@ -23,7 +23,6 @@ ui-tray-state-line = { $state } · { $layout }
 ui-tray-state-permission = 창 정리 일시 중지됨: 손쉬운 사용 권한 없음
 ui-feedback-open-permissions = 손쉬운 사용 권한 열기…
 ui-tray-preferences = 설정…
-ui-tray-pro-required = Pro 필요
 ui-tray-quit = Tessera 종료
 ui-verbatim = { $value }
 ui-tray-help = 도움말
@@ -1211,7 +1210,6 @@ ui-preferences-mcp-status-running = MCP 서버가 실행 중입니다
 ui-preferences-mcp-status-failed = MCP 서버를 시작할 수 없습니다
 ui-preferences-mcp-status-unsupported = MCP 서버는 Linux, macOS, Windows에서만 사용할 수 있습니다
 ui-preferences-mcp-status-not-in-build = 이 빌드에는 MCP 서버가 포함되어 있지 않습니다. MCP 서버는 Tessera Pro에 포함되어 있습니다
-ui-preferences-mcp-status-locked = MCP 서버에는 Tessera Pro가 필요합니다
 error-config-invalid-output-layout = 디스플레이별 레이아웃 형식이 올바르지 않아 적용되지 않음
 error-app-layout-malformed = 구성에 올바르지 않은 값이 있어 레이아웃을 저장하지 않음
 error-config-rule-selector-unsupported = 규칙 선택자 { $field }은(는) { $backend } 백엔드에서 채워지지 않으므로 이 규칙은 어떤 창과도 일치하지 않음
@@ -1592,7 +1590,8 @@ ui-layouts-main-pane-not-in-use = 주 영역을 바꾸려면 이 레이아웃을
 ui-layouts-position-changed = { $layout }이(가) { $count }개 중 { $position }번째로 이동했습니다.
 ui-layouts-change-refused = 변경 사항이 적용되지 않았습니다. { $reason }
 ui-layouts-add-title = 순환에 추가
-ui-layouts-gallery-count = 전체 { $total }개 중 { $available }개의 레이아웃을 추가할 수 있으며 사용자 지정 레이아웃도 있습니다.
+ui-layouts-gallery-count = 전체 { $total }개 중 { $available }개의 레이아웃을 추가할 수 있습니다.
+ui-layouts-gallery-count-custom = 전체 { $total }개 중 { $available }개의 레이아웃을 추가할 수 있으며 사용자 지정 레이아웃도 있습니다.
 ui-layouts-add-layout = 레이아웃 추가…
 # The reorder hint runs around three keycaps. Preserve the spaces that touch the keys.
 ui-layouts-reorder-hint = 레이아웃을 끌어서 위치를 바꾸거나, 포커스가 있을 때 { $alt } + ↑ 또는 ↓를 누릅니다.
@@ -1743,7 +1742,7 @@ ui-rules-verdict-chain = { $window } → { $rule } → { $outcome }
 # Licence: refusals of a Pro feature and of a licence key or file, and the HUD message on losing Pro.
 error-pro-required = 이 기능을 사용하려면 Tessera Pro가 필요합니다. 라이선스 키를 활성화하세요.
 error-access-platform-unavailable = 이 플랫폼에서는 Tessera Pro를 사용할 수 없습니다.
-ui-feature-gate-custom-layout-suspended = 사용자 지정 레이아웃 일시 중지됨: Tessera Pro가 필요합니다
+ui-pro-ended = Tessera Pro가 비활성화되었습니다.
 ui-custom-layout-not-restored = 사용자 지정 레이아웃을 복원하지 못했습니다. 스크립트가 없거나 읽을 수 없습니다: { $names }
 ui-custom-layout-not-restored-without-pro = 사용자 지정 레이아웃을 복원하지 못했습니다. Tessera Pro가 필요합니다: { $names }
 
@@ -1776,14 +1775,11 @@ error-layout-suggestion-none = 이 모니터에 대기 중인 레이아웃 제�
 
 ui-preferences-license-key-label = 라이선스 키
 ui-preferences-license-remove = 라이선스 제거
-ui-feature-gate-requires-pro = Pro 필요
-ui-feature-gate-open-pro = Tessera Pro 열기
 error-profile-not-found = 구성에 { $name } 이름의 프로필이 정의되어 있지 않습니다
 error-profile-invalid = 프로필이 올바르지 않아 사용하지 않았습니다
 error-profile-overlay-key = 프로필 { $name }이(가) 프로필로 바꿀 수 없는 { $key }을(를) 설정하므로 이 프로필을 사용하지 않았습니다.
 
 ui-preferences-open-config-folder = 설정 파일에서 편집
-ui-feature-gate-profiles-requires-pro = Tessera Pro 필요
 
 
 error-sync-off = 동기화가 꺼져 있습니다. 먼저 동기화 폴더를 선택하세요

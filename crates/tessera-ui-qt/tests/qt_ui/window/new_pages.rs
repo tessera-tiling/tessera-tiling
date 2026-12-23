@@ -32,7 +32,9 @@ fn window(locale: &'static str) -> OpenWindow {
 /// [`window`] with `outputs` as the connected monitors.
 fn window_on(locale: &'static str, outputs: &[&str]) -> OpenWindow {
     let mut model = UiModel::for_locale(locale).preferences;
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     model.outputs = outputs.iter().map(|name| (*name).to_owned()).collect();
     model.workspace_layout_rows = (0..2)
         .map(|workspace| WorkspaceLayoutRow {

@@ -6,34 +6,28 @@ use super::*;
 use crate::wiring::session_helpers::session_with_config;
 
 #[test]
-fn the_tray_offers_the_profiles_where_they_are_offered_and_locks_them_without_pro() {
+fn the_tray_offers_the_profiles_where_they_are_offered_and_hides_them_without_pro() {
     use tessera_ui::tray::TrayProfiles;
 
     let (_dir, mut session) = session_with_config(
         "profiles:\n  - name: docked\n    priority: 10\n    when:\n      time: { days: [mon], from: \"18:00\", to: \"23:00\" }\n    set:\n      window-margins: false\n  - name: broken\n    priority: 500\n",
     );
     session.with_feature_access(crate::extensions::uniform_state(
-        tessera_ui::extension::FeatureGate::Available,
+        crate::extensions::FeatureGate::Available,
     ));
     assert_eq!(
         tray_model(&session).profiles,
         Some(TrayProfiles {
             names: vec!["docked".to_owned()],
             manual: None,
-            locked: false,
         })
     );
     session.with_feature_access(crate::extensions::uniform_state(
-        tessera_ui::extension::FeatureGate::Locked,
+        crate::extensions::FeatureGate::Locked,
     ));
-    assert_eq!(
-        tray_model(&session)
-            .profiles
-            .map(|profiles| profiles.locked),
-        Some(true)
-    );
+    assert_eq!(tray_model(&session).profiles, None);
     session.with_feature_access(crate::extensions::uniform_state(
-        tessera_ui::extension::FeatureGate::Unsupported,
+        crate::extensions::FeatureGate::Unsupported,
     ));
     assert_eq!(tray_model(&session).profiles, None);
 }

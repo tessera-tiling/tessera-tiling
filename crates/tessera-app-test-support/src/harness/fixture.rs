@@ -211,7 +211,7 @@ pub const CONFIG: &str = "layouts:\n  - tall\n  - wide\n";
 
 /// Access with an active licence: every Pro feature is available.
 pub fn pro() -> tessera_app::LicenseState {
-    tessera_app::uniform_state(tessera_ui::extension::FeatureGate::Available)
+    tessera_app::uniform_state(tessera_app::FeatureGate::Available)
 }
 
 /// Loads a session that starts without Pro, whose licence refuses what its access
@@ -284,7 +284,7 @@ pub fn scaled_fixture() -> (Fixture, tessera_core::OutputId, tessera_core::Outpu
 
 /// Access without a licence where Pro is sold: every Pro feature is locked.
 pub fn free() -> tessera_app::LicenseState {
-    tessera_app::uniform_state(tessera_ui::extension::FeatureGate::Locked)
+    tessera_app::uniform_state(tessera_app::FeatureGate::Locked)
 }
 
 impl Fixture {

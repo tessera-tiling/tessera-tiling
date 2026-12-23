@@ -150,7 +150,7 @@ fn window_sessions_live_puts_an_open_window_back() {
     )
     .expect("the session loads");
     app.with_feature_access(tessera_app::uniform_state(
-        tessera_ui::extension::FeatureGate::Available,
+        tessera_app::FeatureGate::Available,
     ));
     app.handle(Input::Start).result.expect("the session starts");
 

@@ -4,10 +4,10 @@
 
 use std::path::Path;
 
+use crate::extensions::FeatureGate;
 use tessera_config::AppConfig;
 use tessera_core::profiles::{Explanation, ProfileName};
 use tessera_i18n::Localizer;
-use tessera_ui::extension::FeatureGate;
 
 use super::App;
 use crate::error::AppError;

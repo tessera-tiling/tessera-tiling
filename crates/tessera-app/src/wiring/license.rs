@@ -4,8 +4,8 @@
 
 use std::rc::Rc;
 
+use crate::extensions::FeatureGate;
 use tessera_i18n::ids;
-use tessera_ui::extension::FeatureGate;
 use tessera_ui::preferences::SessionChange;
 
 use super::App;
@@ -125,35 +125,52 @@ impl App {
     /// its script is gone. A change of context-profile access follows the profiles again:
     /// losing it leaves the active profile, regaining it resumes the selection.
     fn apply_feature_access(&mut self, access: LicenseState) {
-        // The gate, not `require`: that refuses once the lease ended, before the loss is applied.
-        let had = |feature| self.feature_gate(feature) == FeatureGate::Available;
-        let had_custom_layouts = had(Feature::CUSTOM_LAYOUTS);
-        let had_window_sessions = had(Feature::WINDOW_SESSIONS);
-        let had_profiles = self.feature_gate(Feature::CONTEXT_PROFILES);
-        // An ended lease refuses until it is read again: a layout in between was native.
-        let ran_custom_layouts =
-            had_custom_layouts && self.require(Feature::CUSTOM_LAYOUTS).is_ok();
+        let before = self.license().granted(&self.access);
+        let after = self.license().granted(&access);
+        // A lease can already refuse a layout while the last snapshot still grants it.
+        let ran = before.shows(Some(Feature::CUSTOM_LAYOUTS))
+            && self.require(Feature::CUSTOM_LAYOUTS).is_ok();
         if self.access != access {
             self.record_preferences_change(SessionChange::Values);
         }
         self.access = access;
         self.project_custom_layout_access();
-        if had_window_sessions && self.require(Feature::WINDOW_SESSIONS).is_err() {
-            self.cancel_restore();
+        if before != Default::default() && after == Default::default() {
+            self.push_feedback(self.localizer.text(ids::UI_PRO_ENDED));
             self.window_sessions.card = false;
         }
-        if had_window_sessions != self.require(Feature::WINDOW_SESSIONS).is_ok()
+        if before.shows(Some(Feature::WINDOW_SESSIONS))
+            != self.require(Feature::WINDOW_SESSIONS).is_ok()
             && self.shortcuts.registration.is_some()
         {
             if let Err(error) = self.register_shortcuts() {
                 report(&self.localizer, &error);
             }
         }
-        if self.feature_gate(Feature::CONTEXT_PROFILES) != had_profiles
-            && let Err(error) = self.follow_profiles()
-        {
-            report(&self.localizer, &error);
+        type Transition = fn(&mut App, bool, bool);
+        const TRANSITIONS: &[(Feature, Transition)] = &[
+            (Feature::WINDOW_SESSIONS, |app, had, _| {
+                if had {
+                    app.cancel_restore();
+                }
+            }),
+            (Feature::CONTEXT_PROFILES, |app, _, _| {
+                if let Err(error) = app.follow_profiles() {
+                    report(&app.localizer, &error);
+                }
+            }),
+            (Feature::CUSTOM_LAYOUTS, App::update_layout_access),
+        ];
+        for &(feature, apply) in TRANSITIONS {
+            let had = before.shows(Some(feature));
+            let has = after.shows(Some(feature));
+            if had != has || (feature == Feature::CUSTOM_LAYOUTS && ran != has) {
+                apply(self, had, ran);
+            }
         }
+    }
+
+    fn update_layout_access(&mut self, had_custom_layouts: bool, ran_custom_layouts: bool) {
         let has_custom_layouts = self.require(Feature::CUSTOM_LAYOUTS).is_ok();
         if has_custom_layouts != had_custom_layouts || has_custom_layouts != ran_custom_layouts {
             self.check_custom_layouts();
@@ -169,10 +186,6 @@ impl App {
             (true, false) => {
                 // An evaluation already sent must not land custom geometry after the lock.
                 self.layouts.clear_pending();
-                let notice = self
-                    .localizer
-                    .text(ids::UI_FEATURE_GATE_CUSTOM_LAYOUT_SUSPENDED);
-                self.push_feedback(notice);
                 self.retile_all(RelayoutCause::CustomLayout)
             }
             (_, true) if !ran_custom_layouts => {
@@ -200,7 +213,7 @@ mod tests {
     fn a_new_access_tells_an_open_preferences_window_and_the_same_one_does_not() {
         let (_dir, mut session) = session_with_config("");
         session.take_preferences_changes();
-        let access = uniform_state(tessera_ui::extension::FeatureGate::Available);
+        let access = uniform_state(crate::extensions::FeatureGate::Available);
         for told in [true, false] {
             session.with_feature_access(access.clone());
             assert_eq!(

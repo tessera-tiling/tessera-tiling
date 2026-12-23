@@ -1,12 +1,8 @@
 // SPDX-License-Identifier: Elastic-2.0
-//! The Window sessions page of the Preferences window: the Pro notice while locked, the save
+//! Window sessions includes the save
 //! form with the launch switch, the saved sessions with Restore, Rename and Delete, and the
 //! report of the last restore.
-//!
-//! The page decides its content and order; a peer only realizes the nodes. While locked the list
-//! and Delete stay active and every other control is inert.
 
-use crate::access::{Access, ProFeature};
 use crate::i18n::ids as pro_ids;
 use tessera_core::saved_session::RestoreOutcome;
 use tessera_i18n::{Message, ids};
@@ -16,7 +12,7 @@ use tessera_ui::preferences::PreferencesModel;
 use tessera_ui::preferences::navigation::{
     ContributedSection, SearchAnchor, SectionAnchors, SectionDescriptor, SectionId,
 };
-use tessera_ui::preferences::pages::notices::pro_gate;
+
 use tessera_ui::preferences::pages::rows::{form_row, group_card, row_help};
 use tessera_ui::preferences::pages::shell;
 
@@ -38,6 +34,7 @@ pub static DESCRIPTOR: SectionDescriptor = SectionDescriptor {
     glyph: Some("❐"),
     group: super::GROUP,
     anchors: SectionAnchors::Controls(ANCHORS),
+    requires: Some(crate::access::ProFeature::WindowSessions.feature()),
     offered,
 };
 
@@ -54,7 +51,6 @@ const ANCHORS: &[SearchAnchor] = &[
 /// A sessions folder and Pro offered on this platform.
 fn offered(model: &PreferencesModel) -> bool {
     model.pages.contains_key(SECTION.id())
-        && super::access(model).access(ProFeature::WindowSessions) != Access::Unsupported
 }
 
 /// The state of the Window sessions page in `model`; empty where the session keeps no
@@ -82,18 +78,6 @@ pub struct SessionsDraft {
 #[must_use]
 pub fn page_id(content: &NodeId) -> NodeId {
     content.keyed("page", SECTION.id())
-}
-
-/// The notice that the page needs Pro; absent when Pro is active.
-#[must_use]
-pub fn locked_id(page: &NodeId) -> NodeId {
-    page.child("locked")
-}
-
-/// The button that opens the Pro page.
-#[must_use]
-pub fn go_pro_id(page: &NodeId) -> NodeId {
-    locked_id(page).child("action")
 }
 
 fn save_row(page: &NodeId, key: &str) -> NodeId {
@@ -177,12 +161,6 @@ pub fn session_of<'a>(
         .find(|name| button(page, name) == *node)
 }
 
-/// Whether the session lets the reader save, restore and rename.
-#[must_use]
-pub fn unlocked(model: &PreferencesModel) -> bool {
-    super::access(model).access(ProFeature::WindowSessions) == Access::Available
-}
-
 fn group(id: NodeId, gap: Spacing) -> TreeNode {
     TreeNode::new(id, NodeKind::Group).with_layout(LayoutSpec {
         gap: Some(gap),
@@ -190,27 +168,26 @@ fn group(id: NodeId, gap: Spacing) -> TreeNode {
     })
 }
 
-/// A control that needs Pro: inert, with the reason, while locked.
-fn pro_only(node: TreeNode, unlocked: bool) -> TreeNode {
-    node.with_enabled(unlocked)
-        .with_disabled_reason((!unlocked).then(|| TextRef::new(ids::ERROR_PRO_REQUIRED)))
-}
-
 pub fn choose_id(page: &NodeId) -> NodeId {
     save_row(page, "open-windows").child("choose")
 }
+
 pub fn dismiss_id(page: &NodeId) -> NodeId {
     save_row(page, "actions").child("dismiss")
 }
+
 pub fn cancel_id(page: &NodeId) -> NodeId {
     save_row(page, "opening").child("cancel")
 }
+
 pub fn pick_id(page: &NodeId, key: u64) -> NodeId {
     save_row(page, &format!("window-{key}")).child("pick")
 }
+
 pub fn key_id(page: &NodeId, name: &str) -> NodeId {
     row_id(page, name).child("controls").child("recorder")
 }
+
 pub fn remove_id(page: &NodeId, name: &str) -> NodeId {
     row_id(page, name).child("controls").child("remove")
 }
@@ -219,28 +196,22 @@ fn save(
     page: &NodeId,
     draft: &SessionsDraft,
     launches: bool,
-    unlocked: bool,
     pane: &WindowSessionsPaneModel,
 ) -> TreeNode {
     let name = save_row(page, "name");
     let name_help = name.child("copy").child("help");
     let launch = save_row(page, "launch");
     let launch_copy = launch.child("copy");
-    let field = pro_only(
-        TreeNode::new(name_field_id(page), NodeKind::TextField)
-            .with_accessible_name(TextRef::new(pro_ids::UI_WINDOW_SESSIONS_NAME))
-            .with_described_by([name_help.clone()])
-            .with_state(NodeState::Text(draft.name.clone()))
-            .with_layout(LayoutSpec {
-                size: SizeRule::AtLeast(Measure::EntryMinWidth),
-                ..LayoutSpec::of(NodeKind::TextField)
-            }),
-        unlocked,
-    );
+    let field = TreeNode::new(name_field_id(page), NodeKind::TextField)
+        .with_accessible_name(TextRef::new(pro_ids::UI_WINDOW_SESSIONS_NAME))
+        .with_described_by([name_help.clone()])
+        .with_state(NodeState::Text(draft.name.clone()))
+        .with_layout(LayoutSpec {
+            size: SizeRule::AtLeast(Measure::EntryMinWidth),
+            ..LayoutSpec::of(NodeKind::TextField)
+        });
     let count = draft.picks.as_ref().map_or(0, Vec::len);
-    let caption = if !unlocked {
-        TextRef::new(ids::UI_WINDOW_SESSIONS_SAVE)
-    } else if count == 0 {
+    let caption = if count == 0 {
         TextRef::new(pro_ids::UI_WORKING_PICK)
     } else if count == 1 {
         TextRef::new(pro_ids::UI_WORKING_ONE)
@@ -250,19 +221,14 @@ fn save(
             TextArg::Count(i64::try_from(count).unwrap_or(i64::MAX)),
         )
     };
-    let save = pro_only(
-        TreeNode::new(save_id(page), NodeKind::Button)
-            .with_text(caption)
-            .with_prominent(),
-        unlocked && count > 0,
-    );
-    let switch = pro_only(
-        TreeNode::new(launch_id(page), NodeKind::Switch)
-            .with_accessible_name(TextRef::new(ids::UI_WINDOW_SESSIONS_LAUNCH_MISSING))
-            .with_described_by([launch_copy.child("help")])
-            .with_state(NodeState::Checked(launches)),
-        unlocked,
-    );
+    let save = TreeNode::new(save_id(page), NodeKind::Button)
+        .with_text(caption)
+        .with_prominent()
+        .with_enabled(count > 0);
+    let switch = TreeNode::new(launch_id(page), NodeKind::Switch)
+        .with_accessible_name(TextRef::new(ids::UI_WINDOW_SESSIONS_LAUNCH_MISSING))
+        .with_described_by([launch_copy.child("help")])
+        .with_state(NodeState::Checked(launches));
     let mut launch_row = form_row(
         launch,
         [
@@ -293,13 +259,9 @@ fn save(
         [TreeNode::new(choose_id(page), NodeKind::Button)
             .with_anchor("window-sessions.save")
             .with_text(TextRef::new(pro_ids::UI_WORKING_CHOOSE))
-            .with_enabled(unlocked && !pane.windows.is_empty())],
+            .with_enabled(!pane.windows.is_empty())],
     )];
-    if !unlocked {
-        rows.clear();
-        rows.push(form_row(save_row(page, "actions"), [], [save.clone()]));
-    }
-    if unlocked && let Some(picks) = &draft.picks {
+    if let Some(picks) = &draft.picks {
         rows.push(form_row(
             name.clone(),
             [
@@ -342,7 +304,7 @@ fn save(
         ));
     }
     rows.push(launch_row);
-    if unlocked && pane.restoring {
+    if pane.restoring {
         rows.push(form_row(
             save_row(page, "opening"),
             [],
@@ -376,7 +338,6 @@ fn row(
     session: &WindowSessionRow,
     pane: &WindowSessionsPaneModel,
     draft: &SessionsDraft,
-    unlocked: bool,
 ) -> TreeNode {
     let id = row_id(page, &session.name);
     let copy = id.child("copy");
@@ -389,41 +350,33 @@ fn row(
         .arg("entries", TextArg::Text(entries))
         .arg("date", TextArg::Data(session.saved_at.clone()));
     let mut controls = vec![
-        pro_only(
-            TreeNode::new(restore_id(page, name), NodeKind::Button)
-                .with_text(TextRef::new(pro_ids::UI_WORKING_OPEN))
-                .with_prominent(),
-            unlocked,
-        ),
-        pro_only(
-            TreeNode::new(rename_id(page, name), NodeKind::Button)
-                .with_text(TextRef::new(ids::UI_WINDOW_SESSIONS_RENAME)),
-            unlocked,
-        ),
+        TreeNode::new(restore_id(page, name), NodeKind::Button)
+            .with_text(TextRef::new(pro_ids::UI_WORKING_OPEN))
+            .with_prominent(),
+        TreeNode::new(rename_id(page, name), NodeKind::Button)
+            .with_text(TextRef::new(ids::UI_WINDOW_SESSIONS_RENAME)),
         TreeNode::new(delete_id(page, name), NodeKind::Button)
             .with_text(TextRef::new(ids::UI_WINDOW_SESSIONS_DELETE)),
     ];
-    if unlocked {
+    {
         let keys = pane.shortcuts.get(name);
         let label = TextRef::new(if keys.is_some() {
             pro_ids::UI_WORKING_CHANGE
         } else {
             pro_ids::UI_WORKING_SET
         });
-        controls.push(pro_only(
+        controls.push(
             TreeNode::new(key_id(page, name), NodeKind::ShortcutRecorder)
                 .with_text(label.clone())
                 .with_subject(TextRef::verbatim(name))
                 .with_accessible_name(label)
                 .with_state(NodeState::Text(keys.cloned().unwrap_or_default())),
-            unlocked,
-        ));
+        );
         if keys.is_some() {
-            controls.push(pro_only(
+            controls.push(
                 TreeNode::new(remove_id(page, name), NodeKind::Button)
                     .with_text(TextRef::new(pro_ids::UI_WORKING_REMOVE)),
-                unlocked,
-            ));
+            );
         }
         if pane.refused.iter().any(|n| n == name) {
             controls.push(
@@ -433,11 +386,7 @@ fn row(
             );
         }
     }
-    if let Some((_, typed)) = draft
-        .renaming
-        .as_ref()
-        .filter(|(from, _)| from == name && unlocked)
-    {
+    if let Some((_, typed)) = draft.renaming.as_ref().filter(|(from, _)| from == name) {
         controls.push(
             TreeNode::new(rename_field_id(page, name), NodeKind::TextField)
                 .with_accessible_name(TextRef::new(ids::UI_WINDOW_SESSIONS_RENAME))
@@ -468,7 +417,7 @@ fn row(
     );
     // The buttons are wider than the narrow window in several languages.
     line.layout.compact = Compact::Stack;
-    if unlocked && pane.sessions.first() == Some(session) {
+    if pane.sessions.first() == Some(session) {
         line = line.with_anchor("window-sessions.shortcut");
     }
     line
@@ -524,33 +473,19 @@ fn report(page: &NodeId, report: &WindowSessionReport) -> TreeNode {
     )
 }
 
-/// The page, a group under `content`, in this order: the Pro gate while locked, save form, saved sessions,
+/// The page, a group under `content`, in this order: save form, saved sessions,
 /// the files that cannot be listed, last report.
 #[must_use]
 pub fn page(content: &NodeId, model: &PreferencesModel, draft: &SessionsDraft) -> TreeNode {
     let id = page_id(content);
-    let unlocked = unlocked(model);
+
     let pane = state(model);
-    let sessions = page_sessions(&id, &pane, draft, unlocked);
+    let sessions = page_sessions(&id, &pane, draft);
     let page = group(id.clone(), Spacing::Section)
-        .with_children((!unlocked).then(|| {
-            let mut gate = pro_gate(
-                locked_id(&id),
-                TextRef::new(ids::UI_FEATURE_GATE_REQUIRES_PRO),
-                TextRef::new(pro_ids::UI_WINDOW_SESSIONS_REQUIRES_PRO),
-                super::pro::SECTION,
-            );
-            // This page's prototype names the gate button "See Tessera Pro".
-            if let Some(action) = gate.children.last_mut() {
-                action.text = Some(TextRef::new(pro_ids::UI_WINDOW_SESSIONS_SEE_PRO));
-            }
-            gate
-        }))
         .with_child(save(
             &id,
             draft,
             model.general.window_sessions_launch,
-            unlocked,
             &pane,
         ))
         .with_children(draft.failure.as_ref().map(|reason| {
@@ -573,12 +508,7 @@ pub fn page(content: &NodeId, model: &PreferencesModel, draft: &SessionsDraft) -
 }
 
 /// The card of the saved sessions, or its one row that says there is none.
-fn page_sessions(
-    page: &NodeId,
-    pane: &WindowSessionsPaneModel,
-    draft: &SessionsDraft,
-    unlocked: bool,
-) -> TreeNode {
+fn page_sessions(page: &NodeId, pane: &WindowSessionsPaneModel, draft: &SessionsDraft) -> TreeNode {
     let id = page.child("sessions");
     let sessions = &pane.sessions;
     let rows = if sessions.is_empty() {
@@ -594,7 +524,7 @@ fn page_sessions(
     } else {
         sessions
             .iter()
-            .map(|session| row(page, session, pane, draft, unlocked))
+            .map(|session| row(page, session, pane, draft))
             .collect()
     };
     group_card(

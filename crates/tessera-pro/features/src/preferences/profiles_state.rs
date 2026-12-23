@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 //! Window-local draft, kept across session changes and refused saves.
 use super::profile_editor::{Draft, failed};
-use crate::access::{Access, ProFeature};
 use crate::i18n::ids::UI_PE_FILE;
 use std::rc::Rc;
 use tessera_config::{ProfileEdit, profile_yaml};
@@ -60,7 +59,7 @@ impl ProfilesPageState {
     }
 
     fn available(model: &PreferencesModel) -> bool {
-        super::access(model).access(ProFeature::ContextProfiles) == Access::Available
+        profiles::SECTION.offered(model)
     }
     fn rebuild(&mut self) -> Vec<PageEffect> {
         let model = (self.snapshot)();
@@ -68,12 +67,7 @@ impl ProfilesPageState {
         self.shown = page_state(&model, profiles::SECTION);
         let was_open = self.sheet.is_some();
         let node = if let Some(draft) = &self.draft {
-            Some(draft.sheet(
-                &page,
-                &self.shown,
-                Self::available(&model),
-                self.failure.as_ref(),
-            ))
+            Some(draft.sheet(&page, &self.shown, self.failure.as_ref()))
         } else if self.file {
             let yaml = profile_yaml(&serde_json::json!({"profiles":self.shown.entries}));
             Some(tessera_ui::preferences::pages::dialogs::sheet(
@@ -159,9 +153,23 @@ impl PreferencesPage for ProfilesPageState {
         &self.tree
     }
 
+    fn leave(&mut self) {
+        if !Self::available(&(self.snapshot)()) {
+            self.draft = None;
+            self.sheet = None;
+            self.failure = None;
+            self.file = false;
+            self.opener = None;
+            self.focus = None;
+        }
+    }
+
     fn handle_event(&mut self, node: &NodeId, input: Edit) -> Option<Vec<PageEffect>> {
         let page = profiles::page_id(&self.parent);
         self.focus = None;
+        if !Self::available(&(self.snapshot)()) {
+            return None;
+        }
         if !self
             .sheet
             .as_ref()
@@ -183,11 +191,7 @@ impl PreferencesPage for ProfilesPageState {
         if self.file {
             return None;
         }
-        let available = Self::available(&(self.snapshot)());
         if let Some(draft) = &mut self.draft {
-            if !available {
-                return Some(self.rebuild());
-            }
             if press
                 && node.name() == Some("save")
                 && let Ok((edit, _, _)) = draft.preview()
@@ -208,7 +212,7 @@ impl PreferencesPage for ProfilesPageState {
             draft.input(node, input);
             return Some(self.rebuild());
         }
-        if available && press {
+        if press {
             let rank = |k| node.key(k).and_then(|s| s.parse::<usize>().ok());
             if let Some(i) = rank("up") {
                 return Some(self.move_item(i, i.saturating_sub(1)));
@@ -225,9 +229,6 @@ impl PreferencesPage for ProfilesPageState {
                 self.focus = Some(page.keyed("sheet", "edit").child("name"));
                 return Some(self.rebuild());
             }
-        }
-        if matches!(input, Edit::Press) && *node == profiles::requires_pro_id(&page) {
-            return Some(vec![PageEffect::Navigate(super::pro::SECTION)]);
         }
         Some(match self.change_of(node, &input) {
             Some(change) => vec![PageEffect::Submit(change)],

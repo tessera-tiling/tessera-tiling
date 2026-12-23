@@ -55,7 +55,9 @@ fn content() -> NodeId {
 fn model() -> PreferencesModel {
     let en = Localizer::with_locale("en");
     let mut model = macos_preferences_model(&en);
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     model.general.mcp_enabled = true;
     model.general.mcp_mode = tessera_settings::McpMode::Control;
     // The tool boxes are drawn only while the reader chose the tools.
@@ -71,7 +73,9 @@ fn model() -> PreferencesModel {
 
 fn tree_of(section: SectionId) -> Tree {
     let mut ui = UiModel::for_locale("en");
-    ui.preferences.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    ui.preferences.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     ui.preferences = model();
     let snapshot = PreferencesDraft::from_model(ui);
     SettingsState::<Narrow>::new(

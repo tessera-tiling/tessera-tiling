@@ -11,6 +11,7 @@ publish = false
 workspace = true
 
 [dependencies]
+strum.workspace = true
 tessera-app.workspace = true
 tessera-backend.workspace = true
 tessera-config.workspace = true

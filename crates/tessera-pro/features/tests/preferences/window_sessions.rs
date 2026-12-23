@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Elastic-2.0
 //! The Window sessions page of the Preferences window: the section is offered only where saved
 //! sessions exist and Pro is offered, the list with its rows, Save with its name field, Restore
-//! with the launch switch, Rename, Delete with confirmation, the last report, the locked page, and
+//! with the launch switch, Rename, Delete with confirmation, the last report, and
 //! the state machine behind its inputs.
 
 use std::cell::RefCell;
@@ -70,7 +70,7 @@ fn change(change: WindowSessionChange) -> PreferencesChange {
     contributed_change(SECTION, &change, true)
 }
 
-fn pro() -> PreferencesModel {
+pub(super) fn pro() -> PreferencesModel {
     model(
         FeatureAccess::offered(ProStatus::Licensed { holder: None }),
         Some(pane()),
@@ -122,7 +122,7 @@ fn the_section_follows_agents_with_its_slug() {
 fn the_section_is_offered_only_with_a_sessions_folder_and_pro_offered() {
     let offered = |model: &PreferencesModel| SECTION.offered(model);
     assert!(offered(&pro()));
-    assert!(offered(&locked()), "a locked section is still shown");
+    assert!(!offered(&locked()));
     assert!(!offered(&model(
         FeatureAccess::unknown_platform(),
         Some(pane())
@@ -207,7 +207,7 @@ fn each_saved_session_is_a_row_with_its_entries_date_and_actions() {
     ] {
         assert!(anchored.iter().any(|a| a == anchor), "{anchor} on the page");
     }
-    assert!(node(&tree, &window_sessions::locked_id(&page)).is_none());
+    assert!(node(&tree, &page.child("locked")).is_none());
 }
 
 /// The three buttons of a row are wider than the narrow window in several languages.
@@ -222,36 +222,6 @@ fn the_buttons_of_a_saved_session_go_under_its_name_in_the_narrow_window() {
     assert_eq!(buttons.children.len(), 4);
     assert_eq!(buttons.layout.axis, Axis::Horizontal);
     assert!(buttons.layout.wrap);
-}
-
-#[test]
-fn a_locked_page_keeps_the_list_and_delete_and_points_to_pro() {
-    let tree = tree_of(&locked());
-    let page = page();
-    let gate = node(&tree, &window_sessions::locked_id(&page)).expect("the Pro gate");
-    assert_eq!(gate.kind, NodeKind::Banner);
-    let go_pro = node(&tree, &window_sessions::go_pro_id(&page)).expect("the Pro button");
-    assert_eq!(go_pro.opens, Some(tessera_pro::preferences::pro::SECTION));
-    assert_eq!(
-        go_pro.kind,
-        NodeKind::Button,
-        "the Pro gate ends with a button"
-    );
-    assert_eq!(gate.children.last().map(|n| &n.id), Some(&go_pro.id));
-    assert!(node(&tree, &window_sessions::key_id(&page, "work")).is_none());
-    assert!(node(&tree, &window_sessions::choose_id(&page)).is_none());
-    for inert in [
-        window_sessions::save_id(&page),
-        window_sessions::launch_id(&page),
-        window_sessions::restore_id(&page, "work"),
-        window_sessions::rename_id(&page, "work"),
-    ] {
-        assert!(
-            node(&tree, &inert).is_some_and(|n| !n.enabled),
-            "{inert:?} is inert"
-        );
-    }
-    assert!(node(&tree, &window_sessions::delete_id(&page, "work")).is_some_and(|n| n.enabled));
 }
 
 #[test]
@@ -486,51 +456,6 @@ fn delete_asks_for_confirmation_and_rename_takes_the_new_name() {
 }
 
 #[test]
-fn a_locked_page_sends_nothing_but_delete() {
-    let page = page();
-    let mut sessions = state(locked());
-    sessions
-        .handle_event(
-            &window_sessions::name_field_id(&page),
-            Edit::Text("focus".into()),
-        )
-        .expect("a bound control");
-    for press in [
-        window_sessions::choose_id(&page),
-        window_sessions::save_id(&page),
-        window_sessions::restore_id(&page, "work"),
-        window_sessions::rename_id(&page, "work"),
-    ] {
-        assert!(
-            sessions.handle_event(&press, Edit::Press).is_none(),
-            "{press:?} is inert"
-        );
-    }
-    assert_eq!(
-        sessions
-            .handle_event(&window_sessions::go_pro_id(&page), Edit::Press)
-            .expect("a bound control"),
-        [WindowSessionsEffect::Navigate(
-            tessera_pro::preferences::pro::SECTION
-        )]
-    );
-    sessions
-        .handle_event(&window_sessions::delete_id(&page, "work"), Edit::Press)
-        .expect("a bound control");
-    assert_eq!(
-        changes(
-            sessions
-                .handle_event(
-                    &window_sessions::delete_confirm_id(&page, "work"),
-                    Edit::Press
-                )
-                .expect("a bound control")
-        ),
-        [change(WindowSessionChange::Delete("work".into()))]
-    );
-}
-
-#[test]
 fn a_refused_change_shows_why_until_the_next_one_succeeds() {
     let page = page();
     let mut sessions = state(pro());
@@ -651,7 +576,9 @@ fn escape_closes_the_rename_field_or_the_delete_confirmation_first() {
         ),
     ] {
         let mut sessions = state(pro());
-        sessions.handle_event(&open, Edit::Press);
+        sessions
+            .handle_event(&open, Edit::Press)
+            .expect("a bound control");
         assert!(node(sessions.tree(), &shown).is_some());
 
         assert_eq!(sessions.handle_escape(), [PageEffect::Realize]);
