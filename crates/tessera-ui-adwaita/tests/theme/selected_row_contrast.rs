@@ -52,16 +52,20 @@ fn painted_ratio(window: &gtk4::ApplicationWindow) -> ([f64; 3], [f64; 3], f64) 
         "the selected row is allocated"
     );
     let bytes = support::painted_pixels(window.upcast_ref());
-    let stride = usize::try_from(window.width()).unwrap() * 4;
+    let frame = support::window_frame(window);
+    let stride = frame.width() as usize * 4;
     assert_eq!(
         bytes.len(),
-        stride * usize::try_from(window.height()).unwrap(),
-        "the painted window is the window's size"
+        stride * frame.height() as usize,
+        "the painted window is the window's size with its frame"
     );
     let origin = row
         .compute_point(window, &gtk4::graphene::Point::zero())
         .expect("the row is inside the window");
-    let (x, y) = (origin.x() as usize, origin.y() as usize);
+    let (x, y) = (
+        (origin.x() - frame.x()) as usize,
+        (origin.y() - frame.y()) as usize,
+    );
     let (w, h) = (
         usize::try_from(row.width()).unwrap(),
         usize::try_from(row.height()).unwrap(),

@@ -13,6 +13,14 @@ use tessera_ui_gtk_toolkit::preferences::{GtkLook, PreferencesServices};
 use super::test_env;
 use super::{DISPLAY_PROFILES, libadwaita_or_unrun, wait_until};
 
+/// The painted border box in window coordinates, including GTK's resize frame.
+pub fn window_frame(window: &impl IsA<gtk4::Window>) -> gtk4::graphene::Rect {
+    let window = window.upcast_ref::<gtk4::Window>();
+    window
+        .compute_bounds(window)
+        .expect("the window has bounds")
+}
+
 /// Both guards of a libadwaita window test: the display profile, then the libadwaita look.
 /// `false` means the test printed its UNRUN line and must return.
 pub fn require_adwaita_display(test: &str) -> bool {
