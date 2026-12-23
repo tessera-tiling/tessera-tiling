@@ -276,6 +276,27 @@ int tessera_qt_activate(void *root, const char *object_name, int index) {
     return object && QMetaObject::invokeMethod(object, "activated", Qt::DirectConnection, Q_ARG(int, index)) ? 1 : 0;
 }
 
+// Opaque identity, including unnamed delegates. Region 1 is navigation and 2 is content.
+uintptr_t tessera_qt_tab_focus(void *root, int start, int *region) {
+    auto *window = qobject_cast<QQuickWindow *>(static_cast<QObject *>(root));
+    auto *list = qobject_cast<QQuickItem *>(find(root, "sections"));
+    if (!window || !list) {
+        return 0;
+    }
+    if (start) {
+        list->forceActiveFocus();
+    }
+    auto *focus = window->activeFocusItem();
+    for (auto *item = focus; item; item = item->parentItem()) {
+        if (item == list) {
+            *region = 1;
+        } else if (item->objectName() == QStringLiteral("page-column")) {
+            *region = 2;
+        }
+    }
+    return reinterpret_cast<uintptr_t>(focus);
+}
+
 int tessera_qt_key(void *root, const char *object_name, int key, int modifiers, const char *text) {
     // No name: the window itself, which hands the press to its focus item and, when the item
     // lets it pass, moves the focus on (Tab).
