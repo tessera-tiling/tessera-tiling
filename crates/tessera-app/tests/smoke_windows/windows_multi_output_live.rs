@@ -71,7 +71,8 @@ if ($Fixture) {
         $dwm = Add-Type -PassThru -Name Dwm -Namespace Fixture -MemberDefinition '[DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr h, uint attribute, ref int value, uint size);'
         $hr = $dwm::DwmSetWindowAttribute($form.Handle, 13, [ref]$cloak, 4)
         $script:cloaked = $cloak
-        Set-Content "$ask.done" ('{0} 0x{1:X8}' -f $cloak, $hr)
+        Set-Content "$ask.new" ('{0} 0x{1:X8}' -f $cloak, $hr)
+        Move-Item -Force "$ask.new" "$ask.done"
     })
     $timer.Start()
     [System.Windows.Forms.Application]::Run($form)
@@ -159,40 +160,41 @@ try {
         Start-Sleep -Milliseconds 200
     } while ($true)
     if ($env:TESSERA_RETURN -eq '1') {
-        function Await([scriptblock]$condition) {
+        function Await($step, [scriptblock]$condition) {
             $limit=[DateTime]::UtcNow.AddSeconds(25)
             do {
                 if (& $condition) {return}
                 [System.Windows.Forms.Application]::DoEvents()
             } while ([DateTime]::UtcNow -lt $limit)
-            throw 'monitor transition timeout'
+            $places = Get-ChildItem $env:LOCALAPPDATA -Filter monitor-arrangements.json -Recurse | Get-Content -Raw
+            throw "timeout: $step; screens $([System.Windows.Forms.Screen]::AllScreens.Count); saved $($saved -join ','); now $($handles | ForEach-Object { (Frame $_) -join ',' }); $places; $(Get-Content (Join-Path $Dir 'app.err') -Tail 40 | Out-String)"
         }
         function Recorded($n) {
             $file=Get-ChildItem $env:LOCALAPPDATA -Filter monitor-arrangements.json -Recurse | Select-Object -First 1
             if (!$file) {return $false}
             return ((Get-Content $file.FullName -Raw | ConvertFrom-Json).store[0][0].Count -eq $n)
         }
-        Await { Recorded 2 }
+        Await 'the first record of two displays' { Recorded 2 }
         $saved = Frame $handles[0]
         $desktop = [MultiOutput]::Desktop($handles[0])
         $ask = Join-Path $Dir 'cloak-tessera-mo-2a'
         function Cloak($on) {
             if ($on) { Set-Content $ask '' } else { Remove-Item $ask }
             $answer = "$([int]$on) 0x00000000"
-            Await { (Test-Path "$ask.done") -and (Get-Content "$ask.done") -eq $answer }
+            Await "cloak $on" { (Test-Path "$ask.done") -and (Get-Content "$ask.done") -eq $answer }
         }
         try {
             Cloak $true
             $start=[DateTime]::UtcNow
-            Await { ([DateTime]::UtcNow-$start).TotalSeconds -gt 2 -and (Recorded 2) }
+            Await 'two seconds under the cloak' { ([DateTime]::UtcNow-$start).TotalSeconds -gt 2 -and (Recorded 2) }
             DisplaySwitch.exe /internal
-            try { Await { [System.Windows.Forms.Screen]::AllScreens.Count -eq 1 } } catch { Unrun 'DisplaySwitch did not leave one display' }
-            Await { Recorded 1 }
+            try { Await 'one display' { [System.Windows.Forms.Screen]::AllScreens.Count -eq 1 } } catch { Unrun 'DisplaySwitch did not leave one display' }
+            Await 'the record of one display' { Recorded 1 }
         } finally {
             DisplaySwitch.exe /extend
             Cloak $false
         }
-        Await { (Recorded 2) -and (((Frame $handles[0]) -join ',') -eq ($saved -join ',')) }
+        Await 'the return of the window' { (Recorded 2) -and (((Frame $handles[0]) -join ',') -eq ($saved -join ',')) }
         if ([MultiOutput]::Desktop($handles[0]) -ne $desktop) {throw 'desktop changed'}
         return
     }
