@@ -236,6 +236,11 @@ impl WindowChrome for PlainChrome {
                 // GTK has no maximizable hint; its title bar offers close only.
                 header_bar.set_property("decoration-layout", ":close");
             }
+            header_title.set_accessible_role(gtk4::AccessibleRole::Heading);
+            header_title.update_property(&[
+                gtk4::accessible::Property::Level(1),
+                gtk4::accessible::Property::Label(&parts.section_title.label()),
+            ]);
             header_title.set_ellipsize(gtk4::pango::EllipsizeMode::End);
             header_title.set_text(&bar_title(&parts.section_title.label()));
             let target = header_title.downgrade();
@@ -245,6 +250,7 @@ impl WindowChrome for PlainChrome {
                 let text = bar_title(&src.label());
                 if let Some(target) = target.upgrade() {
                     target.set_text(&text);
+                    target.update_property(&[gtk4::accessible::Property::Label(&src.label())]);
                 }
                 if xfce && let Some(window) = target_window.upgrade() {
                     window.set_title(Some(&text));
@@ -282,6 +288,24 @@ impl WindowChrome for PlainChrome {
             // header bar of our own would draw a second, client-side one over it.
             if under_xfwm4(&window) {
                 window.set_titlebar(None::<&gtk4::Widget>);
+                // The window manager owns the title now. Keep a mapped heading
+                // over the toolbar without drawing or measuring a second title.
+                let heading = gtk4::Label::builder()
+                    .accessible_role(gtk4::AccessibleRole::Heading)
+                    .opacity(0.0)
+                    .can_target(false)
+                    .build();
+                heading.update_property(&[gtk4::accessible::Property::Level(1)]);
+                parts
+                    .section_title
+                    .bind_property("label", &heading, "label")
+                    .sync_create()
+                    .build();
+                let layer = gtk4::Overlay::new();
+                frame.remove(&toolbar);
+                layer.set_child(Some(&toolbar));
+                layer.add_overlay(&heading);
+                frame.prepend(&layer);
             }
         }
         if xfce && let Some(content) = window.child() {

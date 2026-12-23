@@ -14,16 +14,14 @@ pub(super) fn focus_target(row: &gtk4::ListBoxRow) -> Option<gtk4::Widget> {
 
 /// Highlights the row of `section` in the section list.
 pub(super) fn select_section(list: &gtk4::ListBox, section: SectionId) {
-    let mut child = list.first_child();
-
-    while let Some(widget) = child {
-        if let Some(row) = widget.downcast_ref::<gtk4::ListBoxRow>()
-            && row.widget_name().as_str() == section.id()
-        {
-            list.select_row(Some(row));
-            return;
+    let mut index = 0;
+    while let Some(row) = list.row_at_index(index) {
+        let selected = row.widget_name().as_str() == section.id();
+        if selected {
+            list.select_row(Some(&row));
         }
-        child = widget.next_sibling();
+        row.update_state(&[gtk4::accessible::State::Selected(Some(selected))]);
+        index += 1;
     }
 }
 
@@ -50,8 +48,6 @@ pub(super) fn render_sections(list: &gtk4::ListBox, localizer: &Localizer, activ
     // One Tab stop for the whole list: the arrows move between the rows.
     list.set_tab_behavior(gtk4::ListTabBehavior::Item);
 
-    let mut active_row: Option<gtk4::ListBoxRow> = None;
-
     for section in SectionId::all().iter().copied() {
         let row = gtk4::ListBoxRow::builder()
             .activatable(true)
@@ -65,16 +61,9 @@ pub(super) fn render_sections(list: &gtk4::ListBox, localizer: &Localizer, activ
         // name does not depend on how GTK derives a row's name from its content.
         row.update_property(&[gtk4::accessible::Property::Label(&section.title(localizer))]);
 
-        if section == active {
-            active_row = Some(row.clone());
-        }
-
         list.append(&row);
     }
-
-    if let Some(row) = active_row {
-        list.select_row(Some(&row));
-    }
+    select_section(list, active);
 }
 
 /// Gives each row the header the shared navigation rows put before it: the title of the group
