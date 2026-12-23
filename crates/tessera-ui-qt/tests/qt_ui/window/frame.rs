@@ -312,6 +312,31 @@ crate::support::qt_tests! {
         }
     }
 
+    fn search_return_focuses_the_visible_control_in_settings_and_rules() {
+        let open = open();
+        assert!(open.root.set_text("preferences", "height", "420"));
+        for (query, anchor, control, view) in [
+            ("margin", "tiling.outer-margins", "settings-row-tiling.outer-margins", "settings-scroller"),
+            ("float small windows", "window-rules.small-windows", "rules-small-windows-switch", "rules-view"),
+        ] {
+            assert!(open.root.emit("search", "forceActiveFocus"));
+            assert!(open.root.set_text("search", "text", query));
+            support::settle();
+            let index = open.app().search(query).iter().position(|hit| hit.anchor == anchor)
+                .unwrap_or_else(|| panic!("missing result for {anchor}"));
+            for _ in 0..=index {
+                assert!(open.root.press_key("search", KEY_DOWN, 0, ""));
+            }
+            open.root.press_key("search", KEY_RETURN, 0, "");
+            support::settle();
+            assert_eq!(open.text("search-popup", "visible"), "false");
+            assert_eq!(open.text(control, "activeFocus"), "true", "{anchor}");
+            let [_, y, _, height] = open.root.item_rect(control).expect("focused control");
+            let [_, top, _, room] = open.root.item_rect(view).expect("scrolling view");
+            assert!(y >= top && y + height <= top + room, "{anchor} is clipped");
+        }
+    }
+
     /// The search field sits at the top of the sidebar, before its sections, with no label of its
     /// own and the shortcut drawn inside it; what is typed floats its answers in a popup under
     /// the field.
