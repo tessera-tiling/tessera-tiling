@@ -292,19 +292,18 @@ fn quit_while_waiting(answers: bool, relaunch: bool) {
     let before = read();
     assert!(before[0].contains("App1"), "{}", before[0]);
 
-    *f.shared.faults.fail_snapshot.lock().unwrap() = true;
+    *f.shared.faults.no_inventory.lock().unwrap() = true;
     f.session = reopen(&f.config, &f.shared);
     f.session.set_clock(Box::new(clock.clone()));
     for _ in 0..3 {
         clock.advance(Duration::from_secs(1));
-        // The desktop does not answer: only the files matter here.
-        let _ = f.session.handle(Input::Tick);
+        f.handle(Input::Tick).unwrap();
     }
     if relaunch {
         f.handle(Input::Command(Command::Relaunch)).unwrap();
     }
-    *f.shared.faults.fail_snapshot.lock().unwrap() = !answers;
-    assert_eq!(f.session.handle(Input::Shutdown).result.is_ok(), answers);
+    *f.shared.faults.no_inventory.lock().unwrap() = !answers;
+    f.handle(Input::Shutdown).unwrap();
     assert_eq!(read(), before, "answers {answers}, relaunch {relaunch}");
 }
 

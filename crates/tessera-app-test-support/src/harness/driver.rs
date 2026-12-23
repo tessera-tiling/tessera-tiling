@@ -43,6 +43,9 @@ impl Driver {
 
 impl SessionDriver for Driver {
     fn snapshot(&self) -> Result<Snapshot, BackendError> {
+        if *self.0.faults.no_inventory.lock().unwrap() {
+            return Err(BackendError::NoInventory);
+        }
         if *self.0.faults.fail_snapshot.lock().unwrap() {
             return Err(BackendError::protocol(
                 tessera_backend::BackendOperation::WindowEnumerate,
