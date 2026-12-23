@@ -148,6 +148,7 @@ impl App {
                 | BackendEvent::WindowDragged { .. }
                 | BackendEvent::WindowDropped { .. }
                 | BackendEvent::GeometryReconciled(_)
+                | BackendEvent::WindowClicked(_)
                 | BackendEvent::ActiveWindowChanged(_)
                 | BackendEvent::WorkspaceChanged(_)
                 | BackendEvent::OutputsChanged
@@ -175,6 +176,11 @@ impl App {
                 self.drag_origin = None;
             }
             match event {
+                BackendEvent::WindowClicked(window) => {
+                    if !resync_required {
+                        self.state.observe_window_click(*window);
+                    }
+                }
                 // A backend with no workspace of its own (macOS Spaces) reports a switch as a
                 // change of the one workspace it has: `select_workspace` never runs, so the
                 // HUD the Space-change preference asks for is owed to the next observation.
@@ -407,6 +413,7 @@ impl App {
             | BackendEvent::WindowDropped { .. }
             | BackendEvent::WindowResizedByMouse { .. }
             | BackendEvent::GeometryReconciled(_)
+            | BackendEvent::WindowClicked(_)
             | BackendEvent::ActiveWindowChanged(_)
             | BackendEvent::WorkspaceChanged(_)
             | BackendEvent::OutputsChanged
@@ -509,6 +516,7 @@ impl App {
                 | BackendEvent::WindowDropped { .. }
                 | BackendEvent::WindowResizedByMouse { .. }
                 | BackendEvent::GeometryReconciled(_)
+                | BackendEvent::WindowClicked(_)
                 | BackendEvent::ActiveWindowChanged(_)
                 | BackendEvent::WorkspaceChanged(_)
                 | BackendEvent::OutputsChanged

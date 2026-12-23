@@ -211,7 +211,9 @@ impl<C: AxClient + 'static> MacOsAxSession<C> {
                 }
                 let reads_windows = !matches!(
                     n,
-                    AxNotification::LeftButtonDown(_) | AxNotification::LeftButtonUp
+                    AxNotification::LeftButtonDown(_)
+                        | AxNotification::LeftButtonDownOn(..)
+                        | AxNotification::LeftButtonUp
                 );
                 let inactive = {
                     let mut state = write(&sink_state);

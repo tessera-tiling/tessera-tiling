@@ -80,7 +80,10 @@ pub(super) fn notifications(
 /// Global left-button monitors need no TCC grant (only key events do) and run on the main
 /// run loop. Releasing a button posts no Accessibility notification, so without these the
 /// end of a drag is seen only on the next heartbeat.
-pub(super) fn mouse_monitors(sink: &AxSink) -> Vec<Retained<AnyObject>> {
+pub(super) fn mouse_monitors(
+    sink: &AxSink,
+    registry: Arc<Mutex<TrackedWindows<Element>>>,
+) -> Vec<Retained<AnyObject>> {
     let down_sink = sink.clone();
     let down_block = RcBlock::new(move |event: NonNull<NSEvent>| {
         // The press point is the event's: the pointer read when this block runs has already
@@ -90,9 +93,12 @@ pub(super) fn mouse_monitors(sink: &AxSink) -> Vec<Retained<AnyObject>> {
             let point = CGEvent::location(Some(&event));
             (point.x.round() as i32, point.y.round() as i32)
         });
-        down_sink(AxNotification::LeftButtonDown(
-            point.or_else(super::super::current_pointer),
-        ));
+        // A frame alone can belong to a window behind a panel or card.
+        let hit = point.and_then(|(x, y)| super::super::window_at(&registry, x, y));
+        down_sink(match (hit, point) {
+            (Some(window), Some(point)) => AxNotification::LeftButtonDownOn(window, point),
+            _ => AxNotification::LeftButtonDown(point.or_else(super::super::current_pointer)),
+        });
     });
     let up_sink = sink.clone();
     let up_block = RcBlock::new(move |_: NonNull<NSEvent>| {

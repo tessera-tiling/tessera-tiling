@@ -52,7 +52,9 @@ impl EventState {
     pub(super) fn apply(&mut self, notification: AxNotification, now: Instant) {
         if !matches!(
             notification,
-            AxNotification::LeftButtonDown(_) | AxNotification::LeftButtonUp
+            AxNotification::LeftButtonDown(_)
+                | AxNotification::LeftButtonDownOn(..)
+                | AxNotification::LeftButtonUp
         ) {
             self.invalidate_inventory();
         }
@@ -130,6 +132,9 @@ impl EventState {
                 }
             }
             AxNotification::LeftButtonDown(point) => self.drag.press(point, &self.last),
+            AxNotification::LeftButtonDownOn(window, point) => {
+                self.drag.press_on(Some(point), &self.last, Some(window));
+            }
             AxNotification::LeftButtonUp => self.drag.release(),
         }
     }
@@ -272,6 +277,7 @@ impl<C: AxClient> MacOsAxSession<C> {
             return;
         };
         let event = match step {
+            DragStep::Clicked(window) => BackendEvent::WindowClicked(window),
             DragStep::Moving { window, frame } => BackendEvent::WindowDragged { window, frame },
             DragStep::Resizing { window, frame } => {
                 BackendEvent::WindowResizedByMouse { window, frame }

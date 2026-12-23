@@ -346,6 +346,7 @@ pub(super) fn start(
     let stop = Arc::new(AtomicBool::new(false));
     let wakeups = Wakeups::new(inventory)?;
     let sink = shared.sink.clone();
+    let registry = shared.registry.clone();
     let thread = {
         let (stop, wakeups) = (stop.clone(), wakeups.clone());
         std::thread::Builder::new()
@@ -370,7 +371,7 @@ pub(super) fn start(
         thread: Some(thread),
         center,
         tokens,
-        monitors: mouse_monitors(&sink),
+        monitors: mouse_monitors(&sink, registry),
         display_sink: std::ptr::null_mut(),
     };
 
