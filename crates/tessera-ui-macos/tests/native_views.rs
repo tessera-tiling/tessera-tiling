@@ -450,13 +450,12 @@ mod window_contract;
 
 #[cfg(target_os = "macos")]
 fn main() -> std::process::ExitCode {
-    common::keep_the_focus();
     // An unbundled test process that turns regular gets a Dock tile, and macOS can leave it
     // behind when the process is killed: only the cases that check the Dock opt back in.
     tessera_ui_macos::set_shown_window_policy(
         objc2_app_kit::NSApplicationActivationPolicy::Accessory,
     );
-    tessera_backend_test_support::runner::run_cases(
+    common::run_cases(
         "native_views",
         &[
             ("accent_well_click", accent_well_click::run),
