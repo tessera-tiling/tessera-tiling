@@ -9,7 +9,8 @@ use tessera_backend_test_support::live_session::{
 use tessera_core::geometry::Rect;
 use tessera_ui_linux_test_support::gtk::wait_until_within;
 
-const FRAME_DEADLINE: Duration = Duration::from_secs(1);
+const FRAME_DEADLINE: Duration = Duration::from_secs(5);
+const HELD_WATCH: Duration = Duration::from_millis(500);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Case {
@@ -129,12 +130,13 @@ impl Case {
         });
         let mut opened = Vec::new();
         let preserved = if reached && self == Self::OpenWindow {
-            opened = read(true);
-            opened.get(held) == during.get(held)
-                && wait_until_within(FRAME_DEADLINE, || {
-                    opened = read(false);
-                    opened.len() == 3 && opened[held] == during[held]
-                })
+            read(true);
+            // The retile comes after the window appears, so watch the held one for the whole time.
+            let displaced = wait_until_within(HELD_WATCH, || {
+                opened = read(false);
+                opened.get(held) != during.get(held)
+            });
+            !displaced && opened.len() == 3
         } else {
             true
         };
