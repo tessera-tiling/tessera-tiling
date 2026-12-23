@@ -984,8 +984,6 @@ pub fn invoke_named(window: HWND, name: &str) -> bool {
     .unwrap_or(false)
 }
 
-use tessera_ui_test_support::windows_live;
-
 /// Holds the process's one preferences window for the length of a test: the WinUI run is
 /// process-wide, so tests that open it take turns instead of reconfiguring each other's page.
 pub fn live_window() -> std::sync::MutexGuard<'static, ()> {
@@ -993,6 +991,6 @@ pub fn live_window() -> std::sync::MutexGuard<'static, ()> {
     let guard = LIVE_WINDOW
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    windows_live::wait_for_clear_desktop();
+    tessera_ui_test_support::windows_live::wait_for_clear_desktop();
     guard
 }
