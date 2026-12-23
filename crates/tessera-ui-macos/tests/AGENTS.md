@@ -1,10 +1,10 @@
 # crates/tessera-ui-macos/tests
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
-Integration tests of the provider. Top-level targets are `native_views` and `native_loop` (both `harness = false`, `test = false`), `provider_core_values`, and five single-file targets declared in `Cargo.toml`. Every subdirectory holds case modules that a target pulls in with `#[path]`.
+Integration tests of the provider. Top-level targets are `native_views` and `native_loop` (both `harness = false`, `test = false`), `provider_core_values`, four single-file targets declared in `Cargo.toml`, and the autodiscovered `parity_fill_column` and `src_units`. Every subdirectory except `src_units/` holds modules that a target pulls in with `#[path]`, or the file of a single-file target.
 
 ## Key Files
 | File | Description |
@@ -12,6 +12,7 @@ Integration tests of the provider. Top-level targets are `native_views` and `nat
 | `native_views.rs` | Runs windows-and-views cases one after another on the process main thread via `tessera_backend_test_support::runner::run_cases`, each in a child process. |
 | `native_loop.rs` | Cases that own the `NSApplication` run loop (`appkit/`, three `status_item/` cases). |
 | `provider_core_values.rs` | Realizes the reference trees and compares live views with the core's decision functions. |
+| `parity_fill_column.rs` | The `fill_column` of the preview dump reports only colours a button paints. |
 
 ## Subdirectories
 | Directory | Purpose |
@@ -36,6 +37,7 @@ Integration tests of the provider. Top-level targets are `native_views` and `nat
 | `rules/` | Rules page and editor (see `rules/AGENTS.md`) |
 | `shortcuts/` | Shortcuts page (see `shortcuts/AGENTS.md`) |
 | `sidebar/` | Sidebar (see `sidebar/AGENTS.md`) |
+| `src_units/` | Public-API behaviour of the `src/` modules (see `src_units/AGENTS.md`) |
 | `status_item/` | Status item and tray menu (see `status_item/AGENTS.md`) |
 | `toast/` | Toast and failure band (see `toast/AGENTS.md`) |
 | `window/` | Preferences window behavior (see `window/AGENTS.md`) |
@@ -43,7 +45,7 @@ Integration tests of the provider. Top-level targets are `native_views` and `nat
 ## For AI Agents
 
 ### Working In This Directory
-A new case is a module with `pub fn run` in the matching subdirectory, registered in `native_views.rs` or `native_loop.rs` through a `#[cfg(target_os = "macos")] #[path = ...] mod` entry. A single-file target needs a `[[test]]` entry in `Cargo.toml`. Every harness-less test that builds an `AppKitRuntimeAdapter` calls `common::grant(&adapter)` before `configure_preferences`. Never run bare binaries that ask for Accessibility. Tests check Tessera behavior only.
+A new case is a module with `pub fn run` in the matching subdirectory, registered in `native_views.rs` or `native_loop.rs` through a `#[cfg(target_os = "macos")] #[path = ...] mod` entry. A single-file target in a subdirectory needs a `[[test]]` entry in `Cargo.toml`. Every harness-less test that builds an `AppKitRuntimeAdapter` calls `common::grant(&adapter)` before `configure_preferences`. Never run bare binaries that ask for Accessibility. Tests check Tessera behavior only.
 
 ### Testing Requirements
 `cargo nextest run --locked -p tessera-ui-macos` (cross-platform tests). Native cases: `cargo test -p tessera-ui-macos --test native_views -- <case> --exact`; runs that need Accessibility trust use the `app.tesseratiling.Smoke` bundle under `/tmp/tessera-mac-ax.lock` (see the crate charter). Single-file targets: `hud_accent_color`, `rule_editor_save`, `rows_conform`, `preferences_open_failures`, `provider_core_values`.

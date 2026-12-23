@@ -454,6 +454,37 @@ fn near(a: (u8, u8, u8), b: (u8, u8, u8)) -> bool {
         .all(|(x, y)| x.abs_diff(y) <= 3)
 }
 
+/// A preset chip is a pill: its face leaves the corner of its box free.
+#[test]
+#[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
+fn a_preset_chip_is_round_at_its_corners() {
+    let localizer = Localizer::with_locale("en");
+    let adapter = open_host(model(&localizer), OpenWindows::Unsupported);
+    let window = open_section(&adapter, SectionId::Layouts);
+    let (_, chip) = wait_until(TIMEOUT, || seek(window, "50%"))
+        .unwrap_or_else(|| panic!("the chip is on screen: {:?}", names(window)));
+    // SAFETY: the Preferences window is live.
+    let _ = unsafe { SetForegroundWindow(window) };
+    let inset = common::uia::px(window, 3);
+    let middle = (chip.top + chip.bottom) / 2;
+    let seen = || {
+        (
+            pixel(chip.left - inset / 2, middle),
+            pixel(chip.left + inset, chip.top + inset),
+            pixel((chip.left + chip.right) / 2, chip.bottom - inset),
+        )
+    };
+    let round = wait_until(TIMEOUT, || {
+        let (ground, corner, face) = seen();
+        (near(corner, ground) && !near(face, ground)).then_some(())
+    });
+    assert!(
+        round.is_some(),
+        "the ground shows at the corner of {chip:?}: ground, corner, face {:?}",
+        seen()
+    );
+}
+
 /// The verdict of a window the rules float carries the core's verdict fill, drawn alike in each
 /// appearance at each width.
 #[test]

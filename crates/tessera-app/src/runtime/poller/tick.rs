@@ -324,10 +324,9 @@ impl TickState {
         // the system waits for that, re-read the state so the tray follows without a restart.
         if self.autostart_checked.elapsed() >= AUTOSTART_RECHECK {
             self.autostart_checked = Instant::now();
-            if let Ok(provider) = crate::platform::autostart_provider(self.active_locale.get()) {
-                self.session
-                    .borrow_mut()
-                    .recheck_pending_autostart(provider.as_ref());
+            let mut session = self.session.borrow_mut();
+            if let Ok(provider) = session.autostart_provider() {
+                session.recheck_pending_autostart(provider.as_ref());
             }
         }
         let current = tray_model(&self.session.borrow());

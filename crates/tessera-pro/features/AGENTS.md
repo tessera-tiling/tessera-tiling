@@ -1,7 +1,7 @@
 # tessera-pro
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-17 · **Updated:** 2026-12-18
+**Generated:** 2026-12-17 · **Updated:** 2026-12-23
 
 ## Responsibility
 
@@ -11,6 +11,9 @@
 
 | File | Responsibility |
 |---|---|
+| `Cargo.toml` | Manifest: dependencies per platform and the `smoke_macos_live_restore` test target |
+| `assets/icons/` | Symbolic SVG icons of the Pro sections |
+| `src/preferences.rs`, `src/preferences/` | The Pro sections of the Preferences window and the tray submenu of window sessions |
 | `src/lib.rs` | `extensions()`: the ports and contributions the official build adds to the core |
 | `src/access.rs`, `src/access/tests.rs` | `ProFeature`, `ProStatus`, `FreeReason`, `ProOffer` and `FeatureAccess`: which Pro features the session may use; read from and written to the opaque `tessera_app::LicenseState` |
 | `src/license.rs`, `src/license_cli.rs`, `src/license_file.rs`, `src/renewal.rs`, `src/seat.rs`, `src/seat_platform.rs` | The Pro licence, its file, renewal and seat |
@@ -29,6 +32,15 @@
 | `src/sync_cli.rs` | The `sync` subcommand (`SyncSubcommand`): refuses what the licence does not allow before it connects, sends one request over the control port and prints the sync state |
 | `src/mcp_cli.rs`, `src/mcp_cli/bridge.rs` | The `mcp` subcommand (`McpSubcommand`) and its stdio bridge to the daemon's MCP socket |
 | `src/i18n.rs`, `build.rs`, `i18n/<lang>/tessera-pro.ftl` | Pro Fluent catalogs, one per shipped locale (`i18n/en` is the reference); `build.rs` generates the typed `i18n::ids`, and `i18n::register()` (called by `extensions()`, and by any test that renders Pro text) adds them to `tessera_i18n` once. `tests/locale_parity.rs` checks parity and that no core id is redefined. |
+
+## Subdirectories
+
+| Directory | Purpose |
+|---|---|
+| `src/` | The source of the package (see `src/AGENTS.md`) |
+| `tests/` | Integration test targets (see `tests/AGENTS.md`) |
+| `assets/` | Icons only |
+| `i18n/` | Pro Fluent catalogs |
 
 ## Platform `cfg`
 

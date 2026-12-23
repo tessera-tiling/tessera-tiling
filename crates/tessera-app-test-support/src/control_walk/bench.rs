@@ -179,17 +179,18 @@ impl Bench {
 
     /// The tree the reader can reach: the question that is open, else the sheet over the page,
     /// else the page.
-    pub(super) fn tree(&self) -> &Tree {
+    pub(super) fn tree(&self) -> Tree {
         let page = self.window.page().expect("the section has a page");
-        self.window
-            .question()
-            .or_else(|| page.dialog())
-            .unwrap_or_else(|| page.tree())
+        match self.window.question().or_else(|| page.dialog()) {
+            Some(over) => over.clone(),
+            None => self.window.finished_page().expect("the page is open"),
+        }
     }
 
     /// The nodes the reader can act on.
     pub(super) fn enabled(&self) -> BTreeSet<NodeId> {
-        let nodes = self.tree().nodes().filter(|node| node.enabled);
+        let tree = self.tree();
+        let nodes = tree.nodes().filter(|node| node.enabled);
         nodes.map(|node| node.id.clone()).collect()
     }
 

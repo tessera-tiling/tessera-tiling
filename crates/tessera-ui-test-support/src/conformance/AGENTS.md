@@ -1,7 +1,7 @@
 # crates/tessera-ui-test-support/src/conformance
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 The contracts every UI provider must meet, as functions a provider's own test calls with its instance: peer conformance, the window contract, announcement recording and the preference row table.
@@ -23,6 +23,10 @@ The contracts every UI provider must meet, as functions a provider's own test ca
 | `invariants.rs` | `LayoutInvariant`, `LayoutViolation`, `layout_violations`, `assert_layout_invariants`: the placed frames and the box checks (overlap, containment, truncation, held size, shared extent) |
 | `invariants/lists.rs` | The invariants over list rows, controls and cards: uniform list, column alignment, minimum target, status card |
 | `rows.rs` | `RowAction`, `Drive`, `PreferenceRow`, `RowInput`, `RowOutcome`: the preferences row/action table and its checks |
+| `navigation.rs` | `assert_navigation_rows_match`: realized navigation rows equal the core `navigation_rows` |
+| `reorder_hint.rs` | `assert_reorder_hint_keycaps`: reads the reorder hint key caps from a realized tree |
+| `sweep.rs` | `sweep`, `SweptPage`: every Preferences section at two widths and in two schemes |
+| `sweep/dump.rs` | Node dump of a swept page, written only when `TESSERA_NODE_DUMP_DIR` is set |
 
 ## Subdirectories
 | Directory | Purpose |

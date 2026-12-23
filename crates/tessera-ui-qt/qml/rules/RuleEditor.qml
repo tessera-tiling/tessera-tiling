@@ -364,7 +364,7 @@ FocusScope {
                 background: Rectangle {
                     radius: Translation.measureControlRadius
                     color: "transparent"
-                    border.width: Translation.measureCardBorder
+                    border.width: Translation.values.measureCardBorder
                     border.color: Qt.alpha(Kirigami.Theme.textColor, Translation.opacityOutline)
                 }
                 contentItem: ColumnLayout {
@@ -444,7 +444,7 @@ FocusScope {
             QQC2.Label {
                 objectName: "rules-needs"
                 Layout.fillWidth: true
-                Layout.margins: Translation.spacingRelated
+                Layout.margins: Translation.values.spacingRelated
                 wrapMode: Text.Wrap
                 color: Kirigami.Theme.disabledTextColor
                 text: Ui.text(Ui.part(dialog.footerNode, "reason"))
@@ -462,7 +462,7 @@ FocusScope {
             objectName: "rules-save"
             KeyNavigation.tab: appField
                 readonly property var actionNode: Ui.part(dialog.footerNode, "save")
-                Layout.margins: Translation.spacingRelated
+                Layout.margins: Translation.values.spacingRelated
                 enabled: actionNode ? actionNode.enabled : false
                 // The button Enter presses is the one the core names for the editor.
                 readonly property bool isDefault: !!actionNode && actionNode.id === dialog.node.defaultButton

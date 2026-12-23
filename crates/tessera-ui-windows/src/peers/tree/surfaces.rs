@@ -121,15 +121,20 @@ impl Painter<'_, '_> {
         } else {
             card.border_brush(ThemeBrush::CardStroke)
         };
-        let card = card
-            .background(ThemeBrush::CardBackground)
-            .corner_radius(f64::from(drawn.card.radius))
-            .content({
-                let outer = self.in_area_card.replace(node.look == Look::AreaCard);
-                let content = self.in_card_group(node);
-                self.in_area_card.set(outer);
-                content
-            });
+        // The face is translucent: a second one over it would read lighter.
+        let card = if self.on_card.get() {
+            card
+        } else {
+            card.background(ThemeBrush::CardBackground)
+        };
+        let card = card.corner_radius(f64::from(drawn.card.radius)).content({
+            let outer = self.in_area_card.replace(node.look == Look::AreaCard);
+            let under = self.on_card.replace(true);
+            let content = self.in_card_group(node);
+            self.on_card.set(under);
+            self.in_area_card.set(outer);
+            content
+        });
         if matches!(node.look, Look::CatalogCard) {
             let button = Button::new()
                 .style(ButtonStyle::Subtle)

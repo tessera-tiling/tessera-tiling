@@ -1,7 +1,7 @@
 # tessera-core
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Responsibility
 
@@ -34,7 +34,7 @@
 | `src/saved_session.rs` | Saved window sessions: `SavedSession`, `SessionEntry`, `AppKey`, `SessionName`, `RelativeRect`, capture from a `Session`, `match_windows` (`saved_session/matcher.rs`), `plan_entry` (`saved_session/planner.rs`), the `Launcher` port with `UnsupportedLauncher` (`saved_session/launcher.rs`), the `RestoreRun` progress of one restore with its 20 s per application and 60 s total timeouts (`saved_session/run.rs`), and `RestoreOutcome`/`RestoreReport`. |
 | `src/rules.rs` | Window rules and rule sets; `rules/` holds `evaluator.rs` (placement verdict, managed verdict, inventory eligibility), `float.rs` (float verdicts), `kind.rs` (window kinds, managed verdicts), `pattern.rs` and `workspace.rs`. |
 | `src/overflow.rs` | `OverflowPolicy`, `LearnedMinimum`, and the overflow functions. |
-| `src/natural_size.rs` | `NaturalSizeMemory`: the natural client size a window keeps. |
+| `src/natural_size.rs` | `NaturalSizes`: the natural client size a window keeps. |
 | `src/window_limit.rs` | Window-limit range and the windows to minimize. |
 | `src/timing.rs` | Shared runtime durations and pure retry-backoff policy. |
 | `src/mcp.rs` | MCP admission policy as pure values: modes, tool classes, token buckets, `RejectCode`. |
@@ -43,14 +43,14 @@
 | `src/workspace.rs` | `WorkspaceRef` and `WorkspaceScope`. |
 | `src/sync.rs` | Configuration folder sync as pure values: `ConfigKey`, `SyncClass`, the exhaustive `class_of`, and `is_synced` (pinning). `src/sync/snapshot.rs`: `Manifest`, `FileDigest`, `next_generation` and the completeness check. `src/sync/merge.rs`: `Clock`, `Entries`, `merge`, `Conflict`. |
 | `src/sync/folder.rs` | The `SyncFolder` port (`machines`, `read`, `publish`, `clean_stale`), `SyncFolderError`, `MANIFEST_FILE`, `is_machine_id` and the folder path check. The mechanism lives in `tessera-app` (`platform/sync_folder.rs`); the fake in `tessera-app-test-support`. |
-| `tests/*.rs` | One test binary per area (`model.rs`, `layout.rs`, `layouts.rs`, `native_commands.rs`, `native_layout.rs`, `conciliation.rs`, `geometry.rs`, `overflow.rs`, `resize.rs`, `rules.rs`), with fixtures in `tests/support/`. |
+| `tests/*.rs` | Modules by area of the test binaries `core_behavior` and `core_geometry` (`model.rs`, `layout.rs`, `layouts.rs`, `native_commands.rs`, `native_layout.rs`, `conciliation.rs`, `geometry.rs`, `overflow.rs`, `resize.rs`, `rules.rs`), with fixtures in `tests/support/`. `profiles.rs` is a binary of its own. |
 
 ## Subdirectories
 
 | Directory | Purpose |
 |---|---|
 | `src/` | Crate source: model, reducer, layouts, conciliation, rules (see `src/AGENTS.md`) |
-| `tests/` | Integration tests grouped into two test binaries (see `tests/AGENTS.md`) |
+| `tests/` | Integration tests grouped into three test binaries (see `tests/AGENTS.md`) |
 
 ## 2. Owns
 
@@ -59,18 +59,18 @@
   - `actions`: action IDs, `ShortcutAction`, `ConfigurableAction`, `MainPaneCommand`, and `CustomCommand`.
   - `backoff`: `BackoffPolicy` and `FailureStreak` state machine with time passed as a value.
   - `commands`: reducer `Command` variants, `Effect` outputs, and `apply_command`.
-  - `conciliation`: `Conciliator`, `Ledger`, `Gate`, and `Reconciliation` state machines that converge observed window state toward desired placements.
+  - `conciliation`: `LayoutConciliator`, `Ledger`, `Gate`, and `Reconciliation` state machines that converge observed window state toward desired placements.
   - `error`: `CoreError` command-layer failure enum.
-  - `geometry`: `Rect`, `Point`, `Size`, `Direction`, `CoordinateSpace`, `RationalScale`, `Rotation`, and `FrameMargins`.
+  - `geometry`: `Rect`, `Point`, `Size`, `Direction`, `CoordinateSpace`, `RationalScale`, and `Rotation`.
   - `handle`: `SessionEpoch` tokens that prevent recycled window-handle races.
   - `layout`: `LayoutId`, `BspTree`, `Placement`, `compute_layout_with_floors`, `apply_floors`, and `LayoutError`.
   - `mcp`: pure MCP admission, `Mode`, `ToolClass`, `TokenBucket` rate limiter, `Outcome`, `RejectCode`, `permits`, and `allows`.
   - `model`: `Session`, `Policy`, `LayoutSlot`, `SlotLayout`, `Area`, `ApplicationIdentity`, `IdentityField`, `RuleSelector`, `OutputId`, `WorkspaceId`, `OutputLayout`, `ArrangementMode`, `TilingScope`, and `WindowRole`.
   - `observed`: `ObservedChange`, `ObservedDelta`, `ObservedSnapshot`, `ObservedWindow`, `Window`, `WindowIntent`, `SessionIntent`, `Intent`, `ObsSeq`, `WindowModel`, `WindowMembership`, `Output`, and `Workspace`.
-  - `natural_size`: `NaturalSizeMemory` and the 500 px small-window threshold.
+  - `natural_size`: `NaturalSizes` and the 500 px small-window threshold.
   - `overflow`: `OverflowPolicy`, `LearnedMinimum`, `floors_fit`, and `holds_another`.
   - `resync`: `SessionValidity`.
-  - `rules`: `WindowRule`, `WindowRuleSet`, `WorkspaceRule`, `FloatReason`, `should_float`, `unmanaged_reason`, `WindowKind`, `WindowVerdict`, `window_verdict`, `workspace_ref_for`, `placement_verdict`, `PlacementVerdict`, `UntiledReason`, `ManageabilityFacts`, `TitleKnowledge`, `Eligibility`, and `IneligibleReason`.
+  - `rules`: `WindowRule`, `WindowRuleSet`, `WorkspaceRule`, `FloatReason`, `should_float`, `unmanaged_reason`, `WindowKind`, `WindowVerdict`, `workspace_ref_for`, `placement_verdict`, `PlacementVerdict`, `UntiledReason`, `ManageabilityFacts`, `TitleKnowledge`, `Eligibility`, and `IneligibleReason`.
   - `timing`: shared runtime durations (wake-loop `HEARTBEAT`, `POLL_INTERVAL`, decoration and relaunch settle) and pure decoration retry backoff; backend-semantic durations live in `tessera_backend::timing`.
   - `window`: window state rules over raw platform facts (application hiding, decoration restoration).
   - `shell`: the panel-plugin window check and the controller install locations.
@@ -92,8 +92,8 @@
 - **Sticky windows:** A sticky window has `WindowMembership::All`. It floats and leaves tiling, so it takes no tiling slot on any workspace. It stays visible on every workspace for focus and stacking.
 - **Allowed dependencies:**
   - Workspace: none.
-  - External: `glob-match`, `regex`, `serde`, `sha2` (SHA-256 of sync snapshot files), `strum`, `thiserror`, `jiff` (no default features: UTC formatting of a Unix second, no time-zone database), `unicode-segmentation` (UAX #29 grapheme clusters, so the `sanitize_text` cut never splits a composed emoji, a flag or a base letter with its combining mark).
-  - Dev-dependencies: `proptest`, `serde_json`.
+  - External: `glob-match`, `regex`, `serde`, `sha2` (SHA-256 of sync snapshot files), `strum`, `thiserror`, `unicode-segmentation` (UAX #29 grapheme clusters, so the `sanitize_text` cut never splits a composed emoji, a flag or a base letter with its combining mark).
+  - Dev-dependencies: `proptest`, `serde_json`, `tempfile`.
 
 ## 3. Must not
 

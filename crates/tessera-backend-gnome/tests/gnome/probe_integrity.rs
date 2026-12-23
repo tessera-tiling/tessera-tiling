@@ -229,9 +229,10 @@ fn installed_copy(contents: Option<&[u8]>) -> (tempfile::TempDir, ExtensionInteg
     (dir, ExtensionIntegrity::new(path, SHIPPED_EXTENSION_JS))
 }
 
-/// Drift check: a connected extension whose installed file differs is never available.
+/// An update of Tessera leaves the installed extension in place: while it is connected it keeps
+/// its operations, and the difference is reported.
 #[test]
-fn gnome_probe_reports_a_drifted_installed_extension_as_unverified() {
+fn a_drifted_installed_extension_keeps_its_operations_while_it_is_connected() {
     let mut drifted = SHIPPED_EXTENSION_JS.to_vec();
     *drifted.last_mut().unwrap() ^= 1;
     let (_dir, integrity) = installed_copy(Some(&drifted));
@@ -239,16 +240,19 @@ fn gnome_probe_reports_a_drifted_installed_extension_as_unverified() {
         .connect(frame_follows_handshake);
     let adapter = GnomeWaylandAdapter::with_client(client).with_integrity(integrity);
     let probe = adapter.probe();
-    assert!(!probe.is_available());
-    assert!(matches!(
-        probe.reason(),
-        Some(UnavailableReason::ExtensionIntegrity(
-            tessera_backend::registry::ExtensionIntegrityFault::Drifted { .. }
-        ))
-    ));
+    assert!(probe.is_available(), "drift degrades, it does not refuse");
+    assert_eq!(
+        probe.degraded_operations(),
+        [(BackendOperation::WindowEnumerate, DRIFTED)]
+    );
     drop(adapter);
     server.join().unwrap();
 }
+
+const DRIFTED: tessera_backend::DegradedReason =
+    tessera_backend::DegradedReason::IntegrationDrifted {
+        kind: tessera_backend::IntegrationKind::ShellExtension,
+    };
 
 #[test]
 fn gnome_probe_accepts_an_identical_installed_extension() {
@@ -256,7 +260,9 @@ fn gnome_probe_accepts_an_identical_installed_extension() {
     let (client, server) = ScriptedPeer::announcing(vec!["window_enumerate".to_owned()])
         .connect(frame_follows_handshake);
     let adapter = GnomeWaylandAdapter::with_client(client).with_integrity(integrity);
-    assert!(adapter.probe().is_available());
+    let probe = adapter.probe();
+    assert!(probe.is_available());
+    assert_eq!(probe.degraded_operations(), []);
     drop(adapter);
     server.join().unwrap();
 }

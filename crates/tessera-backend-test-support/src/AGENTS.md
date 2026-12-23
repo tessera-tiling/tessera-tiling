@@ -1,7 +1,7 @@
 # crates/tessera-backend-test-support/src
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Library root of the backend test support: clock, live-session guard, native-test runner and the contract suite.
@@ -10,10 +10,16 @@ Library root of the backend test support: clock, live-session guard, native-test
 | File | Description |
 |---|---|
 | `pointer.rs`, `ei_pointer.py` | `Pointer`: a pointer moved through KWin's EIS endpoint (libei) for the live KDE tests |
-| `lib.rs` | Declares `clock`, `contract`, `live_session`, `query_hook`, `runner` |
+| `lib.rs` | Declares `clock`, `contract`, `fake_backend`, `inspection`, `live_session`, `own_windows`, `pick`, `pointer`, `query_hook`, `runner` |
 | `clock.rs` | `FakeClock` |
 | `live_session.rs` | Tier 4 guards: `unrun_line`, `skip`, `require_profile`, `unrun`, `tool_listed`, `tool_required` |
 | `runner.rs` | `Selection`, `run_cases` for `harness = false` binaries |
+| `contract.rs` | Root of the contract suite: `ContractFixture`, `ContractCase`, `violations` (parts in `contract/`) |
+| `fake_backend.rs` | Scripted and capability-varied fake backend factories for application wiring tests |
+| `inspection.rs` | `FailingInspectionFacet`: an inspection facet that fails every read |
+| `own_windows.rs` | `OwnWindows`: windows a live macOS test opens for itself, so it uses no application of the user |
+| `pick.rs` | `picks`: the pick events a session reports |
+| `query_hook.rs` | `QueryHook`: injected delay, failure, panic and call counting for query ports |
 
 ## Subdirectories
 | Directory | Purpose |

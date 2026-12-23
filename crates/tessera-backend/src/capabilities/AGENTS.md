@@ -1,7 +1,7 @@
 # crates/tessera-backend/src/capabilities
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Capability declarations, one per atomic operation. A capability report always derives from an `OperationSet`, so an adapter cannot advertise an operation it does not serve.
@@ -11,6 +11,7 @@ Capability declarations, one per atomic operation. A capability report always de
 |---|---|
 | `../capabilities.rs` | Module docs, `OutputEnumerationGate`, `output_enumeration_gate`, `has_logical_outputs` |
 | `operation.rs` | `BackendOperation`, `TILING_REQUIRED`, `SupportProfile`, the `OperationSet` bitset |
+| `facts.rs` | `WindowFact` and `WindowFactSet`: the window state facts an adapter promises to report as known |
 | `report.rs` | `Availability`, `AvailabilityReason`, `OperationCapability`, `CapabilityReport`, `validate_required_operations` |
 
 ## For AI Agents

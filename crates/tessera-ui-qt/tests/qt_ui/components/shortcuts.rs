@@ -57,6 +57,7 @@ crate::support::qt_tests! {
         }
         assert!(keys.contains(&"conflicts".to_owned()), "{keys:?}");
         let y = |key: &str| open.text(&format!("shortcuts-group-{key}"), "y");
+        support::until(|| keys.iter().all(|key| y(key) == y(&keys[0])));
         for key in &keys {
             assert_eq!(y(key), y(&keys[0]), "tab {key} is on another line");
         }

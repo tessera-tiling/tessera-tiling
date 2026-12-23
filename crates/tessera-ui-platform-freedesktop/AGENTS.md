@@ -1,7 +1,7 @@
 # tessera-ui-platform-freedesktop
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Responsibility
 
@@ -18,7 +18,7 @@
 |`src/tray/menu.rs`|Maps the neutral menu model onto dbusmenu entries.|
 |`src/tray/pixmap.rs`|ARGB32 icon pixmaps and PNG layout thumbnails.|
 |`src/tray/gnome.rs`, `src/tray/gnome/{model,wire}.rs`|Tray provider for the panel indicator that the GNOME Shell extension draws, over the `tessera_ui::tray::ShellIndicatorChannel` port; the indicator model and limits (`model`), and the wire items of its menu (`wire`).|
-|`src/notification.rs`, `src/notification/`|`SystemNotificationBackend` over `org.freedesktop.Notifications`, capability probing, markup escaping; `DeliveryBreaker` in `notification/breaker.rs`.|
+|`src/notification.rs`, `src/notification/`|`SystemNotificationBackend` over `org.freedesktop.Notifications`, capability probing, markup escaping; `DeliveryBreaker` in `notification/breaker.rs`; a notice with buttons and the wait for its answer in `notification/answer.rs`.|
 |`src/autostart.rs`, `src/autostart/provider.rs`|`XdgSystemdAutostart`: the XDG entry and the systemd user unit enabled and disabled as one.|
 |`src/autostart/entry.rs`, `src/autostart/provider.rs`|FreeDesktop autostart policy: who owns a command line, the state, the edit the entry gets.|
 |`src/autostart/entry.rs`|The XDG autostart entry and the application-menu entry copy.|
@@ -30,15 +30,16 @@
 |`src/translation.rs`|The icon-theme names that convert the drawn values of `tessera-ui`.|
 | `tests/autostart_contract.rs`, `tests/tray_peer.rs`, `tests/peer_factory.rs` | Port contract tests that need no session bus. |
 | `tests/smoke_tray.rs` | Live StatusNotifierWatcher and bus resilience tests (ignored; isolated D-Bus harness). |
+|`Cargo.toml`|Manifest; every dependency is Linux only.|
 
 ## Owns
 
 - `src/tray.rs` and `src/tray/{item,menu,pixmap,provider}.rs`: `SniTrayBackend` and `sni_tray_provider()` implementing `tessera_ui::tray::NativeTrayBackend` over D-Bus `StatusNotifierItem` (`ksni`): the published item, the dbusmenu mapping of the tray tree (order, groups, shortcut hints and attention come from the tree; the item is `NeedsAttention` while the root carries a reason), ARGB pixmap conversion, PNG layout thumbnails, and Flatpak sandbox detection (`running_in_flatpak_sandbox`). Only the backend, the provider and the sandbox probe are exported. `SniTrayBackend` and `SystemNotificationBackend` are also the tray and notifier peers that the GTK, Adwaita and Qt factories return for `tray_menu` and `notification` nodes.
 - `FreedesktopTrayHost` (`src/tray.rs`): the one `tessera_ui::TrayHost` of a Linux session (the offered panel indicator first, then the StatusNotifierItem tray, and the system notification). The GTK and Qt runtimes and the headless runtime of `tessera-app` hold one and forward their `TrayHost` to it.
-- `src/notification.rs`: `SystemNotificationBackend` implementing `tessera_ui::notification::NativeNotificationBackend` over `org.freedesktop.Notifications` (`notify-rust`), posting the card the notification tree declares (summary, body, icon symbol) and taking the display time from the drawn values; server capability probing (`body-markup`), markup escaping, and the `DeliveryBreaker` that stops a delivery from blocking on a silent bus server.
+- `src/notification.rs`: `SystemNotificationBackend` implementing `tessera_ui::notification::NativeNotificationBackend` over `org.freedesktop.Notifications` (`notify-rust`), posting the card the notification tree declares (summary, body, icon symbol) and taking the display time from the drawn values; server capability probing (`body-markup`), markup escaping, and the `DeliveryBreaker` that stops a delivery from blocking on a silent bus server. A notice with buttons goes through `notification/answer.rs` (`dbus`): only the server that answered `Notify`, and that the bus names as the owner of the service, can start its action or close it, and the wait ends when that server loses the bus name. The questions about the capabilities and the name of the server use the same check. The bus is not trusted: never read an answer without its sender.
 - `src/autostart.rs` and `src/autostart/{provider,entry,systemd}.rs`: `XdgSystemdAutostart` implementing `tessera_ui::autostart::AutostartProvider`, XDG autostart `.desktop` entry management, `systemctl --user` unit control (`ServiceManager`, `Systemctl`), and `ServiceError`.
 - `src/desktop_entry.rs` and `src/atomic_write.rs`: `[Desktop Entry]` parsing (`DesktopEntry`, `DesktopEntryError`) and crash-safe temp-file-and-rename persistence (`write_atomically`).
-- Exclusive dependency boundary: this crate is the only workspace member allowed to depend on `ksni` and `notify-rust`.
+- Exclusive dependency boundary: this crate is the only workspace member allowed to depend on `ksni`, `notify-rust` and `dbus`.
 
 ## Subdirectories
 
@@ -77,7 +78,7 @@ Obeys `tessera-ui` (`AGENTS.md`, *UI rules for `tessera-ui` and `tessera-ui-*`*)
 ## Allowed dependencies
 
 - Workspace: `tessera-core`, `tessera-i18n`, `tessera-ui`, `tessera-settings`; dev only: `tessera-ui-test-support`, `tessera-ui-linux-test-support` (`freedesktop::FakeServiceManager`, `SHIPPED`)
-- External (tray and notifications, only here): `ksni`, `notify-rust`
+- External (tray and notifications, only here): `ksni`, `notify-rust`, `dbus`
 - External: `png`, `serde`, `serde_json`, `tempfile`, `thiserror`, `futures-lite`, `zbus`
 
 ## Testing and focal commands
@@ -92,7 +93,7 @@ Obeys `tessera-ui` (`AGENTS.md`, *UI rules for `tessera-ui` and `tessera-ui-*`*)
 
 ## Known deviations
 
-- Delete source-scanning, constant-echo, and duplicate locale label tests in `src/notification.rs`, `src/tray/`, `tests/autostart_contract.rs`, and `tests/tray_resilience.rs`.
+- Delete source-scanning, constant-echo, and duplicate locale label tests in `src/notification.rs`, `src/tray/`, `tests/autostart_contract.rs`, and `tests/smoke_tray/resilience.rs`.
 
 ## Manual Notes
 

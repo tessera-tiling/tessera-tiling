@@ -22,7 +22,7 @@ The crate charter (`crates/tessera-ui/AGENTS.md`) applies: pure data and rules, 
 - A new numeric control needs its range in `bounds.rs` and a `ControlId` entry.
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-ui --lib preferences::edit`; `cargo nextest run --locked -p tessera-ui --test control_plan --test config_key_bounds`.
+`cargo nextest run --locked -p tessera-ui --lib preferences::edit`; `cargo nextest run --locked -p tessera-ui -E '(binary(=ui_c) and test(/^control_plan::/)) or (binary(=ui_c) and test(/^config_key_bounds::/))'`.
 
 ## Dependencies
 

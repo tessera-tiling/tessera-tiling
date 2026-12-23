@@ -7,7 +7,17 @@ use std::process::Command;
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn drag_returns_to_cell_and_drop_over_window_swaps_cells() {
-    if !common::test_env::require_profile("windows_drag_retile_live", &["windows"]) {
+    run("windows_drag_retile_live", "drag");
+}
+
+#[test]
+#[ignore = "private Windows desktop"]
+fn put_windows_back_live() {
+    run("put_windows_back_live", "restore");
+}
+
+fn run(test: &'static str, mode: &str) {
+    if !common::test_env::require_profile(test, &["windows"]) {
         return;
     }
     let dir = tempfile::tempdir().unwrap();
@@ -18,6 +28,7 @@ fn drag_returns_to_cell_and_drop_over_window_swaps_cells() {
         .arg(&script)
         .arg(env!("CARGO_BIN_EXE_tessera"))
         .arg(dir.path())
+        .arg(mode)
         .output()
         .expect("PowerShell");
     println!("{}", String::from_utf8_lossy(&output.stdout));
@@ -33,7 +44,7 @@ const SCRIPT: &str = r#"
 param($App, $Dir, $Fixture)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms
-if ($Fixture) {
+if ($Fixture -notin @("drag","restore")) {
     $form = New-Object System.Windows.Forms.Form
     $form.Text = $Fixture
     $form.Width = 500; $form.Height = 400
@@ -87,7 +98,8 @@ function Drag($handle, $from, $to, $cell) {
 }
 $children = @(); $daemon = $null
 try {
-    foreach ($title in @('tessera-retile-a','tessera-retile-b')) {
+    $titles = @("putback-$PID-a","putback-$PID-b")
+    foreach ($title in $titles) {
         $children += Start-Process powershell.exe -PassThru -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File',('"'+$PSCommandPath+'"'),'unused','unused',$title) -RedirectStandardOutput (Join-Path $Dir "$title.out") -RedirectStandardError (Join-Path $Dir "$title.err")
     }
     $deadline = [DateTime]::UtcNow.AddSeconds(20)
@@ -101,6 +113,37 @@ try {
     $env:APPDATA = Join-Path $Dir 'config'; $env:LOCALAPPDATA = Join-Path $Dir 'local'
     New-Item -ItemType Directory -Force -Path (Join-Path $env:APPDATA 'tessera') | Out-Null
     Set-Content (Join-Path $env:APPDATA 'tessera\tessera.yml') "tiling-enabled: true`nmouse-swaps-windows: true`nfloat-small-windows: false"
+    if ($Fixture -eq 'restore') {
+        $env:XDG_CONFIG_HOME = $env:APPDATA
+        $yaml = "tiling-enabled: true`nfloat-small-windows: false`nfloating-is-blacklist: false`nfloating:`n  - id: '*'`n    window-titles:`n      - '^putback-$PID-[ab]$'"
+        Set-Content (Join-Path $env:APPDATA 'tessera\tessera.yml') $yaml
+        $firstA = Frame $a
+        $firstB = Frame $b
+        function Wait-Position($back) {
+            $limit = [DateTime]::UtcNow.AddSeconds(25)
+            while ((((Frame $a) -join ',') -eq ($firstA -join ',')) -ne $back -or (((Frame $b) -join ',') -eq ($firstB -join ',')) -ne $back) {
+                if ([DateTime]::UtcNow -gt $limit) { throw "Window position timeout: $back" }
+                Start-Sleep -Milliseconds 100
+            }
+        }
+        foreach ($round in 1,2) {
+            $daemon = Start-Process $App -ArgumentList '--autostart','--tiling-enabled' -PassThru
+            Wait-Position $false
+            Start-Sleep -Seconds 2
+            if ($daemon.HasExited) { throw 'controller exited' }
+            & $App do restore-window-positions
+            Wait-Position $true
+            if ($round -eq 1) {
+                & $App do enable-tiling
+                Wait-Position $false
+                Start-Sleep -Seconds 2
+                $daemon.Kill()
+                $daemon.WaitForExit()
+                $daemon = $null
+            }
+        }
+        exit
+    }
     $daemon = Start-Process $App -ArgumentList '--autostart','--tiling-enabled','--log' -PassThru -RedirectStandardOutput (Join-Path $Dir 'app.out') -RedirectStandardError (Join-Path $Dir 'app.err')
     $deadline = [DateTime]::UtcNow.AddSeconds(30); $stable = 0; $previousA = $null; $previousB = $null
     do {

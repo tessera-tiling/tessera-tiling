@@ -51,20 +51,14 @@ pub(super) fn assert_gallery_bounds(
         );
     }
     for (part, width) in [("layouts-gallery", gallery), ("layouts-detail", detail)] {
-        let end = open.number(part, "x") + width;
+        let end = open.corner(part)[0] - open.corner("layouts-split")[0] + width;
         assert!(
             end <= split + 0.5,
             "{what}: {part} ends at {end}, the split is {split} wide"
         );
     }
-    let (list_x, list_y) = (
-        open.number("layouts-gallery", "x"),
-        open.number("layouts-gallery", "y"),
-    );
-    let (card_x, card_y) = (
-        open.number("layouts-detail", "x"),
-        open.number("layouts-detail", "y"),
-    );
+    let [list_x, list_y] = open.corner("layouts-gallery");
+    let [card_x, card_y] = open.corner("layouts-detail");
     // The arrangement is the core's (`split_cells`): the card stands in the cell the core gives
     // it and no column outgrows the width it caps them to.
     let cells = split_cells(compact);
@@ -74,7 +68,7 @@ pub(super) fn assert_gallery_bounds(
         "{what}: the card is beside the list as the core says ({list_x},{list_y} then {card_x},{card_y})"
     );
     assert_eq!(
-        card_y > list_y,
+        card_y > list_y + 0.5,
         cells.detail.row > cells.gallery.row,
         "{what}: the card is under the list as the core says ({list_x},{list_y} then {card_x},{card_y})"
     );
@@ -165,7 +159,8 @@ fn assert_probe_inside(width: u32, compact: bool, what: &str) {
             "import QtQuick\nimport QtQuick.Controls as QQC2\nimport app.tesseratiling.tessera\n\
              QQC2.ApplicationWindow {{\n width: {width}\n height: 900\n visible: true\n \
              property bool compact: {compact}\n \
-             LayoutGalleryPanel {{ objectName: \"panel\"; anchors.fill: parent; anchors.leftMargin: compact ? 0 : Translation.measureSidebarWidth }}\n}}\n"
+             LayoutGalleryPanel {{ id: shown; objectName: \"panel\"; x: compact ? 0 : Translation.values.measureSidebarWidth; height: parent.height; width: Math.min(parent.width - x, Translation.values.measurePageColumnMaxWidth + 2 * Translation.values.spacingPage) }}\n \
+             PanelLayout {{ panel: shown; compact: {compact} }}\n}}\n"
         ),
     );
     let open = OpenWindow::builder()
@@ -188,7 +183,8 @@ crate::support::qt_tests! {
                 "GalleryWarningProbe.qml",
                 "import QtQuick\nimport QtQuick.Controls as QQC2\nimport app.tesseratiling.tessera\n\
                  QQC2.ApplicationWindow {\n width: 800\n height: 900\n visible: true\n \
-                 LayoutGalleryPanel { objectName: \"panel\"; anchors.fill: parent }\n}\n",
+                 LayoutGalleryPanel { id: shown; objectName: \"panel\"; anchors.fill: parent }\n \
+                 PanelLayout { panel: shown; compact: false }\n}\n",
             );
             OpenWindow::builder().model(gallery_model()).open_at(&probe.url)
         });
@@ -239,7 +235,9 @@ crate::support::qt_tests! {
         let gallery_width = open.number("layouts-gallery", "width");
         let core_split = tessera_ui::toolkit::layout::split_cells(false);
         let split_width = open.number("layouts-split", "width");
-        let split_gap = open.number("layouts-split", "columnSpacing");
+        let split_gap = open.corner("layouts-detail")[0]
+            - open.corner("layouts-gallery")[0]
+            - gallery_width;
         let core_max_width =
             f64::from(core_split.max_width.expect("wide split has a core column cap"));
         let expected_width =
@@ -252,16 +250,18 @@ crate::support::qt_tests! {
             (split_width - split_gap - gallery_width - detail_width).abs() <= 0.5,
             "960x780: snapped columns are {gallery_width} px and {detail_width} px, with a {split_gap} px gap in a {split_width} px split"
         );
-        // The detail's height follows the font metrics of the machine (543 px on a KDE desktop,
-        // 528 px in the trixie container), so no number is pinned. The core's split stretches the
-        // cycle and the card to the taller of the two: the card is exactly as tall as the taller
-        // of its own content and the list's.
-        let content_height = open
-            .number("layouts-detail", "implicitHeight")
-            .max(open.number("layouts-gallery", "implicitHeight"));
+        // The split stretches the cycle and the card to the taller of the two, here the card: it
+        // ends one drawn padding under its last part.
+        let bottom = |name: &str| open.corner(name)[1] + open.number(name, "height");
+        let under = bottom("layouts-detail") - bottom("layout-detail-actions");
+        let pad = f64::from(
+            tessera_ui::toolkit::drawn::DrawnValues::DEFAULT
+                .layouts
+                .detail_padding,
+        );
         assert!(
-            (detail_height - content_height).abs() <= 0.5,
-            "960x780: detail is {detail_height} px tall, the taller of its content and the list is {content_height} px"
+            (0.0..=pad + 1.0).contains(&under),
+            "960x780: {under} px under the last part of a detail {detail_height} px tall, padded by {pad}"
         );
     }
 
@@ -288,7 +288,8 @@ crate::support::qt_tests! {
                     "import QtQuick\nimport QtQuick.Controls as QQC2\nimport app.tesseratiling.tessera\n\
                      QQC2.ApplicationWindow {{\n width: {width}\n height: 900\n visible: true\n \
                      property bool compact: {compact}\n \
-                     LayoutGalleryPanel {{ objectName: \"panel\"; anchors.fill: parent; anchors.leftMargin: compact ? 0 : Translation.measureSidebarWidth }}\n}}\n"
+                     LayoutGalleryPanel {{ id: shown; objectName: \"panel\"; x: compact ? 0 : Translation.values.measureSidebarWidth; height: parent.height; width: Math.min(parent.width - x, Translation.values.measurePageColumnMaxWidth + 2 * Translation.values.spacingPage) }}\n \
+             PanelLayout {{ panel: shown; compact: {compact} }}\n}}\n"
                 ),
             );
             let open = OpenWindow::builder()

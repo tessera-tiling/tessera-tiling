@@ -193,9 +193,15 @@ fn set_rules(session: &mut App, rules: RuleFields) -> Result<Option<Announcement
             tessera_settings::limits::small_window_size(threshold);
     }
     session.store.config.float_small_windows = rules.small_window_threshold.is_some();
+    let size_changed = prev_config.float_small_windows != session.store.config.float_small_windows
+        || prev_config.small_window_size != session.store.config.small_window_size;
     session.store.save_or_restore(prev_config)?;
     if floating_changed {
         release_all_deferred(session);
+    }
+    if size_changed {
+        session.observe_backend()?;
+        session.retile_all(RelayoutCause::Preferences)?;
     }
     Ok(None)
 }

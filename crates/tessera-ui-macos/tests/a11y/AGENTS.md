@@ -1,7 +1,7 @@
 # crates/tessera-ui-macos/tests/a11y
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Accessibility checks of the Preferences window.
@@ -15,6 +15,7 @@ Accessibility checks of the Preferences window.
 | `permission_description_fits.rs` | The permission description wraps inside the page. |
 | `permission_pill_announces.rs` | The status line announces state changes to VoiceOver. |
 | `radio_group_ax.rs` | Rules/Agents radios form one radio group. |
+| `sidebar_no_focus_ring.rs` | The focused sidebar draws no ring around the list; a focused button still does. |
 
 ## For AI Agents
 

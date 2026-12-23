@@ -70,13 +70,17 @@ pub(super) fn rearrange(
 ) -> Result<Vec<Effect>, CoreError> {
     let crowded = judged_output(state, on).filter(|own| !floors_fit(state, *own));
     let mut target = change(state)?;
+    let mut kept = None;
     if let Target::InScope(outputs) = &mut target
         && let Some(own) = crowded
         && !floors_fit(state, own)
     {
         outputs.retain(|output| *output != own);
+        kept = Some(Effect::KeepCrowded { output: own });
     }
-    target_effects(state, target, on, false)
+    let mut effects = target_effects(state, target, on, false)?;
+    effects.extend(kept);
+    Ok(effects)
 }
 
 /// Effects for a [`Target`], optionally announcing the layout HUD.
@@ -158,5 +162,29 @@ pub(super) fn wrap_step(index: usize, len: usize, forward: bool) -> usize {
         (index + 1) % len
     } else {
         (index + len - 1) % len
+    }
+}
+
+/// The physical monitor survives even when all monitors share one layout slot.
+#[derive(Clone, Copy)]
+pub(super) struct CommandTarget {
+    pub(super) output: Option<OutputId>,
+}
+
+impl CommandTarget {
+    pub(super) fn resolve(state: &Session, explicit: Option<OutputId>) -> Result<Self, CoreError> {
+        if let Some(output) = explicit
+            && state.output(output).is_none()
+        {
+            return Err(CoreError::UnknownOutput(output));
+        }
+        Ok(Self {
+            output: explicit.or_else(|| state.command_output()),
+        })
+    }
+
+    pub(super) fn excluded(self, state: &Session) -> Option<Vec<Effect>> {
+        self.output
+            .and_then(|output| leave_if_excluded(state, output))
     }
 }

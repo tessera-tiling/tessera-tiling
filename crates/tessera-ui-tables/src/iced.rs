@@ -27,92 +27,15 @@ impl TranslationTable for IcedTable {
 
     fn metric(&self, name: Measure) -> u32 {
         match name {
-            // The title bar is 34px: the 30px header row and 4px under it, so the sidebar and
-            // the page start below the bar.
             Measure::HeaderGap => 4,
-            // No narrow range width upstream; keep the 96px narrow-column
-            // slider target so the control fits beside the row label in compact layouts.
             Measure::SliderNarrowWidth => 96,
-            // 16px × 1.45 inherited line-height + the heading's 8px bottom margin, rounded up.
             Measure::GroupTitleBand => 32,
-            // a navigation item has a 34px minimum; its inherited line box plus padding is smaller.
-            Measure::NavRowHeight => 34,
-            // Shared window icon dimensions are 18px square.
+            Measure::NavRowHeight | Measure::TitlebarHeight => 34,
             Measure::NavIconSize => 18,
-            // 16px × 1.45 line-height + 10px padding + 2px border, rounded up.
             Measure::SearchHeight => 36,
-            // The iced minimum titlebar height is 34px.
-            Measure::TitlebarHeight => 34,
-            // The search matches display is capped at 8 rows.
             Measure::SearchResultRows => 8,
-            // Wide page cap 760 px less 28 px side padding: 704.
-            Measure::PageColumnMaxWidth => 704,
-            // The colour swatch: a small well at the end of its row.
-            Measure::SwatchWidth => 50,
-            Measure::MinRowHeight
-            | Measure::DescribedRowHeight
-            | Measure::SingleRowHeight
-            | Measure::AppTileSize
-            | Measure::RuleRowMinHeight
-            | Measure::MinTextWidth
-            | Measure::RowTextCompressionResistance
-            | Measure::ButtonCompressionResistance
-            | Measure::SidebarWidth
-            | Measure::FooterHeight
-            | Measure::ValueWidth
-            | Measure::NumberBoxWidth
-            | Measure::SliderWidth
-            | Measure::SliderPreferredWidth
-            | Measure::PopupMaxWidth
-            | Measure::FormDialogWidth
-            | Measure::FormDialogMinHeight
-            | Measure::WideDialogWidth
-            | Measure::CompactInset
-            | Measure::CardRadius
-            | Measure::CardBorder
-            | Measure::CardMinWidth
-            | Measure::BrandMarkSize
-            | Measure::IdentityCardMinHeight
-            | Measure::LicenseSummaryMinHeight
-            | Measure::SearchPopupExtra
-            | Measure::NavLabelChars
-            | Measure::SearchLabelChars
-            | Measure::SearchPlaceChars
-            | Measure::SearchEntryChars
-            | Measure::DescriptionChars
-            | Measure::RowDescriptionChars
-            | Measure::StateTextChars
-            | Measure::PageFadeMillis
-            | Measure::HudFadeStepMillis
-            | Measure::RowHeight
-            | Measure::CharPx
-            | Measure::AreaCardMinWidth
-            | Measure::MonitorNameMinWidth
-            | Measure::MinTarget
-            | Measure::Hairline
-            | Measure::ParagraphMaxWidth
-            | Measure::BannerBar
-            | Measure::DropLine
-            | Measure::IconSide
-            | Measure::StatusItemSide
-            | Measure::ToastMaxWidth
-            | Measure::ControlHeight
-            | Measure::SidebarMaxPercent
-            | Measure::FormLabelPercent
-            | Measure::HeadingTitleMaxPercent
-            | Measure::MarkRadiusPercent
-            | Measure::RadioTitleInset
-            | Measure::SidebarRowInset
-            | Measure::SidebarInset
-            | Measure::SidebarIconGap
-            | Measure::EntryMinWidth
-            | Measure::FilterFieldMinWidth
-            | Measure::SelectorWidth
-            | Measure::GalleryCardMinWidth
-            | Measure::AgentCommandMinWidth
-            | Measure::IntroChars => {
-                DesignValues::metric(name).expect("all remaining measures are product values")
-            }
+            Measure::RadioTitleInset => 25,
+            _ => DesignValues::metric(name).expect("remaining measures are core-owned"),
         }
     }
 

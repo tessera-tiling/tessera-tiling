@@ -8,11 +8,11 @@ impl DrawnValues {
     pub(super) const WINDOWS: Self = {
         const RADIUS: u32 = 4; // --r-ctl, --r-list
         let base = Self::DEFAULT;
-        // .window: --r-list: 4px, --row-pad: 14px 16px, --card: #fbfbfb / #2b2b2b
+        // .window: --r-list: 4px, --row-pad: 10px 12px, --card: #fbfbfb / #2b2b2b
         let card = CardValues {
             radius: RADIUS,
-            padding_block: 14,
-            padding_inline: 16,
+            padding_block: 10,
+            padding_inline: 12,
             fill: CardFill {
                 light: ColorSpec::role(Color::Card),
                 dark: ColorSpec::role(Color::Card),

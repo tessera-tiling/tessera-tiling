@@ -5,12 +5,7 @@ use super::*;
 
 /// Asynchronous events emitted by the extension to notify state changes.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(
-    deny_unknown_fields,
-    tag = "event",
-    content = "payload",
-    rename_all = "snake_case"
-)]
+#[serde(tag = "event", content = "payload", rename_all = "snake_case")]
 pub enum GnomeEvent {
     WindowAppeared {
         seq: u64,

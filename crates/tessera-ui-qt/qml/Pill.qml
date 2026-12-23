@@ -16,9 +16,9 @@ Rectangle {
     Layout.alignment: Qt.AlignVCenter
     radius: Translation.measureControlRadius
     color: "transparent"
-    border.width: Translation.measureCardBorder
+    border.width: Translation.values.measureCardBorder
     border.color: Qt.alpha(tone, Translation.opacityDescription)
-    implicitWidth: label.implicitWidth + Translation.spacingRelated
+    implicitWidth: label.implicitWidth + Translation.values.spacingRelated
     implicitHeight: label.implicitHeight
     Accessible.ignored: true
 

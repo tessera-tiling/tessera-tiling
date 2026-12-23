@@ -14,6 +14,7 @@ use tessera_core::{PhysicalSize, PhysicalUnknown};
 fn monitor(id: u64, left: i32, dpi: u32, size_mm: Option<(u32, u32)>) -> MonitorInfoRecord {
     let scaled = |pixels: i32| pixels * i32::try_from(dpi).unwrap() / 96;
     MonitorInfoRecord {
+        identity: None,
         monitor_id: id,
         name: format!(r"\\.\DISPLAY{id}"),
         friendly_name: None,

@@ -40,24 +40,19 @@ impl WinUiAdapter {
             let key = windows_reference::IReference::from(key);
             let value: IInspectable = match value {
                 ResourceValue::Color(value) => solid_color_brush(*value)?.into(),
-                ResourceValue::Thickness(value) => {
-                    windows_reference::IReference::from(native::Thickness {
-                        left: value.left,
-                        top: value.top,
-                        right: value.right,
-                        bottom: value.bottom,
-                    })
-                    .into()
-                }
-                ResourceValue::CornerRadius(value) => {
-                    windows_reference::IReference::from(native::CornerRadius {
-                        top_left: value.top_left,
-                        top_right: value.top_right,
-                        bottom_right: value.bottom_right,
-                        bottom_left: value.bottom_left,
-                    })
-                    .into()
-                }
+                ResourceValue::Thickness(value) => xaml_struct(
+                    "Thickness",
+                    [value.left, value.top, value.right, value.bottom],
+                )?,
+                ResourceValue::CornerRadius(value) => xaml_struct(
+                    "CornerRadius",
+                    [
+                        value.top_left,
+                        value.top_right,
+                        value.bottom_right,
+                        value.bottom_left,
+                    ],
+                )?,
             };
             map.Insert(&key, &value)?;
         }
@@ -175,4 +170,17 @@ fn button_style_resource(style: ButtonStyle) -> &'static str {
         ButtonStyle::Subtle => "SubtleButtonStyle",
         ButtonStyle::TextLink => "TextBlockButtonStyle",
     }
+}
+
+// Tessera patch: a struct for a resource dictionary, boxed by XAML. A control reads a box of our own as zero.
+fn xaml_struct(name: &str, [a, b, c, d]: [f64; 4]) -> Result<IInspectable, WinUiError> {
+    let xaml = format!(
+        "<ResourceDictionary xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' \
+         xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'>\
+         <{name} x:Key='value'>{a},{b},{c},{d}</{name}></ResourceDictionary>"
+    );
+    let resources =
+        native::XamlReader::Load(&xaml)?.cast::<IMap<IInspectable, IInspectable>>()?;
+    let key = windows_reference::IReference::from("value");
+    Ok(resources.Lookup(&key)?)
 }

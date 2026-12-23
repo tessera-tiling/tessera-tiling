@@ -46,7 +46,7 @@ Canvas {
     onDarkChanged: requestPaint()
     onDrawnChanged: requestPaint()
 
-    Component.onCompleted: Ui.host = QQC2.ApplicationWindow.window
+    Component.onCompleted: Ui.host = QQC2.ApplicationWindow.window ?? Ui.host
 
     // A rounded rectangle of the radius the core declares, the window of the picture.
     function frame(ctx, x, y, w, h, r) {

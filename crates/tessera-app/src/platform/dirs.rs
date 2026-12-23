@@ -200,6 +200,14 @@ impl PlatformDirs {
             .map(|dir| dir.join("sync"))
             .ok_or(PlatformDirError::Unsupported("state"))
     }
+    pub fn monitor_arrangements(&self) -> Option<PathBuf> {
+        self.state
+            .as_ref()
+            .map(|dir| dir.join("monitor-arrangements.json"))
+    }
+    pub fn first_frames(&self) -> Option<PathBuf> {
+        self.state.as_ref().map(|dir| dir.join("first-frames.json"))
+    }
     /// The folder of saved window sessions, one file per session, beside the state file.
     pub fn sessions_dir(&self) -> Result<PathBuf, PlatformDirError> {
         self.state

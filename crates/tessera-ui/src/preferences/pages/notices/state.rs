@@ -12,7 +12,11 @@ use std::collections::BTreeMap;
 
 use super::{Failure, failure_band, layout_suggestion_band, toast};
 use crate::preferences::edit::Edit;
-use crate::preferences::{ChangeFailure, PreferencesChange, SessionTerms, preference_control_id};
+use crate::preferences::pages::unsaved::TakenBack;
+use crate::preferences::window_controller::values::{asked_over, same_target};
+use crate::preferences::{
+    ChangeFailure, PreferencesChange, PreferencesModel, SessionTerms, preference_control_id,
+};
 use crate::toolkit::component::{Level, Live, NodeKind, TextArg, TextRef, TreeNode};
 use crate::toolkit::id::NodeId;
 use crate::toolkit::layout::LayoutSpec;
@@ -22,9 +26,10 @@ use crate::toolkit::layout::LayoutSpec;
 pub enum NoticesRequest {
     /// Open the permissions page: the refused change waits on a permission.
     OpenPermissions,
-    /// Send the change through the window's own `OnChange`: a refused change again, or the
-    /// answer to the layout suggestion; its result reaches [`NoticesState::record`] like any other.
-    Resend(PreferencesChange),
+    /// Send the changes through the window's own `OnChange`: what was not taken again, or the
+    /// answer to the layout suggestion; each result reaches [`NoticesState::record`] like any
+    /// other.
+    Resend(Vec<PreferencesChange>),
 }
 
 /// A change the session did not take, and the control it belongs to.
@@ -40,19 +45,19 @@ pub struct NoticesState {
     saved_toast: bool,
     permissions_page: bool,
     /// The toast on the window, with the number that keys it: each toast is a new node.
-    floating: Option<(u64, Level, TextRef)>,
+    floating: Option<(u64, Level, TextRef, bool)>,
     toasts: u64,
     /// Why the edit of each refused control is not applied, by the control id.
     pending: BTreeMap<tessera_i18n::Message, ChangeFailure>,
     /// The last refused change, sent again by the band's button.
     retry: Option<Kept>,
-    /// The last change the configuration could not write, with the session's message; it stays,
-    /// with its retry, until that same control is saved.
-    write_failure: Option<(Kept, String)>,
+    /// The changes the configuration could not write, the last one last, with the session's
+    /// message. Each stays, with its retry, until its setting is answered or changes elsewhere.
+    write_failures: Vec<(PreferencesChange, String)>,
     /// Whether the refused change in `retry` waits on a permission the user has not granted.
     waits_on_permission: bool,
-    /// The change the band's button asked to send again, until its result is recorded.
-    resending: Option<PreferencesChange>,
+    /// The changes the band's button asked to send again, until their results are recorded.
+    resending: Vec<PreferencesChange>,
     announcement: Option<TextRef>,
     /// The number that keys the voice: each thing said is a new node, so a repeat is told.
     said: u64,
@@ -82,9 +87,9 @@ impl NoticesState {
             toasts: 0,
             pending: BTreeMap::new(),
             retry: None,
-            write_failure: None,
+            write_failures: Vec::new(),
             waits_on_permission: false,
-            resending: None,
+            resending: Vec::new(),
             announcement: None,
             said: 0,
             restart_pending: false,
@@ -117,7 +122,9 @@ impl NoticesState {
         self.restart_pending |=
             outcome.is_ok() && matches!(change, PreferencesChange::SetUiStyle(_));
         let control = preference_control_id(change, terms);
-        let resent = self.resending.take_if(|sent| sent == change).is_some();
+        let resending = self.resending.len();
+        self.resending.retain(|sent| sent != change);
+        let resent = self.resending.len() < resending;
         self.announcement = resent.then(|| {
             TextRef::new(if outcome.is_ok() {
                 tessera_i18n::ids::UI_FEEDBACK_RETRY_SAVED
@@ -142,8 +149,7 @@ impl NoticesState {
     /// written: a change of another control may write nothing at all.
     fn saved(&mut self, saved: &Kept) {
         self.pending.remove(&saved.control);
-        self.write_failure
-            .take_if(|(kept, _)| kept.control == saved.control);
+        self.forget(&saved.change);
         self.retry.take_if(|kept| kept.control == saved.control);
         // A command (the test notice, a folder, a relaunch) saves nothing to say so of, and a
         // change the page answers with its own toast has that one to say it.
@@ -163,24 +169,77 @@ impl NoticesState {
     /// the failure is new to the reader.
     fn not_saved(&mut self, kept: Kept, message: &str) {
         let toast_id = kept.change.not_saved_toast_id();
-        let news = self
-            .write_failure
-            .as_ref()
-            .is_none_or(|(old, old_message)| {
-                old_message != message || old.change.not_saved_toast_id() != toast_id
-            });
+        let news = self.write_failures.last().is_none_or(|(old, old_message)| {
+            old_message != message || old.not_saved_toast_id() != toast_id
+        });
         if news {
             self.float(Level::Failure, toast_id);
+        } else if self.announcement.is_none() {
+            self.announce(TextRef::new(toast_id));
         }
-        self.write_failure = Some((kept, message.to_owned()));
+        self.forget(&kept.change);
+        self.write_failures.push((kept.change, message.to_owned()));
+    }
+
+    /// The setting of `change` has a newer answer than the write that failed.
+    fn forget(&mut self, change: &PreferencesChange) {
+        self.write_failures
+            .retain(|(failed, _)| !same_target(failed, change));
+    }
+
+    /// The session went from `before` to `now`: a write that failed is offered again only while
+    /// its setting is the one it was asked over.
+    pub fn follow(&mut self, before: &PreferencesModel, now: &PreferencesModel) {
+        let failures = std::mem::take(&mut self.write_failures).into_iter();
+        self.write_failures = failures
+            .filter_map(|(change, message)| Some((asked_over(change, before, now)?, message)))
+            .collect();
+    }
+
+    /// The user took back a value the session could not write: the band asks only for what is
+    /// left of it.
+    pub(crate) fn take_back(&mut self, taken: TakenBack) {
+        let TakenBack { change, left } = taken;
+        self.write_failures.retain_mut(|(failed, _)| {
+            if !same_target(failed, &change) {
+                return true;
+            }
+            left.clone().is_some_and(|left| {
+                *failed = left;
+                true
+            })
+        });
+    }
+
+    /// What a `change` the band asked to send again is by now: `None` once its setting was answered
+    /// or changed elsewhere. A change that did not fail (the layout suggestion) is as it was.
+    pub(crate) fn still_failed(&mut self, change: &PreferencesChange) -> Option<PreferencesChange> {
+        let asked = self.resending.iter().position(|sent| sent == change);
+        let Some(asked) = asked else {
+            return Some(change.clone());
+        };
+        self.resending.remove(asked);
+        let failed = self.write_failures.iter().map(|(failed, _)| failed);
+        let refused = self.retry.iter().map(|kept| &kept.change);
+        let current = failed
+            .chain(refused)
+            .find(|kept| same_target(kept, change))
+            .cloned();
+        self.resending.extend(current.clone());
+        current
+    }
+
+    /// The window closed: the pages open again without the values they kept.
+    pub fn close(&mut self) {
+        self.write_failures.clear();
+        self.resending.clear();
     }
 
     /// Keeps the refused change, with its reason, as the one the retry sends again.
     fn refused(&mut self, kept: Kept, failure: &ChangeFailure) {
         self.waits_on_permission = matches!(failure, ChangeFailure::NeedsPermission(_));
         // The new answer for this control replaces an older write failure.
-        self.write_failure
-            .take_if(|(old, _)| old.control == kept.control);
+        self.forget(&kept.change);
         self.pending.insert(kept.control, failure.clone());
         self.retry = Some(kept);
     }
@@ -194,18 +253,22 @@ impl NoticesState {
     /// ([`TextRef::verbatim`]); never a raw string of a library.
     pub fn say(&mut self, level: Level, text: TextRef) {
         self.toasts += 1;
-        self.floating = Some((self.toasts, level, text));
+        self.floating = Some((self.toasts, level, text, false));
+    }
+    pub(crate) fn offer_undo(&mut self, text: TextRef) {
+        self.toasts += 1;
+        self.floating = Some((self.toasts, Level::Info, text, true));
     }
 
     /// The toast on the window, a child of `window`; `None` when there is none.
     pub fn toast(&self) -> Option<TreeNode> {
-        let (key, level, text) = self.floating.as_ref()?;
+        let (key, level, text, undo) = self.floating.as_ref()?;
         Some(toast(
             &self.window,
             &key.to_string(),
             *level,
             text.clone(),
-            None,
+            undo.then(|| TextRef::new(tessera_i18n::ids::UI_TOAST_UNDO)),
         ))
     }
 
@@ -221,8 +284,8 @@ impl NoticesState {
     /// hint under it, ahead of the controls whose edit waits.
     pub fn band_under(&self, parent: &NodeId) -> Option<TreeNode> {
         let title = self
-            .write_failure
-            .as_ref()
+            .write_failures
+            .last()
             .map(|(_, message)| TextRef::verbatim(message.clone()));
         let hint = title
             .is_some()
@@ -280,11 +343,13 @@ impl NoticesState {
                 Some("action" | "dismiss") => self.layout_suggestion.take()?.0,
                 _ => return None,
             };
-            return Some(NoticesRequest::Resend(if node.name() == Some("action") {
-                PreferencesChange::ApplyLayoutSuggestion { output }
-            } else {
-                PreferencesChange::DismissLayoutSuggestion { output }
-            }));
+            return Some(NoticesRequest::Resend(vec![
+                if node.name() == Some("action") {
+                    PreferencesChange::ApplyLayoutSuggestion { output }
+                } else {
+                    PreferencesChange::DismissLayoutSuggestion { output }
+                },
+            ]));
         }
         // The action is the band's only control.
         if node.key("banner") != Some("save-failed") {
@@ -293,15 +358,14 @@ impl NoticesState {
         if self.permission_remedy() {
             return Some(NoticesRequest::OpenPermissions);
         }
-        // The change the write failed for, else the last refused one.
-        let kept = self
-            .write_failure
-            .as_ref()
-            .map(|(kept, _)| kept)
-            .or(self.retry.as_ref())?;
-        let change = kept.change.clone();
-        self.resending = Some(change.clone());
-        Some(NoticesRequest::Resend(change))
+        // The changes the write failed for, else the last refused one.
+        let failed = self.write_failures.iter().map(|(change, _)| change.clone());
+        let mut again: Vec<_> = failed.collect();
+        if again.is_empty() {
+            again.push(self.retry.as_ref()?.change.clone());
+        }
+        self.resending.clone_from(&again);
+        Some(NoticesRequest::Resend(again))
     }
 
     /// A page tells the reader `text` without drawing it: what an input of the page came to
@@ -347,7 +411,7 @@ impl NoticesState {
     /// permission, no write failed and the window has that page.
     const fn permission_remedy(&self) -> bool {
         self.permissions_page
-            && self.write_failure.is_none()
+            && self.write_failures.is_empty()
             && self.retry.is_some()
             && self.waits_on_permission
     }

@@ -1,7 +1,7 @@
 # crates/tessera-backend-gnome/tests
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Tests of the GNOME adapter: contract tests over fake sockets, Node runs of the shipped extension against a fake GI, and live tests on a headless GNOME Shell in the `gnome-wayland` container profile.
@@ -12,6 +12,7 @@ Tests of the GNOME adapter: contract tests over fake sockets, Node runs of the s
 | `contract.rs` | One `contract` target: `backend_conformance.rs`, `backend_id.rs` and `gnome/` (contract and security tests) |
 | `gnome_behavior.rs` | One `gnome_behavior` target: `gnome_connector.rs`, `gnome_reconnect.rs`, `gnome_geometry.rs`, `gnome_workspaces.rs`, `gnome_hotkeys.rs`, `gnome_indicator.rs`, `gnome_event_wake.rs`, `state_ops_refusal.rs`, `ipc_decoding_gaps.rs`, `gnome_live_helper.rs` (fake-extension tests on a real Unix socket), `xwayland_display.rs` (the X11 display a live test uses) and the `js_*.rs` drivers below |
 | `js_ops.rs`, `js_session.rs`, `js_hotkeys.rs`, `js_indicator.rs`, `ops.mjs` | Rust drivers of the Node harnesses (modules of `gnome_behavior`) |
+| `trace_clock.rs` | Own target: two dates of `GnomeTraceClock` in a row strictly increase |
 | `src_units/` | Protocol and shortcut registration planning tests, with no Shell session |
 | `smoke_gnome.rs` (`smoke_gnome/`), `smoke_gnome_restart.rs`, `smoke_gnome_driver_restart.rs` | Tier 4 live tests on a real headless GNOME Shell; the restart tests replace the Shell and stay their own binaries |
 
@@ -20,6 +21,8 @@ Tests of the GNOME adapter: contract tests over fake sockets, Node runs of the s
 |---|---|
 | `gnome/` | Modules of the `contract` target (see `gnome/AGENTS.md`) |
 | `js/` | Node harnesses (see `js/AGENTS.md`) |
+| `smoke_gnome/` | Modules of the `smoke_gnome` target (see `smoke_gnome/AGENTS.md`) |
+| `src_units/` | Modules of the `src_units` target (see `src_units/AGENTS.md`) |
 | `support/` | Fake Shells, scripted peers, DTO factories (see `support/AGENTS.md`) |
 
 ## For AI Agents

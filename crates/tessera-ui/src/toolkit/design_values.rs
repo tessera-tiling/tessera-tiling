@@ -7,6 +7,7 @@ use super::names::{ControlSize, Measure, Spacing, Text};
 pub struct DesignValues;
 
 impl DesignValues {
+    pub(crate) const RULE_ROW_MIN_HEIGHT: u32 = 58;
     /// Inset of a card from the page edge, in logical pixels.
     pub const CARD_EDGE_INSET: u32 = 12;
     /// Maximum number of layout cards per gallery row.
@@ -93,7 +94,7 @@ impl DesignValues {
             Measure::DescribedRowHeight => 60,
             Measure::SingleRowHeight => 50,
             Measure::AppTileSize => 32,
-            Measure::RuleRowMinHeight => 71,
+            Measure::RuleRowMinHeight => Self::RULE_ROW_MIN_HEIGHT,
             // One neutral step for both: neither outranks the other unless a provider
             // translates it to a native priority that does.
             Measure::RowTextCompressionResistance | Measure::ButtonCompressionResistance => 180,
@@ -101,15 +102,15 @@ impl DesignValues {
             Measure::NumberBoxWidth => 96,
             Measure::MinTextWidth
             | Measure::ValueWidth
-            | Measure::SwatchWidth
             | Measure::FilterFieldMinWidth
             | Measure::CardMinWidth => 180,
-            Measure::SidebarWidth => 232,
+            Measure::SwatchWidth => 50,
+            Measure::SidebarWidth => Measure::SIDEBAR_WIDTH,
             Measure::FooterHeight => 47,
             Measure::EntryMinWidth => 76,
             Measure::SelectorWidth => 158,
             Measure::AgentCommandMinWidth => 160,
-            Measure::IntroChars => 72,
+            Measure::IntroChars => 62,
             Measure::SliderWidth | Measure::SliderPreferredWidth => 150,
             Measure::PopupMaxWidth => 400,
             Measure::CardRadius => 12,
@@ -122,7 +123,8 @@ impl DesignValues {
             Measure::SearchLabelChars => 22,
             Measure::SearchPlaceChars => 16,
             Measure::SearchEntryChars => 12,
-            Measure::DescriptionChars | Measure::RowDescriptionChars => 72,
+            Measure::DescriptionChars => 55,
+            Measure::RowDescriptionChars => 64,
             Measure::StateTextChars => 24,
             Measure::FormDialogWidth => 520,
             Measure::FormDialogMinHeight => 648,
@@ -149,7 +151,7 @@ impl DesignValues {
             Measure::FormLabelPercent => 40,
             Measure::HeadingTitleMaxPercent => 50,
             Measure::MarkRadiusPercent => 25,
-            Measure::RadioTitleInset => 28,
+            Measure::RadioTitleInset => 26,
             Measure::SidebarRowInset => 16,
             Measure::SidebarInset => 12,
             Measure::SidebarIconGap => 10,
@@ -180,7 +182,13 @@ mod tests {
         assert_eq!(DesignValues::CARD_EDGE_INSET, 12);
         assert_eq!(DesignValues::control_size(ControlSize::Regular), 32);
         assert_eq!(DesignValues::text(Text::Body), 22);
-        assert_eq!(DesignValues::metric(Measure::RuleRowMinHeight), Some(71));
+        assert_eq!(DesignValues::metric(Measure::IntroChars), Some(62));
+        assert_eq!(DesignValues::metric(Measure::DescriptionChars), Some(55));
+        assert_eq!(DesignValues::metric(Measure::RowDescriptionChars), Some(64));
+        assert_eq!(DesignValues::metric(Measure::RadioTitleInset), Some(26));
+        assert_eq!(DesignValues::metric(Measure::SwatchWidth), Some(50));
+        assert_eq!(DesignValues::metric(Measure::SidebarWidth), Some(232));
+        assert_eq!(DesignValues::metric(Measure::RuleRowMinHeight), Some(58));
         assert_eq!(
             DesignValues::metric(Measure::IdentityCardMinHeight),
             Some(130)

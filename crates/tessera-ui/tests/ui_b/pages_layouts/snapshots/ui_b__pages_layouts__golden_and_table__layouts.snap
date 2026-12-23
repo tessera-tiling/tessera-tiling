@@ -1,0 +1,572 @@
+---
+source: crates/tessera-ui/tests/ui_b/pages_layouts/golden_and_table.rs
+expression: golden
+---
+# the cycle
+preferences/window/content/page:layouts Group Group 
+  preferences/window/content/page:layouts/page-head Group Group 
+    preferences/window/content/page:layouts/page-head/title Info Label ui-tab-layouts
+    preferences/window/content/page:layouts/page-head/line Group Group 
+      preferences/window/content/page:layouts/page-head/line/description Note Label ui-header-desc-layouts
+  preferences/window/content/page:layouts/split Group Group 
+    preferences/window/content/page:layouts/split/cycle Group Group 
+      preferences/window/content/page:layouts/split/cycle/head Group Group 
+        preferences/window/content/page:layouts/split/cycle/head/heading Group Group ui-section-layouts-cycle
+      preferences/window/content/page:layouts/split/cycle/gallery List List  (spoken: ui-section-layouts-cycle)
+        preferences/window/content/page:layouts/split/cycle/gallery/card:tall ListRow ListItem  (spoken: ui-layouts-row-label(position=1, name=ui-layout-tall)) = Checked(true)
+          preferences/window/content/page:layouts/split/cycle/gallery/card:tall/grip Diagram Image 
+          preferences/window/content/page:layouts/split/cycle/gallery/card:tall/preview:tall Preview Image ui-layout-tall
+          preferences/window/content/page:layouts/split/cycle/gallery/card:tall/copy Group Group 
+            preferences/window/content/page:layouts/split/cycle/gallery/card:tall/copy/name Info Label ui-layout-tall
+            preferences/window/content/page:layouts/split/cycle/gallery/card:tall/copy/in-use Info Label ui-layouts-in-use-in(areas="all workspaces")
+        preferences/window/content/page:layouts/split/cycle/gallery/card:wide ListRow ListItem  (spoken: ui-layouts-row-label(position=2, name=ui-layout-wide)) = Checked(false)
+          preferences/window/content/page:layouts/split/cycle/gallery/card:wide/grip Diagram Image 
+          preferences/window/content/page:layouts/split/cycle/gallery/card:wide/preview:wide Preview Image ui-layout-wide
+          preferences/window/content/page:layouts/split/cycle/gallery/card:wide/copy Group Group 
+            preferences/window/content/page:layouts/split/cycle/gallery/card:wide/copy/name Info Label ui-layout-wide
+        preferences/window/content/page:layouts/split/cycle/gallery/card:maximized ListRow ListItem  (spoken: ui-layouts-row-label(position=3, name=ui-layout-maximized)) = Checked(false)
+          preferences/window/content/page:layouts/split/cycle/gallery/card:maximized/grip Diagram Image 
+          preferences/window/content/page:layouts/split/cycle/gallery/card:maximized/preview:maximized Preview Image ui-layout-maximized
+          preferences/window/content/page:layouts/split/cycle/gallery/card:maximized/copy Group Group 
+            preferences/window/content/page:layouts/split/cycle/gallery/card:maximized/copy/name Info Label ui-layout-maximized
+        preferences/window/content/page:layouts/split/cycle/gallery/card:column ListRow ListItem  (spoken: ui-layouts-row-label(position=4, name=ui-layout-column)) = Checked(false)
+          preferences/window/content/page:layouts/split/cycle/gallery/card:column/grip Diagram Image 
+          preferences/window/content/page:layouts/split/cycle/gallery/card:column/preview:column Preview Image ui-layout-column
+          preferences/window/content/page:layouts/split/cycle/gallery/card:column/copy Group Group 
+            preferences/window/content/page:layouts/split/cycle/gallery/card:column/copy/name Info Label ui-layout-column
+        preferences/window/content/page:layouts/split/cycle/gallery/add Button Button ui-layouts-add-layout
+    preferences/window/content/page:layouts/split/shown Group Group 
+      preferences/window/content/page:layouts/split/shown/reorder-hint Group Group  (spoken: ui-layouts-reorder-hint(alt=ui-key-alt))
+        preferences/window/content/page:layouts/split/shown/reorder-hint/before-alt Info Label ui-layouts-reorder-hint-before-alt
+        preferences/window/content/page:layouts/split/shown/reorder-hint/alt Info Label ui-key-alt
+        preferences/window/content/page:layouts/split/shown/reorder-hint/plus Info Label ui-verbatim(value=" + ")
+        preferences/window/content/page:layouts/split/shown/reorder-hint/up Info Label ui-verbatim(value="↑")
+        preferences/window/content/page:layouts/split/shown/reorder-hint/before-down Info Label ui-layouts-reorder-hint-before-down
+        preferences/window/content/page:layouts/split/shown/reorder-hint/down Info Label ui-verbatim(value="↓")
+        preferences/window/content/page:layouts/split/shown/reorder-hint/after-down Info Label ui-layouts-reorder-hint-after-down
+      preferences/window/content/page:layouts/split/shown/detail Card Group ui-layout-tall
+        preferences/window/content/page:layouts/split/shown/detail/preview:tall Preview Image ui-layout-tall
+        preferences/window/content/page:layouts/split/shown/detail/prev-bar Group Group 
+          preferences/window/content/page:layouts/split/shown/detail/prev-bar/sample-windows Number SpinButton ui-layouts-sample-windows = Number(NumberState { value: 4, low: 1, high: 6, step: 1, draft: None })
+        preferences/window/content/page:layouts/split/shown/detail/head Group Group 
+          preferences/window/content/page:layouts/split/shown/detail/head/heading Group Group 
+            preferences/window/content/page:layouts/split/shown/detail/head/heading/title Info Label ui-layout-tall
+            preferences/window/content/page:layouts/split/shown/detail/head/heading/badge Info Label ui-layouts-in-use
+          preferences/window/content/page:layouts/split/shown/detail/head/description Note Label ui-layout-tall-description
+        preferences/window/content/page:layouts/split/shown/detail/main-area Group Group 
+          preferences/window/content/page:layouts/split/shown/detail/main-area/heading Info Label ui-layouts-main-area
+          preferences/window/content/page:layouts/split/shown/detail/main-area/row:session.main-pane-count Number SpinButton ui-label-main-pane-count = Number(NumberState { value: 1, low: 1, high: 32, step: 1, draft: None })
+          preferences/window/content/page:layouts/split/shown/detail/main-area/main-pane-count-limit Note Label ui-limit-minimum(value=1)
+          preferences/window/content/page:layouts/split/shown/detail/main-area/row:session.main-pane-ratio Number SpinButton ui-label-main-pane-ratio = Number(NumberState { value: 50, low: 5, high: 95, step: 1, draft: None })
+          preferences/window/content/page:layouts/split/shown/detail/main-area/ratio-presets Group Group 
+            preferences/window/content/page:layouts/split/shown/detail/main-area/ratio-presets/chip:33 Chip Button ui-verbatim(value="33%") = Checked(false)
+            preferences/window/content/page:layouts/split/shown/detail/main-area/ratio-presets/chip:50 Chip Button ui-verbatim(value="50%") = Checked(true)
+            preferences/window/content/page:layouts/split/shown/detail/main-area/ratio-presets/chip:60 Chip Button ui-verbatim(value="60%") = Checked(false)
+            preferences/window/content/page:layouts/split/shown/detail/main-area/ratio-presets/chip:67 Chip Button ui-verbatim(value="67%") = Checked(false)
+        preferences/window/content/page:layouts/split/shown/detail/actions Group Group 
+          preferences/window/content/page:layouts/split/shown/detail/actions/tools Group Group 
+            preferences/window/content/page:layouts/split/shown/detail/actions/tools/move MenuButton Button ui-layouts-move (spoken: ui-label-move-layout(name=ui-layout-tall)) [2 options, selected None]
+          preferences/window/content/page:layouts/split/shown/detail/actions/remove Button Button ui-integration-confirm-remove (spoken: ui-label-remove-layout(name=ui-layout-tall))
+  preferences/window/content/page:layouts/where Group Group ui-layouts-where-title
+    preferences/window/content/page:layouts/where/form Card Group 
+      preferences/window/content/page:layouts/where/form/row:workspaces.per-workspace-layouts ListRow ListItem ui-label-per-workspace-layouts
+        preferences/window/content/page:layouts/where/form/row:workspaces.per-workspace-layouts/description Note Label ui-help-workspace-layouts
+        preferences/window/content/page:layouts/where/form/row:workspaces.per-workspace-layouts/control Switch Switch ui-label-per-workspace-layouts = Checked(true)
+    preferences/window/content/page:layouts/where/table Table Table 
+      preferences/window/content/page:layouts/where/table/row:tiling.layout ListRow ListItem ui-layouts-all-areas
+        preferences/window/content/page:layouts/where/table/row:tiling.layout/line:all Group Group 
+          preferences/window/content/page:layouts/where/table/row:tiling.layout/line:all/preview:cell Preview Image ui-layout-tall
+          preferences/window/content/page:layouts/where/table/row:tiling.layout/line:all/cell Choice ComboBox  (spoken: ui-areas-layout-in-use-for(area=ui-layouts-all-areas)) [4 options, selected Some(0)]
+  preferences/window/content/page:layouts/behavior Group Group 
+    preferences/window/content/page:layouts/behavior/card Group Group 
+      preferences/window/content/page:layouts/behavior/card/custom Group Group 
+        preferences/window/content/page:layouts/behavior/card/custom/heading Group Group ui-section-layouts-custom
+        preferences/window/content/page:layouts/behavior/card/custom/card Card Group 
+          preferences/window/content/page:layouts/behavior/card/custom/card/row:layouts.custom-layouts-folder ListRow ListItem ui-layouts-folder-label
+            preferences/window/content/page:layouts/behavior/card/custom/card/row:layouts.custom-layouts-folder/description Note Label ui-layouts-folder-hint
+            preferences/window/content/page:layouts/behavior/card/custom/card/row:layouts.custom-layouts-folder/control Button Button ui-button-open-custom-layouts-folder (spoken: ui-label-open-custom-layouts-folder)
+          preferences/window/content/page:layouts/behavior/card/custom/card/cli ListRow ListItem ui-layouts-cli-title
+            preferences/window/content/page:layouts/behavior/card/custom/card/cli/description Note Label ui-layouts-cli-description
+            preferences/window/content/page:layouts/behavior/card/custom/card/cli/tabs Group Group 
+              preferences/window/content/page:layouts/behavior/card/custom/card/cli/tabs/cli:new Chip Button ui-layouts-cli-new = Checked(true)
+              preferences/window/content/page:layouts/behavior/card/custom/card/cli/tabs/cli:check Chip Button ui-layouts-cli-check = Checked(false)
+              preferences/window/content/page:layouts/behavior/card/custom/card/cli/tabs/cli:watch Chip Button ui-layouts-cli-watch = Checked(false)
+            preferences/window/content/page:layouts/behavior/card/custom/card/cli/row Group Group 
+              preferences/window/content/page:layouts/behavior/card/custom/card/cli/row/command Info Label ui-verbatim(value="tessera layout new my-layout")
+              preferences/window/content/page:layouts/behavior/card/custom/card/cli/row/copy Button Button ui-layouts-cli-copy
+# another layout shown
+preferences/window/content/page:layouts Group Group 
+  preferences/window/content/page:layouts/page-head Group Group 
+    preferences/window/content/page:layouts/page-head/title Info Label ui-tab-layouts
+    preferences/window/content/page:layouts/page-head/line Group Group 
+      preferences/window/content/page:layouts/page-head/line/description Note Label ui-header-desc-layouts
+  preferences/window/content/page:layouts/split Group Group 
+    preferences/window/content/page:layouts/split/cycle Group Group 
+      preferences/window/content/page:layouts/split/cycle/head Group Group 
+        preferences/window/content/page:layouts/split/cycle/head/heading Group Group ui-section-layouts-cycle
+      preferences/window/content/page:layouts/split/cycle/gallery List List  (spoken: ui-section-layouts-cycle)
+        preferences/window/content/page:layouts/split/cycle/gallery/card:tall ListRow ListItem  (spoken: ui-layouts-row-label(position=1, name=ui-layout-tall)) = Checked(false)
+          preferences/window/content/page:layouts/split/cycle/gallery/card:tall/grip Diagram Image 
+          preferences/window/content/page:layouts/split/cycle/gallery/card:tall/preview:tall Preview Image ui-layout-tall
+          preferences/window/content/page:layouts/split/cycle/gallery/card:tall/copy Group Group 
+            preferences/window/content/page:layouts/split/cycle/gallery/card:tall/copy/name Info Label ui-layout-tall
+            preferences/window/content/page:layouts/split/cycle/gallery/card:tall/copy/in-use Info Label ui-layouts-in-use-in(areas="all workspaces")
+        preferences/window/content/page:layouts/split/cycle/gallery/card:wide ListRow ListItem  (spoken: ui-layouts-row-label(position=2, name=ui-layout-wide)) = Checked(true)
+          preferences/window/content/page:layouts/split/cycle/gallery/card:wide/grip Diagram Image 
+          preferences/window/content/page:layouts/split/cycle/gallery/card:wide/preview:wide Preview Image ui-layout-wide
+          preferences/window/content/page:layouts/split/cycle/gallery/card:wide/copy Group Group 
+            preferences/window/content/page:layouts/split/cycle/gallery/card:wide/copy/name Info Label ui-layout-wide
+        preferences/window/content/page:layouts/split/cycle/gallery/card:maximized ListRow ListItem  (spoken: ui-layouts-row-label(position=3, name=ui-layout-maximized)) = Checked(false)
+          preferences/window/content/page:layouts/split/cycle/gallery/card:maximized/grip Diagram Image 
+          preferences/window/content/page:layouts/split/cycle/gallery/card:maximized/preview:maximized Preview Image ui-layout-maximized
+          preferences/window/content/page:layouts/split/cycle/gallery/card:maximized/copy Group Group 
+            preferences/window/content/page:layouts/split/cycle/gallery/card:maximized/copy/name Info Label ui-layout-maximized
+        preferences/window/content/page:layouts/split/cycle/gallery/card:column ListRow ListItem  (spoken: ui-layouts-row-label(position=4, name=ui-layout-column)) = Checked(false)
+          preferences/window/content/page:layouts/split/cycle/gallery/card:column/grip Diagram Image 
+          preferences/window/content/page:layouts/split/cycle/gallery/card:column/preview:column Preview Image ui-layout-column
+          preferences/window/content/page:layouts/split/cycle/gallery/card:column/copy Group Group 
+            preferences/window/content/page:layouts/split/cycle/gallery/card:column/copy/name Info Label ui-layout-column
+        preferences/window/content/page:layouts/split/cycle/gallery/add Button Button ui-layouts-add-layout
+    preferences/window/content/page:layouts/split/shown Group Group 
+      preferences/window/content/page:layouts/split/shown/reorder-hint Group Group  (spoken: ui-layouts-reorder-hint(alt=ui-key-alt))
+        preferences/window/content/page:layouts/split/shown/reorder-hint/before-alt Info Label ui-layouts-reorder-hint-before-alt
+        preferences/window/content/page:layouts/split/shown/reorder-hint/alt Info Label ui-key-alt
+        preferences/window/content/page:layouts/split/shown/reorder-hint/plus Info Label ui-verbatim(value=" + ")
+        preferences/window/content/page:layouts/split/shown/reorder-hint/up Info Label ui-verbatim(value="↑")
+        preferences/window/content/page:layouts/split/shown/reorder-hint/before-down Info Label ui-layouts-reorder-hint-before-down
+        preferences/window/content/page:layouts/split/shown/reorder-hint/down Info Label ui-verbatim(value="↓")
+        preferences/window/content/page:layouts/split/shown/reorder-hint/after-down Info Label ui-layouts-reorder-hint-after-down
+      preferences/window/content/page:layouts/split/shown/detail Card Group ui-layout-wide
+        preferences/window/content/page:layouts/split/shown/detail/preview:wide Preview Image ui-layout-wide
+        preferences/window/content/page:layouts/split/shown/detail/prev-bar Group Group 
+          preferences/window/content/page:layouts/split/shown/detail/prev-bar/sample-windows Number SpinButton ui-layouts-sample-windows = Number(NumberState { value: 4, low: 1, high: 6, step: 1, draft: None })
+        preferences/window/content/page:layouts/split/shown/detail/head Group Group 
+          preferences/window/content/page:layouts/split/shown/detail/head/heading Group Group 
+            preferences/window/content/page:layouts/split/shown/detail/head/heading/title Info Label ui-layout-wide
+          preferences/window/content/page:layouts/split/shown/detail/head/description Note Label ui-layout-wide-description
+          preferences/window/content/page:layouts/split/shown/detail/head/use-row Group Group 
+            preferences/window/content/page:layouts/split/shown/detail/head/use-row/use Button Button ui-layouts-use-in(place=ui-layouts-all-areas)
+        preferences/window/content/page:layouts/split/shown/detail/main-area Group Group 
+          preferences/window/content/page:layouts/split/shown/detail/main-area/heading Info Label ui-layouts-main-area
+          preferences/window/content/page:layouts/split/shown/detail/main-area/row:session.main-pane-count Number SpinButton ui-label-main-pane-count = Number(NumberState { value: 1, low: 1, high: 32, step: 1, draft: None }) (off)
+          preferences/window/content/page:layouts/split/shown/detail/main-area/row:session.main-pane-ratio Number SpinButton ui-label-main-pane-ratio = Number(NumberState { value: 50, low: 5, high: 95, step: 1, draft: None }) (off)
+          preferences/window/content/page:layouts/split/shown/detail/main-area/ratio-presets Group Group 
+            preferences/window/content/page:layouts/split/shown/detail/main-area/ratio-presets/chip:33 Chip Button ui-verbatim(value="33%") = Checked(false) (off)
+            preferences/window/content/page:layouts/split/shown/detail/main-area/ratio-presets/chip:50 Chip Button ui-verbatim(value="50%") = Checked(true) (off)
+            preferences/window/content/page:layouts/split/shown/detail/main-area/ratio-presets/chip:60 Chip Button ui-verbatim(value="60%") = Checked(false) (off)
+            preferences/window/content/page:layouts/split/shown/detail/main-area/ratio-presets/chip:67 Chip Button ui-verbatim(value="67%") = Checked(false) (off)
+          preferences/window/content/page:layouts/split/shown/detail/main-area/main-pane-not-in-use Note Label ui-layouts-main-pane-not-in-use
+        preferences/window/content/page:layouts/split/shown/detail/actions Group Group 
+          preferences/window/content/page:layouts/split/shown/detail/actions/tools Group Group 
+            preferences/window/content/page:layouts/split/shown/detail/actions/tools/move MenuButton Button ui-layouts-move (spoken: ui-label-move-layout(name=ui-layout-wide)) [4 options, selected None]
+          preferences/window/content/page:layouts/split/shown/detail/actions/remove Button Button ui-integration-confirm-remove (spoken: ui-label-remove-layout(name=ui-layout-wide))
+  preferences/window/content/page:layouts/where Group Group ui-layouts-where-title
+    preferences/window/content/page:layouts/where/form Card Group 
+      preferences/window/content/page:layouts/where/form/row:workspaces.per-workspace-layouts ListRow ListItem ui-label-per-workspace-layouts
+        preferences/window/content/page:layouts/where/form/row:workspaces.per-workspace-layouts/description Note Label ui-help-workspace-layouts
+        preferences/window/content/page:layouts/where/form/row:workspaces.per-workspace-layouts/control Switch Switch ui-label-per-workspace-layouts = Checked(true)
+    preferences/window/content/page:layouts/where/table Table Table 
+      preferences/window/content/page:layouts/where/table/row:tiling.layout ListRow ListItem ui-layouts-all-areas
+        preferences/window/content/page:layouts/where/table/row:tiling.layout/line:all Group Group 
+          preferences/window/content/page:layouts/where/table/row:tiling.layout/line:all/preview:cell Preview Image ui-layout-tall
+          preferences/window/content/page:layouts/where/table/row:tiling.layout/line:all/cell Choice ComboBox  (spoken: ui-areas-layout-in-use-for(area=ui-layouts-all-areas)) [4 options, selected Some(0)]
+  preferences/window/content/page:layouts/behavior Group Group 
+    preferences/window/content/page:layouts/behavior/card Group Group 
+      preferences/window/content/page:layouts/behavior/card/custom Group Group 
+        preferences/window/content/page:layouts/behavior/card/custom/heading Group Group ui-section-layouts-custom
+        preferences/window/content/page:layouts/behavior/card/custom/card Card Group 
+          preferences/window/content/page:layouts/behavior/card/custom/card/row:layouts.custom-layouts-folder ListRow ListItem ui-layouts-folder-label
+            preferences/window/content/page:layouts/behavior/card/custom/card/row:layouts.custom-layouts-folder/description Note Label ui-layouts-folder-hint
+            preferences/window/content/page:layouts/behavior/card/custom/card/row:layouts.custom-layouts-folder/control Button Button ui-button-open-custom-layouts-folder (spoken: ui-label-open-custom-layouts-folder)
+          preferences/window/content/page:layouts/behavior/card/custom/card/cli ListRow ListItem ui-layouts-cli-title
+            preferences/window/content/page:layouts/behavior/card/custom/card/cli/description Note Label ui-layouts-cli-description
+            preferences/window/content/page:layouts/behavior/card/custom/card/cli/tabs Group Group 
+              preferences/window/content/page:layouts/behavior/card/custom/card/cli/tabs/cli:new Chip Button ui-layouts-cli-new = Checked(true)
+              preferences/window/content/page:layouts/behavior/card/custom/card/cli/tabs/cli:check Chip Button ui-layouts-cli-check = Checked(false)
+              preferences/window/content/page:layouts/behavior/card/custom/card/cli/tabs/cli:watch Chip Button ui-layouts-cli-watch = Checked(false)
+            preferences/window/content/page:layouts/behavior/card/custom/card/cli/row Group Group 
+              preferences/window/content/page:layouts/behavior/card/custom/card/cli/row/command Info Label ui-verbatim(value="tessera layout new my-layout")
+              preferences/window/content/page:layouts/behavior/card/custom/card/cli/row/copy Button Button ui-layouts-cli-copy
+# one layout per area
+preferences/window/content/page:layouts Group Group 
+  preferences/window/content/page:layouts/page-head Group Group 
+    preferences/window/content/page:layouts/page-head/title Info Label ui-tab-layouts
+    preferences/window/content/page:layouts/page-head/line Group Group 
+      preferences/window/content/page:layouts/page-head/line/description Note Label ui-header-desc-layouts
+  preferences/window/content/page:layouts/split Group Group 
+    preferences/window/content/page:layouts/split/cycle Group Group 
+      preferences/window/content/page:layouts/split/cycle/head Group Group 
+        preferences/window/content/page:layouts/split/cycle/head/heading Group Group ui-section-layouts-cycle
+      preferences/window/content/page:layouts/split/cycle/gallery List List  (spoken: ui-section-layouts-cycle)
+        preferences/window/content/page:layouts/split/cycle/gallery/card:tall ListRow ListItem  (spoken: ui-layouts-row-label(position=1, name=ui-layout-tall)) = Checked(true)
+          preferences/window/content/page:layouts/split/cycle/gallery/card:tall/grip Diagram Image 
+          preferences/window/content/page:layouts/split/cycle/gallery/card:tall/preview:tall Preview Image ui-layout-tall
+          preferences/window/content/page:layouts/split/cycle/gallery/card:tall/copy Group Group 
+            preferences/window/content/page:layouts/split/cycle/gallery/card:tall/copy/name Info Label ui-layout-tall
+            preferences/window/content/page:layouts/split/cycle/gallery/card:tall/copy/in-use Info Label ui-layouts-in-use-in(areas="Work")
+        preferences/window/content/page:layouts/split/cycle/gallery/card:wide ListRow ListItem  (spoken: ui-layouts-row-label(position=2, name=ui-layout-wide)) = Checked(false)
+          preferences/window/content/page:layouts/split/cycle/gallery/card:wide/grip Diagram Image 
+          preferences/window/content/page:layouts/split/cycle/gallery/card:wide/preview:wide Preview Image ui-layout-wide
+          preferences/window/content/page:layouts/split/cycle/gallery/card:wide/copy Group Group 
+            preferences/window/content/page:layouts/split/cycle/gallery/card:wide/copy/name Info Label ui-layout-wide
+            preferences/window/content/page:layouts/split/cycle/gallery/card:wide/copy/in-use Info Label ui-layouts-in-use-in(areas="Workspace 2")
+        preferences/window/content/page:layouts/split/cycle/gallery/card:maximized ListRow ListItem  (spoken: ui-layouts-row-label(position=3, name=ui-layout-maximized)) = Checked(false)
+          preferences/window/content/page:layouts/split/cycle/gallery/card:maximized/grip Diagram Image 
+          preferences/window/content/page:layouts/split/cycle/gallery/card:maximized/preview:maximized Preview Image ui-layout-maximized
+          preferences/window/content/page:layouts/split/cycle/gallery/card:maximized/copy Group Group 
+            preferences/window/content/page:layouts/split/cycle/gallery/card:maximized/copy/name Info Label ui-layout-maximized
+        preferences/window/content/page:layouts/split/cycle/gallery/card:column ListRow ListItem  (spoken: ui-layouts-row-label(position=4, name=ui-layout-column)) = Checked(false)
+          preferences/window/content/page:layouts/split/cycle/gallery/card:column/grip Diagram Image 
+          preferences/window/content/page:layouts/split/cycle/gallery/card:column/preview:column Preview Image ui-layout-column
+          preferences/window/content/page:layouts/split/cycle/gallery/card:column/copy Group Group 
+            preferences/window/content/page:layouts/split/cycle/gallery/card:column/copy/name Info Label ui-layout-column
+        preferences/window/content/page:layouts/split/cycle/gallery/add Button Button ui-layouts-add-layout
+    preferences/window/content/page:layouts/split/shown Group Group 
+      preferences/window/content/page:layouts/split/shown/reorder-hint Group Group  (spoken: ui-layouts-reorder-hint(alt=ui-key-alt))
+        preferences/window/content/page:layouts/split/shown/reorder-hint/before-alt Info Label ui-layouts-reorder-hint-before-alt
+        preferences/window/content/page:layouts/split/shown/reorder-hint/alt Info Label ui-key-alt
+        preferences/window/content/page:layouts/split/shown/reorder-hint/plus Info Label ui-verbatim(value=" + ")
+        preferences/window/content/page:layouts/split/shown/reorder-hint/up Info Label ui-verbatim(value="↑")
+        preferences/window/content/page:layouts/split/shown/reorder-hint/before-down Info Label ui-layouts-reorder-hint-before-down
+        preferences/window/content/page:layouts/split/shown/reorder-hint/down Info Label ui-verbatim(value="↓")
+        preferences/window/content/page:layouts/split/shown/reorder-hint/after-down Info Label ui-layouts-reorder-hint-after-down
+      preferences/window/content/page:layouts/split/shown/detail Card Group ui-layout-tall
+        preferences/window/content/page:layouts/split/shown/detail/preview:tall Preview Image ui-layout-tall
+        preferences/window/content/page:layouts/split/shown/detail/prev-bar Group Group 
+          preferences/window/content/page:layouts/split/shown/detail/prev-bar/sample-windows Number SpinButton ui-layouts-sample-windows = Number(NumberState { value: 4, low: 1, high: 6, step: 1, draft: None })
+        preferences/window/content/page:layouts/split/shown/detail/head Group Group 
+          preferences/window/content/page:layouts/split/shown/detail/head/heading Group Group 
+            preferences/window/content/page:layouts/split/shown/detail/head/heading/title Info Label ui-layout-tall
+            preferences/window/content/page:layouts/split/shown/detail/head/heading/badge Info Label ui-layouts-in-use-in(areas="Work")
+          preferences/window/content/page:layouts/split/shown/detail/head/description Note Label ui-layout-tall-description
+        preferences/window/content/page:layouts/split/shown/detail/main-area Group Group 
+          preferences/window/content/page:layouts/split/shown/detail/main-area/heading Info Label ui-layouts-main-area
+          preferences/window/content/page:layouts/split/shown/detail/main-area/row:session.main-pane-count Number SpinButton ui-label-main-pane-count = Number(NumberState { value: 1, low: 1, high: 32, step: 1, draft: None })
+          preferences/window/content/page:layouts/split/shown/detail/main-area/main-pane-count-limit Note Label ui-limit-minimum(value=1)
+          preferences/window/content/page:layouts/split/shown/detail/main-area/row:session.main-pane-ratio Number SpinButton ui-label-main-pane-ratio = Number(NumberState { value: 50, low: 5, high: 95, step: 1, draft: None })
+          preferences/window/content/page:layouts/split/shown/detail/main-area/ratio-presets Group Group 
+            preferences/window/content/page:layouts/split/shown/detail/main-area/ratio-presets/chip:33 Chip Button ui-verbatim(value="33%") = Checked(false)
+            preferences/window/content/page:layouts/split/shown/detail/main-area/ratio-presets/chip:50 Chip Button ui-verbatim(value="50%") = Checked(true)
+            preferences/window/content/page:layouts/split/shown/detail/main-area/ratio-presets/chip:60 Chip Button ui-verbatim(value="60%") = Checked(false)
+            preferences/window/content/page:layouts/split/shown/detail/main-area/ratio-presets/chip:67 Chip Button ui-verbatim(value="67%") = Checked(false)
+        preferences/window/content/page:layouts/split/shown/detail/actions Group Group 
+          preferences/window/content/page:layouts/split/shown/detail/actions/tools Group Group 
+            preferences/window/content/page:layouts/split/shown/detail/actions/tools/move MenuButton Button ui-layouts-move (spoken: ui-label-move-layout(name=ui-layout-tall)) [2 options, selected None]
+          preferences/window/content/page:layouts/split/shown/detail/actions/remove Button Button ui-integration-confirm-remove (spoken: ui-label-remove-layout(name=ui-layout-tall))
+  preferences/window/content/page:layouts/where Group Group ui-layouts-where-title
+    preferences/window/content/page:layouts/where/form Card Group 
+      preferences/window/content/page:layouts/where/form/row:workspaces.per-workspace-layouts ListRow ListItem ui-label-per-workspace-layouts
+        preferences/window/content/page:layouts/where/form/row:workspaces.per-workspace-layouts/description Note Label ui-help-workspace-layouts
+        preferences/window/content/page:layouts/where/form/row:workspaces.per-workspace-layouts/control Switch Switch ui-label-per-workspace-layouts = Checked(true)
+    preferences/window/content/page:layouts/where/table Table Table 
+      preferences/window/content/page:layouts/where/table/row:workspaces.row.0 ListRow ListItem ui-verbatim(value="Work")
+        preferences/window/content/page:layouts/where/table/row:workspaces.row.0/line:all Group Group 
+          preferences/window/content/page:layouts/where/table/row:workspaces.row.0/line:all/preview:cell Preview Image ui-layout-tall
+          preferences/window/content/page:layouts/where/table/row:workspaces.row.0/line:all/cell Choice ComboBox  (spoken: ui-areas-layout-in-use-for(area="Work")) [4 options, selected Some(0)]
+      preferences/window/content/page:layouts/where/table/row:workspaces.row.1 ListRow ListItem ui-workspace-name(number=2)
+        preferences/window/content/page:layouts/where/table/row:workspaces.row.1/line:all Group Group 
+          preferences/window/content/page:layouts/where/table/row:workspaces.row.1/line:all/preview:cell Preview Image ui-layout-wide
+          preferences/window/content/page:layouts/where/table/row:workspaces.row.1/line:all/cell Choice ComboBox  (spoken: ui-areas-layout-in-use-for(area=ui-workspace-name(number=2))) [4 options, selected Some(1)]
+  preferences/window/content/page:layouts/behavior Group Group 
+    preferences/window/content/page:layouts/behavior/card Group Group 
+      preferences/window/content/page:layouts/behavior/card/custom Group Group 
+        preferences/window/content/page:layouts/behavior/card/custom/heading Group Group ui-section-layouts-custom
+        preferences/window/content/page:layouts/behavior/card/custom/card Card Group 
+          preferences/window/content/page:layouts/behavior/card/custom/card/row:layouts.custom-layouts-folder ListRow ListItem ui-layouts-folder-label
+            preferences/window/content/page:layouts/behavior/card/custom/card/row:layouts.custom-layouts-folder/description Note Label ui-layouts-folder-hint
+            preferences/window/content/page:layouts/behavior/card/custom/card/row:layouts.custom-layouts-folder/control Button Button ui-button-open-custom-layouts-folder (spoken: ui-label-open-custom-layouts-folder)
+          preferences/window/content/page:layouts/behavior/card/custom/card/cli ListRow ListItem ui-layouts-cli-title
+            preferences/window/content/page:layouts/behavior/card/custom/card/cli/description Note Label ui-layouts-cli-description
+            preferences/window/content/page:layouts/behavior/card/custom/card/cli/tabs Group Group 
+              preferences/window/content/page:layouts/behavior/card/custom/card/cli/tabs/cli:new Chip Button ui-layouts-cli-new = Checked(true)
+              preferences/window/content/page:layouts/behavior/card/custom/card/cli/tabs/cli:check Chip Button ui-layouts-cli-check = Checked(false)
+              preferences/window/content/page:layouts/behavior/card/custom/card/cli/tabs/cli:watch Chip Button ui-layouts-cli-watch = Checked(false)
+            preferences/window/content/page:layouts/behavior/card/custom/card/cli/row Group Group 
+              preferences/window/content/page:layouts/behavior/card/custom/card/cli/row/command Info Label ui-verbatim(value="tessera layout new my-layout")
+              preferences/window/content/page:layouts/behavior/card/custom/card/cli/row/copy Button Button ui-layouts-cli-copy
+# one layout per monitor
+preferences/window/content/page:layouts Group Group 
+  preferences/window/content/page:layouts/page-head Group Group 
+    preferences/window/content/page:layouts/page-head/title Info Label ui-tab-layouts
+    preferences/window/content/page:layouts/page-head/line Group Group 
+      preferences/window/content/page:layouts/page-head/line/description Note Label ui-header-desc-layouts
+  preferences/window/content/page:layouts/split Group Group 
+    preferences/window/content/page:layouts/split/cycle Group Group 
+      preferences/window/content/page:layouts/split/cycle/head Group Group 
+        preferences/window/content/page:layouts/split/cycle/head/heading Group Group ui-section-layouts-cycle
+      preferences/window/content/page:layouts/split/cycle/gallery List List  (spoken: ui-section-layouts-cycle)
+        preferences/window/content/page:layouts/split/cycle/gallery/card:tall ListRow ListItem  (spoken: ui-layouts-row-label(position=1, name=ui-layout-tall)) = Checked(true)
+          preferences/window/content/page:layouts/split/cycle/gallery/card:tall/grip Diagram Image 
+          preferences/window/content/page:layouts/split/cycle/gallery/card:tall/preview:tall Preview Image ui-layout-tall
+          preferences/window/content/page:layouts/split/cycle/gallery/card:tall/copy Group Group 
+            preferences/window/content/page:layouts/split/cycle/gallery/card:tall/copy/name Info Label ui-layout-tall
+            preferences/window/content/page:layouts/split/cycle/gallery/card:tall/copy/in-use Info Label ui-layouts-in-use-in(areas="Work · Left, Work · Right")
+        preferences/window/content/page:layouts/split/cycle/gallery/card:wide ListRow ListItem  (spoken: ui-layouts-row-label(position=2, name=ui-layout-wide)) = Checked(false)
+          preferences/window/content/page:layouts/split/cycle/gallery/card:wide/grip Diagram Image 
+          preferences/window/content/page:layouts/split/cycle/gallery/card:wide/preview:wide Preview Image ui-layout-wide
+          preferences/window/content/page:layouts/split/cycle/gallery/card:wide/copy Group Group 
+            preferences/window/content/page:layouts/split/cycle/gallery/card:wide/copy/name Info Label ui-layout-wide
+            preferences/window/content/page:layouts/split/cycle/gallery/card:wide/copy/in-use Info Label ui-layouts-in-use-in(areas="Workspace 2 · Left")
+        preferences/window/content/page:layouts/split/cycle/gallery/card:maximized ListRow ListItem  (spoken: ui-layouts-row-label(position=3, name=ui-layout-maximized)) = Checked(false)
+          preferences/window/content/page:layouts/split/cycle/gallery/card:maximized/grip Diagram Image 
+          preferences/window/content/page:layouts/split/cycle/gallery/card:maximized/preview:maximized Preview Image ui-layout-maximized
+          preferences/window/content/page:layouts/split/cycle/gallery/card:maximized/copy Group Group 
+            preferences/window/content/page:layouts/split/cycle/gallery/card:maximized/copy/name Info Label ui-layout-maximized
+            preferences/window/content/page:layouts/split/cycle/gallery/card:maximized/copy/in-use Info Label ui-layouts-in-use-in(areas="Workspace 2 · Right")
+        preferences/window/content/page:layouts/split/cycle/gallery/card:column ListRow ListItem  (spoken: ui-layouts-row-label(position=4, name=ui-layout-column)) = Checked(false)
+          preferences/window/content/page:layouts/split/cycle/gallery/card:column/grip Diagram Image 
+          preferences/window/content/page:layouts/split/cycle/gallery/card:column/preview:column Preview Image ui-layout-column
+          preferences/window/content/page:layouts/split/cycle/gallery/card:column/copy Group Group 
+            preferences/window/content/page:layouts/split/cycle/gallery/card:column/copy/name Info Label ui-layout-column
+        preferences/window/content/page:layouts/split/cycle/gallery/add Button Button ui-layouts-add-layout
+    preferences/window/content/page:layouts/split/shown Group Group 
+      preferences/window/content/page:layouts/split/shown/reorder-hint Group Group  (spoken: ui-layouts-reorder-hint(alt=ui-key-alt))
+        preferences/window/content/page:layouts/split/shown/reorder-hint/before-alt Info Label ui-layouts-reorder-hint-before-alt
+        preferences/window/content/page:layouts/split/shown/reorder-hint/alt Info Label ui-key-alt
+        preferences/window/content/page:layouts/split/shown/reorder-hint/plus Info Label ui-verbatim(value=" + ")
+        preferences/window/content/page:layouts/split/shown/reorder-hint/up Info Label ui-verbatim(value="↑")
+        preferences/window/content/page:layouts/split/shown/reorder-hint/before-down Info Label ui-layouts-reorder-hint-before-down
+        preferences/window/content/page:layouts/split/shown/reorder-hint/down Info Label ui-verbatim(value="↓")
+        preferences/window/content/page:layouts/split/shown/reorder-hint/after-down Info Label ui-layouts-reorder-hint-after-down
+      preferences/window/content/page:layouts/split/shown/detail Card Group ui-layout-tall
+        preferences/window/content/page:layouts/split/shown/detail/preview:tall Preview Image ui-layout-tall
+        preferences/window/content/page:layouts/split/shown/detail/prev-bar Group Group 
+          preferences/window/content/page:layouts/split/shown/detail/prev-bar/sample-windows Number SpinButton ui-layouts-sample-windows = Number(NumberState { value: 4, low: 1, high: 6, step: 1, draft: None })
+        preferences/window/content/page:layouts/split/shown/detail/head Group Group 
+          preferences/window/content/page:layouts/split/shown/detail/head/heading Group Group 
+            preferences/window/content/page:layouts/split/shown/detail/head/heading/title Info Label ui-layout-tall
+            preferences/window/content/page:layouts/split/shown/detail/head/heading/badge Info Label ui-layouts-in-use-in(areas="Work")
+          preferences/window/content/page:layouts/split/shown/detail/head/description Note Label ui-layout-tall-description
+        preferences/window/content/page:layouts/split/shown/detail/main-area Group Group 
+          preferences/window/content/page:layouts/split/shown/detail/main-area/heading Info Label ui-layouts-main-area
+          preferences/window/content/page:layouts/split/shown/detail/main-area/row:session.main-pane-count Number SpinButton ui-label-main-pane-count = Number(NumberState { value: 1, low: 1, high: 32, step: 1, draft: None })
+          preferences/window/content/page:layouts/split/shown/detail/main-area/main-pane-count-limit Note Label ui-limit-minimum(value=1)
+          preferences/window/content/page:layouts/split/shown/detail/main-area/row:session.main-pane-ratio Number SpinButton ui-label-main-pane-ratio = Number(NumberState { value: 50, low: 5, high: 95, step: 1, draft: None })
+          preferences/window/content/page:layouts/split/shown/detail/main-area/ratio-presets Group Group 
+            preferences/window/content/page:layouts/split/shown/detail/main-area/ratio-presets/chip:33 Chip Button ui-verbatim(value="33%") = Checked(false)
+            preferences/window/content/page:layouts/split/shown/detail/main-area/ratio-presets/chip:50 Chip Button ui-verbatim(value="50%") = Checked(true)
+            preferences/window/content/page:layouts/split/shown/detail/main-area/ratio-presets/chip:60 Chip Button ui-verbatim(value="60%") = Checked(false)
+            preferences/window/content/page:layouts/split/shown/detail/main-area/ratio-presets/chip:67 Chip Button ui-verbatim(value="67%") = Checked(false)
+        preferences/window/content/page:layouts/split/shown/detail/actions Group Group 
+          preferences/window/content/page:layouts/split/shown/detail/actions/tools Group Group 
+            preferences/window/content/page:layouts/split/shown/detail/actions/tools/move MenuButton Button ui-layouts-move (spoken: ui-label-move-layout(name=ui-layout-tall)) [2 options, selected None]
+          preferences/window/content/page:layouts/split/shown/detail/actions/remove Button Button ui-integration-confirm-remove (spoken: ui-label-remove-layout(name=ui-layout-tall))
+  preferences/window/content/page:layouts/where Group Group ui-layouts-where-title
+    preferences/window/content/page:layouts/where/form Card Group 
+      preferences/window/content/page:layouts/where/form/row:workspaces.per-workspace-layouts ListRow ListItem ui-label-per-workspace-layouts
+        preferences/window/content/page:layouts/where/form/row:workspaces.per-workspace-layouts/description Note Label ui-help-workspace-layouts
+        preferences/window/content/page:layouts/where/form/row:workspaces.per-workspace-layouts/control Switch Switch ui-label-per-workspace-layouts = Checked(true)
+      preferences/window/content/page:layouts/where/form/row:session.arrangement ListRow ListItem ui-label-independent-per-output
+        preferences/window/content/page:layouts/where/form/row:session.arrangement/description Note Label ui-tooltip-independent-per-output-on
+        preferences/window/content/page:layouts/where/form/row:session.arrangement/control Switch Switch ui-label-independent-per-output = Checked(true)
+    preferences/window/content/page:layouts/where/table Table Table 
+      preferences/window/content/page:layouts/where/table/head ListRow ListItem 
+        preferences/window/content/page:layouts/where/table/head/column:Left Info Label ui-verbatim(value="Left")
+        preferences/window/content/page:layouts/where/table/head/column:Right Info Label ui-verbatim(value="Right")
+      preferences/window/content/page:layouts/where/table/row:workspaces.row.0 ListRow ListItem ui-verbatim(value="Work")
+        preferences/window/content/page:layouts/where/table/row:workspaces.row.0/line:Left Group Group 
+          preferences/window/content/page:layouts/where/table/row:workspaces.row.0/line:Left/monitor Info Label ui-verbatim(value="Left")
+          preferences/window/content/page:layouts/where/table/row:workspaces.row.0/line:Left/preview:cell Preview Image ui-layout-tall
+          preferences/window/content/page:layouts/where/table/row:workspaces.row.0/line:Left/cell Choice ComboBox  (spoken: ui-areas-layout-in-use-for-on(area="Work", monitor="Left")) [4 options, selected Some(0)]
+        preferences/window/content/page:layouts/where/table/row:workspaces.row.0/line:Right Group Group 
+          preferences/window/content/page:layouts/where/table/row:workspaces.row.0/line:Right/monitor Info Label ui-verbatim(value="Right")
+          preferences/window/content/page:layouts/where/table/row:workspaces.row.0/line:Right/preview:cell Preview Image ui-layout-tall
+          preferences/window/content/page:layouts/where/table/row:workspaces.row.0/line:Right/cell Choice ComboBox  (spoken: ui-areas-layout-in-use-for-on(area="Work", monitor="Right")) [4 options, selected Some(0)]
+      preferences/window/content/page:layouts/where/table/row:workspaces.row.1 ListRow ListItem ui-workspace-name(number=2)
+        preferences/window/content/page:layouts/where/table/row:workspaces.row.1/line:Left Group Group 
+          preferences/window/content/page:layouts/where/table/row:workspaces.row.1/line:Left/monitor Info Label ui-verbatim(value="Left")
+          preferences/window/content/page:layouts/where/table/row:workspaces.row.1/line:Left/preview:cell Preview Image ui-layout-wide
+          preferences/window/content/page:layouts/where/table/row:workspaces.row.1/line:Left/cell Choice ComboBox  (spoken: ui-areas-layout-in-use-for-on(area=ui-workspace-name(number=2), monitor="Left")) [4 options, selected Some(1)]
+        preferences/window/content/page:layouts/where/table/row:workspaces.row.1/line:Right Group Group 
+          preferences/window/content/page:layouts/where/table/row:workspaces.row.1/line:Right/monitor Info Label ui-verbatim(value="Right")
+          preferences/window/content/page:layouts/where/table/row:workspaces.row.1/line:Right/preview:cell Preview Image ui-layout-maximized
+          preferences/window/content/page:layouts/where/table/row:workspaces.row.1/line:Right/cell Choice ComboBox  (spoken: ui-areas-layout-in-use-for-on(area=ui-workspace-name(number=2), monitor="Right")) [4 options, selected Some(2)]
+  preferences/window/content/page:layouts/behavior Group Group 
+    preferences/window/content/page:layouts/behavior/card Group Group 
+      preferences/window/content/page:layouts/behavior/card/custom Group Group 
+        preferences/window/content/page:layouts/behavior/card/custom/heading Group Group ui-section-layouts-custom
+        preferences/window/content/page:layouts/behavior/card/custom/card Card Group 
+          preferences/window/content/page:layouts/behavior/card/custom/card/row:layouts.custom-layouts-folder ListRow ListItem ui-layouts-folder-label
+            preferences/window/content/page:layouts/behavior/card/custom/card/row:layouts.custom-layouts-folder/description Note Label ui-layouts-folder-hint
+            preferences/window/content/page:layouts/behavior/card/custom/card/row:layouts.custom-layouts-folder/control Button Button ui-button-open-custom-layouts-folder (spoken: ui-label-open-custom-layouts-folder)
+          preferences/window/content/page:layouts/behavior/card/custom/card/cli ListRow ListItem ui-layouts-cli-title
+            preferences/window/content/page:layouts/behavior/card/custom/card/cli/description Note Label ui-layouts-cli-description
+            preferences/window/content/page:layouts/behavior/card/custom/card/cli/tabs Group Group 
+              preferences/window/content/page:layouts/behavior/card/custom/card/cli/tabs/cli:new Chip Button ui-layouts-cli-new = Checked(true)
+              preferences/window/content/page:layouts/behavior/card/custom/card/cli/tabs/cli:check Chip Button ui-layouts-cli-check = Checked(false)
+              preferences/window/content/page:layouts/behavior/card/custom/card/cli/tabs/cli:watch Chip Button ui-layouts-cli-watch = Checked(false)
+            preferences/window/content/page:layouts/behavior/card/custom/card/cli/row Group Group 
+              preferences/window/content/page:layouts/behavior/card/custom/card/cli/row/command Info Label ui-verbatim(value="tessera layout new my-layout")
+              preferences/window/content/page:layouts/behavior/card/custom/card/cli/row/copy Button Button ui-layouts-cli-copy
+# every layout in the cycle
+preferences/window/content/page:layouts Group Group 
+  preferences/window/content/page:layouts/page-head Group Group 
+    preferences/window/content/page:layouts/page-head/title Info Label ui-tab-layouts
+    preferences/window/content/page:layouts/page-head/line Group Group 
+      preferences/window/content/page:layouts/page-head/line/description Note Label ui-header-desc-layouts
+  preferences/window/content/page:layouts/split Group Group 
+    preferences/window/content/page:layouts/split/cycle Group Group 
+      preferences/window/content/page:layouts/split/cycle/head Group Group 
+        preferences/window/content/page:layouts/split/cycle/head/heading Group Group ui-section-layouts-cycle
+      preferences/window/content/page:layouts/split/cycle/gallery List List  (spoken: ui-section-layouts-cycle)
+        preferences/window/content/page:layouts/split/cycle/gallery/card:tall ListRow ListItem  (spoken: ui-layouts-row-label(position=1, name=ui-layout-tall)) = Checked(true)
+          preferences/window/content/page:layouts/split/cycle/gallery/card:tall/grip Diagram Image 
+          preferences/window/content/page:layouts/split/cycle/gallery/card:tall/preview:tall Preview Image ui-layout-tall
+          preferences/window/content/page:layouts/split/cycle/gallery/card:tall/copy Group Group 
+            preferences/window/content/page:layouts/split/cycle/gallery/card:tall/copy/name Info Label ui-layout-tall
+            preferences/window/content/page:layouts/split/cycle/gallery/card:tall/copy/in-use Info Label ui-layouts-in-use-in(areas="all workspaces")
+        preferences/window/content/page:layouts/split/cycle/gallery/card:tall-right ListRow ListItem  (spoken: ui-layouts-row-label(position=2, name=ui-layout-tall-right)) = Checked(false)
+          preferences/window/content/page:layouts/split/cycle/gallery/card:tall-right/grip Diagram Image 
+          preferences/window/content/page:layouts/split/cycle/gallery/card:tall-right/preview:tall-right Preview Image ui-layout-tall-right
+          preferences/window/content/page:layouts/split/cycle/gallery/card:tall-right/copy Group Group 
+            preferences/window/content/page:layouts/split/cycle/gallery/card:tall-right/copy/name Info Label ui-layout-tall-right
+        preferences/window/content/page:layouts/split/cycle/gallery/card:wide ListRow ListItem  (spoken: ui-layouts-row-label(position=3, name=ui-layout-wide)) = Checked(false)
+          preferences/window/content/page:layouts/split/cycle/gallery/card:wide/grip Diagram Image 
+          preferences/window/content/page:layouts/split/cycle/gallery/card:wide/preview:wide Preview Image ui-layout-wide
+          preferences/window/content/page:layouts/split/cycle/gallery/card:wide/copy Group Group 
+            preferences/window/content/page:layouts/split/cycle/gallery/card:wide/copy/name Info Label ui-layout-wide
+        preferences/window/content/page:layouts/split/cycle/gallery/card:two-pane ListRow ListItem  (spoken: ui-layouts-row-label(position=4, name=ui-layout-two-pane)) = Checked(false)
+          preferences/window/content/page:layouts/split/cycle/gallery/card:two-pane/grip Diagram Image 
+          preferences/window/content/page:layouts/split/cycle/gallery/card:two-pane/preview:two-pane Preview Image ui-layout-two-pane
+          preferences/window/content/page:layouts/split/cycle/gallery/card:two-pane/copy Group Group 
+            preferences/window/content/page:layouts/split/cycle/gallery/card:two-pane/copy/name Info Label ui-layout-two-pane
+        preferences/window/content/page:layouts/split/cycle/gallery/card:two-pane-right ListRow ListItem  (spoken: ui-layouts-row-label(position=5, name=ui-layout-two-pane-right)) = Checked(false)
+          preferences/window/content/page:layouts/split/cycle/gallery/card:two-pane-right/grip Diagram Image 
+          preferences/window/content/page:layouts/split/cycle/gallery/card:two-pane-right/preview:two-pane-right Preview Image ui-layout-two-pane-right
+          preferences/window/content/page:layouts/split/cycle/gallery/card:two-pane-right/copy Group Group 
+            preferences/window/content/page:layouts/split/cycle/gallery/card:two-pane-right/copy/name Info Label ui-layout-two-pane-right
+        preferences/window/content/page:layouts/split/cycle/gallery/card:3column-left ListRow ListItem  (spoken: ui-layouts-row-label(position=6, name=ui-layout-three-column-left)) = Checked(false)
+          preferences/window/content/page:layouts/split/cycle/gallery/card:3column-left/grip Diagram Image 
+          preferences/window/content/page:layouts/split/cycle/gallery/card:3column-left/preview:3column-left Preview Image ui-layout-three-column-left
+          preferences/window/content/page:layouts/split/cycle/gallery/card:3column-left/copy Group Group 
+            preferences/window/content/page:layouts/split/cycle/gallery/card:3column-left/copy/name Info Label ui-layout-three-column-left
+        preferences/window/content/page:layouts/split/cycle/gallery/card:middle-wide ListRow ListItem  (spoken: ui-layouts-row-label(position=7, name=ui-layout-middle-wide)) = Checked(false)
+          preferences/window/content/page:layouts/split/cycle/gallery/card:middle-wide/grip Diagram Image 
+          preferences/window/content/page:layouts/split/cycle/gallery/card:middle-wide/preview:middle-wide Preview Image ui-layout-middle-wide
+          preferences/window/content/page:layouts/split/cycle/gallery/card:middle-wide/copy Group Group 
+            preferences/window/content/page:layouts/split/cycle/gallery/card:middle-wide/copy/name Info Label ui-layout-middle-wide
+        preferences/window/content/page:layouts/split/cycle/gallery/card:3column-right ListRow ListItem  (spoken: ui-layouts-row-label(position=8, name=ui-layout-three-column-right)) = Checked(false)
+          preferences/window/content/page:layouts/split/cycle/gallery/card:3column-right/grip Diagram Image 
+          preferences/window/content/page:layouts/split/cycle/gallery/card:3column-right/preview:3column-right Preview Image ui-layout-three-column-right
+          preferences/window/content/page:layouts/split/cycle/gallery/card:3column-right/copy Group Group 
+            preferences/window/content/page:layouts/split/cycle/gallery/card:3column-right/copy/name Info Label ui-layout-three-column-right
+        preferences/window/content/page:layouts/split/cycle/gallery/card:4column-left ListRow ListItem  (spoken: ui-layouts-row-label(position=9, name=ui-layout-four-column-left)) = Checked(false)
+          preferences/window/content/page:layouts/split/cycle/gallery/card:4column-left/grip Diagram Image 
+          preferences/window/content/page:layouts/split/cycle/gallery/card:4column-left/preview:4column-left Preview Image ui-layout-four-column-left
+          preferences/window/content/page:layouts/split/cycle/gallery/card:4column-left/copy Group Group 
+            preferences/window/content/page:layouts/split/cycle/gallery/card:4column-left/copy/name Info Label ui-layout-four-column-left
+        preferences/window/content/page:layouts/split/cycle/gallery/card:4column-right ListRow ListItem  (spoken: ui-layouts-row-label(position=10, name=ui-layout-four-column-right)) = Checked(false)
+          preferences/window/content/page:layouts/split/cycle/gallery/card:4column-right/grip Diagram Image 
+          preferences/window/content/page:layouts/split/cycle/gallery/card:4column-right/preview:4column-right Preview Image ui-layout-four-column-right
+          preferences/window/content/page:layouts/split/cycle/gallery/card:4column-right/copy Group Group 
+            preferences/window/content/page:layouts/split/cycle/gallery/card:4column-right/copy/name Info Label ui-layout-four-column-right
+        preferences/window/content/page:layouts/split/cycle/gallery/card:maximized ListRow ListItem  (spoken: ui-layouts-row-label(position=11, name=ui-layout-maximized)) = Checked(false)
+          preferences/window/content/page:layouts/split/cycle/gallery/card:maximized/grip Diagram Image 
+          preferences/window/content/page:layouts/split/cycle/gallery/card:maximized/preview:maximized Preview Image ui-layout-maximized
+          preferences/window/content/page:layouts/split/cycle/gallery/card:maximized/copy Group Group 
+            preferences/window/content/page:layouts/split/cycle/gallery/card:maximized/copy/name Info Label ui-layout-maximized
+        preferences/window/content/page:layouts/split/cycle/gallery/card:column ListRow ListItem  (spoken: ui-layouts-row-label(position=12, name=ui-layout-column)) = Checked(false)
+          preferences/window/content/page:layouts/split/cycle/gallery/card:column/grip Diagram Image 
+          preferences/window/content/page:layouts/split/cycle/gallery/card:column/preview:column Preview Image ui-layout-column
+          preferences/window/content/page:layouts/split/cycle/gallery/card:column/copy Group Group 
+            preferences/window/content/page:layouts/split/cycle/gallery/card:column/copy/name Info Label ui-layout-column
+        preferences/window/content/page:layouts/split/cycle/gallery/card:row ListRow ListItem  (spoken: ui-layouts-row-label(position=13, name=ui-layout-row)) = Checked(false)
+          preferences/window/content/page:layouts/split/cycle/gallery/card:row/grip Diagram Image 
+          preferences/window/content/page:layouts/split/cycle/gallery/card:row/preview:row Preview Image ui-layout-row
+          preferences/window/content/page:layouts/split/cycle/gallery/card:row/copy Group Group 
+            preferences/window/content/page:layouts/split/cycle/gallery/card:row/copy/name Info Label ui-layout-row
+        preferences/window/content/page:layouts/split/cycle/gallery/card:floating ListRow ListItem  (spoken: ui-layouts-row-label(position=14, name=ui-layout-floating)) = Checked(false)
+          preferences/window/content/page:layouts/split/cycle/gallery/card:floating/grip Diagram Image 
+          preferences/window/content/page:layouts/split/cycle/gallery/card:floating/preview:floating Preview Image ui-layout-floating
+          preferences/window/content/page:layouts/split/cycle/gallery/card:floating/copy Group Group 
+            preferences/window/content/page:layouts/split/cycle/gallery/card:floating/copy/name Info Label ui-layout-floating
+        preferences/window/content/page:layouts/split/cycle/gallery/card:widescreen-tall ListRow ListItem  (spoken: ui-layouts-row-label(position=15, name=ui-layout-widescreen-tall)) = Checked(false)
+          preferences/window/content/page:layouts/split/cycle/gallery/card:widescreen-tall/grip Diagram Image 
+          preferences/window/content/page:layouts/split/cycle/gallery/card:widescreen-tall/preview:widescreen-tall Preview Image ui-layout-widescreen-tall
+          preferences/window/content/page:layouts/split/cycle/gallery/card:widescreen-tall/copy Group Group 
+            preferences/window/content/page:layouts/split/cycle/gallery/card:widescreen-tall/copy/name Info Label ui-layout-widescreen-tall
+        preferences/window/content/page:layouts/split/cycle/gallery/card:widescreen-tall-right ListRow ListItem  (spoken: ui-layouts-row-label(position=16, name=ui-layout-widescreen-tall-right)) = Checked(false)
+          preferences/window/content/page:layouts/split/cycle/gallery/card:widescreen-tall-right/grip Diagram Image 
+          preferences/window/content/page:layouts/split/cycle/gallery/card:widescreen-tall-right/preview:widescreen-tall-right Preview Image ui-layout-widescreen-tall-right
+          preferences/window/content/page:layouts/split/cycle/gallery/card:widescreen-tall-right/copy Group Group 
+            preferences/window/content/page:layouts/split/cycle/gallery/card:widescreen-tall-right/copy/name Info Label ui-layout-widescreen-tall-right
+        preferences/window/content/page:layouts/split/cycle/gallery/card:bsp ListRow ListItem  (spoken: ui-layouts-row-label(position=17, name=ui-layout-bsp)) = Checked(false)
+          preferences/window/content/page:layouts/split/cycle/gallery/card:bsp/grip Diagram Image 
+          preferences/window/content/page:layouts/split/cycle/gallery/card:bsp/preview:bsp Preview Image ui-layout-bsp
+          preferences/window/content/page:layouts/split/cycle/gallery/card:bsp/copy Group Group 
+            preferences/window/content/page:layouts/split/cycle/gallery/card:bsp/copy/name Info Label ui-layout-bsp
+        preferences/window/content/page:layouts/split/cycle/gallery/card:grid ListRow ListItem  (spoken: ui-layouts-row-label(position=18, name=ui-layout-grid)) = Checked(false)
+          preferences/window/content/page:layouts/split/cycle/gallery/card:grid/grip Diagram Image 
+          preferences/window/content/page:layouts/split/cycle/gallery/card:grid/preview:grid Preview Image ui-layout-grid
+          preferences/window/content/page:layouts/split/cycle/gallery/card:grid/copy Group Group 
+            preferences/window/content/page:layouts/split/cycle/gallery/card:grid/copy/name Info Label ui-layout-grid
+        preferences/window/content/page:layouts/split/cycle/gallery/card:centered ListRow ListItem  (spoken: ui-layouts-row-label(position=19, name=ui-layout-centered)) = Checked(false)
+          preferences/window/content/page:layouts/split/cycle/gallery/card:centered/grip Diagram Image 
+          preferences/window/content/page:layouts/split/cycle/gallery/card:centered/preview:centered Preview Image ui-layout-centered
+          preferences/window/content/page:layouts/split/cycle/gallery/card:centered/copy Group Group 
+            preferences/window/content/page:layouts/split/cycle/gallery/card:centered/copy/name Info Label ui-layout-centered
+        preferences/window/content/page:layouts/split/cycle/gallery/card:adaptive-columns ListRow ListItem  (spoken: ui-layouts-row-label(position=20, name=ui-layout-adaptive-columns)) = Checked(false)
+          preferences/window/content/page:layouts/split/cycle/gallery/card:adaptive-columns/grip Diagram Image 
+          preferences/window/content/page:layouts/split/cycle/gallery/card:adaptive-columns/preview:adaptive-columns Preview Image ui-layout-adaptive-columns
+          preferences/window/content/page:layouts/split/cycle/gallery/card:adaptive-columns/copy Group Group 
+            preferences/window/content/page:layouts/split/cycle/gallery/card:adaptive-columns/copy/name Info Label ui-layout-adaptive-columns
+        preferences/window/content/page:layouts/split/cycle/gallery/add Button Button ui-layouts-add-layout
+    preferences/window/content/page:layouts/split/shown Group Group 
+      preferences/window/content/page:layouts/split/shown/reorder-hint Group Group  (spoken: ui-layouts-reorder-hint(alt=ui-key-alt))
+        preferences/window/content/page:layouts/split/shown/reorder-hint/before-alt Info Label ui-layouts-reorder-hint-before-alt
+        preferences/window/content/page:layouts/split/shown/reorder-hint/alt Info Label ui-key-alt
+        preferences/window/content/page:layouts/split/shown/reorder-hint/plus Info Label ui-verbatim(value=" + ")
+        preferences/window/content/page:layouts/split/shown/reorder-hint/up Info Label ui-verbatim(value="↑")
+        preferences/window/content/page:layouts/split/shown/reorder-hint/before-down Info Label ui-layouts-reorder-hint-before-down
+        preferences/window/content/page:layouts/split/shown/reorder-hint/down Info Label ui-verbatim(value="↓")
+        preferences/window/content/page:layouts/split/shown/reorder-hint/after-down Info Label ui-layouts-reorder-hint-after-down
+      preferences/window/content/page:layouts/split/shown/detail Card Group ui-layout-tall
+        preferences/window/content/page:layouts/split/shown/detail/preview:tall Preview Image ui-layout-tall
+        preferences/window/content/page:layouts/split/shown/detail/prev-bar Group Group 
+          preferences/window/content/page:layouts/split/shown/detail/prev-bar/sample-windows Number SpinButton ui-layouts-sample-windows = Number(NumberState { value: 4, low: 1, high: 6, step: 1, draft: None })
+        preferences/window/content/page:layouts/split/shown/detail/head Group Group 
+          preferences/window/content/page:layouts/split/shown/detail/head/heading Group Group 
+            preferences/window/content/page:layouts/split/shown/detail/head/heading/title Info Label ui-layout-tall
+            preferences/window/content/page:layouts/split/shown/detail/head/heading/badge Info Label ui-layouts-in-use
+          preferences/window/content/page:layouts/split/shown/detail/head/description Note Label ui-layout-tall-description
+        preferences/window/content/page:layouts/split/shown/detail/main-area Group Group 
+          preferences/window/content/page:layouts/split/shown/detail/main-area/heading Info Label ui-layouts-main-area
+          preferences/window/content/page:layouts/split/shown/detail/main-area/row:session.main-pane-count Number SpinButton ui-label-main-pane-count = Number(NumberState { value: 1, low: 1, high: 32, step: 1, draft: None })
+          preferences/window/content/page:layouts/split/shown/detail/main-area/main-pane-count-limit Note Label ui-limit-minimum(value=1)
+          preferences/window/content/page:layouts/split/shown/detail/main-area/row:session.main-pane-ratio Number SpinButton ui-label-main-pane-ratio = Number(NumberState { value: 50, low: 5, high: 95, step: 1, draft: None })
+          preferences/window/content/page:layouts/split/shown/detail/main-area/ratio-presets Group Group 
+            preferences/window/content/page:layouts/split/shown/detail/main-area/ratio-presets/chip:33 Chip Button ui-verbatim(value="33%") = Checked(false)
+            preferences/window/content/page:layouts/split/shown/detail/main-area/ratio-presets/chip:50 Chip Button ui-verbatim(value="50%") = Checked(true)
+            preferences/window/content/page:layouts/split/shown/detail/main-area/ratio-presets/chip:60 Chip Button ui-verbatim(value="60%") = Checked(false)
+            preferences/window/content/page:layouts/split/shown/detail/main-area/ratio-presets/chip:67 Chip Button ui-verbatim(value="67%") = Checked(false)
+        preferences/window/content/page:layouts/split/shown/detail/actions Group Group 
+          preferences/window/content/page:layouts/split/shown/detail/actions/tools Group Group 
+            preferences/window/content/page:layouts/split/shown/detail/actions/tools/move MenuButton Button ui-layouts-move (spoken: ui-label-move-layout(name=ui-layout-tall)) [2 options, selected None]
+          preferences/window/content/page:layouts/split/shown/detail/actions/remove Button Button ui-integration-confirm-remove (spoken: ui-label-remove-layout(name=ui-layout-tall))
+  preferences/window/content/page:layouts/where Group Group ui-layouts-where-title
+    preferences/window/content/page:layouts/where/form Card Group 
+      preferences/window/content/page:layouts/where/form/row:workspaces.per-workspace-layouts ListRow ListItem ui-label-per-workspace-layouts
+        preferences/window/content/page:layouts/where/form/row:workspaces.per-workspace-layouts/description Note Label ui-help-workspace-layouts
+        preferences/window/content/page:layouts/where/form/row:workspaces.per-workspace-layouts/control Switch Switch ui-label-per-workspace-layouts = Checked(true)
+    preferences/window/content/page:layouts/where/table Table Table 
+      preferences/window/content/page:layouts/where/table/row:tiling.layout ListRow ListItem ui-layouts-all-areas
+        preferences/window/content/page:layouts/where/table/row:tiling.layout/line:all Group Group 
+          preferences/window/content/page:layouts/where/table/row:tiling.layout/line:all/preview:cell Preview Image ui-layout-tall
+          preferences/window/content/page:layouts/where/table/row:tiling.layout/line:all/cell Choice ComboBox  (spoken: ui-areas-layout-in-use-for(area=ui-layouts-all-areas)) [20 options, selected Some(0)]
+  preferences/window/content/page:layouts/behavior Group Group 
+    preferences/window/content/page:layouts/behavior/card Group Group 
+      preferences/window/content/page:layouts/behavior/card/custom Group Group 
+        preferences/window/content/page:layouts/behavior/card/custom/heading Group Group ui-section-layouts-custom
+        preferences/window/content/page:layouts/behavior/card/custom/card Card Group 
+          preferences/window/content/page:layouts/behavior/card/custom/card/row:layouts.custom-layouts-folder ListRow ListItem ui-layouts-folder-label
+            preferences/window/content/page:layouts/behavior/card/custom/card/row:layouts.custom-layouts-folder/description Note Label ui-layouts-folder-hint
+            preferences/window/content/page:layouts/behavior/card/custom/card/row:layouts.custom-layouts-folder/control Button Button ui-button-open-custom-layouts-folder (spoken: ui-label-open-custom-layouts-folder)
+          preferences/window/content/page:layouts/behavior/card/custom/card/cli ListRow ListItem ui-layouts-cli-title
+            preferences/window/content/page:layouts/behavior/card/custom/card/cli/description Note Label ui-layouts-cli-description
+            preferences/window/content/page:layouts/behavior/card/custom/card/cli/tabs Group Group 
+              preferences/window/content/page:layouts/behavior/card/custom/card/cli/tabs/cli:new Chip Button ui-layouts-cli-new = Checked(true)
+              preferences/window/content/page:layouts/behavior/card/custom/card/cli/tabs/cli:check Chip Button ui-layouts-cli-check = Checked(false)
+              preferences/window/content/page:layouts/behavior/card/custom/card/cli/tabs/cli:watch Chip Button ui-layouts-cli-watch = Checked(false)
+            preferences/window/content/page:layouts/behavior/card/custom/card/cli/row Group Group 
+              preferences/window/content/page:layouts/behavior/card/custom/card/cli/row/command Info Label ui-verbatim(value="tessera layout new my-layout")
+              preferences/window/content/page:layouts/behavior/card/custom/card/cli/row/copy Button Button ui-layouts-cli-copy

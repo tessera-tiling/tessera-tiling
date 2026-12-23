@@ -225,6 +225,12 @@ pub trait AxClient: Send + Sync {
         HashSet::new()
     }
 
+    /// Every window the client knows and has not found gone, listed by the last
+    /// [`Self::windows`] or not. `None` when it keeps no such record.
+    fn tracked_windows(&self) -> Option<Vec<WindowId>> {
+        None
+    }
+
     /// Reads one window snapshot by ID.
     fn window(&self, id: WindowId) -> Result<AxWindowSnapshot, AxError>;
 

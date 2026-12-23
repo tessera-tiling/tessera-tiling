@@ -77,6 +77,7 @@ fn output_enumeration_finds_by_stable_id() {
     let driver = EnumOnlyDriver {
         outputs: vec![
             OutputInfo {
+                identity: None,
                 physical_size: tessera_core::PhysicalSize::Unknown(
                     tessera_core::PhysicalUnknown::Unsupported,
                 ),
@@ -88,6 +89,7 @@ fn output_enumeration_finds_by_stable_id() {
                 connector: None,
             },
             OutputInfo {
+                identity: None,
                 physical_size: tessera_core::PhysicalSize::Unknown(
                     tessera_core::PhysicalUnknown::Unsupported,
                 ),

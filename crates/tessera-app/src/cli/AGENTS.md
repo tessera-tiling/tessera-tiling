@@ -1,7 +1,7 @@
 # crates/tessera-app/src/cli
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Handlers behind the `tessera` command line. `../cli.rs` turns the `clap` grammar from `args.rs` into a `Cli` value; the other files are headless handlers that never start GTK.
@@ -10,6 +10,7 @@ Handlers behind the `tessera` command line. `../cli.rs` turns the `clap` grammar
 | File | Description |
 |---|---|
 | `args.rs` | The `clap` grammar (`CliArgs`, `CliCommand`, `ServiceCommand`, flag structs); also compiled by `build.rs` and `examples/generate_cli_assets.rs`, so it depends on nothing in the crate. |
+| `debug_cli.rs` | Headless diagnostics for `tessera debug windows`, `debug apps` and `--debug-info`: report types and `UiRefusal`. |
 | `config_cli.rs` | `tessera config doctor`, `config diff` and `tessera do <action>` handlers (`run_doctor`, `run_diff`, `config_differences`). |
 | `layout_cli.rs` | `tessera layout`: show or apply each output's layout suggestion through the control port, free (`run_suggest`); `new`, `check` and `watch` are refused as unavailable unless a build contributes the `layout` subcommand (`run`). |
 | `service_cli.rs` | Opt-in management of the user unit; glue over `tessera-ui-platform-freedesktop` (`status_to`, `live_autostart`, `shipped`). |

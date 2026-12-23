@@ -1,7 +1,7 @@
 # crates/tessera-ui-adwaita/tests/preferences
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 The `preferences` test target: the libadwaita Preferences window, section by section. `main.rs` includes `../support/preferences.rs`, `../support/child.rs` and `../common/mod.rs`, and `mod`s every file and subdirectory below.
@@ -10,7 +10,9 @@ The `preferences` test target: the libadwaita Preferences window, section by sec
 | File | Description |
 |---|---|
 | `main.rs` | Target root and the `application(name)` helper. |
-| `about.rs, application.rs, areas.rs, areas_output_tabs.rs, debug_section_parity.rs, error_banner.rs, integration_group.rs, language.rs, mouse_diagrams.rs, overlay_rows_hidden.rs, percent_entry_escape.rs, pro_page.rs, saved_toast.rs, workspace_controls.rs` | One page or behaviour each. |
+| `about.rs, application.rs, areas.rs, areas_output_tabs.rs, debug_section_parity.rs, error_banner.rs, integration_group.rs, language.rs, mouse_diagrams.rs, overlay_rows_hidden.rs, percent_entry_escape.rs, saved_toast.rs, workspace_controls.rs` | One page or behaviour each. |
+| `combo_popover.rs` | An open dropdown stays inside its row and pads its items. |
+| `combo_value_width.rs` | A dropdown is as wide as the value it shows. |
 
 ## Subdirectories
 | Directory | Purpose |

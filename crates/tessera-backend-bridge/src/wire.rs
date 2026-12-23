@@ -82,7 +82,7 @@ pub enum WindowStateAction {
 /// The state read back from the compositor after a focus, workspace, sticky, maximize,
 /// minimize or fullscreen change: what the daemon compares with the request (never the request itself).
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields, tag = "kind", rename_all = "snake_case")]
+#[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Observation {
     /// Core `WindowId` is an opaque, session-scoped id; peers map native ids to it.
     Focus { window_id: Option<u64> },
@@ -108,7 +108,6 @@ pub enum Observation {
 /// it (`Unobserved::Unread`), and an absent field is a decode error, never a default.
 /// Off-space is not a wire fact: [`Self::observe_on`] judges it from the window's workspaces.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct WindowStateDto {
     #[serde(deserialize_with = "Option::deserialize")]
     pub iconic: Option<bool>,
@@ -223,12 +222,7 @@ impl From<WireParent> for ParentRelation {
 /// Wire shape of a mutation result (`status`/`detail`), as both bridges send it; it decodes into
 /// [`OperationReply`].
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(
-    deny_unknown_fields,
-    tag = "status",
-    content = "detail",
-    rename_all = "snake_case"
-)]
+#[serde(tag = "status", content = "detail", rename_all = "snake_case")]
 pub enum WireOperationResult {
     Applied {
         operation_id: u64,

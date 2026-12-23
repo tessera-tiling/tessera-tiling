@@ -445,3 +445,37 @@ fn an_enabled_row_draws_in_full_ink() {
 }
 
 use super::tests::{host, host_of, monitors};
+
+#[test]
+fn a_tab_paints_the_svg_in_both_schemes() {
+    use crate::surface_draw::TabIcon;
+    use tessera_ui_test_support::test_support::extension::FAKE_ICONS;
+
+    let mut items = [Item {
+        id: window_id().child("tab"),
+        frame: (0, 0, 200, 34),
+        widget: Widget::Tab {
+            label: String::new(),
+            icon: None,
+            open: false,
+            row: DrawnValues::DEFAULT.sidebar_item,
+        },
+        enabled: true,
+        style: crate::surface_draw::Style::default(),
+        semantics: crate::surface_draw::Semantics::default(),
+    }];
+    for dark in [false, true] {
+        for selected in [false, true] {
+            let mut draw = |image| {
+                if let Widget::Tab { icon, open, .. } = &mut items[0].widget {
+                    *icon = image;
+                    *open = selected;
+                }
+                render(&items, (200, 34), dark)
+            };
+            let blank = draw(None);
+            let painted = draw(Some(TabIcon::Svg(FAKE_ICONS.icons[0].svg)));
+            assert!(painted != blank, "dark={dark}, selected={selected}");
+        }
+    }
+}

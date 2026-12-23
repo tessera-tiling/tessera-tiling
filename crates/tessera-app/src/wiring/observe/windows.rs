@@ -7,10 +7,11 @@ use tessera_core::conciliation::{Order, OrderView, OrderWait};
 use tessera_core::geometry::Rect;
 
 impl App {
-    /// The windows of `snapshot` as the core state keeps them, in the tiling
+    /// The windows of `snapshot` as the core state keeps them, without the parts of the
+    /// desktop ([`tessera_core::rules::is_desktop_part`]), in the tiling
     /// order of `previous_order` (new windows last), with the orders the
     /// conciliator still holds overlaid. New windows get their assignment
-    /// orders and their first frame recorded.
+    /// orders and may claim a first frame after a restart.
     pub(super) fn refresh_windows(
         &mut self,
         snapshot: &tessera_backend::Snapshot,
@@ -49,7 +50,7 @@ impl App {
         let mut refreshed: Vec<Window> = snapshot
             .windows
             .iter()
-            .map(|window| {
+            .filter_map(|window| {
                 let output = self.translator.resolve_output(
                     window.window,
                     window.output,
@@ -73,6 +74,11 @@ impl App {
                         None
                     }
                 };
+                if metadata.as_ref().is_some_and(|meta| {
+                    tessera_core::rules::is_desktop_part(&meta.window_types, &meta.class)
+                }) {
+                    return None;
+                }
                 let parent_ws = metadata
                     .as_ref()
                     .and_then(|meta| meta.parent.parent())
@@ -193,7 +199,7 @@ impl App {
                         assignments.consider(&state, &rules, &title, snapshot.workspaces.len());
                     }
                 }
-                state
+                Some(state)
             })
             .collect();
 
@@ -243,21 +249,8 @@ impl App {
             self.record_observation_failure(ObservationStage::WindowMetadata, detail);
         }
         for window in &mut refreshed {
-            if let Some(frame) = window.observed.frame
-                && !known.contains(&window.id())
-            {
-                window.model.initial = Some(tessera_core::observed::InitialFrame {
-                    frame,
-                    extents: snapshot
-                        .window(window.id())
-                        .and_then(|info| info.extents)
-                        .map(|e| tessera_core::geometry::Insets {
-                            top: e.top,
-                            right: e.right,
-                            bottom: e.bottom,
-                            left: e.left,
-                        }),
-                });
+            if !known.contains(&window.id()) {
+                self.recovery.claim(window);
             }
         }
         for window in sticky_requests {
@@ -266,6 +259,9 @@ impl App {
             }
         }
         for (window, frame) in float_placement_requests {
+            if let Some(entry) = refreshed.iter_mut().find(|w| w.id() == window) {
+                entry.record_first_frame();
+            }
             if let Ok(facet) = self.backend.geometry_submit() {
                 let _ = facet.submit(window, frame);
             } else if let Ok(facet) = self.backend.geometry_request() {

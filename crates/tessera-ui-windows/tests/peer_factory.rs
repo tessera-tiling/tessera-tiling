@@ -869,6 +869,9 @@ fn every_swept_page_keeps_the_layout_invariants() {
             layout_violations::<WinUiProfile>(&page.tree, &table, &inventory)
                 .into_iter()
                 .map(|violation| format!("{:?}: {}", violation.invariant, violation.message))
+                .chain(tessera_ui_test_support::conformance::drawn_violations(
+                    &page.tree, &table, &inventory,
+                ))
                 .chain(order_violations(&page.tree, &inventory))
                 .map(|violation| format!("{place}: {violation}")),
         );

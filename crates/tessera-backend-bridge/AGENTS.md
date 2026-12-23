@@ -1,7 +1,7 @@
 # tessera-backend-bridge
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Responsibility
 
@@ -17,6 +17,8 @@
 | File | Responsibility |
 |---|---|
 | `src/lib.rs` | Module list and the public re-exports (including `gate`) |
+| `Cargo.toml` | Manifest; the conformance kit (`tessera-backend-test-support`) is a dev-dependency only |
+| `src/preapply.rs` | Geometry rules decided from the last snapshot before a request is sent |
 | `src/wire.rs` | Wire types, `OperationReply`, `WireRect` conversions |
 | `src/driver.rs` | `BridgeSessionDriver` and its `SessionDriver` implementation |
 | `src/driver/platform.rs` | `CompositorPlatform`: what a compositor supplies |
@@ -24,14 +26,14 @@
 | `src/session.rs` | `BridgeSessionCore`, `CompositorBridgeClient`, `fault_error` |
 | `src/policy.rs` | `ExtensionPolicy` and its two renderers |
 | `src/window_type.rs` | `WireWindowType` and its mapping to `tessera-core` |
-| `src/transport.rs`, `events.rs`, `hotkeys.rs`, `bridge.rs` | Command transport and judging, event routing, hotkey ids, faults and limits |
+| `src/transport.rs`, `src/events.rs`, `src/hotkeys.rs`, `src/bridge.rs` | Command transport and judging, event routing, hotkey ids, faults and limits |
 
 ## Subdirectories
 
 | Directory | Purpose |
 |---|---|
 | `src/` | Wire types, shared driver, session core, policy (see `src/AGENTS.md`) |
-| `tests/` | The `contract` target: the backend conformance kit over `BridgeSessionDriver` and an in-memory `CompositorPlatform`, and the bridge limits (see `tests/AGENTS.md`) |
+| `tests/` | The `contract` target: the backend conformance kit over `BridgeSessionDriver` and an in-memory `CompositorPlatform`, and the bridge limits; the `src_units` target (see `tests/AGENTS.md`) |
 
 ## Owns
 

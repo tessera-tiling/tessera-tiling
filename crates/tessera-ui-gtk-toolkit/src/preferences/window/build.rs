@@ -150,7 +150,7 @@ impl App {
             tessera_ui::color_scheme::SchemeChoice::from(model.general.theme),
         );
         // The toast floats over the sections; the window owns it.
-        let toasts = Toasts::install(&self.app, look, &stack, &self.session);
+        let toasts = Toasts::install(&self.app, look, &stack, &self.session, &post);
         window.add_controller(search_shortcut(&shell));
         window.add_controller(escape_key(&window, &post));
         window.connect_close_request({
@@ -211,7 +211,22 @@ impl App {
         {
             let controller = self.controller.borrow();
             if let (Some(view), Some(page)) = (ui.shown_view(), controller.page()) {
-                let _ = view.render_page(page);
+                let _ =
+                    view.render_page(page, controller.finished_page().expect("the page is open"));
+                if let Some(toast) = controller.page_toast_id()
+                    && let Some(action) = page
+                        .tree()
+                        .nodes()
+                        .find(|n| n.kind == tessera_ui::toolkit::component::NodeKind::Toast)
+                        .and_then(|t| t.children.first())
+                    && let Some(widget) = view.native(&action.id)
+                {
+                    let send = self.poster();
+                    super::super::toast::watch_action(
+                        &widget,
+                        Rc::new(move |held| send(WindowInput::PageToastHeld { toast, held })),
+                    );
+                }
             }
             if let Some(tree) = controller.question() {
                 ui.question.follow(tree);

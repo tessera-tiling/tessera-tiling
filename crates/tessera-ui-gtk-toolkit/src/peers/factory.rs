@@ -106,8 +106,8 @@ mod controls;
 mod number;
 mod surfaces;
 use tessera_ui_tables::gtk::chrome::{
-    FOOTER_REASON_MIN_HEIGHT, FRAME_ROW_PADDING, ICON_BUTTON_SIDE, NO_BORDER, NO_MARGIN,
-    NO_MIN_SIZE, NO_PADDING, SQUARE_RADIUS, WEIGHT_MEDIUM,
+    FOOTER_REASON_MIN_HEIGHT, ICON_BUTTON_SIDE, NO_BORDER, NO_MARGIN, NO_MIN_SIZE, NO_PADDING,
+    SQUARE_RADIUS, WEIGHT_MEDIUM, frame_row_padding,
 };
 use tessera_ui_tables::gtk::{
     CARD_CLASS, CARD_TITLE_CLASS, CHIP_CLASS, FAILURE_CLASS, GnomeHig, SECONDARY_CLASS,
@@ -182,8 +182,9 @@ pub struct GtkFactory {
     /// The grids by node, whose columns follow the core's measure of their cards.
     grids: RefCell<HashMap<NodeId, Gridded>>,
     /// The groups of widgets that share an extent, as the last tree declared them
-    /// ([`Self::share_extents`]).
-    shared: RefCell<Vec<gtk4::SizeGroup>>,
+    /// ([`Self::share_extents`]): each with its mode, and whether the compact form stacks its
+    /// widgets, which then share nothing.
+    shared: RefCell<Vec<(gtk4::SizeGroup, gtk4::SizeGroupMode, bool)>>,
     /// The "Move to..." pop-ups of the window rows, as the last tree declared them: a window
     /// dropped on an area card is the choice of that area in its pop-up.
     moves: Rc<RefCell<Vec<TreeNode>>>,

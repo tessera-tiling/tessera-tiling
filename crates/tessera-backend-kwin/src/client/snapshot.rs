@@ -244,6 +244,10 @@ fn assemble(pages: &[KWinSnapshotPage]) -> Result<Assembled, KWinIpcError> {
                     },
                 );
                 outputs.push(OutputInfo {
+                    identity: output
+                        .identity
+                        .as_ref()
+                        .and_then(tessera_backend::MonitorIdentity::from_parts),
                     output: id,
                     // The connector KWin reports for the output.
                     connector: Some(output.name.clone()),
@@ -327,6 +331,7 @@ fn assemble(pages: &[KWinSnapshotPage]) -> Result<Assembled, KWinIpcError> {
             windows,
             workspace: active_workspace,
             workspaces: (0..workspaces_count).map(WorkspaceId::new).collect(),
+            elsewhere: tessera_core::observed::Observed::Known(Vec::new()),
             workspace_names: Vec::new(),
             workspace_keys: first_page.workspace_keys.clone(),
             outputs,
@@ -358,6 +363,7 @@ mod tests {
     fn bounding_box_is_none_when_outputs_have_no_usable_frame() {
         assert_eq!(bounding_box(&[]), None);
         let no_frame = OutputInfo {
+            identity: None,
             output: OutputId::new(1),
             name: "eDP-1".to_owned(),
             frame: None,
@@ -370,6 +376,7 @@ mod tests {
         };
         assert_eq!(bounding_box(&[no_frame]), None);
         let with_frame = OutputInfo {
+            identity: None,
             output: OutputId::new(2),
             name: "DP-1".to_owned(),
             frame: Rect::new(0, 0, 1920, 1080),

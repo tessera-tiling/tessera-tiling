@@ -80,6 +80,7 @@ impl CompositorPlatform for GnomePlatform {
                     return Ok(BackendTick {
                         events,
                         snapshot: None,
+                        no_inventory: false,
                         failures: vec![failure],
                     });
                 }

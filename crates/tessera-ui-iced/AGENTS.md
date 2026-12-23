@@ -1,7 +1,7 @@
 # tessera-ui-iced
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-13
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Responsibility
 
@@ -36,6 +36,19 @@ neutral event path, and never forks iced (upstream 0.14, `iced_layershell` 0.19)
   overlay surface where the compositor has wlr-layer-shell (placement `Surface`).
 - `tests/smoke_hud_live.rs` and `tests/smoke_tray_live.rs` (`harness = false`, `test = false`;
   run each with `--test <name>`): the live HUD and tray checks; UNRUN without a session.
+
+## Key Files
+
+| File | Description |
+|---|---|
+| `Cargo.toml` | Per-OS dependencies and the five `harness = false` live test targets. |
+
+## Subdirectories
+
+| Directory | Purpose |
+|---|---|
+| `src/` | Crate sources (see `src/AGENTS.md`) |
+| `tests/` | Conformance, layout and live session checks (see `tests/AGENTS.md`) |
 
 ## Must not
 

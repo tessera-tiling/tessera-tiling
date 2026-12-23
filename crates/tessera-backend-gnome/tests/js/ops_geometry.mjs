@@ -155,6 +155,7 @@ const { boot, state, display, manager, monitors, workspaces, makeWindow } = gnom
         primary: true,
         spans_workspaces: false,
         size_mm: [597, 336],
+        identity: ['DEL', 'U2720Q', '1'],
     });
     assert.deepEqual(page.outputs[1], {
         connector: 'HDMI-1',
@@ -164,6 +165,7 @@ const { boot, state, display, manager, monitors, workspaces, makeWindow } = gnom
         primary: false,
         spans_workspaces: true,
         size_mm: null,
+        identity: ['ACR', 'X', '2'],
     });
     assert.equal(gnome.displayConfig.calls, 1, 'one asynchronous GetCurrentState read at enable');
     assert.equal(gnome.displayConfig.syncCalls, 0, 'never a synchronous call into the Shell\'s own bus service');

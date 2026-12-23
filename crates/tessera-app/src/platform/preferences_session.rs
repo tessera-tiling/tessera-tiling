@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 use tessera_ui::integration::IntegrationProvider;
 use tessera_ui::preferences::navigation::SectionId;
 use tessera_ui::preferences::remote::{
-    Link, PreferencesService, ServerMessage, Wants, decode_server, integration_reply,
+    Link, PreferencesService, ServerMessage, decode_answer, decode_server, integration_reply,
     is_integration_request,
 };
 
@@ -25,6 +25,20 @@ use crate::platform::LoopWaker;
 /// How long a connection waits for the main loop to answer one request.
 const ANSWER_WAIT: Duration = Duration::from_secs(10);
 const QUEUE_CAPACITY: usize = 32;
+/// The lines a window may leave unread before the controller ends its session. The window's own
+/// thread reads them as they come, so only one that hangs gets this far behind.
+const UNREAD_LINES: usize = 64;
+/// The most bytes of one request line.
+const REQUEST_LIMIT: u64 = 1024 * 1024;
+
+/// Reads one request line into `line`; an error when it has no end within the limit.
+pub(crate) fn read_request(reader: &mut impl BufRead, line: &mut String) -> std::io::Result<usize> {
+    let count = reader.by_ref().take(REQUEST_LIMIT).read_line(line)?;
+    if count as u64 == REQUEST_LIMIT && !line.ends_with('\n') {
+        return Err(std::io::ErrorKind::InvalidData.into());
+    }
+    Ok(count)
+}
 /// How long a page waits for the window process that is starting to subscribe.
 const AWAITED_FOR: Duration = Duration::from_secs(30);
 
@@ -62,7 +76,7 @@ struct Windows {
 }
 type Subscribers = Arc<Mutex<Windows>>;
 /// The lines of one connection, under the id of its session.
-type Connection = (u64, Sender<String>);
+type Connection = (u64, SyncSender<String>);
 static NEXT_SESSION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
 /// Takes the session `id` off `sessions`.
@@ -73,6 +87,15 @@ fn forget<T>(sessions: &mut Vec<(u64, T)>, id: u64) {
 /// What closes each running connection from outside its reading thread. A closer holds the
 /// socket open, so it leaves the list when its session ends.
 type Closers = Arc<Mutex<Vec<(u64, Box<dyn Fn() + Send>)>>>;
+
+/// Closes the connection of session `id`, so that its thread and its window learn of the end.
+fn end(closers: &Closers, id: u64) {
+    if let Ok(closers) = closers.lock() {
+        for (_, close) in closers.iter().filter(|(session, _)| *session == id) {
+            close();
+        }
+    }
+}
 
 /// The side the connection threads share with the main loop.
 #[derive(Clone)]
@@ -126,7 +149,8 @@ impl PreferencesHub {
     /// change was among them, so the loop pushes the new model to the other subscribers.
     pub(crate) fn run(&self, service: &PreferencesService) -> bool {
         let mut answered = false;
-        for job in self.jobs.try_iter() {
+        // Jobs that arrive meanwhile wake the loop again: it has its other work between them.
+        for job in self.jobs.try_iter().take(QUEUE_CAPACITY) {
             match job.ask {
                 Ask::Line(line, connection) => {
                     let reply = service.handle(&line);
@@ -142,9 +166,16 @@ impl PreferencesHub {
                             forget(&mut windows.subscribed, connection.0);
                         }
                     } else if let Some(reply) = reply {
-                        let _ = connection.1.send(reply.line);
-                        if subscribes && let Some(page) = self.awaited_line() {
-                            let _ = connection.1.send(page);
+                        let page = if subscribes {
+                            self.awaited_line()
+                        } else {
+                            None
+                        };
+                        if std::iter::once(reply.line)
+                            .chain(page)
+                            .any(|line| connection.1.try_send(line).is_err())
+                        {
+                            end(&self.closers, connection.0);
                         }
                     }
                 }
@@ -173,7 +204,7 @@ impl PreferencesHub {
         let Ok(mut windows) = self.subscribers.lock() else {
             return false;
         };
-        windows.push(&PreferencesService::activate_line(page));
+        windows.push(&PreferencesService::activate_line(page), &self.closers);
         let heard = !windows.subscribed.is_empty();
         if !heard && let Some(page) = page {
             windows.awaited = Some((Instant::now(), page));
@@ -190,15 +221,21 @@ impl PreferencesHub {
 
     fn push(&self, line: &str) {
         if let Ok(mut windows) = self.subscribers.lock() {
-            windows.push(line);
+            windows.push(line, &self.closers);
         }
     }
 }
 
 impl Windows {
-    fn push(&mut self, line: &str) {
-        self.subscribed
-            .retain(|(_, subscriber)| subscriber.send(line.to_owned()).is_ok());
+    /// Sends `line` to every window; one that left too many unread loses its session.
+    fn push(&mut self, line: &str, closers: &Closers) {
+        self.subscribed.retain(|(id, subscriber)| {
+            let heard = subscriber.try_send(line.to_owned()).is_ok();
+            if !heard {
+                end(closers, *id);
+            }
+            heard
+        });
     }
 }
 
@@ -230,16 +267,6 @@ impl PreferencesFeed {
             Answer::Answered(_) => None,
         }
     }
-
-    /// Answers an integration request on `connection` when the controller has none.
-    fn answer_no_integration(&self, connection: &Connection) -> bool {
-        self.answer_line(
-            tessera_ui::preferences::remote::encode_client(
-                &tessera_ui::preferences::remote::ClientMessage::IntegrationStatus,
-            ),
-            connection,
-        )
-    }
 }
 
 /// Serves one connection until the window disconnects or sends what is not a request.
@@ -253,24 +280,34 @@ pub(crate) fn serve_session(
     if let Ok(mut closers) = feed.closers.lock() {
         closers.push((id, Box::new(close)));
     }
-    let (out, lines) = channel::<String>();
-    let writing = std::thread::spawn(move || {
+    let (out, lines) = sync_channel::<String>(UNREAD_LINES);
+    let closers = Arc::clone(&feed.closers);
+    let writing = std::thread::Builder::new().spawn(move || {
         let mut writer = writer;
         for line in lines {
             if writeln!(writer, "{line}")
                 .and_then(|()| writer.flush())
                 .is_err()
             {
+                // A window that misses a line would hear nothing more and not know it.
+                end(&closers, id);
                 break;
             }
         }
     });
+    let Ok(writing) = writing else {
+        end(&feed.closers, id);
+        if let Ok(mut closers) = feed.closers.lock() {
+            forget(&mut closers, id);
+        }
+        return;
+    };
     let connection: Connection = (id, out);
     let mut reader = BufReader::new(reader);
     let mut line = String::new();
     loop {
         line.clear();
-        if !matches!(reader.read_line(&mut line), Ok(count) if count > 0) {
+        if !matches!(read_request(&mut reader, &mut line), Ok(count) if count > 0) {
             break;
         }
         let request = line.trim().to_owned();
@@ -279,14 +316,8 @@ pub(crate) fn serve_session(
             let Some(provider) = feed.ask_provider() else {
                 break;
             };
-            let reply = provider
-                .as_deref()
-                .and_then(|p| integration_reply(p, &request));
-            let answered = match reply {
-                Some(reply) => connection.1.send(reply).is_ok(),
-                None => feed.answer_no_integration(&connection),
-            };
-            if !answered {
+            let reply = integration_reply(provider.as_deref(), &request);
+            if !reply.is_some_and(|reply| connection.1.try_send(reply).is_ok()) {
                 break;
             }
             continue;
@@ -298,6 +329,7 @@ pub(crate) fn serve_session(
     if let Ok(mut windows) = feed.subscribers.lock() {
         forget(&mut windows.subscribed, id);
     }
+    end(&feed.closers, id);
     drop(connection);
     let _ = writing.join();
     if let Ok(mut closers) = feed.closers.lock() {
@@ -310,6 +342,8 @@ pub struct SocketLink<W: Write> {
     writer: W,
     lines: Receiver<std::io::Result<String>>,
     pushed: VecDeque<String>,
+    /// How long a request waits for its answer.
+    wait: Duration,
 }
 
 impl<W: Write> SocketLink<W> {
@@ -338,6 +372,7 @@ impl<W: Write> SocketLink<W> {
             writer,
             lines,
             pushed: VecDeque::new(),
+            wait: ANSWER_WAIT,
         }
     }
 }
@@ -350,22 +385,31 @@ fn gone() -> std::io::Error {
 }
 
 impl<W: Write> Link for SocketLink<W> {
-    fn call(&mut self, line: &str, wants: Wants) -> std::io::Result<String> {
+    fn call(&mut self, id: u64, line: &str) -> std::io::Result<String> {
         writeln!(self.writer, "{line}")?;
         self.writer.flush()?;
         loop {
-            let received = self.lines.recv_timeout(ANSWER_WAIT).map_err(|_| gone())??;
-            let answers =
-                decode_server(&received).map_or(true, |message| wants.answered_by(&message));
-            if answers {
-                // The answer carries the model after the request: one pushed before it is older.
-                if matches!(wants, Wants::Model | Wants::Applied) {
-                    self.pushed
-                        .retain(|line| !matches!(decode_server(line), Ok(ServerMessage::Model(_))));
+            let received = self.lines.recv_timeout(self.wait).map_err(|_| gone())??;
+            match decode_answer(&received) {
+                Ok((Some(answered), message)) if answered == id => {
+                    // The answer carries the model after the request: one pushed before it is
+                    // older.
+                    if matches!(
+                        message,
+                        ServerMessage::Model(_) | ServerMessage::Applied { .. }
+                    ) {
+                        self.pushed.retain(|line| {
+                            !matches!(decode_server(line), Ok(ServerMessage::Model(_)))
+                        });
+                    }
+                    return Ok(received);
                 }
-                return Ok(received);
+                // The answer to a request that this window gave up on.
+                Ok((Some(_), _)) => {}
+                Ok((None, _)) => self.pushed.push_back(received),
+                // The caller reads it too, and reports a controller of another version at once.
+                Err(_) => return Ok(received),
             }
-            self.pushed.push_back(received);
         }
     }
 
@@ -382,7 +426,12 @@ impl<W: Write> Link for SocketLink<W> {
                 }
             }
         }
-        Ok(self.pushed.drain(..).collect())
+        // A line with a number is the answer to a request that this window gave up on.
+        Ok(self
+            .pushed
+            .drain(..)
+            .filter(|line| !matches!(decode_answer(line), Ok((Some(_), _))))
+            .collect())
     }
 }
 
@@ -393,7 +442,13 @@ mod tests {
     use std::rc::Rc;
 
     use tessera_i18n::Localizer;
-    use tessera_ui::preferences::remote::{ClientMessage, Push, RemoteSession, encode_client};
+    use tessera_ui::integration::{
+        Confirmed, IntegrationAction, IntegrationError, IntegrationFlow, IntegrationOutcome,
+        IntegrationState, IntegrationStatus,
+    };
+    use tessera_ui::preferences::remote::{
+        ClientMessage, Push, RemoteIntegration, RemoteSession, encode_client,
+    };
     use tessera_ui::preferences::{PreferencesChange, PreferencesModel};
 
     use super::*;
@@ -626,7 +681,7 @@ mod tests {
     #[test]
     fn a_connection_that_gave_up_gets_no_late_answer_and_leaves_no_window() {
         let controller = controller();
-        let (out, lines) = channel();
+        let (out, lines) = sync_channel(UNREAD_LINES);
         let (reply, gave_up) = channel();
         drop(gave_up);
         let ask = Ask::Line(encode_client(&ClientMessage::Subscribe), (1, out));
@@ -634,6 +689,190 @@ mod tests {
         controller.hub.run(&controller.service);
         assert!(!controller.hub.has_window());
         assert_eq!(lines.try_iter().count(), 0);
+    }
+
+    /// An integration that answers each request only when the test lets it.
+    struct Held(Mutex<Receiver<IntegrationState>>);
+
+    impl Held {
+        fn next(&self) -> IntegrationState {
+            let states = self.0.lock().expect("one request at a time");
+            states.recv().expect("the test answers")
+        }
+    }
+
+    impl IntegrationProvider for Held {
+        fn status(&self) -> IntegrationStatus {
+            IntegrationStatus {
+                state: self.next(),
+                ..IntegrationStatus::unreachable()
+            }
+        }
+
+        fn apply(&self, confirmed: Confirmed) -> Result<IntegrationOutcome, IntegrationError> {
+            self.next();
+            Ok(match confirmed.action() {
+                IntegrationAction::Install => IntegrationOutcome::Installed {
+                    enable_failure: None,
+                },
+                IntegrationAction::Remove => IntegrationOutcome::Removed {
+                    cleanup_failures: Vec::new(),
+                },
+            })
+        }
+    }
+
+    /// The window's integration over a real session, and what lets the held one answer.
+    fn held_integration() -> (
+        RemoteIntegration<SocketLink<UnixStream>>,
+        Sender<IntegrationState>,
+    ) {
+        let (answer, states) = channel();
+        let provider: Arc<dyn IntegrationProvider> = Arc::new(Held(Mutex::new(states)));
+        let (waker, _wakes) = crate::platform::wake_channel().expect("a wake channel");
+        let (feed, hub) = preferences_channel(waker);
+        std::thread::spawn(move || {
+            for job in hub.jobs.iter() {
+                let _ = job
+                    .reply
+                    .send(Answer::Provider(Some(Arc::clone(&provider))));
+            }
+        });
+        let (near, far) = UnixStream::pair().expect("a connection");
+        let reading = far.try_clone().expect("a second handle");
+        std::thread::spawn(move || serve_session(reading, far, || {}, &feed));
+        let mut link = SocketLink::new(near.try_clone().expect("a second handle"), near);
+        link.wait = Duration::from_secs(1);
+        (RemoteIntegration::new(link), answer)
+    }
+
+    /// A change that outlives the wait of the window does not answer the change after it.
+    #[test]
+    fn a_late_integration_answer_does_not_pass_for_the_next_one() {
+        let (window, answer) = held_integration();
+        let confirmed = |action, state| {
+            let mut flow = IntegrationFlow::default();
+            flow.request(action, &state).expect("offered");
+            flow.confirm().expect("asked")
+        };
+        let install = window.apply(confirmed(
+            IntegrationAction::Install,
+            IntegrationState::Absent,
+        ));
+        assert!(install.is_err(), "the window gave up: {install:?}");
+        for _ in 0..2 {
+            answer.send(IntegrationState::Connected).expect("held");
+        }
+
+        let removed = window.apply(confirmed(
+            IntegrationAction::Remove,
+            IntegrationState::Connected,
+        ));
+
+        assert!(
+            matches!(removed, Ok(IntegrationOutcome::Removed { .. })),
+            "the removal got another answer: {removed:?}"
+        );
+    }
+
+    #[test]
+    fn a_late_integration_status_does_not_pass_for_the_next_one() {
+        let (window, answer) = held_integration();
+        let _gave_up = window.status();
+        for state in [IntegrationState::Absent, IntegrationState::Connected] {
+            answer.send(state).expect("held");
+        }
+
+        assert_eq!(window.status().state, IntegrationState::Connected);
+    }
+
+    /// A late answer that arrives between two requests is not a push of the controller.
+    #[test]
+    fn a_late_answer_is_not_a_push() {
+        let (near, mut far) = UnixStream::pair().expect("a connection");
+        let mut link = SocketLink::new(near.try_clone().expect("a second handle"), near);
+        link.wait = Duration::ZERO;
+        let request = encode_client(&ClientMessage::PickCancel).replacen('{', "{\"id\":1,", 1);
+        assert!(link.call(1, &request).is_err(), "nobody answers in time");
+        let service = controller().service;
+        let mut asked = String::new();
+        BufReader::new(far.try_clone().expect("a second handle"))
+            .read_line(&mut asked)
+            .expect("the request");
+        writeln!(
+            far,
+            "{}",
+            service.handle(asked.trim()).expect("a reply").line
+        )
+        .expect("writes");
+        writeln!(far, "{}", PreferencesService::activate_line(None)).expect("writes");
+        drop(far);
+
+        let mut pushed = Vec::new();
+        while let Ok(lines) = link.pushed() {
+            pushed.extend(lines);
+        }
+
+        assert_eq!(pushed, vec![PreferencesService::activate_line(None)]);
+    }
+
+    /// Requests that keep coming while others are answered wait for the next turn of the main
+    /// loop, which has the windows of the user to look after.
+    #[test]
+    fn requests_that_keep_coming_leave_the_main_loop_its_turn() {
+        let mut controller = controller();
+        let answered = Rc::new(std::cell::Cell::new(0));
+        let (feed, count) = (controller.feed.clone(), Rc::clone(&answered));
+        let ask = move || {
+            let line = encode_client(&ClientMessage::Apply(PreferencesChange::Quit));
+            let (ask, reply) = (Ask::Line(line, (1, sync_channel(1).0)), channel().0);
+            let _ = feed.jobs.try_send(Job { ask, reply });
+        };
+        ask();
+        let model = Rc::clone(&controller.model);
+        controller.service = PreferencesService::new(
+            Rc::new(move || model.borrow().clone()),
+            Rc::new(move |_| {
+                count.set(count.get() + 1);
+                // Another client asks again before this answer is out.
+                if count.get() < 10 * QUEUE_CAPACITY {
+                    ask();
+                }
+                Ok(())
+            }),
+        );
+
+        controller.hub.run(&controller.service);
+
+        assert!(answered.get() <= QUEUE_CAPACITY, "{}", answered.get());
+    }
+
+    /// A window that hangs costs a bounded number of lines, and then it is no window.
+    #[test]
+    fn a_window_that_never_reads_is_dropped() {
+        let controller = controller();
+        let (mut near, far) = UnixStream::pair().expect("a connection");
+        let feed = controller.feed.clone();
+        let reading = far.try_clone().expect("a second handle");
+        let closing = far.try_clone().expect("a third handle");
+        let close = move || {
+            let _ = closing.shutdown(std::net::Shutdown::Both);
+        };
+        let server = std::thread::spawn(move || serve_session(reading, far, close, &feed));
+        writeln!(near, "{}", encode_client(&ClientMessage::Subscribe)).expect("writes");
+        while !controller.hub.has_window() {
+            controller.hub.run(&controller.service);
+        }
+
+        let pushed = (0..10_000)
+            .take_while(|_| {
+                controller.hub.publish(&controller.service);
+                controller.hub.has_window()
+            })
+            .count();
+
+        assert!(pushed < 10_000, "the controller keeps every line in memory");
+        server.join().expect("the session ends with it");
     }
 
     #[test]

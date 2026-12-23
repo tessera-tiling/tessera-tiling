@@ -27,7 +27,7 @@ fn classify(command: &Command) -> Parity {
         Command::AddWindow(_) | Command::RemoveWindow(_) | Command::SetActiveWindow(_) => {
             Excluded(NOT_AGENT)
         }
-        Command::ReevaluateWindows => Excluded(NOT_AGENT),
+        Command::ReevaluateWindows | Command::RestoreArrangement(_) => Excluded(NOT_AGENT),
         // The same tool, with the argument that names the output.
         Command::OnOutput { command, .. } => classify(command),
         Command::SelectLayout(_) => Mapped("select_layout"),
@@ -67,9 +67,10 @@ fn classify(command: &Command) -> Parity {
         Command::FocusScreen(_) | Command::ThrowScreen(_) => Excluded(
             "screen targets are covered by output ids: use focus_window and move_window_to_output",
         ),
-        Command::Relaunch | Command::DisplayLayoutHud | Command::CustomLayoutCommand(_) => {
-            Excluded(SHORTCUT)
-        }
+        Command::Relaunch
+        | Command::RestoreWindowPositions
+        | Command::DisplayLayoutHud
+        | Command::CustomLayoutCommand(_) => Excluded(SHORTCUT),
         Command::IncreaseMainPaneCount
         | Command::DecreaseMainPaneCount
         | Command::IncreaseWindowMaxCount

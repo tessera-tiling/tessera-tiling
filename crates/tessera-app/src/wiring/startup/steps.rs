@@ -47,6 +47,11 @@ fn startup_env(ui: UiChoice, extensions: crate::Extensions) -> Result<StartupEnv
     );
     Ok(StartupEnv {
         autostart,
+        host: HostServices {
+            autostart: crate::platform::autostart_provider,
+            opener: crate::platform::opener(),
+            open_notification_settings: crate::platform::open_notification_settings,
+        },
         operation_trace,
         platform: Some(platform),
         ui: UiBinding {
@@ -61,6 +66,8 @@ fn startup_env(ui: UiChoice, extensions: crate::Extensions) -> Result<StartupEnv
         sync_state: crate::platform::dirs()
             .ok()
             .and_then(|dirs| dirs.sync_state_dir().ok()),
+        monitor_arrangements: crate::platform::dirs()?.monitor_arrangements(),
+        first_frames: crate::platform::dirs()?.first_frames(),
         sessions_dir: crate::platform::dirs()?.sessions_dir().ok(),
         launcher: extensions.session_launcher(),
         extensions,

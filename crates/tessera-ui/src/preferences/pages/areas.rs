@@ -113,6 +113,45 @@ pub fn page(
     unavailable: Option<TextRef>,
     moved: Option<&AreaMoveOutcome>,
 ) -> TreeNode {
+    bound_page(
+        content,
+        state,
+        model,
+        tabs,
+        unavailable,
+        moved,
+        &mut Bindings::default(),
+    )
+}
+
+use tessera_core::layout::WindowId;
+#[derive(Clone, Copy)]
+pub(super) enum Message {
+    Search,
+    Clear,
+    Undo,
+    Move,
+    Follow(ControlId),
+    CycleMonitor,
+    Monitor(u32),
+    Show(u32),
+    Layout(u32),
+    Select(WindowId),
+    MoveOne(WindowId),
+    Rule(WindowId),
+}
+
+pub(super) type Bindings = super::state::Bindings<Message>;
+
+pub(super) fn bound_page(
+    content: &NodeId,
+    state: &AreasState,
+    model: &PreferencesModel,
+    tabs: &MonitorTabs,
+    unavailable: Option<TextRef>,
+    moved: Option<&AreaMoveOutcome>,
+    bindings: &mut Bindings,
+) -> TreeNode {
     let page = page_id(content);
     let tab = tabs.tab();
     let cards = state.cards_on(model, tab);
@@ -127,17 +166,17 @@ pub fn page(
             gap: None,
             ..LayoutSpec::of(NodeKind::Group)
         })
-        .with_children(monitor_selector(&page, tabs, model))
+        .with_children(monitor_selector(bindings, &page, tabs, model))
         // The prototype has no empty board: with no area to show nothing stands in its place.
         .with_children(
-            (!cards.is_empty())
-                .then(|| board(&page, state, model, &cards, shown, tab, tabs.shown())),
+            (!cards.is_empty()).then(|| board(bindings, &page, state, model, &cards, shown, tabs)),
         )
-        .with_child(head(&page, state, shown, scope.as_ref()))
-        .with_child(body(&page, state, model, &windows, unavailable))
-        .with_children(selection_bar(&page, state, model, &windows))
-        .with_children(moved.map(|outcome| moved_toast(&page, state, outcome)))
-        .with_children(on_move(&page, model));
+        .with_child(head(bindings, &page, state, shown, scope.as_ref()))
+        .with_child(body(bindings, &page, state, model, &windows, unavailable))
+        .with_children(selection_bar(bindings, &page, state, model, &windows))
+        .with_children(moved.map(|outcome| moved_toast(bindings, &page, state, outcome)))
+        .with_children(on_move(bindings, &page, model))
+        .with_child(monitor_return(bindings, &page, model));
     super::shell::headed(page, SectionId::Session, model, None)
 }
 

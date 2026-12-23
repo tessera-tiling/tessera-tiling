@@ -109,7 +109,6 @@ unsafe extern "C" {
     fn tessera_qt_window_icon_name(out: *mut c_char, capacity: c_int) -> c_int;
     fn tessera_qt_window_icon_is_null() -> c_int;
     fn tessera_qt_runtime_version(out: *mut c_char, capacity: c_int) -> c_int;
-    fn tessera_qt_restore_native_palette();
     fn tessera_qt_apply_scheme(code: c_int);
     fn tessera_qt_flush_deferred_deletes();
     fn tessera_qt_choose_folder(
@@ -200,13 +199,6 @@ pub fn flush_deferred_deletes() {
     on_app_thread();
     // SAFETY: the application exists and this is its thread.
     unsafe { tessera_qt_flush_deferred_deletes() };
-}
-
-/// Puts the platform palette back, the palette every scheme choice shows: the live theme owns it.
-pub fn restore_native_palette() {
-    on_app_thread();
-    // SAFETY: the application exists on this thread; the call takes no arguments.
-    unsafe { tessera_qt_restore_native_palette() }
 }
 
 /// Puts the appearance `choice` names in force: the platform theme is asked for its palette in

@@ -19,7 +19,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 PATTERNS = ["*.rs", "*.qml", "*.js", "*.py", "*.sh", "*.ps1", "*.cjs", "*.swift"]
 # Vendored third-party code keeps its upstream notices.
-EXCLUDED = [":!crates/tessera-ui-platform-windows/vendor"]
+EXCLUDED = [
+    ":!crates/tessera-ui-platform-windows/vendor",
+    # Scripts as a release shipped them: the update tests need the same bytes.
+    ":!crates/tessera-backend-kwin/tests/released",
+]
 PRO = "crates/tessera-pro/"
 # licenses/ELASTIC-LICENSE-2.0.txt of the Elasticsearch repository, byte for byte.
 ELASTIC_SHA256 = "48255018b41fc0e965b1115af7e6779bc218bb8a6747d561da800d5022622aa2"

@@ -65,6 +65,12 @@ unsafe extern "C" {
         out: *mut c_char,
         capacity: c_int,
     ) -> c_int;
+    fn tessera_qt_accessible_description(
+        root: *mut c_void,
+        name: *const c_char,
+        out: *mut c_char,
+        capacity: c_int,
+    ) -> c_int;
     fn tessera_qt_emit(root: *mut c_void, name: *const c_char, method: *const c_char) -> c_int;
     fn tessera_qt_emit_int(
         root: *mut c_void,
@@ -73,6 +79,7 @@ unsafe extern "C" {
         value: c_int,
     ) -> c_int;
     fn tessera_qt_activate(root: *mut c_void, name: *const c_char, index: c_int) -> c_int;
+    fn tessera_qt_point_at(root: *mut c_void, object_name: *const c_char, down: c_int) -> c_int;
     fn tessera_qt_key(
         root: *mut c_void,
         name: *const c_char,
@@ -219,6 +226,16 @@ impl Root {
         })
     }
 
+    /// The accessible description (`Accessible.description`) of the child `object_name`, which a
+    /// screen reader reads after the name.
+    pub fn accessible_description(self, object_name: &str) -> Option<String> {
+        let name = c_string(object_name);
+        copy_text(|out, capacity| {
+            // SAFETY: `out` has `capacity` bytes.
+            unsafe { tessera_qt_accessible_description(self.0, name.as_ptr(), out, capacity) }
+        })
+    }
+
     /// Whether a reader hears the child `object_name` as open (`Some(true)`) or closed
     /// (`Some(false)`); `None` when the child is missing or not expandable.
     pub fn accessible_expanded(self, object_name: &str) -> Option<bool> {
@@ -285,6 +302,14 @@ impl Root {
         let (name, text) = (c_string(object_name), c_string(text));
         // SAFETY: the strings live through the call.
         unsafe { tessera_qt_key(self.0, name.as_ptr(), key, modifiers, text.as_ptr()) != 0 }
+    }
+
+    /// Puts the pointer over the middle of the child `object_name` and, with `down`, holds the left
+    /// button there; `false` when the window does not hold the child.
+    pub fn point_at(self, object_name: &str, down: bool) -> bool {
+        let name = c_string(object_name);
+        // SAFETY: as `emit`.
+        unsafe { tessera_qt_point_at(self.0, name.as_ptr(), c_int::from(down)) != 0 }
     }
 
     /// How many buttons below `object_name` (the window itself for an empty name) are

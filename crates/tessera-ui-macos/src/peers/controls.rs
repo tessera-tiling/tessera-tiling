@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Buttons, links and text entries.
 
+pub(super) use crate::preferences::widgets::system_symbol;
 use objc2::rc::Retained;
 use objc2_app_kit::{
-    NSBezelStyle, NSButton, NSCellImagePosition, NSColor, NSColorSpace, NSColorWell, NSImage,
+    NSBezelStyle, NSButton, NSCellImagePosition, NSColor, NSColorSpace, NSColorWell,
     NSLayoutConstraintOrientation, NSLayoutPriorityDefaultHigh, NSLineBreakMode, NSTextField,
 };
 use objc2_foundation::NSString;
@@ -195,12 +196,6 @@ fn decorate_button(button: &NSButton, node: &ResolvedNode) {
         }
         (None, _) => {}
     }
-}
-
-/// The image of the SF Symbol `name`, a template the control tints; `None` on a system that
-/// lacks it.
-pub(super) fn system_symbol(name: &str) -> Option<Retained<NSImage>> {
-    NSImage::imageWithSystemSymbolName_accessibilityDescription(&NSString::from_str(name), None)
 }
 
 impl AppKitFactory {

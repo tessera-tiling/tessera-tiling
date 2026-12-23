@@ -6,12 +6,13 @@
 use std::path::Path;
 
 use crate::extensions::Feature;
-use tessera_backend::BackendOperation;
+use tessera_backend::{BackendOperation, InspectionRequest, InspectionScope, TitleVisibility};
 use tessera_config::{self as session_files, SessionFileError};
 use tessera_core::observed::WindowTitle;
+use tessera_core::rules::WindowRuleSet;
 use tessera_core::saved_session::{
     LaunchError, Launcher, OpenWindow, PlacementStep, Resolution, RestoreOutcome, RestoreReport,
-    RestoreRun, SavedSession, SessionName, plan_entry,
+    RestoreRun, SavedSession, SessionName, capturable, plan_entry,
 };
 
 use super::*;
@@ -127,16 +128,36 @@ impl App {
             return Err(AppError::new(tessera_i18n::ids::ERROR_SESSION_BUSY));
         }
         let mut restore = ActiveRestore {
-            name: saved.name,
+            name: saved.name.clone(),
             started: self.clock.now(),
-            run: RestoreRun::new(saved.entries),
+            run: RestoreRun::new(saved.entries.clone()),
             placing: BTreeMap::new(),
         };
         let windows = self.open_windows(&restore.run);
         restore.run.claim(&windows);
-        for app in restore.run.unmatched_apps() {
-            let launched = if !launch {
+        let missing = restore.run.unmatched_apps();
+        let unmanaged = if missing.is_empty() {
+            Ok(HashSet::new())
+        } else {
+            self.unmanaged_apps()
+        };
+        for app in missing {
+            let has_window = windows
+                .iter()
+                .any(|window| window.identity.get_field(app.field) == Some(app.value.as_str()));
+            let launched = if !has_window
+                && unmanaged
+                    .as_ref()
+                    .is_ok_and(|apps| apps.contains(&app.value))
+            {
+                Err(RestoreOutcome::Unmanaged)
+            } else if !launch || saved.may_be_desktop_part(&app) {
                 Err(RestoreOutcome::NotRunning)
+            } else if let Err(error) = &unmanaged {
+                // It may be a part of the desktop that already runs: never start it unseen.
+                Err(RestoreOutcome::Failed {
+                    error: error.message_id().as_str().to_owned(),
+                })
             } else if let Resolution::Launchable(handle) = launcher.resolve(&app) {
                 launcher.launch(&handle).map_err(|error| match error {
                     LaunchError::NotFound | LaunchError::Unsupported => {
@@ -272,6 +293,9 @@ impl App {
     /// step, confirms the ones in place, and ends the restore once every entry has
     /// its outcome.
     pub(super) fn advance_restore(&mut self) {
+        if self.monitors.held() {
+            return;
+        }
         let Some(mut restore) = self.window_sessions.active.take() else {
             return;
         };
@@ -329,6 +353,26 @@ impl App {
         self.push_feedback(text);
     }
 
+    /// The applications with an open window that Tessera does not manage, as a panel, a dock or
+    /// the desktop. A backend that cannot inspect names none.
+    fn unmanaged_apps(&self) -> Result<HashSet<String>, AppError> {
+        let Ok(inspection) = self.backend.inspection() else {
+            return Ok(HashSet::new());
+        };
+        let request = InspectionRequest {
+            scope: InspectionScope::All,
+            titles: TitleVisibility::Redacted,
+        };
+        let windows = inspection
+            .windows(request, &WindowRuleSet::default())
+            .map_err(AppError::backend_operation)?;
+        Ok(windows
+            .into_iter()
+            .filter(|window| !window.is_managed)
+            .map(|window| window.app_name)
+            .collect())
+    }
+
     /// The windows a restore may claim, with the titles only when an entry asks for one.
     fn open_windows(&self, run: &RestoreRun) -> Vec<OpenWindow> {
         let titles = run
@@ -338,6 +382,7 @@ impl App {
         self.state
             .windows
             .values()
+            .filter(|window| capturable(window))
             .map(|window| OpenWindow {
                 id: window.id(),
                 // The session keeps no stacking order: ties go to the lowest window id.
@@ -381,6 +426,7 @@ impl App {
 
     /// Sends one placement step; the error is the message id of the reason it failed.
     fn place(&mut self, window: WindowId, step: &PlacementStep) -> Result<(), String> {
+        self.monitors.exclude(window);
         let unsupported = || {
             tessera_i18n::ids::ERROR_APP_COMMAND_UNSUPPORTED
                 .as_str()
@@ -411,6 +457,7 @@ impl App {
                 }
             }
             PlacementStep::Frame(target) => {
+                self.record_move(window);
                 let sent = match self
                     .backend
                     .geometry_submit()
@@ -450,5 +497,32 @@ fn session_error(error: SessionFileError, name: &SessionName) -> AppError {
         SessionFileError::Version { path, .. } => at(ids::ERROR_SESSION_VERSION, path),
         SessionFileError::TooLarge(path) => at(ids::ERROR_SESSION_TOO_LARGE, path),
         SessionFileError::Io { path, .. } => at(ids::ERROR_SESSION_WRITE, path),
+    }
+}
+
+#[cfg(test)]
+mod first_frame_tests {
+    use super::*;
+    #[test]
+    fn put_windows_back_remembers_a_saved_session_move() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().join("tessera.yml");
+        std::fs::write(&config, "tiling-enabled: false\n").unwrap();
+        let factory = Box::leak(Box::new(tessera_app_test_support::harness::Factory(
+            Default::default(),
+        )));
+        let mut app = crate::wiring::session_helpers::scripted_session(config, factory);
+        let id = WindowId::new(1);
+        let first = app.state.window(id).unwrap().observed.frame;
+        assert!(app.state.window(id).unwrap().model.initial.is_none());
+        app.place(
+            id,
+            &PlacementStep::Frame(tessera_app_test_support::harness::OFF_PLAN_FRAME),
+        )
+        .unwrap();
+        assert_eq!(
+            app.state.window(id).unwrap().model.initial.map(|v| v.frame),
+            first
+        );
     }
 }

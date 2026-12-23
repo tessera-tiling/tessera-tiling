@@ -1819,3 +1819,29 @@ fn a_saved_rule_can_be_applied_to_the_open_windows() {
         "the window the rule does not match stays: {moves:?}"
     );
 }
+
+#[test]
+fn set_bindings_exchanges_two_commands_in_one_write() {
+    let (mut session, path, _dir) = create_test_session().unwrap();
+    let before = tessera_app::wiring::preferences_model(&session)
+        .bindings
+        .unwrap();
+    let mut swap = before.clone();
+    let mut commands = before
+        .commands
+        .iter()
+        .filter(|(_, v)| matches!(v, tessera_settings::shortcuts::CommandBinding::Key(_)));
+    let (a, x) = commands.next().unwrap();
+    let (b, y) = commands.next().unwrap();
+    swap.commands.insert(a.clone(), y.clone());
+    swap.commands.insert(b.clone(), x.clone());
+    for table in [swap, before] {
+        apply_change(
+            &mut session,
+            PreferencesChange::SetBindings(Box::new(table.clone())),
+        )
+        .unwrap();
+        let (loaded, _) = tessera_config::load_config(&path).unwrap();
+        assert_eq!(loaded.bindings().unwrap().commands, table.commands);
+    }
+}

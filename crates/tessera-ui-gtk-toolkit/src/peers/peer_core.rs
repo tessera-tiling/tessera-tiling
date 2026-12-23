@@ -46,6 +46,11 @@ pub(super) struct Core {
     pub(super) placeholder: Option<Rc<Cell<usize>>>,
     /// The table of the look that draws the window.
     pub(super) table: LookTable,
+    /// Whether the control has a description this peer wrote, to take it away once the node has
+    /// none.
+    pub(super) described: Cell<bool>,
+    /// The widget the factory relates to the notes of the node.
+    pub(super) control: gtk4::Widget,
 }
 
 /// Sets the first `code` in the text of `label` in the fixed-width family at nine tenths of the
@@ -245,12 +250,20 @@ impl Core {
             name_control(&control, name);
         }
         // The description the core gives the control (a box's unit, then its notes). A control
-        // with no description of its own is also related to its notes (`DescribedBy`).
-        // shortcut: a description the core drops is not reset, as other writers may own it;
-        // reset it once one node loses its description while it lives.
+        // with no description of its own is also related to its notes (`DescribedBy`). When the
+        // node has none left, what this peer wrote goes; a description of another writer stays.
         if let Some(description) = &node.description {
-            control.update_property(&[gtk4::accessible::Property::Description(description)]);
+            for control in [&control, &self.control] {
+                control.update_property(&[gtk4::accessible::Property::Description(description)]);
+            }
+        } else if self.described.get() {
+            for control in [&control, &self.control] {
+                control.reset_property(gtk4::AccessibleProperty::Description);
+            }
+            self.control
+                .reset_relation(gtk4::AccessibleRelation::DescribedBy);
         }
+        self.described.set(node.description.is_some());
         if let Some(button) = control.downcast_ref::<gtk4::MenuButton>() {
             button.set_label(node.text.as_deref().unwrap_or_default());
             let menu = gtk4::gio::Menu::new();

@@ -132,6 +132,7 @@ pub fn preference_rows() -> Vec<PreferenceRow> {
         }),
         toggle(K::NewWindowsToMain.id(), C::SetNewWindowsToMain),
         toggle("session.follow-space", C::SetFollowSpaceThrownWindows),
+        toggle("session.return-monitor", C::SetReturnMonitor),
         toggle(
             "session.workspace-auto-back-and-forth",
             C::SetWorkspaceAutoBackAndForth,

@@ -99,6 +99,7 @@ impl QtFactory {
                 index: node.index,
                 text: node.text.clone(),
                 accessible_name: node.accessible_name.clone(),
+                description: node.description.clone(),
                 open: false,
                 scrolled_to: None,
                 focused: false,

@@ -97,6 +97,36 @@ define_class!(
     struct PrefsWindow;
 
     impl PrefsWindow {
+        #[unsafe(method(sendEvent:))]
+        fn send_event(&self, event: &AnyObject) {
+            // SAFETY: AppKit handles the event before we read focus and pointer.
+            let _: () = unsafe { msg_send![super(self), sendEvent: event] };
+            if self.ivars().locked {
+                crate::preferences::window::follow_undo(self);
+            }
+        }
+
+        #[unsafe(method(undo:))]
+        fn undo(&self, sender: Option<&AnyObject>) {
+            if self.owns_undo() {
+                use tessera_ui::preferences::window_controller::WindowInput;
+                crate::preferences::window::history_input(WindowInput::Undo);
+            } else {
+                // SAFETY: Forward the original sender to the inherited action.
+                let _: () = unsafe { msg_send![super(self), undo: sender] };
+            }
+        }
+
+        #[unsafe(method(validateMenuItem:))]
+        fn validate_menu(&self, item: &objc2_app_kit::NSMenuItem) -> bool {
+            if item.action() == Some(objc2::sel!(undo:)) && self.owns_undo() {
+                crate::preferences::window::can_undo()
+            } else {
+                // SAFETY: The window validates other menu actions as usual.
+                unsafe { msg_send![super(self), validateMenuItem: item] }
+            }
+        }
+
         #[unsafe(method(makeFirstResponder:))]
         fn make_first_responder(&self, responder: Option<&NSResponder>) -> bool {
             // SAFETY: forwarding AppKit's call to `NSWindow` preserves its behavior.
@@ -269,6 +299,16 @@ pub fn horizontal_scroll_view(document: &NSView, mtm: MainThreadMarker) -> Retai
         pin.setActive(true);
     }
     scroll
+}
+
+impl PrefsWindow {
+    fn owns_undo(&self) -> bool {
+        self.ivars().locked
+            && !self.firstResponder().is_some_and(|r| {
+                r.downcast_ref::<objc2_app_kit::NSTextView>().is_some()
+                    || r.class().name().to_bytes() == b"TesseraShortcutRecorder"
+            })
+    }
 }
 
 #[cfg(test)]

@@ -1,7 +1,7 @@
 # crates/tessera-core/src/layout
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 The tiling layouts. Frames are in screen-root logical coordinates and derive from an already-discovered work area; split boundaries use cumulative rounding so panes cover the area without gaps or overlaps.
@@ -16,6 +16,8 @@ The tiling layouts. Frames are in screen-root logical coordinates and derive fro
 | `suggest.rs` | `OutputClass`, `classify_output`, `suggest_layout`: output shape class from the logical frame and reported physical size, and the layout each class suggests. |
 | `split.rs`, `margins.rs`, `weights.rs` | Shared splitting primitives, margins, line weights. |
 | `tall.rs`, `tall_right.rs`, `wide.rs`, `two_pane.rs`, `column.rs`, `row.rs`, `grid.rs`, `three_column.rs`, `four_column.rs`, `widescreen_tall.rs` | One layout algorithm each. |
+| `adaptive_columns.rs` | `adaptive-columns`: as many columns as the output width holds at the minimum column width in millimetres. |
+| `centered.rs` | `centered`: a lone window centered within a share of the width; two or more windows as `middle-wide`. |
 
 ## For AI Agents
 

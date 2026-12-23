@@ -33,7 +33,7 @@ The crate charter (`crates/tessera-ui/AGENTS.md`) applies: pure data and rules, 
 - `svg.rs` output is committed under `../../assets/layouts/`; regenerate with the example after a visible change.
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-ui --test preview --test preview_scene --test preview_palette --test preview_animates --test preview_thumbnail --test preview_decorative --test spacing_preview --test layout_svgs`.
+`cargo nextest run --locked -p tessera-ui -E '(binary(=ui_d) and test(/^preview::/)) or (binary(=ui_c) and test(/^preview_scene::/)) or (binary(=ui_c) and test(/^preview_palette::/)) or (binary(=ui_d) and test(/^preview_animates::/)) or (binary(=ui_b) and test(/^preview_thumbnail::/)) or (binary(=ui_d) and test(/^preview_decorative::/)) or (binary(=ui_a) and test(/^spacing_preview::/)) or (binary(=ui_c) and test(/^layout_svgs::/))'`.
 
 ## Dependencies
 

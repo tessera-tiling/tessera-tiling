@@ -5,6 +5,7 @@
 #[cfg(doc)]
 use super::managed_verdict;
 use crate::layout::WindowId;
+use crate::observed::ParentRelation;
 
 /// Why the tiler leaves a window alone, independent of any window-system
 /// vocabulary (EWMH atoms, `WM_NORMAL_HINTS`,...).
@@ -90,6 +91,31 @@ pub fn window_kind_for_types(
         WindowKind::Dialog
     } else {
         WindowKind::Standard
+    }
+}
+
+/// Whether a listed window is a part of the desktop (a panel, a dock, the desktop itself, a menu, a
+/// splash screen) and so no window of the session: nothing arranges, counts, saves or restores it.
+///
+/// `types` are the types the window declares. A panel plugin declares an ordinary one, so the
+/// panel's own `class` decides for it.
+pub fn is_desktop_part(types: &[WindowType], class: &str) -> bool {
+    crate::shell::is_panel_plugin_window(Some(class))
+        || WindowType::effective(types)
+            .kind()
+            .is_some_and(WindowKind::is_system_surface)
+}
+
+/// The parent relation of a window that declares `types`: a dialog or a palette belongs to another
+/// window of its application also when the platform names no parent for it.
+pub fn declared_parent(types: &[WindowType], parent: ParentRelation) -> ParentRelation {
+    let child = WindowType::effective(types)
+        .kind()
+        .is_some_and(WindowKind::is_child);
+    if child && !parent.is_transient() {
+        ParentRelation::TransientWithoutIdentity
+    } else {
+        parent
     }
 }
 

@@ -66,8 +66,8 @@ pub use routing::{
 use screens::*;
 use session::*;
 use targets::{
-    Target, active_window, excluded_focus, frame_effects, leave_if_excluded, rearrange,
-    target_effects, wrap_step,
+    CommandTarget, Target, active_window, excluded_focus, frame_effects, leave_if_excluded,
+    rearrange, target_effects, wrap_step,
 };
 use transfer::*;
 use windows::*;
@@ -180,6 +180,7 @@ pub enum Command {
     ToggleNewWindowsToMain,
     Relaunch,
     ReevaluateWindows,
+    RestoreWindowPositions,
     DisplayLayoutHud,
     /// Forwards one of command1–command4 to the active layout owner.
     CustomLayoutCommand(CustomCommand),
@@ -252,6 +253,8 @@ pub enum Command {
         output: OutputId,
         layout: LayoutId,
     },
+    /// Internal monitor return. The caller reconciles the plan after restoring layouts.
+    RestoreArrangement(Box<crate::model::arrangement::ReturnPlan>),
     /// Puts back the options of one slot after a projection or a restore,
     /// keeping its layout and its custom-layout choice. Nothing the user chose
     /// changes, so it saves nothing, clears no custom layout and owes no
@@ -338,30 +341,6 @@ pub fn apply_layout_preset(
     let effects = apply_preset(&mut candidate, preset)?;
     *state = candidate;
     Ok(effects)
-}
-
-/// The physical monitor survives even when all monitors share one layout slot.
-#[derive(Clone, Copy)]
-struct CommandTarget {
-    output: Option<OutputId>,
-}
-
-impl CommandTarget {
-    fn resolve(state: &Session, explicit: Option<OutputId>) -> Result<Self, CoreError> {
-        if let Some(output) = explicit
-            && state.output(output).is_none()
-        {
-            return Err(CoreError::UnknownOutput(output));
-        }
-        Ok(Self {
-            output: explicit.or_else(|| state.command_output()),
-        })
-    }
-
-    fn excluded(self, state: &Session) -> Option<Vec<Effect>> {
-        self.output
-            .and_then(|output| leave_if_excluded(state, output))
-    }
 }
 
 fn reduce(state: &mut Session, command: Command) -> Result<Vec<Effect>, CoreError> {
@@ -460,6 +439,10 @@ fn reduce(state: &mut Session, command: Command) -> Result<Vec<Effect>, CoreErro
             output,
             layout,
         } => set_workspace_output_layout(state, workspace, output, layout),
+        Command::RestoreArrangement(plan) => {
+            plan.restore(state);
+            Ok(Vec::new())
+        }
         Command::RestoreSlotOptions {
             workspace,
             output,
@@ -473,6 +456,11 @@ fn reduce(state: &mut Session, command: Command) -> Result<Vec<Effect>, CoreErro
         Command::ToggleTiling => set_tiling(state, None),
         Command::EnableTiling => set_tiling(state, Some(true)),
         Command::DisableTiling => set_tiling(state, Some(false)),
+        Command::RestoreWindowPositions => {
+            let mut effects = set_tiling(state, Some(false))?;
+            effects.push(Effect::RestoreWindowPositions);
+            Ok(effects)
+        }
         Command::IncreaseWindowMaxCount => change_window_max_count(state, true),
         Command::DecreaseWindowMaxCount => change_window_max_count(state, false),
         Command::ToggleZoomFocused => toggle_zoom_focused(state),

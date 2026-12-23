@@ -262,7 +262,7 @@ mod tests {
                 "ui-rule-editor-effect-tile-help",
             ),
         ] {
-            state.set_blacklist(blacklist);
+            state.show(&PreferencesChange::SetFloatingIsBlacklist(blacklist));
             assert_eq!(state.is_blacklist(), blacklist);
             assert_eq!(state.exception_text().id, effect);
             assert_eq!(state.effect_help_text().id, help);

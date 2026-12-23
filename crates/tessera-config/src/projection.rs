@@ -25,6 +25,7 @@ pub struct CoreSettings {
     pub new_windows_to_main: bool,
     pub follow_space_thrown_windows: bool,
     pub follow_monitor_thrown_windows: bool,
+    pub return_windows_with_monitor: bool,
     /// The built-in output keeps no screen padding. The backend identifies the
     /// output itself, so only the preference is projected.
     pub disable_padding_on_builtin_display: bool,
@@ -66,6 +67,7 @@ impl AppConfig {
             new_windows_to_main: preferences.new_windows_to_main,
             follow_space_thrown_windows: preferences.follow_space_thrown_windows,
             follow_monitor_thrown_windows: preferences.follow_monitor_thrown_windows,
+            return_windows_with_monitor: preferences.return_windows_with_monitor,
             disable_padding_on_builtin_display: preferences.disable_padding_on_builtin_display,
             focus_follows_mouse: preferences.focus_follows_mouse,
             layout_hud: preferences.enables_layout_hud,

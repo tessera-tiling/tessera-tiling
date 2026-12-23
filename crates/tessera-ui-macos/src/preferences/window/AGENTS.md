@@ -1,7 +1,7 @@
 # crates/tessera-ui-macos/src/preferences/window
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 The Preferences window controller, split by concern.
@@ -17,10 +17,16 @@ The Preferences window controller, split by concern.
 | `imp/facts.rs` | `ShellFacts` for the tests. They are Tier 4. |
 | `imp/build.rs` | Builds pages and controls. |
 | `imp/build/sidebar.rs`, `imp/build/header.rs` | The sidebar column and the organization header of a page. |
+| `imp/folder.rs` | The folder chooser of the window: one existing local directory, cancellation or failure. |
 | `imp/search.rs` | The search box, the list of its hits and what opening a hit does. |
 | `imp/permission_poll.rs` | Accessibility permission poll timer. |
 | `imp/harness.rs` | Native test harness. They are Tier 4. |
 | `tests.rs` | Tests of the native window. |
+
+## Subdirectories
+| Directory | Purpose |
+|---|---|
+| `imp/` | Parts of `imp.rs` (see `imp/AGENTS.md`) |
 
 ## For AI Agents
 

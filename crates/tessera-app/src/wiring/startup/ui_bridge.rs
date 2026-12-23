@@ -11,7 +11,9 @@ pub fn reload_configuration(
     links: &tessera_i18n::LocaleEnv,
 ) -> Handled {
     let mut handled = session.borrow_mut().handle(Input::Reload);
-    if handled.result.is_ok() {
+    // Asked for once the file is in force, also when a later step of the reload fails.
+    let follows = session.borrow_mut().take_language_request();
+    if follows {
         let feedback = super::language::follow_configured_language(session, links);
         handled.feedback.extend(feedback);
     }
@@ -160,7 +162,8 @@ pub fn preferences_on_change(
         let mut active_session = session.borrow_mut();
         let shortcut = matches!(
             change,
-            PreferencesChange::SetShortcut { .. }
+            PreferencesChange::SetBindings(_)
+                | PreferencesChange::SetShortcut { .. }
                 | PreferencesChange::SetCommandShortcut { .. }
                 | PreferencesChange::SetModifierGroup { .. }
         );

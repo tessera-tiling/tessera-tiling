@@ -35,7 +35,8 @@ pub const XFCE_KNOB_MARGIN: &str = "-5px";
 /// The height of a scale.
 pub const XFCE_SCALE_HEIGHT: &str = "16px";
 /// The block margin of the pad of a row.
-pub const XFCE_ROW_PAD_BLOCK: u32 = 10;
+pub const XFCE_ROW_PAD_BLOCK: u32 =
+    tessera_ui::toolkit::design_values::DesignValues::LIST_ROW_PAD_BLOCK;
 /// The block margin of the pad of a compact rule line.
 pub const XFCE_COMPACT_ROW_PAD_BLOCK: u32 = 3;
 /// The height of the toolbar.

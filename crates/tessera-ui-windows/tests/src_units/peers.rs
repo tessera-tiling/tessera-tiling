@@ -80,22 +80,6 @@ fn a_second_notice_restarts_instead_of_hiding() {
 }
 
 #[test]
-fn card_origin_centers_at_44_percent() {
-    let area = tessera_core::geometry::Rect::new(0, 0, 1920, 1080).expect("work area");
-    let origin = WinUiSessionHud::card_origin(area, 400, 200).expect("card fits");
-    assert_eq!(origin, tessera_core::geometry::Point::new(760, 375));
-}
-
-#[test]
-fn card_origin_clamps_and_refuses_oversize() {
-    let area = tessera_core::geometry::Rect::new(0, 0, 400, 200).expect("work area");
-    let origin = WinUiSessionHud::card_origin(area, 400, 200).expect("exact fit");
-    assert_eq!(origin, tessera_core::geometry::Point::new(0, 0));
-    assert!(WinUiSessionHud::card_origin(area, 401, 200).is_none());
-    assert!(WinUiSessionHud::card_origin(area, 0, 200).is_none());
-}
-
-#[test]
 fn dialog_peer_keeps_name_enabled_state_and_open_lifecycle() {
     use std::rc::Rc;
     use tessera_i18n::Localizer;

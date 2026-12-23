@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#[path = "../common/mod.rs"]
+mod common;
+
+mod about_gnome_env;
+mod accessibility_checks;
+mod autostart_plan;
+mod brand_tokens;
+mod button_padding_inline;
+mod core_escape;
+mod core_form_width;
+mod core_hints;
+mod core_layout_clamp;
+mod core_layout_decl;
+mod core_recorder_escape;
+mod core_text_defaults;
+mod core_window_min_fit;
+mod descriptor_units;
+mod diagnostics;
+mod drawn_tokens;
+mod error_display;
+mod fold_reveal;
+mod hud_place_wm;
+mod hud_text_styles;
+mod mouse_diagrams;
+mod navigation_query;
+mod neutral_ui_model_and_provider_registry_parity;
+mod no_os_named_items;
+mod node_peer_fields;
+mod open_shortcuts_link;
+mod pages_areas;
+mod pages_cards;
+mod pages_layouts;
+mod pages_layouts_state;
+mod pages_previews;
+mod pages_rules_state;
+mod pages_shortcuts_announce;
+mod pages_unsaved_value;
+mod preference_language_model;
+mod preferences_areas;
+mod preferences_last_page;
+mod preferences_layouts;
+mod preferences_manifest;
+mod preferences_model_locale;
+mod preferences_tab_logic;
+mod preferences_wire;
+mod preview_accent_in_force;
+mod preview_thumbnail;
+mod rich_page_state;
+mod rules_undo;
+mod session_terms_platform;
+mod shortcut_conflicts;
+mod spacing_decorations;
+mod tray_node_action;
+mod unavailable_controls;
+mod unbounded_min_height;

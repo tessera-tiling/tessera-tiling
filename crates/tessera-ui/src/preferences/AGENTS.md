@@ -1,7 +1,7 @@
 # crates/tessera-ui/src/preferences
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Everything the Preferences window decides, as pure data: the model it renders, the changes it reports, validation of typed text, the section table and local search, each page declared as a node tree, window rules, shortcuts and the window state machine. Providers only realize it.
@@ -19,6 +19,16 @@ Everything the Preferences window decides, as pure data: the model it renders, t
 | `window_controller.rs`, `window_session.rs`, `window_chrome.rs`, `refresh_gate.rs` | Window state machine (`WindowInput`, `WindowCommand`, `WindowHost`), session state, shell texts and window actions, rebuild gate |
 | `commands.rs` | Command vocabulary by catalog id and the catalog-id manifest `message_ids` |
 | `capture.rs`, `preview_model.rs`, `session_facts.rs`, `diagram.rs` | Preview capture states, unavailable-control facts, session facts types, supporter view values, Mouse option diagram |
+| `debug.rs` | Redacted, paste-safe diagnostic report |
+| `edit.rs` | Turns an edit of one native control into a `PreferencesChange` |
+| `navigation.rs` | Section table and local search of the window |
+| `pages.rs` | Module list of the page trees |
+| `remote.rs` | The preferences session for a window that runs in its own process |
+| `wire.rs` | Wire form of that session, versioned by `WIRE_VERSION`; unknown fields are refused |
+| `rule_form.rs` | What a rule editor decides: the form, the save, the preview, removal with undo |
+| `sections.rs` | What each section promises: saved to the file, this session only, or not available yet |
+| `session_change.rs` | Whether an open window is rebuilt or only reads the session again |
+| `shortcuts.rs` | Editable shortcut rows read from the configured key bindings |
 
 ## Subdirectories
 | Directory | Purpose |
@@ -31,7 +41,7 @@ Everything the Preferences window decides, as pure data: the model it renders, t
 | `sections/` | Section promises and row groups (see `sections/AGENTS.md`) |
 | `shortcuts/` | Chord grammar of the shortcut recorder and key caps (see `shortcuts/AGENTS.md`) |
 | `capture/` | `states.rs`: the table of every capture state |
-| `change/` | `actions.rs` (control ids and command action names of a change) and `failure.rs` (`ChangeFailure`) |
+| `change/` | Control ids, command action names and `ChangeFailure` (see `change/AGENTS.md`) |
 | `window_controller/` | `WindowController` handlers (`dispatch.rs`, `lifecycle.rs`, `actions.rs`, `timers.rs`) and its unit tests (see `window_controller/AGENTS.md`) |
 
 ## For AI Agents
@@ -44,7 +54,7 @@ The crate charter (`crates/tessera-ui/AGENTS.md`) applies: pure data and rules, 
 - Only `pages/` and the window orchestration (`window_controller`, `window_session`, `window_chrome`) may import `crate::preferences::pages`; every other module reads page-neutral layers (`crate::view_model::pages`, `shortcuts/`) (`module_organization_rules` layer check `layer:tessera-ui:preferences->preferences::pages`).
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-ui --all-features`; examples of targeted targets: `--test preferences_navigation`, `--test preferences_sections`, `--test preferences_tab_logic`, `--test action_catalog`, `--test control_plan`.
+`cargo nextest run --locked -p tessera-ui --all-features`; examples of targeted targets: `-E '(binary(=ui_c) and test(/^preferences_navigation::/))'`, `-E '(binary(=ui_a) and test(/^preferences_sections::/))'`, `-E '(binary(=ui_b) and test(/^preferences_tab_logic::/))'`, `-E '(binary(=ui_c) and test(/^action_catalog::/))'`, `-E '(binary(=ui_c) and test(/^control_plan::/))'`.
 
 ## Dependencies
 
