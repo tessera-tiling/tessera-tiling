@@ -18,6 +18,27 @@ pub(super) fn subscription(state: &State) -> Subscription<Message> {
         }),
         iced::system::theme_changes().filter_map(theme_change),
         iced::event::listen_with(drag::pointer),
+        iced::event::listen_with(|event, status, window| {
+            use iced::keyboard::{Event, Key, key::Named};
+            if let iced::Event::Keyboard(Event::KeyPressed {
+                key: Key::Named(key @ (Named::Enter | Named::Space | Named::Tab)),
+                modifiers,
+                repeat: false,
+                ..
+            }) = event
+                && status == iced::event::Status::Ignored
+                && !modifiers.control()
+                && !modifiers.logo()
+                && !modifiers.alt()
+            {
+                return Some(Message::WelcomeKey(
+                    window,
+                    modifiers.shift(),
+                    key == Named::Tab,
+                ));
+            }
+            None
+        }),
         iced::keyboard::listen().filter_map(|event| match event {
             iced::keyboard::Event::ModifiersChanged(m) => Some(Message::Held(m)),
             iced::keyboard::Event::KeyPressed {

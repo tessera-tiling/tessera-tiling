@@ -63,7 +63,6 @@ fn a_failed_spawn_hides_the_icon_switch_until_a_spawn_succeeds() {
     let set_hidden = |hidden: bool| {
         session
             .borrow_mut()
-            .store
             .update_prefs(|p| p.hide_menu_bar_icon = hidden)
             .unwrap();
     };
@@ -124,7 +123,6 @@ fn a_failed_tray_spawn_is_retried_per_visibility_change_not_per_tick() {
     let set_hidden = |hidden: bool| {
         session
             .borrow_mut()
-            .store
             .update_prefs(|p| p.hide_menu_bar_icon = hidden)
             .unwrap();
     };

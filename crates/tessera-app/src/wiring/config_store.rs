@@ -2,6 +2,7 @@
 //! The session's configuration: the file it reads and writes, the
 //! configuration in effect, and when the next write is due.
 
+use super::startup::first_start;
 use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -61,8 +62,8 @@ pub(super) struct ConfigStore {
     pub(super) file_warnings: Vec<ConfigDiagnostic>,
     pub(super) save_told: bool,
     successful_saves: Cell<u64>,
-    /// Changes the session kept although their save failed.
-    kept_changes: u64,
+    /// Why the last change that the session keeps is not in the file, until a caller takes it.
+    pub(super) unsaved: Option<AppError>,
     /// The change whose save failed last is in force; one that went back is not.
     failed_change_stays: bool,
     /// A save wrote a file that was missing or empty, until the session takes it
@@ -124,6 +125,11 @@ impl ConfigStore {
             };
         let file_present = file_text.is_some();
         let mut config = file_config.clone();
+        if fault.is_none()
+            && let Some(enabled) = first_start::fallback(&path, file_text.as_deref())
+        {
+            config.tiling_enabled = enabled;
+        }
         config.apply_overrides(overrides);
         config.tiling_enabled &= fault.is_none();
         let store = Self {
@@ -148,7 +154,7 @@ impl ConfigStore {
                 vec![]
             },
             successful_saves: Cell::new(0),
-            kept_changes: 0,
+            unsaved: None,
             failed_change_stays: false,
             brought_back: false,
             unsynced: None,
@@ -185,6 +191,11 @@ impl ConfigStore {
         self.candidate = None;
         self.file_config = file_config;
         self.config = self.layered(&self.base());
+        if let Some(enabled) = first_start::fallback(&self.path, file_text.as_deref())
+            && self.tiling_override().is_none()
+        {
+            self.config.tiling_enabled = enabled;
+        }
         self.file_warnings = if file_text.is_some() {
             diagnostics.clone()
         } else {
@@ -295,6 +306,8 @@ impl ConfigStore {
                 path: self.path.clone(),
             });
         }
+        // Import has no fresh document against which to retire an answer.
+        let answer = first_start::remembered(&self.path);
         let document = apply_shared(&self.path, &self.file_config, changes)?;
         let lost = self.is_lost_now();
         let request = SaveRequest::new(self.file_text.as_deref(), &self.flush_directory);
@@ -313,6 +326,16 @@ impl ConfigStore {
         });
         self.brought_back |= lost;
         self.config = self.layered(&self.base());
+        // Sync rewrote the file without saving the local choice. Renew the
+        // record so the next load does not treat that write as a manual edit.
+        if let Some(enabled) = answer {
+            if let Err(error) = first_start::remember(&self.path, enabled) {
+                tracing::warn!(%error, "cannot renew first tiling decision");
+            }
+            if self.tiling_override().is_none() {
+                self.config.tiling_enabled = enabled;
+            }
+        }
         Ok(())
     }
 
@@ -415,6 +438,9 @@ impl ConfigStore {
         .save_observing(before_write)
         .map_err(|error| AppError::config_save(&error))?;
         self.adopt_saved(saved);
+        if self.tiling_override().is_none() && first_start::remembered(&self.path).is_some() {
+            first_start::answered(&self.path);
+        }
         self.brought_back |= lost;
         Ok(())
     }
@@ -464,8 +490,9 @@ impl ConfigStore {
             .set(self.successful_saves.get().wrapping_add(1));
     }
 
-    /// Saves a change the caller already applied to the configuration in
-    /// memory. A failure before the file was replaced restores `previous`, so
+    /// Saves an edit of a list of rules, which the caller already applied to the configuration in
+    /// memory. Such an edit names a rule by its position, so the retry of the window would do it
+    /// twice if the session kept it. A failure before the file was replaced restores `previous`, so
     /// the session keeps what the file holds. A save whose directory flush
     /// after the replacement failed is a success with a warning: the file
     /// holds the change, so it stays.
@@ -541,7 +568,7 @@ impl ConfigStore {
 
     /// Mutates the preferences in effect and validates them, without saving.
     ///
-    /// The single path every preference change takes: [`Self::update_prefs`]
+    /// The single path every preference change takes: `App::update_prefs`
     /// and the effects that toggle a saved preference both go through it.
     pub(super) fn edit_prefs<F>(&mut self, mutate: F) -> Result<(), AppError>
     where
@@ -555,17 +582,6 @@ impl ConfigStore {
         self.config
             .set_preferences(&prefs)
             .map_err(|_| AppError::new(message_ids::PREFERENCES_CONFIG))
-    }
-
-    /// Mutates preferences, validates, and persists them, rolling back the
-    /// in-memory configuration if the write fails before the file is replaced.
-    pub(super) fn update_prefs<F>(&mut self, mutate: F) -> Result<(), AppError>
-    where
-        F: FnOnce(&mut tessera_settings::Preferences),
-    {
-        let original_config = self.config.clone();
-        self.edit_prefs(mutate)?;
-        self.save_or_restore(original_config)
     }
 }
 
