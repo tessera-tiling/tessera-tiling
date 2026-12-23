@@ -200,3 +200,9 @@ impl PanelSurface for Guide {
         self.window.orderOut(None);
     }
 }
+
+#[cfg(test)]
+#[test]
+fn shortcuts_panel_conforms() {
+    tessera_ui_test_support::conformance::assert_guide(Some("macos"), guide_tree);
+}

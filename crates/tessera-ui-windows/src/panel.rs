@@ -257,3 +257,9 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+#[test]
+fn shortcuts_panel_conforms() {
+    tessera_ui_test_support::conformance::assert_guide(Some("winui"), guide_tree);
+}

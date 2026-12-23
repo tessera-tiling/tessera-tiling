@@ -67,3 +67,9 @@ impl PanelSurface for Guide {
         }
     }
 }
+
+#[cfg(test)]
+#[test]
+fn shortcuts_panel_conforms() {
+    tessera_ui_test_support::conformance::assert_guide(Some("qt"), guide_tree);
+}

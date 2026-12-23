@@ -11,3 +11,12 @@
 mod provider;
 
 pub use provider::GtkProvider;
+
+#[cfg(test)]
+#[test]
+fn shortcuts_panel_conforms() {
+    tessera_ui_test_support::conformance::assert_guide(
+        Some("gtk"),
+        tessera_ui_gtk_toolkit::guide_tree,
+    );
+}

@@ -284,3 +284,10 @@ mod tests {
         assert_eq!(root.label(), Some(guide.title.as_str()));
     }
 }
+
+#[cfg(test)]
+#[test]
+fn shortcuts_panel_conforms() {
+    // iced follows no system contrast setting, so exercise only its default canvas.
+    tessera_ui_test_support::conformance::assert_guide(None, |panel, _| guide_tree(panel));
+}
