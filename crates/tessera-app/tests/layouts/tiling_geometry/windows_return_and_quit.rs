@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The return of windows on a system that does what Tessera asks, from the dock to the quit.
 use super::common::*;
+use super::monitor;
 
 #[path = "windows_return_and_quit/desks.rs"]
 mod desks;
@@ -271,8 +272,8 @@ fn the_highest_slot_in_the_file_does_not_stop_the_recording() {
 fn the_same_monitor_on_another_port_gets_its_windows() {
     for at_once in [false, true] {
         let known = |s: &mut Snapshot| {
-            for (o, id) in s.outputs.iter_mut().zip(["lap", "ext"]) {
-                o.identity = tessera_backend::MonitorIdentity::new("ABC", id, "1");
+            for (o, product) in s.outputs.iter_mut().zip([1, 2]) {
+                o.identity = monitor(product, 1);
             }
         };
         let mut first = snapshot();
@@ -302,10 +303,8 @@ fn the_same_monitor_on_another_port_gets_its_windows() {
 #[test]
 fn a_late_identity_does_not_replace_the_recorded_desk() {
     let name = |s: &mut Snapshot, known: bool| {
-        for (o, id) in s.outputs.iter_mut().zip(["lap", "ext"]) {
-            o.identity = known
-                .then(|| tessera_backend::MonitorIdentity::new("ABC", id, "1"))
-                .flatten();
+        for (o, product) in s.outputs.iter_mut().zip([1, 2]) {
+            o.identity = monitor(product, 1).filter(|_| known);
         }
     };
     let mut first = snapshot();

@@ -244,10 +244,7 @@ fn assemble(pages: &[KWinSnapshotPage]) -> Result<Assembled, KWinIpcError> {
                     },
                 );
                 outputs.push(OutputInfo {
-                    identity: output
-                        .identity
-                        .as_ref()
-                        .and_then(tessera_backend::MonitorIdentity::from_parts),
+                    identity: None,
                     output: id,
                     // The connector KWin reports for the output.
                     connector: Some(output.name.clone()),

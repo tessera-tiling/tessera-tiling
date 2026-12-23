@@ -51,17 +51,6 @@ pub(super) struct MonitorReturn {
     disabled: bool,
 }
 
-fn identity_key(identity: &tessera_backend::MonitorIdentity) -> String {
-    format!(
-        "{}:{}{}:{}{}",
-        identity.maker.len(),
-        identity.maker,
-        identity.model.len(),
-        identity.model,
-        identity.serial.as_deref().unwrap_or_default()
-    )
-}
-
 fn position(w: &Window) -> Position {
     (
         w.observed.output,
@@ -413,7 +402,7 @@ impl App {
                 && let Some(o) = self.state.outputs.iter().find(|o| o.id == id)
                 && r.identities
                     .get(o.key.as_str())
-                    .is_some_and(|old| !old.is_empty() && *old != identity_key(identity))
+                    .is_some_and(|old| !old.is_empty() && *old != identity.key())
             {
                 r.identities.remove(o.key.as_str());
                 r.monitors = None;
@@ -449,7 +438,7 @@ impl App {
             };
             let entry = r.identities.entry(o.key.as_str().to_owned()).or_default();
             if let Some(identity) = &out.identity {
-                *entry = identity_key(identity);
+                *entry = identity.key();
             }
         }
         let m = Monitors::new(self.state.outputs.iter().filter_map(|o| {

@@ -5,8 +5,8 @@
 //! RandR 1.5 logical monitors are preferred. On 1.2–1.4 servers, synthesize
 //! one degraded logical monitor per connected, CRTC-bound output.
 
-use tessera_backend::OutputId;
 use tessera_backend::facets::normalize::physical_size_from_report;
+use tessera_backend::{EdidIdentity, OutputId, parse_edid};
 use tessera_core::geometry::{RationalScale, Rect, Rotation};
 use tessera_core::model::topology::is_builtin_name;
 use tessera_core::{OutputKey, OutputOrderKey};
@@ -31,20 +31,13 @@ impl From<Rect> for MonitorGeometry {
     }
 }
 
-pub use tessera_backend::{EdidIdentity, parse_edid};
+/// What tells one monitor from another within a session; never a key in a file.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum OutputIdentity {
     Edid {
         monitor_name: String,
-        manufacturer: String,
-        product: u16,
-        serial: u32,
-    },
-    EdidWithoutSerial {
-        monitor_name: String,
-        manufacturer: String,
-        product: u16,
         connector: String,
+        edid: EdidIdentity,
     },
     Connector(String),
 }
@@ -53,17 +46,8 @@ impl OutputIdentity {
     pub fn stable_key(&self) -> OutputKey {
         match self {
             Self::Edid {
-                monitor_name,
-                manufacturer,
-                product,
-                serial,
-            } => OutputKey::from_edid(monitor_name, manufacturer, *product, Some(*serial), ""),
-            Self::EdidWithoutSerial {
-                monitor_name,
-                manufacturer,
-                product,
-                connector,
-            } => OutputKey::from_edid(monitor_name, manufacturer, *product, None, connector),
+                monitor_name, edid, ..
+            } => OutputKey::new(format!("monitor:{monitor_name}:edid:{}", edid.key())),
             Self::Connector(name) => OutputKey::from_connector(name),
         }
     }
@@ -115,18 +99,11 @@ impl ObservedMonitor {
             .any(is_builtin_name)
     }
 
-    /// The connectors the identity of this monitor names.
-    ///
-    /// An identity derived from a serial-bearing EDID names no connector: the
-    /// panel is then identified by the EDID alone, and the built-in display
-    /// cannot be told apart from an external one.
+    /// The connector the identity of this monitor names.
     pub(crate) fn identity_connectors(&self) -> impl Iterator<Item = &str> {
-        let connector = match &self.identity {
-            OutputIdentity::Connector(name) => Some(name.as_str()),
-            OutputIdentity::EdidWithoutSerial { connector, .. } => Some(connector.as_str()),
-            OutputIdentity::Edid { .. } => None,
-        };
-        connector.into_iter()
+        let (OutputIdentity::Connector(connector) | OutputIdentity::Edid { connector, .. }) =
+            &self.identity;
+        std::iter::once(connector.as_str())
     }
 }
 
@@ -368,23 +345,14 @@ pub fn identity_for_output(
     connector: &str,
     edid: Option<&[u8]>,
 ) -> OutputIdentity {
-    if let Some(identity) = edid.and_then(parse_edid) {
-        return match identity.serial {
-            Some(serial) => OutputIdentity::Edid {
-                monitor_name: monitor_name.to_owned(),
-                manufacturer: identity.manufacturer,
-                product: identity.product,
-                serial,
-            },
-            None => OutputIdentity::EdidWithoutSerial {
-                monitor_name: monitor_name.to_owned(),
-                manufacturer: identity.manufacturer,
-                product: identity.product,
-                connector: connector.to_owned(),
-            },
-        };
+    match edid.and_then(parse_edid) {
+        Some(edid) => OutputIdentity::Edid {
+            monitor_name: monitor_name.to_owned(),
+            connector: connector.to_owned(),
+            edid,
+        },
+        None => OutputIdentity::Connector(connector.to_owned()),
     }
-    OutputIdentity::Connector(connector.to_owned())
 }
 
 pub fn order_monitors(monitors: &mut [ObservedMonitor]) {
@@ -427,10 +395,7 @@ mod tests {
 
         let without_serial = edid("DEL", 42, 0);
         let no_serial = identity_for_output("Panel A", "DP-1", Some(&without_serial));
-        assert!(matches!(
-            no_serial,
-            OutputIdentity::EdidWithoutSerial { .. }
-        ));
+        assert!(matches!(no_serial, OutputIdentity::Edid { .. }));
         assert_ne!(
             no_serial.stable_key(),
             identity_for_output("Panel B", "DP-1", Some(&without_serial)).stable_key()

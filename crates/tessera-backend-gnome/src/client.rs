@@ -167,10 +167,7 @@ pub(crate) fn output_info(o: &GnomeOutputDto) -> Option<OutputInfo> {
         return None;
     };
     Some(OutputInfo {
-        identity: o
-            .identity
-            .as_ref()
-            .and_then(tessera_backend::MonitorIdentity::from_parts),
+        identity: None,
         output: OutputId::from_stable_key(&o.connector),
         // The connector Mutter reports for the output.
         connector: Some(o.connector.clone()),

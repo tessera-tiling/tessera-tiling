@@ -64,9 +64,10 @@ pub enum ScreenSpace {
 /// One output as the backend sees it.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct OutputInfo {
-    pub identity: Option<crate::MonitorIdentity>,
+    /// What the EDID says about the monitor; `None` where the adapter cannot read one.
+    pub identity: Option<crate::EdidIdentity>,
     pub output: OutputId,
-    /// Connector name (`HDMI-1`, `eDP-1`); presentation only.
+    /// The name for the screen; never a key.
     pub name: String,
     /// The physical connector (`DP-2`, `eDP-1`) as the backend observes it; `None` where the
     /// platform exposes none. Never the storage key.

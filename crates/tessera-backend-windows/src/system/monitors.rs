@@ -106,11 +106,11 @@ fn open_display(target: &DISPLAYCONFIG_TARGET_DEVICE_NAME) -> Option<DisplayMoni
         .ok()
 }
 
-fn monitor_identity(monitor: &DisplayMonitor) -> Option<tessera_backend::MonitorIdentity> {
+fn monitor_identity(monitor: &DisplayMonitor) -> Option<tessera_backend::EdidIdentity> {
     let bytes = monitor
         .GetDescriptor(DisplayMonitorDescriptorKind::Edid)
         .ok()?;
-    tessera_backend::parse_edid(&bytes).map(Into::into)
+    tessera_backend::parse_edid(&bytes)
 }
 
 /// The monitor's physical size in whole millimetres.

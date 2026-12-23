@@ -49,3 +49,8 @@ mod workspace_assignment;
 mod workspace_metadata_relayout;
 #[path = "tiling_geometry/workspace_return_failure.rs"]
 mod workspace_return_failure;
+
+/// What the EDID says about a monitor of the maker `ABC`; serial 0: it has no serial number.
+fn monitor(product: u32, serial: u32) -> Option<tessera_backend::EdidIdentity> {
+    tessera_backend::EdidIdentity::from_numbers(0x443, product, serial)
+}

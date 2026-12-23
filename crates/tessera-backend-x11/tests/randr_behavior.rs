@@ -96,15 +96,10 @@ fn missing_edid_falls_back_to_connector_and_serial_zero_includes_connector() {
         OutputIdentity::Connector("DP-1".into())
     );
     let raw = edid("DEL", 42, 0);
-    assert_eq!(
+    assert!(matches!(
         identity_for_output("Monitor A", "DP-1", Some(&raw)),
-        OutputIdentity::EdidWithoutSerial {
-            monitor_name: "Monitor A".into(),
-            manufacturer: "DEL".into(),
-            product: 42,
-            connector: "DP-1".into(),
-        }
-    );
+        OutputIdentity::Edid { connector, .. } if connector == "DP-1"
+    ));
     assert_ne!(
         identity_for_output("DP-1", "DP-1", Some(&raw)).id(),
         identity_for_output("DP-2", "DP-2", Some(&raw)).id()

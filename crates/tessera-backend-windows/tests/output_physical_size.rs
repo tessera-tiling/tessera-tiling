@@ -77,8 +77,8 @@ fn each_output_carries_its_monitors_millimetres_checked_against_the_frame() {
 fn monitor_identity_and_physical_size_are_independent() {
     let client = Arc::new(FakeWin32Client::new());
     let mut panel = monitor(1, 0, 96, None);
-    let identity = tessera_backend::MonitorIdentity::new("Example", "Panel", "synthetic-only")
-        .expect("valid monitor identity");
+    let identity = tessera_backend::EdidIdentity::from_numbers(0x10ac, 0xa0b1, 0x0012_ab34)
+        .expect("the numbers of a monitor");
     panel.identity = Some(identity.clone());
     client.insert_monitor(panel);
     client.insert_monitor(monitor(2, 1920, 96, Some((597, 336))));
@@ -98,5 +98,5 @@ fn monitor_identity_and_physical_size_are_independent() {
             height_mm: 336
         }
     );
-    assert!(!format!("{outputs:?}").contains("synthetic-only"));
+    assert!(format!("{outputs:?}").contains("Some(EdidIdentity([redacted]))"));
 }

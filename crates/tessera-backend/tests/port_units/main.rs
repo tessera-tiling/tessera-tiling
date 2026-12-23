@@ -3,6 +3,7 @@
 
 mod capabilities;
 mod confirm;
+mod edid_identity;
 mod error;
 mod event_sink;
 mod events_drag;

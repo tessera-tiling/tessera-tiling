@@ -22,6 +22,7 @@ The whole backend port: capability declarations, atomic facet traits, the reques
 | `tracker.rs` | `TopLevelTracker` and `Heartbeat` window bookkeeping and resync timing |
 | `pipeline.rs` | The one event pipeline of a session: numbering, backlog, loss, resync, epoch |
 | `snapshot_cache.rs`, `inventory.rs` | Event-invalidated `SnapshotCache`; `inventory_events` differ |
+| `monitor_identity.rs` | `EdidIdentity` and `parse_edid`: what the EDID says about a monitor |
 | `inspection.rs` | Neutral debug models and `group_apps` |
 | `endpoint.rs`, `link.rs`, `integration.rs`, `package.rs`, `ipc_trust.rs` | Compositor-side integration lifecycle, link state, installable package and peer attestation contracts |
 | `timing.rs`, `limits.rs`, `trace.rs` | Every backend duration; resource bounds; the logging contract |

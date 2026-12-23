@@ -249,7 +249,7 @@ mod declared_maximum_tests {
 /// Win32 Monitor observation record.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct MonitorInfoRecord {
-    pub identity: Option<tessera_backend::MonitorIdentity>,
+    pub identity: Option<tessera_backend::EdidIdentity>,
     pub monitor_id: u64,
     /// The GDI device name (`\\.\DISPLAY1`): the stable key of the monitor.
     pub name: String,

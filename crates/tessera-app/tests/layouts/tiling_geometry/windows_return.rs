@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::common::*;
+use super::monitor;
 use std::time::Duration;
 use tessera_backend::{BackendEvent, Snapshot, WindowId};
 use tessera_core::commands::Command;
@@ -280,7 +281,7 @@ fn user_drop_wins_and_pointer_resize_cannot_end_the_hold() {
 fn a_late_identity_at_start_and_after_docking_never_requests_a_frame() {
     let (mut f, clock) = desk("layouts: [tall]\n");
     let mut s = snapshot();
-    s.outputs[1].identity = tessera_backend::MonitorIdentity::new("ABC", "dock", "1");
+    s.outputs[1].identity = monitor(1, 1);
     let changed = |f: &mut Fixture, s: Snapshot| {
         *f.shared.inventory.lock().unwrap() = Some(s);
         f.session.handle(Input::Tick).result.unwrap();
@@ -672,7 +673,7 @@ fn quit_leaves_a_returned_floating_window_on_its_monitor() {
 fn equal_monitors_are_told_apart_by_position() {
     let twin = |mut s: Snapshot| {
         for o in &mut s.outputs {
-            o.identity = tessera_backend::MonitorIdentity::new("ABC", "twin", "");
+            o.identity = monitor(2, 0);
         }
         s
     };

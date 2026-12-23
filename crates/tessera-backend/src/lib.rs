@@ -23,7 +23,7 @@
 
 pub mod capabilities;
 mod monitor_identity;
-pub use monitor_identity::{EdidIdentity, MonitorIdentity, parse_edid};
+pub use monitor_identity::{EdidIdentity, parse_edid};
 mod classify;
 pub mod confirm;
 #[cfg(target_os = "linux")]

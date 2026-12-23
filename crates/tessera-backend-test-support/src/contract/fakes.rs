@@ -578,7 +578,7 @@ impl ReferenceInputs {
 #[test]
 fn identity_is_independent_of_the_storage_key() {
     let mut snap = snapshot();
-    let identity = tessera_backend::MonitorIdentity::new("ABC", "Panel", "7").unwrap();
+    let identity = tessera_backend::parse_edid(&super::monitors::edid("ABC", 1, 7)).unwrap();
     snap.outputs[0].identity = Some(identity.clone());
     let driver = RemovableDriver::new(snap);
     assert_eq!(

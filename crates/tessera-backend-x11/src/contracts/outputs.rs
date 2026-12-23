@@ -211,26 +211,8 @@ impl Xfwm4Session {
             .into_iter()
             .map(|monitor| OutputInfo {
                 identity: match &monitor.identity {
-                    crate::xfwm4::randr::OutputIdentity::Edid {
-                        manufacturer,
-                        product,
-                        serial,
-                        ..
-                    } => tessera_backend::MonitorIdentity::new(
-                        manufacturer,
-                        &product.to_string(),
-                        &serial.to_string(),
-                    ),
-                    crate::xfwm4::randr::OutputIdentity::EdidWithoutSerial {
-                        manufacturer,
-                        product,
-                        ..
-                    } => tessera_backend::MonitorIdentity::new(
-                        manufacturer,
-                        &product.to_string(),
-                        "",
-                    ),
-                    _ => None,
+                    randr::OutputIdentity::Edid { edid, .. } => Some(edid.clone()),
+                    randr::OutputIdentity::Connector(_) => None,
                 },
                 physical_size: monitor.physical_size(),
                 output: monitor.identity.id(),
