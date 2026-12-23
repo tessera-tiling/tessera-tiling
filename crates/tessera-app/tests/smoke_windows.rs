@@ -4,6 +4,7 @@
 
 #[allow(unused_imports)]
 use tessera_app_test_support::harness as common;
+use tessera_backend_test_support::windows_live;
 
 #[path = "smoke_windows/windows_drag_retile_live.rs"]
 mod windows_drag_retile_live;

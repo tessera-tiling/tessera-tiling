@@ -134,6 +134,7 @@ fn polite_announces(window: HWND, needle: &str) -> bool {
 #[test]
 #[ignore = "live UIA: run with --ignored on a Windows desktop session"]
 fn a_refused_contributed_text_returns_focus_to_its_field_and_announces_politely() {
+    let _live = crate::common::uia::live_window();
     tessera_ui::register_sections(&FAKE_SECTIONS).expect("the fake section registers once");
     let localizer = Localizer::with_locale("en");
     let adapter = Win32RuntimeAdapter::new();
@@ -277,6 +278,7 @@ fn page_controls(
 #[test]
 #[ignore = "requires the logged-on Windows test desktop"]
 fn tab_walk() {
+    let _live = crate::common::uia::live_window();
     use tessera_ui::preferences::pages::shell::nav_item_id;
     use windows::Win32::UI::Accessibility::IUIAutomationElement;
     let adapter = Win32RuntimeAdapter::new();

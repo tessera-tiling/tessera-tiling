@@ -39,6 +39,7 @@ windows = { workspace = true, features = [
 
 windows-reactor = { package = "windows-reactor-pre", version = "=0.108.0" }
 [dev-dependencies]
+tracing-subscriber.workspace = true
 # The provider conformance checks (`tessera_ui_test_support::conformance`).
 tessera-ui-test-support.workspace = true
 

@@ -1014,7 +1014,9 @@ pub fn invoke_button(window: HWND, name: &str) -> bool {
 /// process-wide, so tests that open it take turns instead of reconfiguring each other's page.
 pub fn live_window() -> std::sync::MutexGuard<'static, ()> {
     static LIVE_WINDOW: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    LIVE_WINDOW
+    let guard = LIVE_WINDOW
         .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    tessera_ui_test_support::windows_live::wait_for_clear_desktop();
+    guard
 }

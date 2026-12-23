@@ -5946,6 +5946,7 @@ dependencies = [
  "tessera-backend",
  "tessera-core",
  "thiserror 2.0.21",
+ "windows 0.101.0",
 ]
 
 [[package]]
@@ -6503,6 +6504,7 @@ dependencies = [
  "tessera-ui-tables",
  "tessera-ui-test-support",
  "tracing",
+ "tracing-subscriber",
  "windows 0.101.0",
  "windows-reactor-pre",
 ]

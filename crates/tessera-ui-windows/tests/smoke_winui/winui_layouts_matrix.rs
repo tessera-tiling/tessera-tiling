@@ -288,6 +288,7 @@ fn cards(node: &TreeNode, out: &mut Vec<TreeNode>) {
 #[test]
 #[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
 fn the_gallery_grid_holds_in_both_appearances_and_widths() {
+    let _live = crate::common::uia::live_window();
     let localizer = Localizer::with_locale("en");
     let model = model(&localizer);
     let outside: Vec<LayoutId> = LayoutId::ALL
@@ -550,6 +551,7 @@ fn near(a: (u8, u8, u8), b: (u8, u8, u8)) -> bool {
 #[test]
 #[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
 fn a_preset_chip_is_round_at_its_corners() {
+    let _live = crate::common::uia::live_window();
     let localizer = Localizer::with_locale("en");
     let adapter = open_host(model(&localizer), OpenWindows::Unsupported);
     let window = open_section(&adapter, SectionId::Layouts);
@@ -582,6 +584,7 @@ fn a_preset_chip_is_round_at_its_corners() {
 #[test]
 #[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
 fn the_verdict_keeps_its_core_fill_in_both_appearances_and_widths() {
+    let _live = crate::common::uia::live_window();
     use tessera_ui::provider::Design;
     use tessera_ui_tables::windows::Win32Translation;
     let localizer = Localizer::with_locale("en");
