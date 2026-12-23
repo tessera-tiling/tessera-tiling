@@ -402,7 +402,7 @@ crate::support::qt_tests! {
         for (name, label, change) in buttons {
             assert_eq!(open.text(name, "text"), localizer.text(label));
             open.sent.borrow_mut().clear();
-            assert!(open.root.emit(name, "triggered"));
+            assert!(open.root.emit(name, "clicked"));
             support::settle();
             assert_eq!(open.sent(), [change]);
         }

@@ -12,6 +12,7 @@
 // (`Ui.part`) and carries the answer back.
 import QtQuick
 import QtQuick.Controls as QQC2
+import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import app.tesseratiling.tessera
 
@@ -53,6 +54,10 @@ Kirigami.PromptDialog {
     readonly property var bodyNode: Ui.part(question, "body")
     subtitle: bodyNode?.scrolls ? "" : Ui.text(bodyNode)
     QQC2.ScrollView {
+        objectName: "prompt-body"
+        // As wide as the core wraps the text: the view has no width of its own.
+        Layout.fillWidth: true
+        implicitWidth: prompt.wrapWidth
         visible: !!prompt.bodyNode?.scrolls
         implicitHeight: visible ? Math.min(contentHeight, prompt.bodyNode.maxHeight) : 0
         contentWidth: availableWidth
