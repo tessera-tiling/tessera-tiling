@@ -73,7 +73,7 @@ impl WindowController {
         self.page_toast = None;
         self.copying = None;
         self.pending_open = None;
-        self.pending_folder = None;
+        self.folder_owner_closed();
         self.notices.borrow_mut().close();
         if self.toast.take().is_some() {
             self.notices.borrow_mut().expire();
@@ -99,6 +99,12 @@ impl WindowController {
         if let Some(page) = self.page.as_deref_mut() {
             page.leave();
         }
+    }
+
+    /// The native owner is going away. Forget its chooser before dismissal can
+    /// deliver a reply, without returning focus to a control on the old window.
+    pub fn folder_owner_closed(&mut self) {
+        self.pending_folder = None;
     }
 
     pub(super) fn invalidate_folder_choice(&mut self) {

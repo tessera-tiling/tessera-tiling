@@ -6,7 +6,29 @@ use std::path::PathBuf;
 use super::*;
 use tessera_ui::preferences::window_controller::{FolderChoice, FolderChoiceId};
 
+pub(super) type FolderSheet = (FolderChoiceId, Retained<objc2_app_kit::NSOpenPanel>);
+
+fn retire_folder<T>(
+    controller: &RefCell<WindowController>,
+    sheet: &RefCell<Option<(FolderChoiceId, T)>>,
+    end: impl FnOnce(T),
+) {
+    // A reply may already be queued. Release both borrows before calling AppKit.
+    controller.borrow_mut().folder_owner_closed();
+    if let Some((_, panel)) = sheet.take() {
+        end(panel);
+    }
+}
+
 impl App {
+    pub(super) fn end_folder_sheet(&self) {
+        retire_folder(&self.controller, &self.folder_sheet, |panel| {
+            if let Some(owner) = panel.sheetParent() {
+                owner.endSheet_returnCode(&panel, objc2_app_kit::NSModalResponseCancel);
+            }
+        });
+    }
+
     /// Opens the directory chooser as a sheet of the preferences window and reports
     /// [`WindowInput::FolderChosen`]; with no window, or off macOS, it fails closed.
     pub(super) fn choose_folder(&self, id: FolderChoiceId, initial: Option<PathBuf>) {
@@ -33,10 +55,17 @@ impl App {
         };
         let panel = folder_panel(mtm, initial.as_deref());
         let me = self.me.clone();
-        // `held` keeps the sheet alive until its completion runs.
-        let held = Retained::clone(&panel);
+        self.folder_sheet
+            .replace(Some((id, Retained::clone(&panel))));
         let block = RcBlock::new(move |response| {
             let Some(app) = me.upgrade() else { return };
+            let Some((_, held)) = app
+                .folder_sheet
+                .borrow_mut()
+                .take_if(|(pending, _)| *pending == id)
+            else {
+                return;
+            };
             app.post(WindowInput::FolderChosen(
                 id,
                 choice_for_response(response, &held),
