@@ -43,7 +43,7 @@ fn answer(window: &gtk4::ApplicationWindow, label: &str) {
 fn integration_consent_install_and_remove_in_adwaita() {
     if !test_env::require_profile(
         "integration_consent_install_and_remove_in_adwaita",
-        &["x11-bare", "x11", "all"],
+        support::DISPLAY_PROFILES,
     ) {
         return;
     }
