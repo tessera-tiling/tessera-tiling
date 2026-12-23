@@ -211,9 +211,24 @@ fn sync_conflict_answers_close_the_notice() {
                 ))]
             );
             assert!(state.tree().get(&notice).is_some());
+            pane.restored.push("layouts".into());
+            set_page_state(&mut model.borrow_mut(), sync::SECTION, &pane);
+            state.session_changed();
+            let close = sync::close_restored_id(&page);
+            assert!(state.tree().get(&close).is_some_and(|node| node.enabled));
+            assert_eq!(
+                state.handle_event(&close, Edit::Press).unwrap(),
+                vec![SyncEffect::Change(contributed_change(
+                    sync::SECTION,
+                    &SyncChange::CloseRestored,
+                    false
+                ))]
+            );
+            pane.restored.clear();
             pane.conflicts.clear();
             set_page_state(&mut model.borrow_mut(), sync::SECTION, &pane);
             state.session_changed();
+            assert!(state.tree().get(&close).is_none());
             assert!(state.tree().get(&notice).is_none());
             assert!(state.tree().get(&id).is_none());
         });
@@ -341,5 +356,67 @@ fn free_build_offers_only_activation() {
                 "{command}"
             );
         }
+    });
+}
+
+#[test]
+fn profile_editor_saves_reorders_and_confirms_deletion() {
+    use preferences::{profiles, profiles_pane::ProfilesPaneModel};
+    use tessera_ui::toolkit::component::NodeState;
+    let page = profiles::page_id(&content());
+    let list = page.child("list");
+    let editor = page.keyed("sheet", "edit");
+    let delete = page.keyed("sheet", "delete");
+    let action = |index: usize, key| {
+        list.child("card")
+            .keyed("actions", index.to_string())
+            .keyed(key, index.to_string())
+    };
+    let names = |b: &Bench| {
+        tessera_ui::extension::page_state::<ProfilesPaneModel>(&b.model(), profiles::SECTION)
+            .rows
+            .into_iter()
+            .map(|r| r.name)
+            .collect::<Vec<_>>()
+    };
+    desk(true).with_restart(profiles::SECTION, |b, restart| {
+        let original = names(b);
+        let before = b.saved();
+        press(b, list.child("new"));
+        b.edit(&(editor.child("name"), Edit::Text("Walk desk".into())));
+        b.edit(&(editor.child("gap"), Edit::Text("17".into())));
+        press(b, editor.child("preview"));
+        assert_eq!(
+            b.tree().get(&editor.child("preview")).unwrap().state,
+            NodeState::Checked(true)
+        );
+        assert_eq!(b.saved(), before);
+        press(b, editor.child("save"));
+        let added = names(b);
+        assert_eq!(added.len(), original.len() + 1);
+        assert_eq!(names(&restart()), added);
+        let index = added.iter().position(|name| name == "walk-desk").unwrap();
+        let (direction, next) = if index == 0 {
+            ("down", 1)
+        } else {
+            ("up", index - 1)
+        };
+        press(b, action(index, direction));
+        let mut moved = added;
+        moved.swap(index, next);
+        assert_eq!(names(b), moved);
+        assert_eq!(names(&restart()), moved);
+        press(b, action(next, "edit"));
+        assert_eq!(
+            b.tree().get(&editor.child("gap")).unwrap().state,
+            NodeState::Text("17".into())
+        );
+        press(b, editor.child("delete"));
+        press(b, delete.child("cancel"));
+        assert_eq!(names(b), moved);
+        press(b, editor.child("delete"));
+        press(b, delete.child("confirm"));
+        assert_eq!(names(b), original);
+        assert_eq!(names(&restart()), original);
     });
 }
