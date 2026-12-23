@@ -414,8 +414,12 @@ impl PreferencesPage for AboutPageState {
         PreferencesPage::session_changed(self)
     }
 
-    fn integration_finished(&mut self, result: &crate::IntegrationResult) -> Vec<PageEffect> {
-        self.state.integration_finished(result);
+    fn integration_finished(
+        &mut self,
+        action: crate::IntegrationAction,
+        result: &crate::IntegrationResult,
+    ) -> Vec<PageEffect> {
+        self.state.integration_finished(action, result);
         PreferencesPage::session_changed(self)
     }
 

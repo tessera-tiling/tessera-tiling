@@ -316,6 +316,7 @@ pub struct WindowController {
     dialogs: Option<DialogsState>,
     /// The copy the clipboard has not answered yet.
     copying: Option<Copying>,
+    pending_integration: Option<crate::IntegrationAction>,
     open_sequence: u64,
     pending_open: Option<PageOpenId>,
     pending_folder: Option<(FolderChoiceId, Option<NodeId>)>,
@@ -367,6 +368,7 @@ impl WindowController {
             left: Vec::new(),
             dialogs: None,
             copying: None,
+            pending_integration: None,
             open_sequence: 0,
             pending_open: None,
             pending_folder: None,

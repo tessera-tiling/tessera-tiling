@@ -9,7 +9,7 @@ use crate::preferences::{
 };
 use crate::toolkit::component::Tree;
 use crate::toolkit::fold::FoldState;
-use crate::view_model::{IntegrationStrip, SettingsRequest, integration_outcome};
+use crate::view_model::{IntegrationFeedback, IntegrationStrip, SettingsRequest};
 use std::rc::Rc;
 use tessera_i18n::Localizer;
 
@@ -130,10 +130,7 @@ impl AboutField {
 pub struct AboutState {
     model: PreferencesModel,
     localizer: Rc<Localizer>,
-    /// Whether an integration change runs, so the buttons of its group are off.
-    running: bool,
-    /// How the last integration change ended: its level and the sentence that reports it.
-    outcome: Option<(crate::toolkit::component::Level, String)>,
+    feedback: IntegrationFeedback,
     /// The consent question of the integration, while it is open.
     flow: IntegrationFlow,
     /// The folds of the page: whether each shows its body. The value is the core's, and it
@@ -147,8 +144,7 @@ impl AboutState {
         Self {
             model,
             localizer,
-            running: false,
-            outcome: None,
+            feedback: IntegrationFeedback::Idle,
             flow: IntegrationFlow::default(),
             folds: FoldState::default(),
             license_failure: None,
@@ -176,6 +172,7 @@ impl AboutState {
     /// The session reports again: the state follows it, and the change that runs keeps
     /// running.
     pub fn session_changed(&mut self, model: PreferencesModel) {
+        self.feedback.follow(&model);
         self.model = model;
     }
 
@@ -188,7 +185,7 @@ impl AboutState {
     /// consent question ([`SettingsRequest::Consent`]). `None` while a change runs, when the
     /// session reports no integration, or when the flow refuses `action` in its state.
     pub(crate) fn ask_consent(&mut self, action: IntegrationAction) -> Option<SettingsRequest> {
-        if self.running {
+        if matches!(self.feedback, IntegrationFeedback::Running) {
             return None;
         }
         let status = self.model.debug.integration.as_ref()?.status().clone();
@@ -204,8 +201,7 @@ impl AboutState {
             return None;
         }
         let confirmed = self.flow.confirm()?;
-        self.running = true;
-        self.outcome = None;
+        self.feedback = IntegrationFeedback::Running;
         let handle = self.model.debug.integration.as_ref()?;
         Some(handle.spawn(confirmed))
     }
@@ -213,35 +209,25 @@ impl AboutState {
     /// What the integration group's strip reports: the state the session last reported, and
     /// whether a change runs.
     pub fn integration(&self) -> IntegrationStrip {
-        IntegrationStrip {
-            status: self
-                .model
-                .debug
-                .integration
-                .as_ref()
-                .map(|handle| handle.status().clone()),
-            running: self.running,
-            outcome: self.outcome.clone(),
-        }
+        self.feedback.strip(&self.model, &self.localizer)
     }
 
     /// An integration change started: the group of the page stops offering its buttons.
     pub fn integration_started(&mut self) {
-        self.running = true;
-        self.outcome = None;
+        self.feedback = IntegrationFeedback::Running;
     }
 
     /// The running integration change ended with `result`: the group says how it ended and
     /// offers its buttons again.
-    pub fn integration_finished(&mut self, result: &IntegrationResult) {
-        self.running = false;
-        self.outcome = Some(integration_outcome(result, &self.localizer));
+    pub fn integration_finished(&mut self, action: IntegrationAction, result: &IntegrationResult) {
+        self.feedback = IntegrationFeedback::Finished(action, result.clone());
+        self.feedback.follow(&self.model);
         self.flow.finish();
     }
 
     /// Whether an integration change runs.
     pub const fn integration_running(&self) -> bool {
-        self.running
+        matches!(self.feedback, IntegrationFeedback::Running)
     }
 
     /// The capabilities this system does not offer, one row each with the reason the

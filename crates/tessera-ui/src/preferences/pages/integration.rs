@@ -96,11 +96,6 @@ fn feedback(parent: &NodeId, strip: &IntegrationStrip) -> Option<TreeNode> {
         return Some(note.with_text(TextRef::new(tessera_i18n::ids::UI_INTEGRATION_WORKING)));
     }
     let (level, text) = strip.outcome.as_ref()?;
-    if *level == crate::toolkit::component::Level::Failure
-        && strip.status.as_ref()?.state == IntegrationState::Connected
-    {
-        return None;
-    }
     Some(
         note.with_level(*level)
             .with_state(NodeState::Text(text.clone())),
@@ -137,7 +132,7 @@ mod tests {
     use crate::toolkit::id::Surface;
 
     #[test]
-    fn a_failed_change_leaves_no_retry_once_the_integration_answers() {
+    fn feedback_shows_the_outcome_supplied_by_the_page() {
         let parent = NodeId::root(Surface::Preferences);
         let mut strip = IntegrationStrip {
             status: Some(IntegrationStatus {
@@ -149,7 +144,7 @@ mod tests {
         };
         assert!(feedback(&parent, &strip).is_some());
         strip.status.as_mut().unwrap().state = IntegrationState::Connected;
-        assert!(feedback(&parent, &strip).is_none());
+        assert!(feedback(&parent, &strip).is_some());
         strip.outcome = Some((Level::Success, String::new()));
         assert!(feedback(&parent, &strip).is_some());
         strip.running = true;

@@ -77,9 +77,12 @@ fn the_about_group_shows_the_consent_flow_any_page_embeds() {
         .expect("the session offers an integration");
     assert_eq!(consent_flow(group), consent_flow(&embedded));
 
-    state.integration_finished(&Ok(IntegrationOutcome::Removed {
-        cleanup_failures: Vec::new(),
-    }));
+    state.integration_finished(
+        IntegrationAction::Remove,
+        &Ok(IntegrationOutcome::Removed {
+            cleanup_failures: Vec::new(),
+        }),
+    );
     let tree = page(&content(), &state, &model);
     let group = find(&tree, &integration::group_id(&tree.id));
     assert!(find(group, &button).enabled, "the buttons are back");
@@ -258,10 +261,13 @@ fn a_press_on_the_integration_asks_for_the_consent_question_and_nothing_runs_bef
     );
     drop(job);
 
-    state.integration_finished(&Err(IntegrationError {
-        fault: tessera_ui::integration::IntegrationFault::Interrupted,
-        detail: String::new(),
-    }));
+    state.integration_finished(
+        IntegrationAction::Install,
+        &Err(IntegrationError {
+            fault: tessera_ui::integration::IntegrationFault::Interrupted,
+            detail: String::new(),
+        }),
+    );
     assert!(!state.integration_running());
     let tree = page(&content(), &state, &model);
     let group = find(&tree, &integration::group_id(&tree.id));
