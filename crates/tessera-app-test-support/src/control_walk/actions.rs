@@ -42,6 +42,7 @@ pub fn key(action: &TrayAction) -> Option<&'static str> {
         | TrayAction::CopyReport
         | TrayAction::ResetLayouts
         | TrayAction::UseProfile(_)
+        | TrayAction::SessionCard(_)
         | TrayAction::RestoreSession(_)
         | TrayAction::Quit => return None,
     })

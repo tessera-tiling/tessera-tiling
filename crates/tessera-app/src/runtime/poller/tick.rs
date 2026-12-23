@@ -38,6 +38,7 @@ use super::{
 /// Pattern: none; it is the poll loop's state, split out so each step of the
 /// tick is a method. [`TickState::tick`] runs the steps in a fixed order.
 pub(super) struct TickState {
+    pub(super) working_set: super::WorkingSetSurface,
     pub(super) session: Rc<RefCell<App>>,
     pub(super) app_notifier: Rc<RefCell<Notifier>>,
     pub(super) application: ApplicationHandle,
@@ -97,6 +98,7 @@ impl TickState {
         );
         // The feedback of every input of this tick, shown together below.
         let mut feedback = std::mem::take(&mut self.startup_feedback);
+        self.working_set.dispatch(&mut self.session.borrow_mut());
         self.drain_signals(&mut feedback)?;
         self.reconcile(&mut feedback)?;
         // Right after the reconcile, so a snapshot that arrived this tick can
@@ -134,6 +136,8 @@ impl TickState {
         }
         apply_live_settings(&self.session, &self.hud, &self.app_notifier);
         show_feedback(&self.app_notifier.borrow(), &self.localizer, feedback);
+        self.working_set
+            .follow(&self.application, &self.session.borrow(), quit || relaunch);
         self.mirror_tray(tray.touched);
         // After every input of the tick, so an open preferences window follows a shortcut, the
         // tray and an agent at once. A monitor plugged in or out rebuilds the window; any other

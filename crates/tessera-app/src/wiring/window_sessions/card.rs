@@ -40,12 +40,21 @@ impl App {
         ))
     }
     pub(crate) fn card_input(&mut self, event: tessera_ui::working_set::CardEvent) {
-        self.window_sessions.dismiss = None;
-        if matches!(event, tessera_ui::working_set::CardEvent::Change) {
+        use tessera_ui::working_set::CardEvent;
+        if !self.window_sessions.card {
+            return;
+        }
+        if event == CardEvent::Cancel {
             if self.restore_in_progress() {
                 self.cancel_opening();
-                return;
             }
+            return;
+        }
+        if self.restore_in_progress() {
+            return;
+        }
+        self.window_sessions.dismiss = None;
+        if event == CardEvent::Retry {
             if let Some(last) = &self.window_sessions.last {
                 let name = last.name.as_str().to_owned();
                 if let Err(error) = self.restore_session_named(&name) {

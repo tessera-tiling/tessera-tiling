@@ -46,6 +46,7 @@ pub enum TrayAction {
     UseProfile(Option<String>),
     /// Restore the saved window session of this name.
     RestoreSession(String),
+    SessionCard(crate::working_set::CardEvent),
     /// Relaunch the Tessera process.
     Relaunch,
     /// Cleanly terminate Tessera.

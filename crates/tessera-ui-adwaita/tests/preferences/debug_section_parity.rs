@@ -1037,7 +1037,7 @@ fn route(action: TrayAction) -> Route {
             Route::Exempt("it opens this window on its permissions page")
         }
         TrayAction::OpenPage(section) => Route::Page(section),
-        TrayAction::RestoreSession(_) => {
+        TrayAction::SessionCard(_) | TrayAction::RestoreSession(_) => {
             Route::Exempt("the Window sessions page is contributed by Pro, not the core window")
         }
         TrayAction::Quit => Route::Control {

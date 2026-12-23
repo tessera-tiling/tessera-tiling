@@ -87,8 +87,36 @@ impl Card {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Hash, PartialEq, Eq)]
 pub enum CardEvent {
-    Change,
+    Cancel,
+    Retry,
     Close,
+}
+
+impl Card {
+    /// The native card has one press target. A partial result offers retry.
+    pub fn tree(&self) -> crate::toolkit::component::Tree {
+        use crate::hud::{Hud, HudNotice, NoticeAction};
+        use crate::toolkit::component::TextRef;
+        let mut notice = HudNotice::from(self.title.clone());
+        for line in &self.lines {
+            notice = notice.with_line(line);
+        }
+        if let Some(label) = self.action.as_ref().or(self.close.as_ref()) {
+            let event = match (&self.action, &self.close) {
+                (_, None) => CardEvent::Cancel,
+                (Some(_), _) => CardEvent::Retry,
+                _ => CardEvent::Close,
+            };
+            notice.actions = Some((
+                NoticeAction {
+                    label: TextRef::verbatim(label.clone()),
+                    action: crate::tray::TrayAction::SessionCard(event),
+                },
+                None,
+            ));
+        }
+        Hud::tree(&notice)
+    }
 }

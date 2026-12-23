@@ -401,7 +401,10 @@ pub fn assert_notice_press(
     assert!(shown());
     press();
     frames();
-    assert_eq!(rx.try_recv(), Ok(TrayAction::SessionCard(CardEvent::Cancel)));
+    assert_eq!(
+        rx.try_recv(),
+        Ok(TrayAction::SessionCard(CardEvent::Cancel))
+    );
     assert!(!shown());
     surface.show(&Hud::tree(&action));
     let stale = input.current();
