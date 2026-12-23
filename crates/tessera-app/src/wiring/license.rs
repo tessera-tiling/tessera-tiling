@@ -125,9 +125,14 @@ impl App {
     /// its script is gone. A change of context-profile access follows the profiles again:
     /// losing it leaves the active profile, regaining it resumes the selection.
     fn apply_feature_access(&mut self, access: LicenseState) {
-        let had_custom_layouts = self.require(Feature::CUSTOM_LAYOUTS).is_ok();
-        let had_window_sessions = self.require(Feature::WINDOW_SESSIONS).is_ok();
+        // The gate, not `require`: that refuses once the lease ended, before the loss is applied.
+        let had = |feature| self.feature_gate(feature) == FeatureGate::Available;
+        let had_custom_layouts = had(Feature::CUSTOM_LAYOUTS);
+        let had_window_sessions = had(Feature::WINDOW_SESSIONS);
         let had_profiles = self.feature_gate(Feature::CONTEXT_PROFILES);
+        // An ended lease refuses until it is read again: a layout in between was native.
+        let ran_custom_layouts =
+            had_custom_layouts && self.require(Feature::CUSTOM_LAYOUTS).is_ok();
         if self.access != access {
             self.record_preferences_change(SessionChange::Values);
         }
@@ -142,7 +147,7 @@ impl App {
             report(&self.localizer, &error);
         }
         let has_custom_layouts = self.require(Feature::CUSTOM_LAYOUTS).is_ok();
-        if has_custom_layouts != had_custom_layouts {
+        if has_custom_layouts != had_custom_layouts || has_custom_layouts != ran_custom_layouts {
             self.check_custom_layouts();
             self.record_preferences_change(tessera_ui::preferences::SessionChange::Values);
         }
@@ -162,7 +167,7 @@ impl App {
                 self.push_feedback(notice);
                 self.retile_all(RelayoutCause::CustomLayout)
             }
-            (false, true) => {
+            (_, true) if !ran_custom_layouts => {
                 self.resume_custom_layouts();
                 self.retile_all(RelayoutCause::CustomLayout)
             }
