@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The tray submenu that restores a saved window session.
 
 use tessera_ui::extension::{FeatureGate, TrayContribution};

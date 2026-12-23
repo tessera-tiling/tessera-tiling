@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Integration coverage of the `extends` contract in the application layer.
 //!
 //! The unit tests in `src/custom_layout.rs` pin the `extends` protocol against a

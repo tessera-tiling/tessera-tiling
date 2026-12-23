@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The state of the Profiles page: the context profiles the configuration declares and which
 //! one the session uses, with the reason it gives; built from what the session lends, and the
 //! change the page sends back.

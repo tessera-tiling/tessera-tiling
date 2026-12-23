@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Churn test for the QuickJS layout worker: high-frequency window addition and removal payloads.
 
 use std::time::Duration;

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! QuickJS session used by the `tessera-layout-worker` sidecar.
 //!
 //! The session keeps one QuickJS runtime and one classic-script context alive

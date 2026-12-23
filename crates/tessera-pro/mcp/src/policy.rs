@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The policy value the server holds and the shared state around the core's
 //! pure rules (`tessera_core::mcp`). No table lives here.
 

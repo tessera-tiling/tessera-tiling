@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The MCP server's port to the daemon. The request and answer vocabulary is the
 //! daemon's control contract (`tessera-control`); this module adds only how the
 //! server reaches the daemon and the change topics it follows.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Two monitors, a layout for each: a script arranges only its own monitor and
 //! keeps its own state, wherever the focus is.
 

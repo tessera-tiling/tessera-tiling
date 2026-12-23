@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The Profiles page of the Preferences window: the profile in force and why, the facts the
 //! session cannot read, the Automatic switch, one row per profile of the configuration with its
 //! "Use now" button, and the button that opens the configuration folder. Without Pro every

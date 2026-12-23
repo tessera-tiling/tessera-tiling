@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Folder sync on the controller: export after a save, poll, import, merge,
 //! conflict records and incomplete snapshots, on an injected clock.
 

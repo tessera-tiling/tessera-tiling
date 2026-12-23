@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Shared vectors from the published seed `[7; 32]`, kid `test1`.
 mod common;
 

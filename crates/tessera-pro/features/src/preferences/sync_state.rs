@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The state machine of the Sync page. The confirmed session owns the folder;
 //! the window delegates selection to the native chooser.
 

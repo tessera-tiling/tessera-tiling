@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Folder sync is a Pro feature: the requests that write the sync folder are
 //! refused unless the session may use it, the MCP server cannot drive sync at
 //! all, and losing Pro stops the follower without touching the folder.

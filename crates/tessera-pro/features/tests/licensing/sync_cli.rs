@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! `tessera sync`: the grammar, the Pro gate before connecting, and the status it prints.
 
 use std::path::PathBuf;

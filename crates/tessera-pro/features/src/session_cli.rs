@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Headless `tessera session save|restore|list|show|delete|rename`: the running daemon's
 //! saved window sessions over the local control port. Saving, restoring and renaming
 //! need Pro and are refused before connecting without it; restore waits for the
