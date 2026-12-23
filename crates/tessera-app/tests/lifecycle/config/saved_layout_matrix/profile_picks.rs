@@ -331,3 +331,5 @@ fn reload_shows_an_edited_layout_over_the_script_in_use(
     assert!(reopened.stored_custom_key(Some(a)).is_none());
     assert_eq!(reopened.state().effective(Some(a)).layout(), Wide);
 }
+
+mod monitor_choices;
