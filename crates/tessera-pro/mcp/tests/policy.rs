@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 use crate::common;
 // Policy, rate limiting and the `tools/*` handlers' ordering.
 

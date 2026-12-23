@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 use std::cell::Cell;
 #[cfg(unix)]
 use std::io::{BufRead, BufReader};

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The state machine of the Window sessions page: the typed name, the open Rename
 //! field, the pending Delete confirmation, the answer to the last change, and what each
 //! input of the page asks for. A library realizes the tree and carries out the effects.

@@ -1,7 +1,7 @@
 ---
 name: tessera-window-management
 description: Inspect Tessera's window tree and move, focus, float, stick and swap windows through the Tessera MCP tools, confirming each change from the observed outcome.
-license: LicenseRef-Tessera-EULA
+license: Elastic-2.0
 ---
 
 # Tessera window management

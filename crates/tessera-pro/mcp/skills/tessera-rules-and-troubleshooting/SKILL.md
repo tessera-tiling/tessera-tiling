@@ -1,7 +1,7 @@
 ---
 name: tessera-rules-and-troubleshooting
 description: Configure Tessera window rules, detect misbehaving windows and tune tiling using the Tessera MCP read tools.
-license: LicenseRef-Tessera-EULA
+license: Elastic-2.0
 ---
 
 # Tessera rules and troubleshooting

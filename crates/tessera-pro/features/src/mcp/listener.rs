@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The MCP listener thread: one local endpoint, a few connections, one shared bridge.
 //!
 //! It owns a current-thread tokio runtime on its own thread, so it never runs

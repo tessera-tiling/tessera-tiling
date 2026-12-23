@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The `tessera mcp` stdio bridge: an agent speaks MCP on stdin/stdout and the
 //! daemon speaks it on a local socket. The bridge copies lines both ways, so
 //! protocol bytes never touch stderr.

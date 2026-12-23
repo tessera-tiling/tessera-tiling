@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The Preferences sections of Pro, contributed to the core window.
 
 use std::sync::Arc;

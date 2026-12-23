@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Session-change followers: the registry of live subscribers and the stream each
 //! one reads.
 

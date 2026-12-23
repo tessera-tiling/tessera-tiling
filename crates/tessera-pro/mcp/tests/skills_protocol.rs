@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 use crate::common;
 // The skills extension: the catalog directly, then through the transport.
 
@@ -71,7 +72,7 @@ fn list_returns_the_three_bundled_skills_with_frontmatter_verbatim() {
             .0;
         let expected: Value = serde_saphyr::from_str(yaml).unwrap();
         assert_eq!(skill["frontmatter"], expected, "{name}");
-        assert_eq!(skill["frontmatter"]["license"], "LicenseRef-Tessera-EULA");
+        assert_eq!(skill["frontmatter"]["license"], "Elastic-2.0");
     }
 }
 

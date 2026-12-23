@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 use tessera_license::{ClockError, EffectiveTime, TimeSample, effective_time};
 
 const T: u64 = 1_800_000_000;

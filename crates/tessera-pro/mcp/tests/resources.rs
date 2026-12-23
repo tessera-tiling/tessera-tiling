@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 use crate::common;
 // `resources/*`: listing, redaction and daemon-backed reads.
 

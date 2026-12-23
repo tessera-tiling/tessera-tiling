@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 use crate::common;
 // Gate behaviours that a test written against the constants themselves, or
 // against the happy path only, cannot tell apart from a weaker gate.

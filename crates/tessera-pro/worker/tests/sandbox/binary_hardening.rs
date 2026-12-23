@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The real `tessera-layout-worker` binary and its sandbox.
 //!
 //! `process_sandbox` proves what `hardening::apply` enforces; these

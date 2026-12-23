@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Decodes the frames of the JavaScript layout path. The rounding, tolerance and containment
 //! rules live in `tessera_core::geometry`; this module only reads the protocol types.
 

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The connection's transport: frame cap, handshake and idle deadlines, and
 //! the loop that serves one peer.
 

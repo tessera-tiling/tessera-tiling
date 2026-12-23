@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The official `tessera` daemon on the virtual X server (xfwm4) with the MCP
 //! server switched on but no Pro licence, and the official `tessera mcp` bridge.
 //!

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! `tessera mcp`, as the official build contributes it: the stdio bridge between an
 //! agent and the daemon's MCP socket.
 

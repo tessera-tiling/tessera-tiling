@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Shared wire harness: raw JSON-RPC lines over an in-memory duplex.
 #![allow(dead_code, reason = "each test binary uses a different subset")]
 

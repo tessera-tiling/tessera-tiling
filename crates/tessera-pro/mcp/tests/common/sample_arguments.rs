@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Arguments that each tool of the registry accepts. The tests of `tessera-pro` read this file too.
 
 use serde_json::{Value, json};

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Regression tests exercise the real sidecar, not a JavaScript surrogate.
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};

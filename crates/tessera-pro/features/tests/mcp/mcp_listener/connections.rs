@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 #[cfg(unix)]
 use std::io::Read;
 use std::io::{BufRead, Write};

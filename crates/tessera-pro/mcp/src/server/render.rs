@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The tool and resource calls a client makes, run and audited: turning port
 //! responses into MCP results and errors, and the audit line of each call.
 

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The Pro page of the Preferences window: the status line (Free with its reason, "Licensed to
 //! <name>", the generic label), the feature list, the key field with Activate, the lease end,
 //! Deactivate and Remove with confirmation, the Buy and Recover links, and the state machine

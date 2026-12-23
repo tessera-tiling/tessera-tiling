@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The MCP listener and the JSON-RPC lines a client speaks to it over the real local socket,
 //! display-free: no GTK, no backend.
 

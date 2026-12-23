@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The rmcp server: capability advertisement and the tool, resource and
 //! skills handlers. Result rendering lives in `render`, the transport loop
 //! and its deadlines in `transport`.

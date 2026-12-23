@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Embedded MCP server for Tessera. Protocol-only: it depends on
 //! `tessera-core` and the daemon's control contract (`tessera-control`) and
 //! nothing else in the workspace; the daemon implements its control port.

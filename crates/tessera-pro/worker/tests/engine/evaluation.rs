@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Native target integration tests for the QuickJS layout worker engine.
 //!
 //! Validates:

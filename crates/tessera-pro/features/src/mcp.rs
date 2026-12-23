@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The embedded MCP control port: the daemon-side job bridge and the listener thread.
 
 #[cfg(any(unix, windows))]

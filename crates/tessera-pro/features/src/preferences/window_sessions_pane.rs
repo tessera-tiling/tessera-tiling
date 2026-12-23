@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! What the Window sessions page knows about saved sessions, built from what the session lends,
 //! and the changes the page sends back. The session files, the launcher and the licence stay in
 //! the session.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 use std::time::Duration;
 
 use serde_json::json;

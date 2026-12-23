@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Byte I/O for the licence key file. Knows nothing of verification.
 
 use std::io::{self, ErrorKind, Write};

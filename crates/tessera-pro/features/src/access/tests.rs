@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 use super::*;
 
 const FEATURES: [ProFeature; 6] = ProFeature::ALL;
