@@ -235,6 +235,7 @@ pub struct HeaderSwitch {
 /// the line and hint beside it, as they read while the permission is `missing` or the windows of
 /// other apps are `unreadable`.
 fn header_tree(
+    waiting_for_answer: bool,
     tiling: bool,
     missing: bool,
     unreadable: bool,
@@ -246,6 +247,7 @@ fn header_tree(
         Some(tiling),
         &ShellOptions {
             unreadable,
+            waiting_for_answer,
             permission_missing: missing,
             permission_pane,
             ..ShellOptions::default()
@@ -260,7 +262,7 @@ pub(super) fn header_switch(
     tiling: bool,
     missing: bool,
 ) -> Option<HeaderSwitch> {
-    let tree = header_tree(tiling, missing, false, Default::default());
+    let tree = header_tree(false, tiling, missing, false, Default::default());
     let node = tree.nodes().find(|node| node.kind == NodeKind::Switch)?;
     let NodeState::Checked(on) = node.state else {
         return None;
@@ -292,6 +294,7 @@ pub(super) struct OrganizationLine {
 /// The line the header shows while organization is `tiling`, the permission is `missing` or not
 /// and the windows of other apps are `unreadable` or not.
 pub(super) fn organization_line(
+    waiting: bool,
     tiling: bool,
     missing: bool,
     unreadable: bool,
@@ -300,7 +303,7 @@ pub(super) fn organization_line(
     let header = NodeId::root(Surface::Preferences)
         .child("window")
         .child("header");
-    let tree = header_tree(tiling, missing, unreadable, pane);
+    let tree = header_tree(waiting, tiling, missing, unreadable, pane);
     let text_of = |id: &NodeId| {
         tree.get(id)
             .and_then(|node| node.text.as_ref())
@@ -313,4 +316,10 @@ pub(super) fn organization_line(
             .is_some_and(|node| node.level == Level::Warning),
         hint: text_of(&header.child("organization-hint")),
     }
+}
+
+#[test]
+fn welcome_window_header_uses_the_pending_status() {
+    let line = organization_line(true, false, false, false, Default::default());
+    assert_eq!(line.text, tessera_i18n::ids::UI_WELCOME_WAIT.as_str());
 }

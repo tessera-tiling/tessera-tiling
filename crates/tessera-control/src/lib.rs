@@ -137,7 +137,9 @@ pub fn reject_text(code: RejectCode) -> &'static str {
         RejectCode::InvalidResizeStep => "invalid resize step",
         RejectCode::InvalidScreenIndex => "invalid screen index",
         RejectCode::NoOutputs => "no outputs",
-        RejectCode::WorkspaceTopologyUnavailable => "the workspace topology is unavailable",
+        RejectCode::WorkspaceTopologyUnavailable => {
+            "the workspaces are unavailable, or the monitor of the window shows the same windows on every workspace"
+        }
         RejectCode::InvalidWorkspace => "invalid workspace",
         RejectCode::Layout => "the layout refused the request",
         RejectCode::BackendFailed => "the backend refused or failed the request",

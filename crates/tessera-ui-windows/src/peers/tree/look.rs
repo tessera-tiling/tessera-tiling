@@ -211,6 +211,26 @@ pub(super) fn verdict_fill(level: Level, dark: bool) -> u32 {
     fill_bgr(scheme.verdict_fill(level), dark)
 }
 
+/// The fill of a notice in a box: a share of the ink of its level over the plain fill of a notice.
+/// A contrast theme takes no blend, so there the box has the colour of the window.
+pub(super) fn notice_fill(level_ink: Color, dark: bool) -> Color {
+    let drawn = DrawnValues::for_design(Design::Windows);
+    let plain = drawn.banner.fill;
+    let base = fill(if dark { plain.dark } else { plain.light }, dark);
+    if theme::contrast().is_some() {
+        return base;
+    }
+    let strength = u32::from(drawn.notice_fill_percent);
+    let mix = |under: u8, over: u8| {
+        ((u32::from(under) * (100 - strength) + u32::from(over) * strength) / 100) as u8
+    };
+    Color::rgb(
+        mix(base.r, level_ink.r),
+        mix(base.g, level_ink.g),
+        mix(base.b, level_ink.b),
+    )
+}
+
 /// What paints a pill: its drawn values, the width of its border and its fill, outline and
 /// ink. The pill that names what a rule does (`.fx`) takes the accent's soft tint and no
 /// border; the outlined pills (`.tag`, `.here`) take a border and no fill.

@@ -102,6 +102,11 @@ impl App {
                     intent: Default::default(),
                     model: Default::default(),
                 };
+                if !known.contains(&state.id())
+                    && let Some(size) = self.recovery.claim(&mut state)
+                {
+                    self.state.restore_natural_size(state.id(), size);
+                }
                 let observed_size = state.client_size();
                 let natural_size = self.state.natural_size(state.id(), observed_size);
                 let previous = self.state.window(state.id());
@@ -126,7 +131,7 @@ impl App {
                 if let Some(previous) = previous {
                     state.model.carry_over(&previous.model);
                 }
-                if self.observed_once && !known.contains(&state.id()) {
+                if self.may_tile() && self.observed_once && !known.contains(&state.id()) {
                     if let Some(matched_rule) =
                         tessera_core::rules::matching_window_rule(&state, &rules, Some(&title))
                     {
@@ -196,7 +201,14 @@ impl App {
                         }
                     }
                     if assignments_supported {
-                        assignments.consider(&state, &rules, &title, snapshot.workspaces.len());
+                        let geometry = self.backend.output_geometry();
+                        if window.output.is_some_and(|output| {
+                            geometry.is_ok_and(|it| it.spans_workspaces(output))
+                        }) {
+                            assignments.consider_without_workspaces(&state, &rules, &title);
+                        } else {
+                            assignments.consider(&state, &rules, &title, snapshot.workspaces.len());
+                        }
                     }
                 }
                 Some(state)
@@ -247,11 +259,6 @@ impl App {
 
         for detail in metadata_failures {
             self.record_observation_failure(ObservationStage::WindowMetadata, detail);
-        }
-        for window in &mut refreshed {
-            if !known.contains(&window.id()) {
-                self.recovery.claim(window);
-            }
         }
         for window in sticky_requests {
             if let Ok(facet) = self.backend.window_sticky() {

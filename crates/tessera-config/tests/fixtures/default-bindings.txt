@@ -201,6 +201,10 @@
         "mod": "mod1",
         "key": "z"
     },
+    "show-shortcuts": {
+        "mod": "mod1",
+        "key": "/"
+    },
     "toggle-focus-follows-mouse": {
         "mod": "mod2",
         "key": "x"

@@ -75,7 +75,7 @@ impl CompositorPackage for GnomeCompositorPackage {
         PackageDescriptor {
             title_id: "ui-integration-gnome-title",
             description_id: "ui-integration-gnome-description",
-            group_title_id: "ui-integration-group-title",
+            group_title_id: "ui-section-integration",
         }
     }
 

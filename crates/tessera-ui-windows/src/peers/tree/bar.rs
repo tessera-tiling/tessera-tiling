@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::platform::theme;
+use tessera_ui::toolkit::names::ColorSpec;
 
 impl Painter<'_, '_> {
     /// Notices and bands use the core's drawn values; other bars use WinUI's informational control.
@@ -75,25 +76,32 @@ impl Painter<'_, '_> {
                 )
                 .into();
         }
-        // A failure or a banner the core tells the reader (a live region) draws its lines
-        // itself, so each line keeps its id; a quiet banner stays a WinUI InfoBar.
-        if node.kind == NodeKind::Banner && (node.level == Level::Failure || node.live.is_some()) {
+        if node.kind == NodeKind::Banner {
+            let boxed = node.look == Look::StatusBanner;
             let line_ink = ink(
-                if node.level == Level::Failure {
-                    scheme.danger
-                } else {
-                    scheme.accent_soft_ink
+                match node.level {
+                    Level::Failure => scheme.danger,
+                    Level::Warning => ColorSpec::role(Role::Warning),
+                    Level::Success => ColorSpec::role(Role::Success),
+                    Level::Info => scheme.accent_soft_ink,
                 },
                 dark,
             );
+            let group = node
+                .children
+                .iter()
+                .find(|child| child.kind == NodeKind::Group);
             let mut lines = Vec::new();
-            if let Some(group) = node.children.first() {
+            if let Some(group) = group {
                 for line in &group.children {
                     let mut text = TextBlock::new()
                         .text(self.text(line))
                         .text_wrapping(TextWrapping::Wrap);
+                    if let Some(family) = crate::peers::banner_font(line.look) {
+                        text = text.font_family(family);
+                    }
                     if line.heading.is_some() {
-                        text = text.font_weight(FontWeight::SEMI_BOLD).foreground(line_ink);
+                        text = text.font_weight(FontWeight::SEMI_BOLD);
                     }
                     lines.push(KeyedView::new(
                         line.id.to_string(),
@@ -101,15 +109,22 @@ impl Painter<'_, '_> {
                     ));
                 }
             }
+            let leading: View = if let Some(preview) = node
+                .children
+                .iter()
+                .find(|child| child.kind == NodeKind::Preview)
+            {
+                self.node(preview)
+            } else {
+                FontIcon::new()
+                    .glyph(glyph(node.symbol).unwrap_or_default())
+                    .font_size(f64::from(drawn.banner_icon_size))
+                    .foreground(line_ink)
+                    .vertical_alignment(VerticalAlignment::Center)
+                    .into()
+            };
             let mut cells = vec![
-                KeyedView::new(
-                    "icon",
-                    FontIcon::new()
-                        .glyph(glyph(node.symbol).unwrap_or_default())
-                        .font_size(f64::from(self.table.metric(Measure::IconSide)))
-                        .foreground(line_ink)
-                        .vertical_alignment(VerticalAlignment::Center),
-                ),
+                KeyedView::new("icon", leading),
                 KeyedView::new(
                     "text",
                     Border::new()
@@ -121,7 +136,7 @@ impl Painter<'_, '_> {
                 let actions = node
                     .children
                     .iter()
-                    .skip(1)
+                    .filter(|child| child.kind == NodeKind::Button)
                     .map(|action| KeyedView::new(action.id.to_string(), self.node(action)));
                 cells.push(KeyedView::new(
                     "action",
@@ -136,31 +151,22 @@ impl Painter<'_, '_> {
                         ),
                 ));
             }
-            return Border::new()
-                .background(fill(
-                    if dark {
-                        drawn.banner.fill.dark
-                    } else {
-                        drawn.banner.fill.light
-                    },
-                    dark,
-                ))
-                .border_brush(line_ink)
-                // `.banner.error`: a 1 px outline and a 4 px bar on the leading edge.
-                .border_thickness(Thickness::new(
-                    f64::from(drawn.banner.border_width + drawn.banner_bar_width),
-                    f64::from(drawn.banner.border_width),
-                    f64::from(drawn.banner.border_width),
-                    f64::from(drawn.banner.border_width),
-                ))
-                .corner_radius(f64::from(drawn.banner.radius))
-                .padding(Thickness::xy(
-                    f64::from(drawn.banner.padding_inline),
-                    f64::from(drawn.banner.padding_block),
-                ))
+            let mut row = Border::new();
+            if boxed {
+                let width = f64::from(drawn.banner.border_width);
+                row = row
+                    .background(notice_fill(line_ink, dark))
+                    .border_brush(ink(ColorSpec::role(Role::Outline), dark))
+                    .border_thickness(Thickness::xy(width, width))
+                    .corner_radius(f64::from(drawn.banner.radius))
+                    .padding(Thickness::xy(
+                        f64::from(drawn.banner.padding_inline),
+                        f64::from(drawn.banner.padding_block),
+                    ));
+            }
+            return row
                 .automation_name(
-                    node.children
-                        .first()
+                    group
                         .map(|group| {
                             group
                                 .children
@@ -173,7 +179,8 @@ impl Painter<'_, '_> {
                 )
                 .automation_live_setting(match node.live {
                     Some(Live::Polite) => AutomationLiveSetting::Polite,
-                    _ => AutomationLiveSetting::Assertive,
+                    Some(Live::Assertive) => AutomationLiveSetting::Assertive,
+                    None => AutomationLiveSetting::Off,
                 })
                 .content(
                     Grid::new()

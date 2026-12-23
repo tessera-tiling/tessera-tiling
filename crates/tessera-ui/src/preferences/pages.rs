@@ -31,3 +31,4 @@ pub mod spacing;
 pub mod state;
 
 pub mod unsaved;
+pub mod welcome;

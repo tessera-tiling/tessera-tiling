@@ -57,9 +57,11 @@ impl DiagnosticsState {
         if count == 0 {
             return None;
         }
-        let mut args = FluentArgs::new();
-        args.set("count", count);
-        Some(self.localizer.text_with("ui-debug-conflicts-count", &args))
+        Some(
+            crate::preferences::problems::Problem::Shortcuts
+                .title(&self.model)
+                .resolve(&self.localizer),
+        )
     }
 
     /// The group that declares what this system does not offer: its title, the hint under it,
@@ -139,7 +141,14 @@ impl DiagnosticsState {
                 .text_with("ui-about-hidden-area-rules", &args)
         });
 
-        if problems.is_none() && area_rules.is_none() && conflicts.is_empty() && failure.is_none() {
+        use crate::preferences::problems::{Problem, present_problems};
+        let active = present_problems(&self.model);
+        if active.is_empty()
+            && problems.is_none()
+            && area_rules.is_none()
+            && conflicts.is_empty()
+            && failure.is_none()
+        {
             return None;
         }
 
@@ -153,6 +162,17 @@ impl DiagnosticsState {
             conflicts
                 .into_iter()
                 .map(|text| (WarningKind::Conflict, text)),
+        );
+        entries.extend(
+            active
+                .into_iter()
+                .filter(|p| matches!(p, Problem::Settings | Problem::Arrangement))
+                .map(|p| {
+                    (
+                        WarningKind::Problem,
+                        p.title(&self.model).resolve(&self.localizer),
+                    )
+                }),
         );
         entries.extend(failure.map(|text| (WarningKind::Failure, text)));
         Some(entries)
