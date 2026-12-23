@@ -95,9 +95,6 @@ fn the_chips_the_search_key_and_a_muted_tag_paint_the_declared_look() {
 #[test]
 #[ignore = "needs a display for the rendered failure glyph"]
 fn failure_icon_contrast_in_both_schemes() {
-    use crate::support::session::{apply_and_check, style_session};
-    use gtk4::prelude::*;
-    use tessera_ui_adwaita::platform::color_scheme::ColorScheme;
     use tessera_ui_linux_test_support::gtk::error_banner::{
         assert_icon_contrast, window_with_failed_save,
     };
