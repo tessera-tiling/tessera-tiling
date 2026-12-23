@@ -117,7 +117,7 @@ impl App {
             | Command::FlipBspSplit => self.state.active_window(),
             _ => None,
         };
-        let restoring = super::super::monitor_return::is_restore(&command);
+        let restoring = is_restore(&command);
         let before = self.state.policy.clone();
         let ran = self.extensions.run_command(&mut self.state, command);
         if let Err(CoreError::Layout(error)) = &ran
@@ -370,3 +370,13 @@ fn shortcut_card(command: &Command, state: &Session) -> Option<HudMessage<'stati
 
 #[cfg(test)]
 mod tests;
+
+/// Whether `command` puts the windows back where a saved arrangement had them.
+fn is_restore(command: &Command) -> bool {
+    matches!(
+        command,
+        Command::RestoreSlot { .. }
+            | Command::RestoreSlotOptions { .. }
+            | Command::RestoreArrangement(_)
+    )
+}

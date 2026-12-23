@@ -31,6 +31,7 @@ use crate::toolkit::names::{Measure, Spacing, Text};
 use crate::tray::TrayShortcut;
 
 mod organization;
+pub use organization::paused_resume_id;
 use organization::{organization_line, paused_line};
 
 fn node(id: &NodeId, kind: NodeKind, text: tessera_i18n::Message) -> TreeNode {
@@ -145,15 +146,6 @@ pub fn section_badges(model: &PreferencesModel) -> BTreeMap<SectionId, NavBadge>
         );
     }
     badges
-}
-
-/// The id of the inline "Resume" action button on the persistent paused-tiling banner.
-pub fn paused_resume_id() -> NodeId {
-    NodeId::root(Surface::Preferences)
-        .child("window")
-        .child("content")
-        .keyed("banner", "paused")
-        .child("action")
 }
 
 /// What a library needs beyond the plain [`shell`] to build the window from the tree alone.

@@ -29,7 +29,7 @@ use tokio::sync::oneshot;
 use crate::wiring::App;
 mod facts;
 mod replies;
-use facts::missing_operation;
+use facts::{Mutation, missing_operation};
 use replies::{
     failure, known_outputs, one_layout_for_all, refused, rejected, send_answer, send_outcome,
     session_answer, session_name, sync_reply, sync_result, unconfirmed,
@@ -98,12 +98,6 @@ impl Pending {
         windows.dedup();
         windows
     }
-}
-
-enum Mutation {
-    Commands(Vec<Command>),
-    Custom(String),
-    Restore,
 }
 
 /// The mutations waiting for an observation.

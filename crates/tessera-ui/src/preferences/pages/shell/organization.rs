@@ -3,7 +3,7 @@
 
 use super::node;
 use crate::toolkit::component::{Level, NodeKind, TreeNode};
-use crate::toolkit::id::NodeId;
+use crate::toolkit::id::{NodeId, Surface};
 use crate::toolkit::layout::{Compact, LayoutSpec};
 
 /// Why the switch cannot act: `reason`, in the short words of the header.
@@ -56,4 +56,13 @@ pub(super) fn organization_line(
         },
     )
     .with_layout(hidden)
+}
+
+/// The id of the inline "Resume" action button on the persistent paused-tiling banner.
+pub fn paused_resume_id() -> NodeId {
+    NodeId::root(Surface::Preferences)
+        .child("window")
+        .child("content")
+        .keyed("banner", "paused")
+        .child("action")
 }

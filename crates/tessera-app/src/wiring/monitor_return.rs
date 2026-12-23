@@ -14,14 +14,6 @@ use tessera_core::{
     profiles::Trigger,
 };
 
-pub(super) fn is_restore(command: &Command) -> bool {
-    matches!(
-        command,
-        Command::RestoreSlot { .. }
-            | Command::RestoreSlotOptions { .. }
-            | Command::RestoreArrangement(_)
-    )
-}
 const QUIET: Duration = Trigger::Outputs.settle();
 type Position = (OutputId, CoreWorkspaceId, Option<Rect>);
 
