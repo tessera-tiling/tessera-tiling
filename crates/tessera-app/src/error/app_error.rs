@@ -240,11 +240,12 @@ impl AppError {
         self.detail.as_deref()
     }
 
-    /// Whether the failure is the configuration file that could not be
-    /// written, as opposed to a value the session refused.
+    /// Whether writing the configuration file failed on disk.
     pub fn is_write_refused(&self) -> bool {
         self.write_refused
     }
+
+    /// Whether saving the configuration failed, including a value the session refused.
     pub fn is_config_save(&self) -> bool {
         self.is_config_save
     }

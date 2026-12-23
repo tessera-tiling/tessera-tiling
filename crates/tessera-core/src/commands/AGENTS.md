@@ -16,7 +16,6 @@ The reducer arms behind `apply_command` in `../commands.rs`. Each file handles o
 | `forwarded.rs` | `ForwardedCommand` and `runs_in_extension`: the commands a custom layout or an extension runs. |
 | `routing.rs` | Output arbitration, command routing, deferred-effect and completion rules. |
 | `targets.rs` | Command targets, scope exclusion and frame effects. |
-| `forwarded.rs` | `ForwardedCommand`: what an active custom layout receives. |
 | `focused.rs` | Zoom, scratchpad and saving the focused window's rule. |
 | `screens.rs` | Screen targets and focus moves between outputs. |
 | `navigation.rs` | Focus and swap: main pane, directions, circular order, history. |
