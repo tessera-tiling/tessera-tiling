@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The tray entries that lead to the Pro page: one inside the layout submenu while custom
 //! layouts are locked, one inside a locked Profile submenu, and none of their own.
 

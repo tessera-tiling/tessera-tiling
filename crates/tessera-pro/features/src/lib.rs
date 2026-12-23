@@ -1,4 +1,5 @@
-//! Tessera Pro: the closed extension of the Tessera core.
+// SPDX-License-Identifier: Elastic-2.0
+//! Tessera Pro: the paid extension of the Tessera core.
 
 pub mod access;
 pub mod custom_layout;

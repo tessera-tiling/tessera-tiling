@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The seat: the signed lease and refresh secret that let a verified key grant
 //! Pro on this installation, and the issuer exchanges that obtain, renew and
 //! release them.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Deterministic tests for QuickJS error recovery and protocol validation.
 //!
 //! All tests drive [`LayoutEngine`] directly — no sidecar process — so they

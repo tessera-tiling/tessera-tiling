@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Folder sync of Tessera 1.0.0-alpha.2, which reads and writes format 1: the merge against the
 //! last common snapshot, the import and the export of that version, on the files of a computer.
 use super::*;

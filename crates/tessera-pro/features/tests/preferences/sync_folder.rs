@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The folder chooser of the Sync page through the window controller: the folder changes only
 //! once the session confirms it, a late or failed choice submits nothing and gives the focus back.
 

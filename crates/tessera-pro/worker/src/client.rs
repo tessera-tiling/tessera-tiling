@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The client that keeps one `tessera-layout-worker` sidecar alive and talks
 //! to it over the length-prefixed JSON pipe.
 

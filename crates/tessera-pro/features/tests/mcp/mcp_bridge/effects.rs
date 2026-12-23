@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 use super::*;
 
 /// `get_capabilities` answers one boolean per `BackendOperation`, from the same

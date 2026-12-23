@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The OS sandbox around the layout sidecar and the environment it receives.
 //!
 //! One binary for the area. The modules are gated by the platform that can

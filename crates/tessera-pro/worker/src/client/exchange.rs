@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! One request/response round trip with a live worker.
 
 use std::sync::mpsc;

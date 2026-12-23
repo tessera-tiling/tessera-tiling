@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Every MCP connection leaves audit records carrying the kernel-reported peer
 //! pid (`SO_PEERCRED`): admission, end, eviction, and a refused newcomer. The
 //! listener logs on its own thread, so the test reads the shared global capture.

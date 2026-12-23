@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The typed custom-layout failure and its localizable category.
 
 use tessera_app::AppError;
