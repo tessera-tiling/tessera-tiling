@@ -118,16 +118,14 @@ fn a_monitor_without_an_entry_inherits_the_global_layout_on_docking() {
     assert_eq!(fx.session.state().effective(Some(b)).layout(), Wide);
 }
 
-#[rstest]
-#[case::layout(LayoutId::Grid, None)]
-#[case::size(Tall, Some(0.63))]
-fn reload_uses_the_edited_pick_even_after_the_next_save(
-    #[values(false, true)] areas: bool,
-    #[values(false, true)] independent: bool,
-    #[case] layout: LayoutId,
-    #[case] ratio: Option<f64>,
+/// Writes `layout` into the file, in the entry that the session reads for A.
+fn edit_the_layout_of_a(
+    fx: &Fixture,
+    areas: bool,
+    independent: bool,
+    layout: LayoutId,
+    ratio: Option<f64>,
 ) {
-    let (mut fx, _) = picked(areas, independent);
     let (mut file, _) = tessera_config::load_config(&fx.config).unwrap();
     let mut edit = tessera_config::WorkspaceLayoutEntry::plain(layout);
     edit.main_pane_ratio = ratio;
@@ -144,6 +142,19 @@ fn reload_uses_the_edited_pick_even_after_the_next_save(
     }
     .unwrap();
     tessera_config::save_config(&fx.config, &file).unwrap();
+}
+
+#[rstest]
+#[case::layout(LayoutId::Grid, None)]
+#[case::size(Tall, Some(0.63))]
+fn reload_uses_the_edited_pick_even_after_the_next_save(
+    #[values(false, true)] areas: bool,
+    #[values(false, true)] independent: bool,
+    #[case] layout: LayoutId,
+    #[case] ratio: Option<f64>,
+) {
+    let (mut fx, _) = picked(areas, independent);
+    edit_the_layout_of_a(&fx, areas, independent, layout, ratio);
     fx.handle(Input::Reload).unwrap();
     let a = output_id(&fx.session, "A");
     let entry = fx.session.state().effective(Some(a));
@@ -296,4 +307,27 @@ fn a_pick_over_a_profile_survives_one_shared_layout() {
     };
     assert_eq!(shown("A"), Tall);
     assert_eq!(shown("B"), Wide);
+}
+
+#[rstest]
+fn reload_shows_an_edited_layout_over_the_script_in_use(
+    #[values(false, true)] areas: bool,
+    #[values(false, true)] independent: bool,
+) {
+    let mut fx = started(&base(areas, independent), 0, false);
+    fx.session = restart(&fx);
+    fx.handle(Input::Action("select-custom-spiral".into()))
+        .unwrap();
+    fx.write_scheduled_save();
+    let a = output_id(&fx.session, "A");
+    assert!(fx.session.custom_layout_of(Some(a)).is_some());
+
+    edit_the_layout_of_a(&fx, areas, independent, Wide, None);
+    fx.handle(Input::Reload).unwrap();
+    assert!(fx.session.custom_layout_of(Some(a)).is_none());
+    assert_eq!(fx.session.state().effective(Some(a)).layout(), Wide);
+    fx.write_scheduled_save();
+    let reopened = restart(&fx);
+    assert!(reopened.stored_custom_key(Some(a)).is_none());
+    assert_eq!(reopened.state().effective(Some(a)).layout(), Wide);
 }
