@@ -163,10 +163,18 @@ mod tests {
         let mut guide = Guide::new(&app);
         guide.show(&panel);
         let first = guide.window.child();
+        let (idle, styles) = guide.shown.as_ref().unwrap().clone();
         panel.held = panel.bands[0].chord;
         guide.show(&panel);
         assert_eq!(guide.window.child(), first);
         assert_eq!(guide.shown.as_ref().unwrap().0, panel.scene(&[]));
+        let (lit, current) = guide.shown.as_ref().unwrap();
+        assert_ne!(lit, &idle);
+        assert_eq!(current, &styles);
+        panel.held = Default::default();
+        guide.show(&panel);
+        assert_eq!(guide.window.child(), first);
+        assert_eq!(guide.shown.as_ref().unwrap(), &(idle, styles));
         panel.bands.pop();
         guide.show(&panel);
         assert_ne!(guide.window.child(), first);
