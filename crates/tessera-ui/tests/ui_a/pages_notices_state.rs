@@ -12,7 +12,9 @@ use tessera_ui::preferences::pages::notices::state::{NoticesRequest, NoticesStat
 use tessera_ui::preferences::pages::notices::{
     TOAST_ACTION_LIFETIME, TOAST_LIFETIME, lifetime, toast,
 };
-use tessera_ui::preferences::{ChangeFailure, PreferencesChange, RuleSource, SessionTerms};
+use tessera_ui::preferences::{
+    ChangeFailure, PreferencesChange, RuleSource, SessionTerms, ShortcutAction,
+};
 use tessera_ui::toolkit::component::{Level, TextArg, TextRef, TreeNode};
 use tessera_ui::toolkit::id::{NodeId, Surface};
 
@@ -984,6 +986,41 @@ fn one_save_retries_two_settings_and_only_the_rolled_back_rule_is_repeated() {
     assert!(notices.band().is_some());
     saved(&mut notices, &rule());
     assert!(notices.band().is_none());
+}
+
+/// The session keeps all shortcuts in one table, and the edit names one of them.
+#[rstest::rstest]
+#[case::action(PreferencesChange::SetShortcut {
+    shortcut: ShortcutAction::CycleLayoutForward,
+    accelerator: "Ctrl+Alt+F9".into(),
+})]
+#[case::command(PreferencesChange::SetCommandShortcut {
+    command: "focus-main".into(),
+    accelerator: "Ctrl+Alt+F9".into(),
+})]
+#[case::group(PreferencesChange::SetModifierGroup {
+    group: 1,
+    modifiers: vec!["command".into()],
+})]
+fn a_shortcut_that_is_not_saved_stays_in_the_retry(#[case] change: PreferencesChange) {
+    use tessera_ui::preferences::{PreferencesModel, capture};
+
+    let before = PreferencesModel::new(&Localizer::with_locale("en"));
+    let mut kept = before.clone();
+    capture::keep(&mut kept, &change);
+    kept.debug.last_write_failure = Some("disk full".into());
+    for (now, asked) in [
+        (&kept, PreferencesChange::SaveNow),
+        (&before, change.clone()),
+    ] {
+        let mut notices = state();
+        fail(&mut notices, &change, not_saved("disk full"));
+        notices.follow(&before, now);
+        assert_eq!(
+            notices.on_event(&action(), Edit::Press),
+            Some(NoticesRequest::Resend(vec![asked]))
+        );
+    }
 }
 
 #[test]
