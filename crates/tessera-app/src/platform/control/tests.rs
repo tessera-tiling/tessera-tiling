@@ -781,3 +781,12 @@ fn the_reconciliation_read_reaches_the_daemon_and_carries_its_view() {
         view.get("pending")
     );
 }
+
+#[cfg(windows)]
+#[test]
+fn two_sessions_have_a_port_each_even_after_an_upgrade() {
+    let dir = tempfile::tempdir().expect("runtime directory");
+    std::fs::write(dir.path().join("tessera-control.port"), "old file").expect("legacy port");
+    let error = super::transport::connect(dir.path()).err().expect("no session file");
+    assert_eq!(error.detail(), Some("Tessera is not running in this Windows session."));
+}
