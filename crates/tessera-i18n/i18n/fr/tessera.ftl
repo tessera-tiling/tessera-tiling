@@ -1361,6 +1361,7 @@ ui-integration-confirm-install = Installer
 ui-integration-confirm-remove = Supprimer
 ui-integration-cancel = Annuler
 ui-integration-working = Application du changement…
+ui-control-unavailable-mouse-resize = Ce système ne permet pas d’ajuster la division en faisant glisser un bord.
 ui-control-unavailable-unreachable = Tessera ne peut pas joindre le gestionnaire de fenêtres dans cette session.
 ui-mouse-native-tiling-title = Placement de fenêtres natif de macOS
 ui-mouse-native-tiling-warning = Désactivez le placement de fenêtres de macOS (Réglages Système → Bureau et Dock → Fenêtres : placement aux bords, placement avec Option et Stage Manager). Sinon le système redimensionne la fenêtre relâchée et Tessera la remet à son emplacement.

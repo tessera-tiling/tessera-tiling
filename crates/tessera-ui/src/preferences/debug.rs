@@ -37,6 +37,9 @@ pub struct BackendFacts {
     pub capabilities: Vec<(String, &'static str)>,
 }
 
+/// An event the adapter reports, independent of the operations it accepts.
+pub(super) const MOUSE_RESIZE: &str = "mouse_resize";
+
 /// The capability name under which the backend reports that the system ships its own
 /// drag-to-tile organizer, which resizes a dropped window after Tessera placed it.
 pub const NATIVE_DRAG_TILING: &str = "native_drag_tiling";
@@ -77,6 +80,21 @@ impl CapabilityState {
 }
 
 impl BackendFacts {
+    /// The stable name and status shared by Preferences and both diagnostic reports.
+    pub fn mouse_resize_capability(reported: bool) -> (String, &'static str) {
+        (
+            MOUSE_RESIZE.to_owned(),
+            if reported { "native" } else { "unavailable" },
+        )
+    }
+
+    /// Only an explicit event capability enables the resize switch.
+    pub(crate) fn reports_mouse_resize(&self) -> bool {
+        self.capabilities
+            .iter()
+            .any(|(name, code)| name == MOUSE_RESIZE && *code == "native")
+    }
+
     /// Whether the backend reports the system's own drag-to-tile organizer
     /// ([`NATIVE_DRAG_TILING`]) as available.
     pub fn has_native_drag_tiling(&self) -> bool {

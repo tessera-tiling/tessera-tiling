@@ -1352,6 +1352,7 @@ ui-integration-confirm-install = Installieren
 ui-integration-confirm-remove = Entfernen
 ui-integration-cancel = Abbrechen
 ui-integration-working = Änderung wird angewendet…
+ui-control-unavailable-mouse-resize = Auf diesem System lässt sich die Aufteilung nicht durch Ziehen eines Rands anpassen.
 ui-control-unavailable-unreachable = Tessera erreicht den Fenstermanager in dieser Sitzung nicht.
 ui-mouse-native-tiling-title = Native Fenstersortierung von macOS
 ui-mouse-native-tiling-warning = Deaktivieren Sie die eigene Fenstersortierung von macOS (Systemeinstellungen → Schreibtisch & Dock → Fenster: Kachelung am Rand, Kachelung per Wahltaste-Ziehen und Stage Manager). Sonst ändert das System die Größe des abgelegten Fensters und Tessera setzt es zurück auf seinen Platz.

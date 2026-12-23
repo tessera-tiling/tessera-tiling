@@ -1358,6 +1358,7 @@ ui-integration-confirm-install = Installa
 ui-integration-confirm-remove = Rimuovi
 ui-integration-cancel = Annulla
 ui-integration-working = Applicazione della modifica…
+ui-control-unavailable-mouse-resize = Questo sistema non consente di regolare la divisione trascinando un bordo.
 ui-control-unavailable-unreachable = Tessera non raggiunge il gestore di finestre in questa sessione.
 ui-mouse-native-tiling-title = Disposizione nativa di macOS
 ui-mouse-native-tiling-warning = Disattiva la disposizione delle finestre di macOS (Impostazioni di Sistema → Scrivania e Dock → Finestre: affiancamento ai bordi, affiancamento con Opzione e Stage Manager). Altrimenti il sistema ridimensiona la finestra rilasciata e Tessera la riporta al suo posto.

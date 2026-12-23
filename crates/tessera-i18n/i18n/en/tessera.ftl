@@ -1363,6 +1363,7 @@ ui-integration-confirm-install = Install
 ui-integration-confirm-remove = Remove
 ui-integration-cancel = Cancel
 ui-integration-working = Applying the change…
+ui-control-unavailable-mouse-resize = This system does not support resizing splits by dragging an edge.
 ui-control-unavailable-unreachable = Tessera cannot reach the window manager in this session.
 ui-mouse-native-tiling-title = macOS native window arrangement
 ui-mouse-native-tiling-warning = Disable macOS's own window tiling (System Settings → Desktop & Dock → Windows: edge tiling, Option-drag tiling, and Stage Manager). Otherwise the system resizes a window you drop, and Tessera moves it back to its slot.
