@@ -456,7 +456,7 @@ pub fn solve_with_last_lines(
         table,
         drawn,
         measure: &measure,
-        last_line,
+        last_line: &|node, width| node.text.as_ref().and_then(|_| last_line(node, width)),
         compact: viewport.compact,
         turned: None,
         insets: &insets,

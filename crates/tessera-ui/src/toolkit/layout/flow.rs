@@ -179,6 +179,19 @@ pub fn flow_frames(
     width: u32,
     measure: impl Fn(usize, u32) -> Size,
 ) -> Vec<Rect> {
+    flow_frames_with_last_lines(spec, table, drawn, width, measure, |_, _| None)
+}
+
+/// Like [`flow_frames`], with the final line of a wrapping label measured at its
+/// assigned width. Return `None` for a child without text.
+pub fn flow_frames_with_last_lines(
+    spec: FlowCards<'_>,
+    table: &impl TranslationTable,
+    drawn: &DrawnValues,
+    width: u32,
+    measure: impl Fn(usize, u32) -> Size,
+    last_line: impl Fn(usize, u32) -> Option<Size>,
+) -> Vec<Rect> {
     let FlowCards {
         hint,
         cards: declared,
@@ -209,7 +222,10 @@ pub fn flow_frames(
         table,
         drawn: &drawn,
         measure: &by_index,
-        last_line: &|_, _| None,
+        last_line: &|node, width| {
+            let index = cards.iter().position(|card| std::ptr::eq(card, node))?;
+            last_line(index, width)
+        },
         compact: false,
         turned: None,
         insets: &std::collections::HashMap::new(),
