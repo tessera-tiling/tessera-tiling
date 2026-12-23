@@ -53,4 +53,12 @@ mod tests {
         assert!(check_owner(USER, USER).is_ok());
         assert!(check_owner(USER, "S-1-5-21-1-2-3-1002").is_err());
     }
+    #[test]
+    fn matching_user_cannot_cross_sessions() {
+        assert!(check_session(1, 1).is_ok());
+        assert_eq!(
+            check_session(1, 2).unwrap_err().kind(),
+            std::io::ErrorKind::PermissionDenied
+        );
+    }
 }
