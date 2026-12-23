@@ -298,6 +298,35 @@ fn unique<T>(rows: &[T], same: impl Fn(&T) -> bool) -> Option<(usize, &T)> {
     found.next().is_none().then_some(first)
 }
 
+/// Does the session hold the value asked for? Some controls carry more than
+/// their own setting, and a suggestion names the output instead of the layout.
+pub(in crate::preferences) fn in_force(change: &C, before: &Model, now: &Model) -> bool {
+    match change {
+        C::SetPadding(size) => now.general.screen_padding == p::uniform_margins(true, *size),
+        C::SetMargins(margins) => {
+            now.general.window_margins == (margins.top > 0)
+                && *margins == p::uniform_margins(true, now.general.window_margin_size)
+        }
+        C::ApplyLayoutSuggestion { output } => before.layout_suggestions.iter().any(|row| {
+            &row.output == output
+                && now
+                    .workspace_output_layouts
+                    .iter()
+                    .any(|(workspace, name, layout)| {
+                        *workspace == before.active_workspace
+                            && name == &row.name
+                            && Some(*layout) == row.layout
+                    })
+        }),
+        // Rule edits can roll back. A matching row at the old index does not
+        // establish that this edit survived.
+        C::SetRuleEnabled { .. } => false,
+        _ => settings_of(change, now)
+            .iter()
+            .any(|key| key.value_of(now).as_ref() == Some(change)),
+    }
+}
+
 /// Whether two changes set the same thing, so the later one replaces the earlier one.
 pub(in crate::preferences) fn same_target(one: &C, other: &C) -> bool {
     match (one, other) {

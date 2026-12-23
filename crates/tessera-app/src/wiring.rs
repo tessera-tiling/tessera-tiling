@@ -84,6 +84,7 @@ struct McpFacts {
 
 /// The session's values an open preferences window shows.
 struct PreferencesSeen {
+    last_write_failure: Option<String>,
     welcome: Option<tessera_ui::preferences::Welcome>,
     reached: bool,
     waiting: bool,
