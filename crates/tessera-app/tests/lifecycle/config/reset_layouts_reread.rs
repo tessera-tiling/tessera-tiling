@@ -103,22 +103,23 @@ fn a_reset_keeps_a_setting_whose_save_failed() {
 
 /// The file can be read and never written, so a new size of a workspace is open for good, and
 /// so is what Tessera notes when a monitor goes. The user has no open setting: the reset works.
-#[cfg(unix)]
 #[test]
 fn a_reset_works_with_a_file_that_takes_no_save() {
-    use std::os::unix::fs::PermissionsExt;
     use tessera_core::commands::Command;
     for unplugged in [false, true] {
         let config = format!("per-workspace-layouts: true\n{STARTED_WITH}");
         let mut fx = fixture_with(&config, Some(snapshot()));
-        let folder = fx.config.parent().unwrap().to_path_buf();
-        let mode = |mode| {
-            std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(mode)).unwrap();
-        };
+        // Unix refuses the new file beside the old one, Windows refuses to replace the old one.
+        let locked = [fx.config.clone(), fx.config.parent().unwrap().to_path_buf()]
+            .map(|path| (std::fs::metadata(&path).unwrap().permissions(), path));
         let ratio = |fx: &Fixture| fx.session.state().effective(None).options.main_pane_ratio;
         let clock = fx.manual_clock();
         let started = ratio(&fx);
-        mode(0o500);
+        for (open, path) in &locked {
+            let mut closed = open.clone();
+            closed.set_readonly(true);
+            std::fs::set_permissions(path, closed).unwrap();
+        }
         if unplugged {
             super::arrangement_saved::connect_b(&mut fx, false);
         }
@@ -137,7 +138,9 @@ fn a_reset_works_with_a_file_that_takes_no_save() {
             .extra
             .contains_key(tessera_config::TOPOLOGY_PROFILES_KEY);
         let answer = apply_change(&mut fx.session, PreferencesChange::ResetLayouts);
-        mode(0o700);
+        for (open, path) in locked {
+            std::fs::set_permissions(path, open).unwrap();
+        }
 
         assert_ne!(chosen, started, "the size stays although the save failed");
         assert!(failure.is_some(), "the save is refused");
