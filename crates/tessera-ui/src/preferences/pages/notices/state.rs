@@ -70,6 +70,10 @@ pub struct NoticesState {
     layout_suggestion: Option<crate::preferences::LayoutSuggestionRow>,
 }
 
+fn in_force(change: &PreferencesChange) -> bool {
+    change.not_saved_toast_id() == tessera_i18n::ids::UI_FEEDBACK_NOT_SAVED_TOAST
+}
+
 impl NoticesState {
     pub fn follow_configuration(&mut self, model: &crate::preferences::PreferencesModel) {
         self.fault = model.configuration_fault.clone();
@@ -113,12 +117,18 @@ impl NoticesState {
         outcome: &Result<(), ChangeFailure>,
         terms: SessionTerms,
     ) {
+        // The About page speaks for its own SaveNow. Only a band retry has an announcement.
+        if *change == PreferencesChange::SaveNow {
+            self.answer_retry(change, outcome.is_ok());
+            if outcome.is_ok() {
+                self.write_failures.retain(|(failed, _)| !in_force(failed));
+            }
+            return;
+        }
         // A button that holds no value has nothing to keep: its refusal is one sentence. The page
         // that asked to save again says the answer itself.
         if change.holds_no_value() {
-            if let Err(reason) = outcome
-                && *change != PreferencesChange::SaveNow
-            {
+            if let Err(reason) = outcome {
                 self.say(Level::Failure, TextRef::verbatim(reason.message()));
             }
             return;
@@ -141,17 +151,7 @@ impl NoticesState {
         self.restart_pending |=
             outcome.is_ok() && matches!(change, PreferencesChange::SetUiStyle(_));
         let control = preference_control_id(change, terms);
-        let resending = self.resending.len();
-        self.resending.retain(|sent| sent != change);
-        let resent = self.resending.len() < resending;
-        self.announcement = resent.then(|| {
-            TextRef::new(if outcome.is_ok() {
-                tessera_i18n::ids::UI_FEEDBACK_RETRY_SAVED
-            } else {
-                tessera_i18n::ids::UI_FEEDBACK_RETRY_FAILED
-            })
-        });
-        self.said += u64::from(self.announcement.is_some());
+        self.answer_retry(change, outcome.is_ok());
         let kept = Kept {
             change: change.clone(),
             control,
@@ -161,6 +161,20 @@ impl NoticesState {
             Err(ChangeFailure::NotSaved { message, .. }) => self.not_saved(kept, message),
             Err(failure) => self.refused(kept, failure),
         }
+    }
+
+    fn answer_retry(&mut self, change: &PreferencesChange, saved: bool) {
+        let resending = self.resending.len();
+        self.resending.retain(|sent| sent != change);
+        let resent = self.resending.len() < resending;
+        self.announcement = resent.then(|| {
+            TextRef::new(if saved {
+                tessera_i18n::ids::UI_FEEDBACK_RETRY_SAVED
+            } else {
+                tessera_i18n::ids::UI_FEEDBACK_RETRY_FAILED
+            })
+        });
+        self.said += u64::from(self.announcement.is_some());
     }
 
     /// Clears what the saved change's control had pending, and floats the notice when the
@@ -211,7 +225,14 @@ impl NoticesState {
     pub fn follow(&mut self, before: &PreferencesModel, now: &PreferencesModel) {
         let failures = std::mem::take(&mut self.write_failures).into_iter();
         self.write_failures = failures
-            .filter_map(|(change, message)| Some((asked_over(change, before, now)?, message)))
+            .filter_map(|(change, message)| {
+                // The session taking the value is part of a failed write. SaveNow reads
+                // the current value, so it never needs to rebase a retained edit.
+                if in_force(&change) && now.debug.last_write_failure.is_some() {
+                    return Some((change, message));
+                }
+                Some((asked_over(change, before, now)?, message))
+            })
             .collect();
     }
 
@@ -237,6 +258,9 @@ impl NoticesState {
         let Some(asked) = asked else {
             return Some(change.clone());
         };
+        if *change == PreferencesChange::SaveNow && self.needs_save() {
+            return Some(PreferencesChange::SaveNow);
+        }
         self.resending.remove(asked);
         let failed = self.write_failures.iter().map(|(failed, _)| failed);
         let refused = self.retry.iter().map(|kept| &kept.change);
@@ -382,6 +406,12 @@ impl NoticesState {
         self.floating = None;
     }
 
+    fn needs_save(&self) -> bool {
+        self.write_failures
+            .iter()
+            .any(|(change, _)| in_force(change))
+    }
+
     /// The press of the band's button, wherever the band stands, or nothing for any other node
     /// or input.
     pub fn on_event(&mut self, node: &NodeId, input: Edit) -> Option<NoticesRequest> {
@@ -419,8 +449,15 @@ impl NoticesState {
             return Some(NoticesRequest::OpenPermissions);
         }
         // The changes the write failed for, else the last refused one.
-        let failed = self.write_failures.iter().map(|(change, _)| change.clone());
-        let mut again: Vec<_> = failed.collect();
+        let mut again = Vec::new();
+        if self.needs_save() {
+            again.push(PreferencesChange::SaveNow);
+        }
+        for (change, _) in &self.write_failures {
+            if !in_force(change) {
+                again.push(change.clone());
+            }
+        }
         if again.is_empty() {
             again.push(self.retry.as_ref()?.change.clone());
         }
