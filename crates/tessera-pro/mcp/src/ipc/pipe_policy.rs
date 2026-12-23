@@ -25,6 +25,14 @@ pub(crate) fn check_owner(user: &str, owner: &str) -> std::io::Result<()> {
     }
 }
 
+pub(crate) fn check_session(local: u32, peer: u32) -> std::io::Result<()> {
+    if local == peer {
+        Ok(())
+    } else {
+        Err(std::io::ErrorKind::PermissionDenied.into())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

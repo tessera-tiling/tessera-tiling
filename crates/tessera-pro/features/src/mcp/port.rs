@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Elastic-2.0
-//! The MCP listener of one session on a Unix socket, behind the core's listener port.
+//! The MCP listener of one session on a local endpoint, behind the core's listener port.
 
 use std::cell::RefCell;
 use std::time::Instant;
@@ -89,10 +89,11 @@ impl McpListenerPort for McpPort {
             .follower
             .follow(session.borrow().config(), access, localizer, |policy| {
                 let waker = require_waker(waker)?;
-                McpHost::start_logged(&tessera_mcp::ipc::endpoint()?,
+                McpHost::start_logged(
+                    &tessera_mcp::ipc::endpoint()?,
                     policy,
                     waker,
-                    std::sync::Arc::new(tessera_control::peer::verify_peer),
+                    std::sync::Arc::new(tessera_mcp::ipc::verify_peer),
                     Default::default(),
                     self.log.clone(),
                 )
