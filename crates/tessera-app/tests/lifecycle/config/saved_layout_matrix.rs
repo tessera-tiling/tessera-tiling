@@ -1273,8 +1273,17 @@ fn each_monitor_set_restores_both_workspace_ratios(
 }
 
 fn laptop_with_dock_settings(extra: &str) -> Fixture {
+    laptop_with_arrangement(extra, false)
+}
+
+fn laptop_with_arrangement(extra: &str, independent: bool) -> Fixture {
+    let outputs = if independent {
+        "tessera-output-layouts:\n  port-a: { layout: tall, main-pane-ratio: 0.58 }\n  port-b: { layout: column, main-pane-ratio: 0.63 }\n"
+    } else {
+        ""
+    };
     let config = format!(
-        r#"{}active-layout: wide
+        r#"{}{outputs}active-layout: wide
 window-margin-size: 8
 tessera-workspace-layouts:
   "0": {{ layout: column, main-pane-ratio: 0.48 }}
@@ -1282,7 +1291,7 @@ tessera-workspace-layouts:
 topology-profiles:
   A+B: {{ gap: 12, main-pane-ratio: 0.7{extra} }}
 "#,
-        base(true, false).replace(
+        base(true, independent).replace(
             "window-margin-size: 5",
             "window-margin-size: 5\n      layouts: [grid]"
         )
@@ -1354,19 +1363,32 @@ fn dock_gap_survives_restart(#[values(false, true)] profile: bool) {
     assert_eq!(fx.session.config().window_margin_size, 12);
 }
 
-#[test]
-fn dock_memory_survives_restart() {
-    let mut fx = laptop_with_dock_settings(", layout-memory: global");
+#[rstest]
+fn dock_memory_survives_restart(#[values(false, true)] independent: bool) {
+    let mut fx = laptop_with_arrangement(", layout-memory: global", independent);
     start(&mut fx.session);
     let clock = fx.manual_clock();
     monitor_set(&mut fx, &clock, 1, true);
     let check_global = |fx: &Fixture| {
         let state = fx.session.state();
         assert_eq!(state.policy.layout_memory, LayoutMemory::Global);
-        assert_eq!(state.effective(None).layout(), Wide);
-        assert_eq!(state.effective(None).options.main_pane_ratio, 0.7);
         let (file, _) = tessera_config::load_config(&fx.config).unwrap();
         assert_eq!(file.active_layout(), Some(Wide));
+        if independent {
+            let entries = file.output_layout_entries();
+            for (name, key, layout, ratio) in
+                [("A", "port-a", Tall, 0.58), ("B", "port-b", Column, 0.63)]
+            {
+                let shown = state.effective(Some(output_id(&fx.session, name)));
+                assert_eq!(shown.layout(), layout);
+                assert_eq!(shown.options.main_pane_ratio, ratio);
+                assert_eq!(entries[key].layout, layout);
+                assert_eq!(entries[key].main_pane_ratio, Some(ratio));
+            }
+            return;
+        }
+        assert_eq!(state.effective(None).layout(), Wide);
+        assert_eq!(state.effective(None).options.main_pane_ratio, 0.7);
         let shared = file.every_output_entry().unwrap();
         assert_eq!(shared.layout, Wide);
         assert_eq!(shared.main_pane_ratio, Some(0.7));
