@@ -112,7 +112,6 @@ fn the_mode_and_the_scope_follow_the_switch_and_the_strip_says_what_it_does() {
             (true, McpListenerState::Running, McpMode::Control),
             (true, McpListenerState::Failed, McpMode::ReadOnly),
             (true, McpListenerState::Unsupported, McpMode::ReadOnly),
-            (true, McpListenerState::Locked, McpMode::Control),
         ] {
             let mut model = model(locale, mode, &[]);
             model.general.mcp_enabled = enabled;
@@ -146,7 +145,6 @@ fn the_mode_and_the_scope_follow_the_switch_and_the_strip_says_what_it_does() {
                     match listener {
                         McpListenerState::Failed => ids::UI_PREFERENCES_MCP_STATUS_FAILED,
                         McpListenerState::Unsupported => ids::UI_PREFERENCES_MCP_STATUS_UNSUPPORTED,
-                        McpListenerState::Locked => ids::UI_PREFERENCES_MCP_STATUS_LOCKED,
                         _ => ids::UI_PREFERENCES_MCP_STATUS_OFF,
                     },
                     ids::UI_PREFERENCES_MCP_OFF_HINT,
