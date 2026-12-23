@@ -25,3 +25,26 @@ fn new_version_card_precedes_identity() {
     model.general.updates.available = Some("../../evil".into());
     assert!(model.general.updates.url().is_none());
 }
+
+#[test]
+fn new_version_notes_press_opens_the_release_beside_session_warnings() {
+    use tessera_ui::preferences::pages::about_state::AboutPageState;
+    use tessera_ui::preferences::pages::driver::{PageEffect, PreferencesPage};
+
+    let mut model = troubled();
+    model.general.updates.available = Some("9.0.0".into());
+    let expected = model.general.updates.url().unwrap();
+    let mut state = AboutPageState::new(window(), Rc::new(move || model.clone()), english());
+    let button = state
+        .tree()
+        .nodes()
+        .find(|node| node.id.key("banner") == Some("new-version") && node.kind == NodeKind::Button)
+        .expect("release notes button")
+        .id
+        .clone();
+    let effects = state.handle_event(&button, Edit::Press).unwrap();
+    assert!(matches!(
+        effects.as_slice(),
+        [PageEffect::Open(tessera_ui::OpenTarget::Url(url))] if url == &expected
+    ));
+}
