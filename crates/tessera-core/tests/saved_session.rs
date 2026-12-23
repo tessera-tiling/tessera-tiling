@@ -112,7 +112,7 @@ mod capture {
         assert_eq!(
             saved,
             SavedSession {
-                version: 1,
+                version: 2,
                 name: name("work"),
                 saved_at_unix: 1_700_000_000,
                 entries: vec![
@@ -199,7 +199,7 @@ mod capture {
         for forbidden in ["title", "pid", "command", "exec", "path"] {
             assert!(!json.contains(forbidden), "{forbidden} in {json}");
         }
-        assert!(json.contains("\"version\":1"));
+        assert!(json.contains("\"version\":2"));
         assert_eq!(serde_json::from_str::<SavedSession>(&json).unwrap(), saved);
     }
 

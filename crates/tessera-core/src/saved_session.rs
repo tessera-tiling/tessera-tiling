@@ -21,8 +21,9 @@ use crate::geometry::Rect;
 use crate::model::{IdentityField, OutputKey, Session};
 use crate::observed::Window;
 
-/// The format version written into every saved session.
-pub const SESSION_FORMAT_VERSION: u32 = 1;
+/// The format version written into every saved session. Version 1 has the fields of version 2, but
+/// it can hold parts of the desktop as windows.
+pub const SESSION_FORMAT_VERSION: u32 = 2;
 
 const NAME_MAX_LEN: usize = 64;
 /// Relative coordinates are in this many parts of the work area.
@@ -232,6 +233,19 @@ impl RestoreReport {
 }
 
 impl SavedSession {
+    /// Whether the entries of `app` can stand for a panel, a dock or the desktop: a file of
+    /// version 1 holds those as floating windows on every workspace.
+    pub fn may_be_desktop_part(&self, app: &AppKey) -> bool {
+        self.version < 2
+            && self
+                .entries
+                .iter()
+                .filter(|entry| entry.app == *app)
+                .all(|entry| {
+                    entry.state.sticky && matches!(entry.slot, SlotPlacement::Floating { .. })
+                })
+    }
+
     /// Captures the managed windows of `session`: tiled windows in output and layout
     /// order, then floating ones. Windows of Tessera itself, transient windows and
     /// windows without an application identity are left out. Workspaces are recorded
