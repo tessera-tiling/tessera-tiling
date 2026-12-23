@@ -1010,3 +1010,34 @@ fn returning_to_the_original_look_before_recovery_needs_no_restart() {
         assert!(notices.band().is_none());
     }
 }
+
+#[test]
+fn a_successful_write_clears_only_the_value_held_by_the_session() {
+    use tessera_ui::preferences::PreferencesModel;
+
+    let mut notices = state();
+    let mut blocked = PreferencesModel::new(&Localizer::with_locale("en"));
+    blocked.general.hud.duration_ms = 3000;
+    blocked.main_pane_count = 1;
+    blocked.debug.last_write_failure = Some("disk full".into());
+    for change in [hud(), panes()] {
+        fail(&mut notices, &change, not_saved("disk full"));
+        notices.follow(&blocked, &blocked);
+    }
+    assert_eq!(
+        notices.on_event(&action(), Edit::Press),
+        Some(NoticesRequest::Resend(vec![
+            PreferencesChange::SaveNow,
+            panes()
+        ]))
+    );
+    saved(&mut notices, &PreferencesChange::SaveNow);
+    let mut written = blocked.clone();
+    written.debug.last_write_failure = None;
+    notices.follow(&blocked, &written);
+    assert!(notices.band().is_some());
+    assert_eq!(
+        notices.on_event(&action(), Edit::Press),
+        Some(NoticesRequest::Resend(vec![panes()]))
+    );
+}

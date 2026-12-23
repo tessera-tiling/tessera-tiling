@@ -428,3 +428,72 @@ fn the_idle_retry_refreshes_preferences_after_the_setting_is_already_in_force() 
     assert!(refreshed(&mut session));
     assert!(!refreshed(&mut session));
 }
+
+#[test]
+fn try_again_writes_the_window_limit_after_a_stopped_session_rolled_it_back() {
+    retry_window_limit(true);
+}
+
+#[test]
+fn try_again_writes_the_window_limit_after_an_unencodable_change_went_back() {
+    retry_window_limit(false);
+}
+
+fn retry_window_limit(stopped: bool) {
+    use tessera_ui::preferences::edit::Edit;
+    use tessera_ui::preferences::pages::notices::state::{NoticesRequest, NoticesState};
+    use tessera_ui::preferences::{ChangeFailure, PreferencesChange, SessionTerms};
+    use tessera_ui::toolkit::id::{NodeId, Surface};
+
+    let (_dir, config, mut session) = session(PER_WORKSPACE);
+    let window = NodeId::root(Surface::Preferences).child("window");
+    let content = window.child("content");
+    let action = content.keyed("banner", "save-failed").child("action");
+    let mut notices = NoticesState::new(window, content, true, true);
+    if stopped {
+        let _ = session.stop_arranging();
+        block(&config);
+    } else {
+        // An extension cannot duplicate a decoded key, even on a writable disk.
+        session.store.config.extra.insert(
+            "window-max-count".into(),
+            tessera_config::RawValue::Integer(3),
+        );
+        assert!(session.store.config.stored_keys(&config).is_err());
+    }
+    let before = crate::wiring::preferences_model(&session);
+    let change = PreferencesChange::SetWindowMaxCount(3);
+    let error = session
+        .handle(Input::Preferences(change.clone()))
+        .result
+        .unwrap_err();
+    assert!(error.is_config_save());
+    let failure = ChangeFailure::NotSaved {
+        message: "Could not save".into(),
+        detail: session.report_write_failure(&error),
+    };
+    notices.record(&change, &Err(failure), SessionTerms::default());
+    let after = crate::wiring::preferences_model(&session);
+    assert_ne!(after.general.window_max_count, 3);
+    assert!(!session.store.failed_change_is_open());
+    notices.follow(&before, &after);
+
+    if stopped {
+        fs::remove_dir(&config).unwrap();
+        fs::write(&config, PER_WORKSPACE).unwrap();
+    } else {
+        session.store.config.extra.remove("window-max-count");
+    }
+    let Some(NoticesRequest::Resend(changes)) = notices.on_event(&action, Edit::Press) else {
+        panic!("the rolled-back limit still needs a retry");
+    };
+    for retry in changes {
+        session
+            .handle(Input::Preferences(retry.clone()))
+            .result
+            .unwrap();
+        notices.record(&retry, &Ok(()), SessionTerms::default());
+    }
+    assert_eq!(load_config(&config).unwrap().0.window_max_count, 3);
+    assert!(notices.band().is_none());
+}
