@@ -12,12 +12,12 @@ use tessera_ui::SectionId;
 use tessera_ui::preferences::OrderArrow;
 use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::window_controller::WindowInput;
-use tessera_ui::toolkit::component::Tree;
 use tessera_ui::toolkit::id::NodeId;
 
 use crate::peers::json::{drawn_of, node_json};
 use crate::platform::bridge;
 use crate::preferences::app::QtApp;
+use crate::preferences::pages::settings::{editor_json, find};
 
 #[derive(Default)]
 pub struct RulesControllerRust {
@@ -110,7 +110,7 @@ impl qobject::RulesController {
         let heard = app.heard();
         let data = json!({
             "tree": node_json(&factory, tree.root()),
-            "dialog": page.dialog().and_then(|tree| node_json(&app.dialog_factory(), tree.root())),
+            "dialog": editor_json(&app, page),
             "drawn": drawn_of(&factory),
             "notice": app.page_notice(),
             "heard": { "seq": heard.seq, "text": heard.text, "focus": heard.focus },
@@ -122,7 +122,7 @@ impl qobject::RulesController {
     /// The reader acted on the node `id` of the page or of its editor.
     fn act(self: Pin<&mut Self>, id: &QString, edit: Edit) {
         let Some(app) = bridge::app() else { return };
-        if let Some(node) = find(&app, &id.to_string()) {
+        if let Some(node) = rule_node(&app, &id.to_string()) {
             app.post(WindowInput::Edit(node, edit));
             self.render();
         }
@@ -188,8 +188,8 @@ impl qobject::RulesController {
 
     fn drop_onto(self: Pin<&mut Self>, id: &QString, onto: &QString) {
         if let Some(app) = bridge::app()
-            && let Some(node) = find(&app, &id.to_string())
-            && let Some(onto) = find(&app, &onto.to_string())
+            && let Some(node) = rule_node(&app, &id.to_string())
+            && let Some(onto) = rule_node(&app, &onto.to_string())
         {
             app.post(WindowInput::Drop { node, onto });
         }
@@ -198,17 +198,9 @@ impl qobject::RulesController {
 }
 
 /// The node of the Rules page or of its editor that `id` names.
-fn find(app: &QtApp, id: &str) -> Option<NodeId> {
-    let controller = app.controller();
-    controller
-        .page()
-        .filter(|page| page.section() == SectionId::Rules)
-        .and_then(|page| {
-            let named = |tree: &Tree| {
-                tree.nodes()
-                    .find(|node| node.id.to_string() == id)
-                    .map(|node| node.id.clone())
-            };
-            named(page.tree()).or_else(|| page.dialog().and_then(named))
-        })
+fn rule_node(app: &QtApp, id: &str) -> Option<NodeId> {
+    if app.controller().shown() != SectionId::Rules {
+        return None;
+    }
+    find(app, id)
 }

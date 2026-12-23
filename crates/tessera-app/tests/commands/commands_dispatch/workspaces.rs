@@ -246,6 +246,37 @@ fn focus_screen_on_an_output_without_windows_is_refused_with_its_reason() {
     assert_eq!(shown, ["that monitor has no window to focus"]);
 }
 
+/// GNOME keeps the windows of a second monitor on every workspace: the key is refused with that
+/// reason, and the active workspace stays.
+#[test]
+fn a_window_that_no_workspace_can_take_stays_and_the_user_reads_why() {
+    let mut fx = fixture(CONFIG);
+    fx.shared
+        .spanning
+        .lock()
+        .unwrap()
+        .extend([SCREEN_A, SCREEN_B]);
+    fx.push_event(BackendEvent::OutputsChanged);
+    fx.handle(Input::Tick).unwrap();
+    fx.shared.take();
+
+    let handled = press(&mut fx, ShortcutAction::ThrowToWorkspace(2));
+
+    handled
+        .result
+        .expect("a refused shortcut is not a backend failure");
+    let shown: Vec<&str> = handled.feedback.iter().map(|n| n.text.as_str()).collect();
+    assert_eq!(
+        shown,
+        ["this monitor shows the same windows on every workspace, so the window stays here"]
+    );
+    let asked = fx.shared.take().into_iter();
+    let asked: Vec<_> = asked
+        .filter(|entry| entry.starts_with("workspace:") || entry.starts_with("activate:"))
+        .collect();
+    assert_eq!(asked, Vec::<String>::new());
+}
+
 /// "Sticky window" on a desktop without that feature is refused the same way.
 #[test]
 fn a_key_the_desktop_does_not_support_is_refused_with_its_reason() {

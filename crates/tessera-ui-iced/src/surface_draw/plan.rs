@@ -266,7 +266,14 @@ pub(crate) fn plan(store: &MirrorStore, surface: Surface) -> Vec<Item> {
             ];
             let mut widget = widget_of(node);
             let mut frame = (frame.x, frame.y, frame.width, frame.height);
-            let style = style_of(node, above);
+            let mut style = style_of(node, above);
+            if (node.kind == NodeKind::Button && node.prominent)
+                || (node.kind == NodeKind::Chip
+                    && matches!(node.state, NodeState::Checked(true))
+                    && parent.is_some_and(|group| group.look == Look::Segmented))
+            {
+                style.ink = Some(Color::OnAccent);
+            }
             let one_line = crate::preferences::on_one_line(&node.layout);
             match &mut widget {
                 // The bar is as high as the title bar the table names, whatever its row holds.

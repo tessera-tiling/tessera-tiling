@@ -200,6 +200,7 @@ error-app-command-unknown-output = o comando de organização solicitado cita um
 error-app-command-no-window = não há janela ativa para receber o comando
 error-app-command-no-tiled-window = não há janela organizada no monitor ativo
 error-app-command-no-output = nenhum monitor conectado corresponde à solicitação
+error-app-command-monitor-without-workspaces = este monitor mostra as mesmas janelas em todas as áreas de trabalho, por isso a janela fica aqui
 error-app-command-unsupported = este comando não é suportado nesta plataforma
 error-app-command-invalid-value = o comando recebeu um valor que o Tessera não consegue usar
 error-app-command-geometry-refused = o layout não consegue acomodar as janelas na área disponível
@@ -260,7 +261,6 @@ cli-mcp-disabled = o servidor MCP está desativado. Defina mcp-enabled: true na 
 cli-mcp-daemon-not-running = o daemon do Tessera não está em execução ou seu ouvinte MCP não iniciou, então não há onde se conectar
 cli-mcp-daemon-closed = o daemon do Tessera encerrou a conexão sem responder. Ele pode já estar atendendo o número máximo de agentes MCP
 cli-mcp-daemon-untrusted = o socket MCP do Tessera não é confiável: a pasta ou o socket não é privado do seu usuário (dono ou permissões), ou o processo de outro usuário respondeu. Nada foi retransmitido
-cli-mcp-unsupported-platform = a ponte MCP ainda não está disponível neste sistema operacional
 error-service-exit-status = o comando do serviço terminou com um código de erro
 error-service-terminated = o comando do serviço foi encerrado antes de terminar
 cli-service-status = LaunchAgent do Tessera: { $plist ->
@@ -888,6 +888,7 @@ ui-debug-config-preferences-undecodable = As preferências salvas não puderam s
 ui-debug-config-bindings-undecodable = Os atalhos salvos não puderam ser lidos, então nenhum é exibido. Os valores salvos são mantidos.
 ui-debug-workspace-index-out-of-range = Um layout salvo cita a área de trabalho de índice { $index }, que não existe nesta sessão. Ele é ignorado.
 ui-debug-workspace-assignment-out-of-range = A janela { $window } está atribuída à área de trabalho de índice { $index }, que não existe nesta sessão. Ela fica onde abriu.
+ui-debug-workspace-assignment-without-workspaces = A janela { $window } está atribuída a uma área de trabalho, mas o monitor dela mostra as mesmas janelas em todas. Ela fica onde abriu.
 
 # Sinônimos da busca, indexados no idioma ativo
 ui-search-synonym-spacing = espaçamento
@@ -1237,7 +1238,7 @@ ui-preferences-mcp-status-read-only = Modo Somente leitura: o agente só vê as 
 ui-preferences-mcp-status-control = Modo Controle: o agente pode mover, focar e flutuar janelas.
 ui-preferences-mcp-status-running = O servidor MCP está em execução
 ui-preferences-mcp-status-failed = O servidor MCP não conseguiu iniciar
-ui-preferences-mcp-status-unsupported = O servidor MCP está disponível apenas no Linux e no macOS
+ui-preferences-mcp-status-unsupported = O servidor MCP está disponível apenas no Linux, no macOS e no Windows
 ui-preferences-mcp-status-not-in-build = O servidor MCP não faz parte desta versão; ele vem com o Tessera Pro
 ui-preferences-mcp-status-locked = O servidor MCP requer o Tessera Pro
 error-config-invalid-output-layout = os layouts por monitor estão malformados e não foram aplicados
@@ -1440,6 +1441,7 @@ ui-areas-move-failed = { $failed ->
         [one] A janela não pôde ser movida para { $area } e continua selecionada.
        *[other] { $failed } janelas não puderam ser movidas para { $area } e continuam selecionadas.
     }
+ui-areas-move-reason = { $result } Motivo: { $reason }
 ui-areas-undo = Desfazer
 ui-areas-move-undone = Movimento desfeito.
 ui-areas-count = { $count ->
@@ -1568,7 +1570,6 @@ ui-unavailable-usable-area = O sistema mantém as janelas abaixo da barra de men
 ui-unavailable-builtin-display = Este computador não tem tela integrada.
 ui-unavailable-workspace-switches = Esta sessão não informa a troca de área de trabalho.
 ui-unavailable-window-pick = Este gerenciador de janelas não escolhe uma janela com um clique.
-ui-unavailable-mcp-windows = A ponte para agentes de IA (`tessera mcp`) não existe no Windows.
 ui-unavailable-autostart-flatpak = A inicialização no login não pode ser configurada de dentro do sandbox do Flatpak.
 
 ui-rules-test-label = Testar com uma janela aberta

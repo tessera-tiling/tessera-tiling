@@ -207,6 +207,7 @@ error-app-command-unknown-output = the requested organization command names an u
 error-app-command-no-window = there is no active window to act on
 error-app-command-no-tiled-window = there is no organized window on the active output
 error-app-command-no-output = no connected output matches the request
+error-app-command-monitor-without-workspaces = this monitor shows the same windows on every workspace, so the window stays here
 error-app-command-unsupported = this command is not supported on this platform
 error-app-command-invalid-value = the command was given a value Tessera cannot use
 error-app-command-geometry-refused = the layout cannot fit the windows in the available area
@@ -266,7 +267,6 @@ cli-mcp-disabled = the MCP server is off. Set mcp-enabled: true in the configura
 cli-mcp-daemon-not-running = the Tessera daemon is not running or its MCP listener did not start, so there is nothing to connect to
 cli-mcp-daemon-closed = the Tessera daemon closed the connection without answering. It may already serve its maximum number of MCP agents
 cli-mcp-daemon-untrusted = the Tessera MCP socket is not trusted: its folder or the socket is not private to your user (owner or permissions), or another user's process answered. Nothing was relayed
-cli-mcp-unsupported-platform = the MCP bridge is not available on this operating system yet
 error-service-exit-status = the service command exited with an error status
 error-service-terminated = the service command was terminated before it finished
 cli-service-status = Tessera LaunchAgent: { $plist ->
@@ -885,6 +885,7 @@ ui-debug-config-preferences-undecodable = Stored preferences could not be read, 
 ui-debug-config-bindings-undecodable = Stored shortcuts could not be read, so none are shown. The stored values are kept.
 ui-debug-workspace-index-out-of-range = A saved layout names workspace index { $index }, which this desktop does not have. It is ignored.
 ui-debug-workspace-assignment-out-of-range = Window { $window } is assigned to workspace index { $index }, which this desktop does not have. It stays where it opened.
+ui-debug-workspace-assignment-without-workspaces = Window { $window } is assigned to a workspace, but its monitor shows the same windows on every workspace. It stays where it opened.
 
 # Search synonyms, indexed in the active language
 ui-search-synonym-spacing = spacing
@@ -1231,7 +1232,7 @@ ui-preferences-mcp-status-read-only = Read-only mode: the agent only sees the wi
 ui-preferences-mcp-status-control = Control mode: the agent can move, focus and float windows.
 ui-preferences-mcp-status-running = The MCP server is running
 ui-preferences-mcp-status-failed = The MCP server could not start
-ui-preferences-mcp-status-unsupported = The MCP server is available only on Linux and macOS
+ui-preferences-mcp-status-unsupported = The MCP server is available only on Linux, macOS and Windows
 ui-preferences-mcp-status-not-in-build = The MCP server is not part of this build; it comes with Tessera Pro
 ui-preferences-mcp-status-locked = The MCP server requires Tessera Pro
 error-config-invalid-output-layout = the output layouts are malformed and were not applied
@@ -1433,6 +1434,7 @@ ui-areas-move-failed = { $failed ->
         [one] The window could not be moved to { $area } and stays selected.
        *[other] { $failed } windows could not be moved to { $area } and stay selected.
     }
+ui-areas-move-reason = { $result } Reason: { $reason }
 ui-areas-undo = Undo
 ui-areas-move-undone = Move undone.
 ui-areas-count = { $count ->
@@ -1558,7 +1560,6 @@ ui-unavailable-usable-area = The system keeps windows below the menu bar.
 ui-unavailable-builtin-display = This computer has no built-in display.
 ui-unavailable-workspace-switches = This session does not report workspace changes.
 ui-unavailable-window-pick = This window manager cannot pick a window with a click.
-ui-unavailable-mcp-windows = The AI agent bridge (`tessera mcp`) does not exist on Windows.
 ui-unavailable-autostart-flatpak = Start at login cannot be set from inside the Flatpak sandbox.
 
 ui-rules-test-label = Test with an open window

@@ -205,6 +205,7 @@ error-app-command-unknown-output = 所请求的窗口整理命令指定了未知
 error-app-command-no-window = 没有可操作的活动窗口
 error-app-command-no-tiled-window = 活动显示器上没有已整理的窗口
 error-app-command-no-output = 没有与请求匹配的已连接显示器
+error-app-command-monitor-without-workspaces = 此显示器在每个工作区都显示相同的窗口，因此该窗口留在此处
 error-app-command-unsupported = 此平台不支持该命令
 error-app-command-invalid-value = 命令收到了 Tessera 无法使用的值
 error-app-command-geometry-refused = 布局无法将窗口放入可用区域
@@ -263,7 +264,6 @@ cli-mcp-disabled = MCP 服务器已关闭。请在配置中设置 mcp-enabled: t
 cli-mcp-daemon-not-running = Tessera 守护进程未运行，或其 MCP 监听器未能启动，因此无法建立连接
 cli-mcp-daemon-closed = Tessera 守护进程未响应就关闭了连接。可能已达到 MCP 代理的数量上限
 cli-mcp-daemon-untrusted = Tessera 的 MCP 套接字不可信：其文件夹或套接字不是当前用户私有的（所有者或权限），或由其他用户的进程应答。未转发任何内容
-cli-mcp-unsupported-platform = MCP 桥接器在此操作系统上尚不可用
 error-service-exit-status = 服务命令以错误状态码退出
 error-service-terminated = 服务命令在完成前被终止
 cli-service-status = Tessera LaunchAgent：{ $plist ->
@@ -870,6 +870,7 @@ ui-debug-config-preferences-undecodable = 无法读取已保存的首选项，�
 ui-debug-config-bindings-undecodable = 无法读取已保存的快捷键，因此不显示任何快捷键。已保存的值保持不变。
 ui-debug-workspace-index-out-of-range = 已保存的布局指定了工作区索引 { $index }，但此桌面没有该工作区，因此已忽略。
 ui-debug-workspace-assignment-out-of-range = 窗口 { $window } 被分配到工作区索引 { $index }，但此桌面没有该工作区，因此它保持在打开时的位置。
+ui-debug-workspace-assignment-without-workspaces = 窗口 { $window } 被分配到某个工作区，但其显示器在每个工作区都显示相同的窗口，因此它保持在打开时的位置。
 
 # Search synonyms, indexed in the active language
 ui-search-synonym-spacing = 间距 窗口间距
@@ -1209,7 +1210,7 @@ ui-preferences-mcp-status-read-only = 只读模式：代理只能看到窗口。
 ui-preferences-mcp-status-control = 控制模式：代理可以移动、聚焦和浮动窗口。
 ui-preferences-mcp-status-running = MCP 服务器正在运行
 ui-preferences-mcp-status-failed = 无法启动 MCP 服务器
-ui-preferences-mcp-status-unsupported = MCP 服务器仅在 Linux 和 macOS 上可用
+ui-preferences-mcp-status-unsupported = MCP 服务器仅在 Linux、macOS 和 Windows 上可用
 ui-preferences-mcp-status-not-in-build = 此版本不包含 MCP 服务器，它随 Tessera Pro 提供
 ui-preferences-mcp-status-locked = MCP 服务器需要 Tessera Pro
 error-config-invalid-output-layout = 各显示器的布局格式错误，未被应用
@@ -1404,6 +1405,7 @@ ui-areas-moved-partial = { $moved ->
 ui-areas-move-failed = { $failed ->
        *[other] { $failed } 个窗口无法移动到 { $area }，仍保持选中。
     }
+ui-areas-move-reason = { $result }原因：{ $reason }
 ui-areas-undo = 撤销
 ui-areas-move-undone = 已撤销移动。
 ui-areas-count = { $count ->
@@ -1520,7 +1522,6 @@ ui-unavailable-usable-area = 系统会让窗口保持在菜单栏下方。
 ui-unavailable-builtin-display = 这台电脑没有内置显示器。
 ui-unavailable-workspace-switches = 此会话不报告工作区切换。
 ui-unavailable-window-pick = 此窗口管理器无法通过点击选择窗口。
-ui-unavailable-mcp-windows = Windows 上没有 AI 代理桥接（`tessera mcp`）。
 ui-unavailable-autostart-flatpak = 无法在 Flatpak 沙箱内设置登录时启动。
 
 ui-rules-test-label = 用已打开的窗口测试

@@ -205,6 +205,7 @@ error-app-command-unknown-output = в запрошенной команде ор
 error-app-command-no-window = нет активного окна, к которому можно применить команду
 error-app-command-no-tiled-window = на активном дисплее нет организованных окон
 error-app-command-no-output = ни один подключённый дисплей не соответствует запросу
+error-app-command-monitor-without-workspaces = этот дисплей показывает одни и те же окна во всех рабочих пространствах, поэтому окно остаётся здесь
 error-app-command-unsupported = эта команда не поддерживается на этой платформе
 error-app-command-invalid-value = в команде передано значение, которое Tessera не может использовать
 error-app-command-geometry-refused = раскладка не может разместить окна в доступной области
@@ -266,7 +267,6 @@ cli-mcp-disabled = сервер MCP отключён. Задайте mcp-enabled
 cli-mcp-daemon-not-running = демон Tessera не запущен или его MCP-слушатель не стартовал, подключаться не к чему
 cli-mcp-daemon-closed = демон Tessera закрыл соединение, не ответив. Возможно, он уже обслуживает максимальное число агентов MCP
 cli-mcp-daemon-untrusted = сокету MCP Tessera нельзя доверять: его папка или сам сокет не является личным для вашего пользователя (владелец или права доступа), либо ответил процесс другого пользователя. Ничего не передано
-cli-mcp-unsupported-platform = мост MCP пока недоступен в этой операционной системе
 error-service-exit-status = команда службы завершилась с кодом ошибки
 error-service-terminated = команда службы была прервана до завершения
 cli-service-status = LaunchAgent Tessera: { $plist ->
@@ -908,6 +908,7 @@ ui-debug-config-preferences-undecodable = Сохранённые настрой�
 ui-debug-config-bindings-undecodable = Сохранённые сочетания клавиш не удалось прочитать, поэтому ни одно не показано. Сохранённые значения не изменены.
 ui-debug-workspace-index-out-of-range = Сохранённая раскладка указывает рабочее пространство с индексом { $index }, которого нет на этом рабочем столе. Она игнорируется.
 ui-debug-workspace-assignment-out-of-range = Окно { $window } назначено рабочему пространству с индексом { $index }, которого нет на этом рабочем столе. Оно остаётся там, где открылось.
+ui-debug-workspace-assignment-without-workspaces = Окно { $window } назначено рабочему пространству, но его дисплей показывает одни и те же окна во всех рабочих пространствах. Оно остаётся там, где открылось.
 
 # Search synonyms, indexed in the active language
 ui-search-synonym-spacing = промежутки интервалы
@@ -1260,7 +1261,7 @@ ui-preferences-mcp-status-read-only = Режим «Только чтение»: 
 ui-preferences-mcp-status-control = Режим «Управление»: агент может перемещать, фокусировать и делать плавающими окна.
 ui-preferences-mcp-status-running = MCP-сервер работает
 ui-preferences-mcp-status-failed = Не удалось запустить MCP-сервер
-ui-preferences-mcp-status-unsupported = MCP-сервер доступен только в Linux и macOS
+ui-preferences-mcp-status-unsupported = MCP-сервер доступен только в Linux, macOS и Windows
 ui-preferences-mcp-status-not-in-build = MCP-сервер не входит в эту сборку; он входит в Tessera Pro
 ui-preferences-mcp-status-locked = Для MCP-сервера нужен Tessera Pro
 error-config-invalid-output-layout = раскладки по дисплеям заданы неверно и не были применены
@@ -1479,6 +1480,7 @@ ui-areas-move-failed = { $failed ->
         [many] Не удалось переместить { $failed } окон в { $area }. Они остаются выбранными.
        *[other] Не удалось переместить { $failed } окна в { $area }. Они остаются выбранными.
     }
+ui-areas-move-reason = { $result } Причина: { $reason }
 ui-areas-undo = Отменить
 ui-areas-move-undone = Перемещение отменено.
 ui-areas-count = { $count ->
@@ -1614,7 +1616,6 @@ ui-unavailable-usable-area = Система держит окна ниже ст�
 ui-unavailable-builtin-display = У этого компьютера нет встроенного дисплея.
 ui-unavailable-workspace-switches = Этот сеанс не сообщает о смене рабочего пространства.
 ui-unavailable-window-pick = Этот оконный менеджер не может выбрать окно щелчком.
-ui-unavailable-mcp-windows = Мост для ИИ-агентов (`tessera mcp`) в Windows отсутствует.
 ui-unavailable-autostart-flatpak = Автозапуск при входе нельзя настроить из песочницы Flatpak.
 
 ui-rules-test-label = Проверить на открытом окне

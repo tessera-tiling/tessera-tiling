@@ -293,11 +293,13 @@ mod native {
             }
             // Every block of the column, the lists of rules with their cards among them, takes
             // the whole width of the column (a card, less the margin it keeps on each side):
-            // none stands at the width of its content.
+            // none stands at the width of its content. A button of the column keeps its own width.
             let blocks: Vec<f64> = column(&window)
                 .subviews()
                 .iter()
-                .filter(|block| !block.isHidden())
+                .filter(|block| {
+                    !block.isHidden() && block.downcast_ref::<objc2_app_kit::NSButton>().is_none()
+                })
                 .map(|block| rect(&block).size.width)
                 .filter(|block| {
                     (block - got).abs() > 1.0

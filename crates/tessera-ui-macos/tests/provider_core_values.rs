@@ -25,6 +25,7 @@ use tessera_ui::preferences::chord::NamedKey;
 use tessera_ui::preferences::chord::{ChordKey, ChordMods};
 use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::window_controller::WindowInput;
+use tessera_ui::toolkit::component::NodeKind;
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::realize::{Placement, Realizer};
 use tessera_ui::toolkit::reference::reference_trees;
@@ -171,6 +172,9 @@ fn main() {
         || {
             let localizer = Localizer::with_locale("en");
             let mut trees = reference_trees();
+            // The panel of the HUD and the notification of the system are no views of the factory.
+            trees
+                .retain(|tree| !matches!(tree.root().kind, NodeKind::Hud | NodeKind::Notification));
             trees.push(control_and_rule_form_tree());
             trees.push(contributed_page_tree());
             trees.push(layout_suggestion_page_tree::<tessera_ui_macos::AppKitProfile>());
@@ -241,7 +245,10 @@ fn main() {
                     });
                 }
             }
-            assert_provider_repeats_no_core_value(&trees, &localizer, &provided);
+            // The menu of the tray is no view, and its text is the one of the icon in the menu bar.
+            assert_provider_repeats_no_core_value(&trees, &localizer, &provided, &|node| {
+                node.kind == NodeKind::TrayMenu
+            });
         }
     ));
     assert!(common::run_case(

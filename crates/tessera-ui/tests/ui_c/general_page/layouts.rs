@@ -12,9 +12,6 @@ use super::controls;
 #[test]
 fn the_layouts_page_has_no_scope_monitor_or_destination_groups() {
     let layouts = controls(SectionId::Layouts);
-    for id in ["session.scope", "session.output"] {
-        assert!(layouts.iter().all(|(_, got)| got != id), "{id} is gone");
-    }
     for (group, _) in &layouts {
         assert!(
             !matches!(

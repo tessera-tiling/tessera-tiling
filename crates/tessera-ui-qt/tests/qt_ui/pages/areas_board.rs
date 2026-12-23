@@ -590,7 +590,7 @@ crate::support::qt_tests! {
         assert_eq!(moves(&changes), vec![(1, 1), (2, 1)]);
         assert_eq!(
             plain(&root.text("toast-message", "text")),
-            "1 window moved to Workspace 2. 1 could not be moved and stays selected."
+            "1 window moved to Workspace 2. 1 could not be moved and stays selected. Reason: no such window"
         );
         assert_eq!(root.text("areas-window-2", "checked"), "true");
         assert_eq!(root.text("areas-selection-bar", "visible"), "true");
@@ -648,7 +648,7 @@ crate::support::qt_tests! {
         assert_eq!(moves(&changes), vec![(1, 1), (2, 1)]);
         assert_eq!(
             plain(&root.text("toast-message", "text")),
-            "1 window moved to Workspace 2. 1 could not be moved and stays selected."
+            "1 window moved to Workspace 2. 1 could not be moved and stays selected. Reason: no such window"
         );
         assert_eq!(
             root.text("areas-window-2", "checked"),

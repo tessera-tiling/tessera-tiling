@@ -205,6 +205,7 @@ error-app-command-unknown-output = 요청한 창 정리 명령에 알 수 없는
 error-app-command-no-window = 동작을 적용할 활성 창이 없음
 error-app-command-no-tiled-window = 활성 디스플레이에 정리된 창이 없음
 error-app-command-no-output = 요청과 일치하는 연결된 디스플레이가 없음
+error-app-command-monitor-without-workspaces = 이 디스플레이는 모든 작업 공간에 같은 창을 표시하므로 창이 여기에 남음
 error-app-command-unsupported = 이 플랫폼에서는 이 명령을 지원하지 않음
 error-app-command-invalid-value = 명령에 Tessera가 사용할 수 없는 값이 전달됨
 error-app-command-geometry-refused = 레이아웃이 사용 가능한 영역에 창을 배치할 수 없음
@@ -263,7 +264,6 @@ cli-mcp-disabled = MCP 서버가 꺼져 있음. 설정에서 mcp-enabled: true �
 cli-mcp-daemon-not-running = Tessera 데몬이 실행 중이 아니거나 MCP 리스너가 시작되지 않아 연결할 대상이 없음
 cli-mcp-daemon-closed = Tessera 데몬이 응답 없이 연결을 닫음. 이미 MCP 에이전트 최대 수를 처리 중일 수 있음
 cli-mcp-daemon-untrusted = Tessera MCP 소켓을 신뢰할 수 없음. 폴더 또는 소켓이 현재 사용자 전용이 아니거나(소유자 또는 권한) 다른 사용자의 프로세스가 응답함. 아무것도 중계하지 않음
-cli-mcp-unsupported-platform = MCP 브리지는 아직 이 운영 체제에서 사용할 수 없음
 error-service-exit-status = 서비스 명령이 오류 상태로 종료됨
 error-service-terminated = 서비스 명령이 완료되기 전에 종료됨
 cli-service-status = Tessera LaunchAgent: { $plist ->
@@ -870,6 +870,7 @@ ui-debug-config-preferences-undecodable = 저장된 환경설정을 읽을 수 �
 ui-debug-config-bindings-undecodable = 저장된 단축키를 읽을 수 없어 아무것도 표시하지 않습니다. 저장된 값은 그대로 유지됩니다.
 ui-debug-workspace-index-out-of-range = 저장된 레이아웃이 이 데스크톱에 없는 작업 공간 인덱스 { $index }을(를) 지정하고 있어 무시됩니다.
 ui-debug-workspace-assignment-out-of-range = 창 { $window }이(가) 이 데스크톱에 없는 작업 공간 인덱스 { $index }에 지정되어 있어 열린 위치에 그대로 유지됩니다.
+ui-debug-workspace-assignment-without-workspaces = 창 { $window }이(가) 작업 공간에 지정되어 있지만, 해당 디스플레이는 모든 작업 공간에 같은 창을 표시하므로 열린 위치에 그대로 유지됩니다.
 
 # Search synonyms, indexed in the active language
 ui-search-synonym-spacing = 간격 여백
@@ -1209,7 +1210,7 @@ ui-preferences-mcp-status-read-only = 읽기 전용 모드: 에이전트는 창�
 ui-preferences-mcp-status-control = 제어 모드: 에이전트가 창을 이동, 포커스, 띄울 수 있습니다.
 ui-preferences-mcp-status-running = MCP 서버가 실행 중입니다
 ui-preferences-mcp-status-failed = MCP 서버를 시작할 수 없습니다
-ui-preferences-mcp-status-unsupported = MCP 서버는 Linux와 macOS에서만 사용할 수 있습니다
+ui-preferences-mcp-status-unsupported = MCP 서버는 Linux, macOS, Windows에서만 사용할 수 있습니다
 ui-preferences-mcp-status-not-in-build = 이 빌드에는 MCP 서버가 포함되어 있지 않습니다. MCP 서버는 Tessera Pro에 포함되어 있습니다
 ui-preferences-mcp-status-locked = MCP 서버에는 Tessera Pro가 필요합니다
 error-config-invalid-output-layout = 디스플레이별 레이아웃 형식이 올바르지 않아 적용되지 않음
@@ -1404,6 +1405,7 @@ ui-areas-moved-partial = { $moved ->
 ui-areas-move-failed = { $failed ->
        *[other] 창 { $failed }개를 { $area }(으)로 이동하지 못해 선택된 상태로 남아 있습니다.
     }
+ui-areas-move-reason = { $result } 이유: { $reason }
 ui-areas-undo = 실행 취소
 ui-areas-move-undone = 이동을 취소했습니다.
 ui-areas-count = { $count ->
@@ -1520,7 +1522,6 @@ ui-unavailable-usable-area = 시스템이 창을 메뉴 막대 아래에 유지�
 ui-unavailable-builtin-display = 이 컴퓨터에는 내장 디스플레이가 없습니다.
 ui-unavailable-workspace-switches = 이 세션은 작업 공간 전환을 알리지 않습니다.
 ui-unavailable-window-pick = 이 창 관리자는 클릭으로 창을 선택할 수 없습니다.
-ui-unavailable-mcp-windows = AI 에이전트용 브리지(`tessera mcp`)는 Windows에 없습니다.
 ui-unavailable-autostart-flatpak = 로그인 시 자동 실행은 Flatpak 샌드박스 안에서 설정할 수 없습니다.
 
 ui-rules-test-label = 열린 창으로 테스트

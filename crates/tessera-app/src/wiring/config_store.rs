@@ -130,6 +130,22 @@ impl ConfigStore {
         config
     }
 
+    /// Names the list of profiles the file holds: an edit addresses one of its entries. A write
+    /// of another setting leaves it as it is, so an open editor can still save.
+    pub(super) fn profile_revision(&self) -> String {
+        use std::hash::{DefaultHasher, Hash, Hasher};
+        let mut hash = DefaultHasher::new();
+        for entry in self.file_config.profile_entries() {
+            entry.to_string().hash(&mut hash);
+        }
+        format!("{:016x}", hash.finish())
+    }
+    pub(super) fn profile_base(&self) -> AppConfig {
+        self.overlay().map_or_else(
+            || self.config.clone(),
+            |overlay| self.config.without_profile(&overlay, &self.file_config),
+        )
+    }
     /// The active profile.
     pub(super) fn profile(&self) -> Option<&ProfileName> {
         self.profile.as_ref()
@@ -277,10 +293,7 @@ impl ConfigStore {
         // An error shows again in the save, which reports it.
         let _ = self.present_text();
         // The profile's values stay out of the file like the overrides do.
-        let config = match self.overlay() {
-            Some(overlay) => self.config.without_profile(&overlay, &self.file_config),
-            None => self.config.clone(),
-        };
+        let config = self.profile_base();
         let saved = SessionSave {
             path: &self.path,
             config: &config,

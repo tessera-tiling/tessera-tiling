@@ -58,6 +58,33 @@ fn a_window_the_core_does_not_know_is_refused() {
 }
 
 #[test]
+fn a_window_that_no_workspace_can_take_is_refused_with_its_reason() {
+    let mut fx = fixture("");
+    fx.shared.spanning.lock().unwrap().insert(SCREEN_A);
+    fx.push_event(tessera_backend::BackendEvent::OutputsChanged);
+    fx.handle(Input::Tick).unwrap();
+    fx.shared.take();
+    let error = apply_change(
+        &mut fx.session,
+        PreferencesChange::MoveWindowToArea {
+            window: WindowId::new(1),
+            area: 2,
+        },
+    )
+    .unwrap_err();
+    assert_eq!(
+        error.message_id(),
+        tessera_i18n::ids::ERROR_APP_COMMAND_MONITOR_WITHOUT_WORKSPACES
+    );
+    let log = fx.shared.take();
+    assert!(
+        !log.iter()
+            .any(|line| line.starts_with("workspace:") || line.starts_with("activate:")),
+        "{log:?}"
+    );
+}
+
+#[test]
 fn an_area_past_the_last_one_is_refused() {
     let mut fx = fixture("");
     let error = apply_change(

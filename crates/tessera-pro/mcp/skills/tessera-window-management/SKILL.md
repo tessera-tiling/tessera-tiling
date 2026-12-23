@@ -6,7 +6,7 @@ license: Elastic-2.0
 
 # Tessera window management
 
-Tessera tiles the windows of the desktop session it runs in (X11 or macOS). You act through MCP tools; Tessera applies the change and reports what it observed.
+Tessera tiles the windows of the desktop session it runs in. You act through MCP tools; Tessera applies the change and reports what it observed.
 
 ## Start every task by reading
 
@@ -25,7 +25,7 @@ Every mutating tool answers with `outcome` and a fresh `state`:
 | `confirmed` | the window manager showed the change (`basis` is always `backend`) | it worked |
 | `no_change` | the request was already satisfied | nothing to do |
 | `rejected` | refused; `code` and `detail` say why | it did not happen; fix the argument or ask the user. When `detail` says that Tessera Pro is required, tell the user: Tessera closes the connection, and a change that was already waiting may have happened |
-| `unsupported` | the running backend lacks that facet (`facet` names it) | it cannot be done here |
+| `unsupported` | the running backend lacks that facet (`facet` names it and `detail` explains the limitation) | it cannot be done here |
 | `unconfirmed` | delivered but never observed (`reason`: `timeout`, `divergence`, `connection_closed`; a `divergence` names the `windows` that kept another frame; `detail` gives the error of a custom layout that failed) | unknown; read state again before any retry |
 
 `restore_last_arrangement` also answers `undone_in_part: true` when the user changed something after your change: that stays. Say so, and do not put it back yourself.

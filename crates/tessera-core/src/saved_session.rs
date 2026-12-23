@@ -202,7 +202,8 @@ pub enum RestoreOutcome {
     OutputMissing {
         fallback: Option<OutputKey>,
     },
-    /// The entry names a workspace and the backend cannot move windows between workspaces.
+    /// The entry names a workspace, and the backend cannot move windows between workspaces or
+    /// the output shows the same windows on every one.
     WorkspaceUnsupported,
     /// The launch or a placement step failed; `error` is the message id, with its data.
     Failed {
@@ -282,6 +283,8 @@ impl SavedSession {
                             .map(|(frame, area)| RelativeRect::of(frame, area)),
                     }
                 };
+                let has_workspace =
+                    !window.is_sticky() && !session.spans_workspaces(window.output());
                 let entry = SessionEntry {
                     app: AppKey {
                         field,
@@ -289,16 +292,14 @@ impl SavedSession {
                     },
                     title_pattern: None,
                     output: output.key.clone(),
-                    workspace: (workspace_moves && !window.is_sticky()).then(|| {
-                        WorkspacePlacement {
-                            index: workspace.raw(),
-                            name: session
-                                .workspaces
-                                .iter()
-                                .find(|candidate| candidate.id == workspace)
-                                .map(|candidate| candidate.name.clone())
-                                .unwrap_or_default(),
-                        }
+                    workspace: (workspace_moves && has_workspace).then(|| WorkspacePlacement {
+                        index: workspace.raw(),
+                        name: session
+                            .workspaces
+                            .iter()
+                            .find(|candidate| candidate.id == workspace)
+                            .map(|candidate| candidate.name.clone())
+                            .unwrap_or_default(),
                     }),
                     slot,
                     state: WindowStateFlags {

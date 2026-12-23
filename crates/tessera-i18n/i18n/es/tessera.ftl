@@ -205,6 +205,7 @@ error-app-command-unknown-output = el comando de organización solicitado mencio
 error-app-command-no-window = no hay ninguna ventana activa sobre la que actuar
 error-app-command-no-tiled-window = no hay ninguna ventana organizada en la pantalla activa
 error-app-command-no-output = ninguna pantalla conectada coincide con la solicitud
+error-app-command-monitor-without-workspaces = esta pantalla muestra las mismas ventanas en todos los espacios de trabajo, así que la ventana se queda aquí
 error-app-command-unsupported = este comando no es compatible con esta plataforma
 error-app-command-invalid-value = el comando recibió un valor que Tessera no puede usar
 error-app-command-geometry-refused = la disposición no puede acomodar las ventanas en el área disponible
@@ -264,7 +265,6 @@ cli-mcp-disabled = el servidor MCP está desactivado; establece mcp-enabled: tru
 cli-mcp-daemon-not-running = el demonio de Tessera no se está ejecutando o su oyente MCP no pudo iniciarse, así que no hay nada a lo que conectarse
 cli-mcp-daemon-closed = el demonio de Tessera cerró la conexión sin responder; puede que ya atienda el número máximo de agentes MCP
 cli-mcp-daemon-untrusted = no se confía en el socket MCP de Tessera: su carpeta o el socket no es privado de tu usuario (propietario o permisos), o respondió el proceso de otro usuario; no se retransmitió nada
-cli-mcp-unsupported-platform = el puente MCP aún no está disponible en este sistema operativo
 error-service-exit-status = el comando del servicio terminó con un estado de error
 error-service-terminated = el comando del servicio se terminó antes de finalizar
 cli-service-status = LaunchAgent de Tessera: { $plist ->
@@ -883,6 +883,7 @@ ui-debug-config-preferences-undecodable = No se pudieron leer las preferencias g
 ui-debug-config-bindings-undecodable = No se pudieron leer los atajos guardados, así que no se muestra ninguno; los valores guardados se conservan.
 ui-debug-workspace-index-out-of-range = Una disposición guardada menciona el espacio de trabajo con índice { $index }, que este escritorio no tiene; se ignora.
 ui-debug-workspace-assignment-out-of-range = La ventana { $window } está asignada al espacio de trabajo con índice { $index }, que este escritorio no tiene; se queda donde se abrió.
+ui-debug-workspace-assignment-without-workspaces = La ventana { $window } está asignada a un espacio de trabajo, pero su pantalla muestra las mismas ventanas en todos; se queda donde se abrió.
 
 # Search synonyms, indexed in the active language
 ui-search-synonym-spacing = espaciado separación
@@ -1226,7 +1227,7 @@ ui-preferences-mcp-status-read-only = Modo Solo lectura: el agente solo ve las v
 ui-preferences-mcp-status-control = Modo Control: el agente puede mover, enfocar y dejar flotando ventanas.
 ui-preferences-mcp-status-running = El servidor MCP está en ejecución
 ui-preferences-mcp-status-failed = El servidor MCP no pudo iniciarse
-ui-preferences-mcp-status-unsupported = El servidor MCP solo está disponible en Linux y macOS
+ui-preferences-mcp-status-unsupported = El servidor MCP solo está disponible en Linux, macOS y Windows
 ui-preferences-mcp-status-not-in-build = El servidor MCP no está incluido en esta compilación; viene con Tessera Pro
 ui-preferences-mcp-status-locked = El servidor MCP requiere Tessera Pro
 error-config-invalid-output-layout = las disposiciones por pantalla están mal formadas y no se aplicaron
@@ -1428,6 +1429,7 @@ ui-areas-move-failed = { $failed ->
         [one] La ventana no se pudo mover a { $area } y sigue seleccionada.
        *[other] { $failed } ventanas no se pudieron mover a { $area } y siguen seleccionadas.
     }
+ui-areas-move-reason = { $result } Motivo: { $reason }
 ui-areas-undo = Deshacer
 ui-areas-move-undone = Movimiento deshecho.
 ui-areas-count = { $count ->
@@ -1553,7 +1555,6 @@ ui-unavailable-usable-area = El sistema mantiene las ventanas debajo de la barra
 ui-unavailable-builtin-display = Este equipo no tiene pantalla integrada.
 ui-unavailable-workspace-switches = Esta sesión no informa de los cambios de área de trabajo.
 ui-unavailable-window-pick = Este gestor de ventanas no puede elegir una ventana con un clic.
-ui-unavailable-mcp-windows = El puente para agentes de IA (`tessera mcp`) no existe en Windows.
 ui-unavailable-autostart-flatpak = El inicio al iniciar sesión no se puede configurar desde dentro del sandbox de Flatpak.
 
 ui-rules-test-label = Probar con una ventana abierta

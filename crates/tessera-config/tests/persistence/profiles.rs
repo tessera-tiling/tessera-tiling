@@ -301,3 +301,88 @@ profiles:
         );
     }
 }
+
+#[test]
+fn profile_edit_preserves_comments_handwritten_keys_invalid_neighbours_and_base() {
+    use tessera_config::ProfileEdit;
+    let source = PROFILES.replace("priority: 20","priority: 20 # keep desk").replace("rules-disabled:", "screen-padding-top: 1\n      screen-padding-right: 2\n      screen-padding-bottom: 3\n      screen-padding-left: 4\n      rules-disabled:");
+    let file = TempConfig::with(&format!(
+        "{source}  - name: future\n    future: [keep] # untouched\n"
+    ));
+    let (base, _) = file.load();
+    let overlay = base.profiles().0[0].set.clone();
+    let mut config = base.with_profile(&overlay);
+    config
+        .set_profiles(&ProfileEdit::Save {
+            index: Some(0),
+            fields: serde_json::json!({"name":"desk","set":{"window-margin-size":9}}),
+        })
+        .unwrap();
+    let written = save_config(&file.path, &config.without_profile(&overlay, &base)).unwrap();
+    assert!(
+        written.contains("# keep desk") && written.contains("# untouched"),
+        "{written}"
+    );
+    let (read, _) = file.load();
+    let (profiles, errors) = read.profiles();
+    assert_eq!(read.window_margin_size, 8);
+    assert_eq!(profiles[0].set.window_margin_size, Some(9));
+    assert_eq!(profiles[0].set.rules_disabled, overlay.rules_disabled);
+    assert_eq!(profiles[0].set.screen_padding_left, Some(4));
+    assert_eq!(errors.len(), 1);
+    assert_eq!(read.profile_entries()[3]["future"][0], "keep");
+}
+
+#[test]
+fn profiles_order_after_create_move_delete_and_reload() {
+    use tessera_config::ProfileEdit;
+    use tessera_core::profiles::*;
+    for count in [10, 11, 120] {
+        let file = TempConfig::with("");
+        let (mut config, _) = file.load();
+        for i in 0..=count {
+            config.set_profiles(&ProfileEdit::Save{index:None,fields:serde_json::json!({"name":format!("p{i}"),"when":{"outputs":{"connected-all":["A"]}},"set":{"window-margin-size":7}})}).unwrap();
+        }
+        config
+            .set_profiles(&ProfileEdit::Delete { index: 0 })
+            .unwrap();
+        config
+            .set_profiles(&ProfileEdit::Move {
+                from: count - 1,
+                to: 0,
+            })
+            .unwrap();
+        save_config(&file.path, &config).unwrap();
+        let profiles = file.load().0.profiles().0;
+        assert_eq!(profiles.len(), count);
+        let rules: Vec<_> = profiles
+            .iter()
+            .map(|p| ProfileRule {
+                name: &p.name,
+                priority: p.priority,
+                when: &p.when,
+            })
+            .collect();
+        let facts = ContextFacts {
+            outputs: Fact::Known(vec![ConnectedOutput {
+                key: "A".into(),
+                connector: None,
+            }]),
+            local_time: Fact::Unknown(UnknownReason::Unsupported),
+            focused_app: Fact::Known(None),
+            network: Fact::Unknown(UnknownReason::Unsupported),
+        };
+        assert_eq!(
+            select(
+                &rules,
+                &facts,
+                &mut SelectionState::default(),
+                std::time::Instant::now()
+            )
+            .candidate
+            .unwrap()
+            .as_str(),
+            "p0"
+        );
+    }
+}

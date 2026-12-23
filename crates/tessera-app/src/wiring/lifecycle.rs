@@ -430,9 +430,14 @@ fn load_topology_profiles(
             }
             _ => tessera_core::LayoutMemory::PerWorkspace,
         };
+        let workspace = match fields.get("workspace") {
+            Some(tessera_config::RawValue::Unsigned(n)) => u32::try_from(*n).ok(),
+            Some(tessera_config::RawValue::Integer(n)) => u32::try_from(*n).ok(),
+            _ => None,
+        };
         let main_pane_ratio = match fields.get("main-pane-ratio") {
-            Some(tessera_config::RawValue::Float(r)) => *r,
-            _ => 0.5,
+            Some(tessera_config::RawValue::Float(r)) => Some(*r),
+            _ => None,
         };
         let gap = match fields.get("gap") {
             Some(tessera_config::RawValue::Unsigned(g)) => u32::try_from(*g).unwrap_or(0),
@@ -449,6 +454,7 @@ fn load_topology_profiles(
             tessera_core::model::TopologyKey::from_outputs(keys),
             tessera_core::model::TopologyProfile {
                 layout_memory,
+                workspace: workspace.map(tessera_core::WorkspaceId::new),
                 main_pane_ratio,
                 gap,
                 scope,
