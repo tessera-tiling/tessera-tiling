@@ -15,7 +15,10 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use objc2::MainThreadMarker;
-use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy};
+use objc2_app_kit::{
+    NSApplication, NSApplicationActivationPolicy, NSWindowWillMiniaturizeNotification,
+};
+use objc2_foundation::NSNotificationCenter;
 use tessera_ui::SectionId;
 use tessera_ui::preferences::window_controller::{
     TimerId, WindowCommand, WindowController, WindowHost,
@@ -203,6 +206,21 @@ pub fn a_question_stays_open_when_the_form_changes() {
     common::spin();
 }
 
+/// The hits are a panel that can take the keyboard: they go before the window closes, so the
+/// keyboard never goes to a list without its window.
+pub fn a_closed_window_takes_its_search_hits_along() {
+    use tessera_ui::preferences::window_controller::WindowInput;
+    let harness = harness();
+    harness.post(WindowInput::Width(1200));
+    harness.post(WindowInput::Open { page: None });
+    common::spin();
+    harness.search_for(&SectionId::Mouse.title(&tessera_i18n::Localizer::with_locale("en")));
+    assert!(harness.has_search_hit());
+    harness.window().expect("open window").close();
+    assert!(!harness.has_search_hit(), "the hits stay after the window");
+    common::spin();
+}
+
 pub fn pro_pages_follow_the_license_in_an_open_window() {
     use tessera_ui::preferences::window_controller::WindowInput;
     use tessera_ui_test_support::test_support::extension::navigation_fixture::{register, update};
@@ -248,6 +266,15 @@ pub fn pro_pages_follow_the_license_in_an_open_window() {
             assert_eq!(window.title().to_string(), sync.title(&words));
             harness.search_for(&sync.title(&words));
             assert!(harness.has_search_hit());
+            // `orderOut` alone posts nothing; a window on its way to the Dock says so first.
+            // SAFETY: the name is an AppKit constant and the object is the live window.
+            unsafe {
+                NSNotificationCenter::defaultCenter().postNotificationName_object(
+                    NSWindowWillMiniaturizeNotification,
+                    Some(&window),
+                );
+            }
+            assert!(!harness.has_search_hit(), "the list goes before its window");
             window.orderOut(None);
             common::spin();
             assert!(!window.isKeyWindow());
