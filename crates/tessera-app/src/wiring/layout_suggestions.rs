@@ -234,11 +234,8 @@ impl LayoutSuggestions {
         if !classes.contains(&name) {
             classes.push(name);
         }
-        let saved = ctx.store.save();
-        if saved.is_err() {
-            ctx.store.retry_save(ctx.clock.now());
-        }
-        saved.map(|()| true)
+        ctx.store.save_or_retry(ctx.clock.now())?;
+        Ok(true)
     }
 }
 
