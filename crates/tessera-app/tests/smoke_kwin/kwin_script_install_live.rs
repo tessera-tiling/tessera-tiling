@@ -61,8 +61,9 @@ fn private_plasma() -> bool {
         .iter()
         .all(|&(key, value)| std::env::var(key).as_deref() == Ok(value))
         && tessera_backend_test_support::live_session::throwaway_shell("kwin_script_install_live")
+        // The kernel cuts the name after 15 characters.
         && std::fs::read_to_string("/proc/1/comm")
-            .is_ok_and(|name| name.trim() == "dbus-run-sessio" || name.trim() == "dbus-run-session")
+            .is_ok_and(|name| name.starts_with("dbus-run-ses"))
         && std::env::var("DBUS_SESSION_BUS_ADDRESS").is_ok_and(|address| {
             !address.contains(';')
                 && (address.starts_with("unix:path=/tmp/")
