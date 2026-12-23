@@ -621,9 +621,9 @@ fn the_small_windows_row_keeps_its_help_and_adds_the_reason_of_its_limit() {
 
 #[test]
 fn a_saved_custom_layout_is_absent_without_the_grant() {
-    let rows = |features| {
+    let rows = |features: tessera_ui::extension::FeatureSet| {
         layouts_tree(|model| {
-            model.features = features;
+            model.features = features.clone();
             model.layouts.custom_layouts = vec![tessera_ui::preferences::CustomLayoutRow {
                 id: "mine".to_owned(),
                 name: "Mine".to_owned(),
