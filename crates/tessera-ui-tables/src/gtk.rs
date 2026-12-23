@@ -373,12 +373,10 @@ impl GnomeHig {
     pub fn stylesheet(self, drawn: &DrawnValues) -> String {
         let border = self.color(Color::Separator);
         let card_fill = self.color(Color::Field);
-        let banner_fill = self.color(Color::WindowBackground);
+        let banner_fill = self.color(Color::Card);
         let mut css = emphasis_colors();
         css += &framed(CARD_CLASS, &drawn.card, &card_fill, &border);
         css += &framed(FAILURE_CLASS, &drawn.banner, &banner_fill, &border);
-        css += &failure_colours("", drawn);
-        css += &failure_colours(&format!(".{DARK_CLASS} "), drawn);
         css += &chip(&drawn.chip, &border);
         css += &toast(drawn);
         css += &format!(
@@ -462,6 +460,18 @@ mod tests {
             GnomeHig::spec_css(ColorSpec::role(Color::WindowBackground), true),
         );
     }
+    #[test]
+    fn failure_frame_has_only_the_neutral_separator() {
+        let css = GnomeHig.stylesheet(&tessera_ui::toolkit::drawn::DrawnValues::DEFAULT);
+        let rules: Vec<_> = css
+            .lines()
+            .filter(|line| line.contains(super::FAILURE_CLASS))
+            .collect();
+        assert_eq!(rules.len(), 1);
+        assert!(rules[0].contains(&format!("solid {}", GnomeHig.color(Color::Separator))));
+        assert!(!rules[0].contains("@error_color"));
+    }
+
     /// The shares of libadwaita: secondary text goes from its share to 90%, a line to 50%. The
     /// request names every colour the normal state names, so none stays weak.
     #[test]
@@ -513,6 +523,6 @@ mod css;
 pub use css::{emphasis_colors, high_contrast_rules};
 pub mod xfce;
 use css::{
-    about_mark, chip, failure_colours, framed, layout_card, overlay_colors, reach_box,
-    shortcut_controls, status_strip, toast,
+    about_mark, chip, framed, layout_card, overlay_colors, reach_box, shortcut_controls,
+    status_strip, toast,
 };

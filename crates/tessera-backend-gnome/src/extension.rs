@@ -96,6 +96,9 @@ pub enum ShellError {
 /// What GNOME is asked to do with the extension. Every step is best effort and reported: the
 /// files on disk are the source of truth, the Shell only learns of a new extension at its start.
 pub trait ShellControl {
+    fn known(&self) -> bool {
+        true
+    }
     /// `gnome-extensions enable <uuid>`.
     fn enable(&self) -> Result<(), ShellError>;
     /// `gnome-extensions disable <uuid>`.
@@ -131,13 +134,53 @@ fn run(program: &'static str, arguments: &[&str]) -> Result<String, ShellError> 
     })
 }
 
+fn membership(list: Vec<String>, enabled: bool) -> Vec<String> {
+    let mut result = without_uuid(list);
+    if enabled {
+        result.push(EXTENSION_UUID.to_owned());
+    }
+    result
+}
+
+fn enable_at_login(
+    mut update: impl FnMut(&str, bool) -> Result<(), ShellError>,
+) -> Result<(), ShellError> {
+    update("disabled-extensions", false)?;
+    update("enabled-extensions", true)
+}
+
+fn update_list(key: &str, enabled: bool) -> Result<(), ShellError> {
+    let current = run("gsettings", &["get", "org.gnome.shell", key])?;
+    let list = parse_string_list(&current).ok_or(ShellError::UnexpectedValue(current))?;
+    let updated = membership(list.clone(), enabled);
+    if updated != list {
+        run(
+            "gsettings",
+            &["set", "org.gnome.shell", key, &format_string_list(&updated)],
+        )?;
+    }
+    Ok(())
+}
+
 impl ShellControl for GnomeTools {
+    fn known(&self) -> bool {
+        run("gnome-extensions", &["info", EXTENSION_UUID]).is_ok()
+    }
     fn enable(&self) -> Result<(), ShellError> {
-        run("gnome-extensions", &["enable", EXTENSION_UUID]).map(drop)
+        match run("gnome-extensions", &["enable", EXTENSION_UUID]) {
+            Ok(_) => Ok(()),
+            Err(_) if !self.known() => enable_at_login(update_list),
+            Err(error) => Err(error),
+        }
     }
 
     fn disable(&self) -> Result<(), ShellError> {
-        run("gnome-extensions", &["disable", EXTENSION_UUID]).map(drop)
+        let disabled = run("gnome-extensions", &["disable", EXTENSION_UUID]).map(drop);
+        let cleanup = update_list("enabled-extensions", false);
+        if self.known() {
+            disabled?;
+        }
+        cleanup
     }
 
     fn forget_disabled(&self) -> Result<(), ShellError> {
@@ -218,7 +261,7 @@ fn without_uuid(list: Vec<String>) -> Vec<String> {
         .collect()
 }
 
-/// Parses a GVariant string array as `gsettings get` prints it (`['a', 'b']`, `@as []`).
+/// Parses a GVariant string array as `gsettings get` prints it (`['a', "it's"]`, `@as []`).
 fn parse_string_list(text: &str) -> Option<Vec<String>> {
     let text = text.trim();
     let text = text.strip_prefix("@as").map_or(text, str::trim);
@@ -226,11 +269,9 @@ fn parse_string_list(text: &str) -> Option<Vec<String>> {
     let mut items = Vec::new();
     let mut rest = inner.trim();
     while !rest.is_empty() {
-        let quote = rest.chars().next().filter(|c| matches!(c, '\'' | '"'))?;
-        let body = &rest[1..];
-        let end = body.find(quote)?;
-        items.push(body[..end].to_owned());
-        rest = body[end + 1..].trim_start();
+        let (item, after) = parse_string(rest)?;
+        items.push(item);
+        rest = after.trim_start();
         match rest.strip_prefix(',') {
             Some(after) => rest = after.trim_start(),
             None if rest.is_empty() => {}
@@ -240,33 +281,94 @@ fn parse_string_list(text: &str) -> Option<Vec<String>> {
     Some(items)
 }
 
+/// The quoted GVariant string `text` starts with, and what follows it.
+fn parse_string(text: &str) -> Option<(String, &str)> {
+    let mut chars = text.chars();
+    let quote = chars.next().filter(|c| matches!(c, '\'' | '"'))?;
+    let mut item = String::new();
+    loop {
+        item.push(match chars.next()? {
+            c if c == quote => return Some((item, chars.as_str())),
+            '\\' => match chars.next()? {
+                c @ ('\\' | '\'' | '"') => c,
+                'a' => '\u{7}',
+                'b' => '\u{8}',
+                'f' => '\u{c}',
+                'n' => '\n',
+                'r' => '\r',
+                't' => '\t',
+                'v' => '\u{b}',
+                c @ ('u' | 'U') => {
+                    let (code, after) =
+                        chars
+                            .as_str()
+                            .split_at_checked(if c == 'u' { 4 } else { 8 })?;
+                    chars = after.chars();
+                    char::from_u32(u32::from_str_radix(code, 16).ok()?)?
+                }
+                _ => return None,
+            },
+            c => c,
+        });
+    }
+}
+
 fn format_string_list(items: &[String]) -> String {
     if items.is_empty() {
         return "@as []".to_owned();
     }
-    let quoted: Vec<String> = items.iter().map(|item| format!("'{item}'")).collect();
+    let quoted: Vec<String> = items
+        .iter()
+        .map(|item| {
+            let escaped: String = item
+                .chars()
+                .map(|c| match c {
+                    '\\' | '\'' => format!("\\{c}"),
+                    c if c.is_control() => format!("\\u{:04x}", u32::from(c)),
+                    c => c.to_string(),
+                })
+                .collect();
+            format!("'{escaped}'")
+        })
+        .collect();
     format!("[{}]", quoted.join(", "))
 }
 
-fn write_extension_file(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    let tmp = path.with_extension("tmp");
-    std::fs::write(&tmp, bytes)?;
-    std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o644))?;
-    std::fs::rename(&tmp, path)
-}
-
-/// Writes every shipped file and the peers file into the extension directory, replacing earlier
-/// copies.
+/// Writes every shipped file and the peers file into a new directory and puts it in the place
+/// of the earlier copy, so a failure leaves the earlier copy whole. A link in that place is
+/// replaced, never followed.
 pub fn install_files_with_home(data_home: &Path, home: &Path) -> std::io::Result<()> {
     let dir = extension_dir(data_home);
+    let extensions = data_home.join("gnome-shell/extensions");
+    std::fs::create_dir_all(&extensions)?;
+    // Beside the copy it replaces: `extensions` can be a link or a mount, and a rename stays on
+    // one file system.
+    let stage = tempfile::Builder::new()
+        .prefix(".tessera-")
+        .tempdir_in(&extensions)?;
+    let (new, old) = (stage.path().join("new"), stage.path().join("old"));
+    std::fs::create_dir(&new)?;
+    std::fs::set_permissions(&new, std::fs::Permissions::from_mode(0o755))?;
     let peers = peers_manifest(home);
-    std::fs::create_dir_all(&dir)?;
-    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755))?;
     let shipped = SHIPPED_EXTENSION_FILES
         .iter()
         .map(|file| (file.name, file.bytes));
     for (name, bytes) in shipped.chain([(PEERS_FILE, peers.as_slice())]) {
-        write_extension_file(&dir.join(name), bytes)?;
+        let path = new.join(name);
+        std::fs::write(&path, bytes)?;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644))?;
+    }
+    let replaced = match std::fs::rename(&dir, &old) {
+        Ok(()) => true,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
+        Err(error) => return Err(error),
+    };
+    if let Err(error) = std::fs::rename(&new, &dir) {
+        if replaced && std::fs::rename(&old, &dir).is_err() {
+            // The earlier copy could not go back: keep it on the disk.
+            let _ = stage.keep();
+        }
+        return Err(error);
     }
     Ok(())
 }
@@ -285,9 +387,12 @@ pub fn install_with_home(
     home: &Path,
     shell: &dyn ShellControl,
 ) -> std::io::Result<InstallReport> {
+    let next_login = inspect_with_home(data_home, home) != Installed::Current || !shell.known();
     install_files_with_home(data_home, home)?;
-    Ok(InstallReport {
-        enable_failure: shell.enable().err().map(|error| error.to_string()),
+    Ok(match shell.enable() {
+        Err(error) => InstallReport::NotEnabled(error.to_string()),
+        Ok(()) if next_login => InstallReport::NextLogin,
+        Ok(()) => InstallReport::Enabled,
     })
 }
 
@@ -368,138 +473,28 @@ impl IntegrationInstaller for GnomeExtension {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn gsettings_lists_round_trip() {
-        assert_eq!(parse_string_list("@as []"), Some(vec![]));
-        assert_eq!(parse_string_list("[]"), Some(vec![]));
-        assert_eq!(
-            parse_string_list("['a@b', 'c']"),
-            Some(vec!["a@b".to_owned(), "c".to_owned()])
-        );
-        assert_eq!(parse_string_list("['a' 'b']"), None);
-        assert_eq!(parse_string_list("nonsense"), None);
-        assert_eq!(format_string_list(&[]), "@as []");
-        assert_eq!(
-            format_string_list(&["a".to_owned(), "b".to_owned()]),
-            "['a', 'b']"
-        );
+#[test]
+fn extension_membership_preserves_siblings_and_deduplicates() {
+    let siblings = vec!["first".to_owned(), "last".to_owned()];
+    let mut enabled = siblings.clone();
+    let mut disabled = membership(siblings.clone(), true);
+    for _ in 0..2 {
+        enable_at_login(|key, add| {
+            let list = match key {
+                "enabled-extensions" => &mut enabled,
+                "disabled-extensions" => &mut disabled,
+                _ => panic!("unexpected key {key}"),
+            };
+            *list = membership(std::mem::take(list), add);
+            Ok(())
+        })
+        .unwrap();
     }
-
-    #[test]
-    fn forgetting_tessera_keeps_every_other_disabled_extension_in_order() {
-        let list = ["a@x", EXTENSION_UUID, "b@y"].map(str::to_owned).to_vec();
-        assert_eq!(without_uuid(list), ["a@x", "b@y"]);
-        assert_eq!(
-            without_uuid(vec![EXTENSION_UUID.to_owned()]),
-            Vec::<String>::new()
-        );
-    }
-
-    /// A dconf list the Shell writes into after `reads_before_write` reads, as its async commit does.
-    fn forget_against(
-        shell_knows: bool,
-        reads_before_write: u32,
-        keeps_writes: bool,
-    ) -> (Result<(), ShellError>, Vec<String>, u32) {
-        use std::cell::{Cell, RefCell};
-        let store = RefCell::new(vec!["a@x".to_owned()]);
-        let reads = Cell::new(0_u32);
-        let writes = Cell::new(0_u32);
-        let result = forget_settled(
-            shell_knows,
-            &mut || {
-                reads.set(reads.get() + 1);
-                if reads.get() == reads_before_write {
-                    store.borrow_mut().push(EXTENSION_UUID.to_owned());
-                }
-                Ok(store.borrow().clone())
-            },
-            &mut |list| {
-                writes.set(writes.get() + 1);
-                if keeps_writes {
-                    *store.borrow_mut() = list.to_vec();
-                }
-                Ok(())
-            },
-            &mut || {},
-        );
-        (result, store.into_inner(), writes.get())
-    }
-
-    #[test]
-    fn forgetting_waits_for_the_shells_late_write_instead_of_missing_it() {
-        let (result, store, writes) = forget_against(true, 4, true);
-        result.unwrap();
-        assert_eq!(store, ["a@x"]);
-        assert_eq!(writes, 1);
-    }
-
-    #[test]
-    fn a_shell_that_does_not_know_the_extension_is_not_waited_for() {
-        let (result, store, writes) = forget_against(false, 4, true);
-        result.unwrap();
-        assert_eq!(store, ["a@x"]);
-        assert_eq!(writes, 0);
-    }
-
-    #[test]
-    fn a_uuid_that_will_not_go_away_is_reported() {
-        let (result, _, _) = forget_against(true, 1, false);
-        assert_eq!(
-            result.unwrap_err(),
-            ShellError::NotSettled {
-                uuid: EXTENSION_UUID,
-                attempts: SETTLE_POLLS
-            }
-        );
-    }
-
-    #[test]
-    fn install_writes_every_shipped_file_and_reads_back_as_current() {
-        let home = tempfile::tempdir().unwrap();
-        install_files_with_home(home.path(), home.path()).unwrap();
-        for file in &SHIPPED_EXTENSION_FILES {
-            assert_eq!(
-                std::fs::read(extension_dir(home.path()).join(file.name)).unwrap(),
-                file.bytes,
-                "{}",
-                file.name
-            );
-        }
-        assert_eq!(
-            inspect_with_home(home.path(), home.path()),
-            Installed::Current
-        );
-    }
-
-    /// A module the entry point imports counts like the entry point: a stale or missing one is drift.
-    #[test]
-    fn a_changed_or_missing_module_is_drift() {
-        let home = tempfile::tempdir().unwrap();
-        let modules = SHIPPED_EXTENSION_FILES
-            .iter()
-            .filter(|file| file.name != EXTENSION_FILE);
-        for file in modules {
-            install_files_with_home(home.path(), home.path()).unwrap();
-            let path = extension_dir(home.path()).join(file.name);
-            std::fs::write(&path, b"// edited").unwrap();
-            assert_eq!(
-                inspect_with_home(home.path(), home.path()),
-                Installed::Drifted,
-                "{}",
-                file.name
-            );
-            std::fs::remove_file(&path).unwrap();
-            assert_eq!(
-                inspect_with_home(home.path(), home.path()),
-                Installed::Drifted,
-                "{}",
-                file.name
-            );
-        }
-    }
+    assert_eq!(disabled, siblings);
+    assert_eq!(enabled, membership(siblings.clone(), true));
+    assert_eq!(membership(enabled, false), siblings);
+    assert_eq!(membership(disabled, false), siblings);
 }
+
+#[cfg(test)]
+mod tests;

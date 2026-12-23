@@ -158,7 +158,7 @@ pub(super) fn debug_section(model: &PreferencesModel, localizer: &Localizer) -> 
         String::new(),
         format!("## {}", localizer.text("ui-tab-about-diagnostics")),
         match &model.debug.diagnostic_summary {
-            Some(summary) => diagnostic_line(summary),
+            Some(summary) => diagnostic_line(summary, &model.debug.file_warnings),
             None => localizer.text("ui-debug-no-snapshot"),
         },
     ];

@@ -10,6 +10,8 @@ use tessera_core::saved_session::RestoreOutcome;
 #[derive(Clone, Debug, Default, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct WindowSessionsPaneModel {
     pub sessions: Vec<WindowSessionRow>,
+    /// The session files that are not listed, because no session can have their name.
+    pub misnamed_files: Vec<String>,
     pub restoring: bool,
     pub report: Option<WindowSessionReport>,
 }
@@ -69,6 +71,7 @@ pub fn pane(host: &dyn PageHost) -> Option<WindowSessionsPaneModel> {
                     .unwrap_or_default(),
             })
             .collect(),
+        misnamed_files: facts.misnamed_files,
         restoring: facts.restoring,
         report: facts
             .last_restore

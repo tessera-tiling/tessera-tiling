@@ -72,6 +72,8 @@ pub struct Reorganized {
 /// localizer the notice was built with; the tree is built from `refs`.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct HudNotice {
+    /// Use the card if posting would ask for permission.
+    pub unasked: bool,
     /// Primary button (also the card target) and optional second system button.
     pub actions: Option<(NoticeAction, Option<NoticeAction>)>,
     /// The whole announcement on one line.
@@ -128,6 +130,10 @@ impl HudNotice {
             detail: None,
             layout: message.layout(),
             actions: None,
+            unasked: matches!(
+                message,
+                HudMessage::TilingLeftOff | HudMessage::FirstArrangement { .. }
+            ),
             refs: NoticeRefs {
                 summary,
                 title: None,
@@ -172,6 +178,7 @@ impl HudNotice {
             detail: detail.as_ref().map(|detail| detail.resolve(localizer)),
             layout: Some(layout),
             actions: None,
+            unasked: false,
             refs: NoticeRefs {
                 summary,
                 title: Some(title),
@@ -221,6 +228,7 @@ impl HudNotice {
             None => line.to_owned(),
         };
         Self {
+            unasked: self.unasked,
             actions: self.actions.clone(),
             refs: NoticeRefs {
                 // A plain notice's title is its whole line: keep it as it was.
@@ -245,6 +253,7 @@ impl From<String> for HudNotice {
     fn from(text: String) -> Self {
         Self {
             actions: None,
+            unasked: false,
             refs: NoticeRefs {
                 summary: TextRef::verbatim(text.clone()),
                 title: None,

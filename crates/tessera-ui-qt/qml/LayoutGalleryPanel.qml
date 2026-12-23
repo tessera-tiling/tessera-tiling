@@ -436,8 +436,9 @@ QQC2.ScrollView {
         }
     }
 
-    // A band the core puts over the cycle: its lines and the buttons it has. The native message
-    // draws the frame and the glyph; the parts over it stand where the core places them.
+    // A band the core puts over the cycle: its picture, its lines and the buttons it has. The
+    // native message draws the frame and the glyph of a failure; an offer has the tint of a
+    // notice. The parts over it stand where the core places them.
     component Band: Item {
         id: bandItem
         property var band: null
@@ -450,9 +451,38 @@ QQC2.ScrollView {
 
         Kirigami.InlineMessage {
             anchors.fill: parent
-            visible: true
-            type: bandItem.failed ? Kirigami.MessageType.Error : Kirigami.MessageType.Information
+            visible: bandItem.failed
+            type: Kirigami.MessageType.Error
             Accessible.ignored: true
+        }
+
+        Rectangle {
+            readonly property var metrics: root.drawn?.notice
+            readonly property color tone: Kirigami.Theme.highlightColor
+            anchors.fill: parent
+            visible: !bandItem.failed
+            radius: metrics?.radius ?? 0
+            color: Qt.tint(Kirigami.Theme.backgroundColor, Qt.alpha(tone, metrics?.fill ?? 0))
+            border.width: metrics?.width ?? 0
+            border.color: Qt.alpha(tone, metrics?.outline ?? 0)
+        }
+
+        // An image cannot be given its implicit size, so the slot around it has it.
+        Item {
+            id: bandPicture
+            readonly property var picture: Ui.part(bandItem.band, "preview")
+            readonly property string nodeId: picture?.id ?? ""
+            visible: !!picture
+            implicitWidth: picture?.preview?.capWidth ?? 0
+            implicitHeight: implicitWidth * (picture?.preview?.aspect ?? 0)
+            Image {
+                anchors.fill: parent
+                objectName: bandItem.objectName + "-preview"
+                source: bandPicture.picture ? root.previewSource(bandPicture.picture.key, root.model, root.dark) : ""
+                fillMode: Image.PreserveAspectFit
+                sourceSize.width: Math.ceil(width * Screen.devicePixelRatio)
+                Accessible.ignored: true
+            }
         }
 
         ColumnLayout {
@@ -462,9 +492,12 @@ QQC2.ScrollView {
                 model: Ui.parts(parent.group, "line")
                 QQC2.Label {
                     required property var modelData
+                    required property int index
                     readonly property string nodeId: modelData.id
                     Layout.fillWidth: true
                     text: Ui.text(modelData)
+                    font.weight: !bandItem.failed && index === 0 ? Font.DemiBold : Font.Normal
+                    color: bandItem.failed || index === 0 ? Kirigami.Theme.textColor : Ui.mutedText
                     wrapMode: Text.Wrap
                     Accessible.ignored: true
                 }
@@ -478,6 +511,7 @@ QQC2.ScrollView {
                 readonly property string nodeId: modelData.id
                 objectName: bandItem.objectName + "-" + modelData.name
                 text: Ui.text(modelData)
+                Accessible.name: modelData.accessibleName || text
                 enabled: modelData.enabled
                 onClicked: root.press(nodeId)
             }

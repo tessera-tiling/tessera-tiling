@@ -195,7 +195,8 @@ crate::support::qt_tests! {
         open.show(SectionId::Rules);
         assert!(support::until(|| open.root.type_of("rules-areas-hint").is_some()));
         support::settle();
-        let sentence = open.state.text("ui-rules-order-hint");
+        let caps = [("alt", String::new()), ("up", String::new()), ("down", String::new())];
+        let sentence = open.app().localizer().text_with_pairs("ui-rules-order-hint", &caps);
         let start = sentence.split(',').next().expect("the first words of the sentence");
         let dump = open.root.tree_dump().expect("the window's tree");
         // The box of the hint carries its whole text as a property and draws none.

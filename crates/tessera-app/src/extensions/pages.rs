@@ -87,6 +87,12 @@ pub trait PageHost {
     ///
     /// Sync is off, the conflict is unknown or the folder failed.
     fn resolve_sync_conflict(&mut self, key: &str, take_remote: bool) -> Result<(), AppError>;
+    /// Closes the notice about the files that came back.
+    ///
+    /// # Errors
+    ///
+    /// Sync has no state, or it could not be saved.
+    fn close_restored_notice(&mut self) -> Result<(), AppError>;
     /// The saved window sessions, the restore in progress and the last one that ended;
     /// `None` where the session keeps no sessions folder.
     fn window_sessions(&self) -> Option<WindowSessionFacts>;
@@ -122,6 +128,8 @@ pub trait PageHost {
 pub struct WindowSessionFacts {
     /// The sessions that read, in the order the folder lists them.
     pub saved: Vec<SavedSession>,
+    /// The files of the folder that no session can be called, so `saved` leaves them out.
+    pub misnamed_files: Vec<String>,
     /// Whether a restore runs.
     pub restoring: bool,
     /// The last restore that ended: its session and, per saved entry, the application and
@@ -169,6 +177,8 @@ pub struct SyncFacts {
     pub waiting: Vec<String>,
     /// The keys changed on two machines at once, awaiting a choice.
     pub conflicts: Vec<SyncConflict>,
+    /// The files and folders that were missing and came back, until the user closes the notice.
+    pub restored: Vec<String>,
     /// The last sync failure, already in the session's language.
     pub last_error: Option<String>,
 }

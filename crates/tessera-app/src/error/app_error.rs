@@ -29,6 +29,7 @@ pub struct AppError {
     pub(super) message_id: Message,
     pub(super) detail: Option<String>,
     pub(super) is_config_save: bool,
+    pub(super) write_refused: bool,
     /// The exit status an extension gave this failure; `None` derives it ([`AppError::exit_code`]).
     pub(super) exit_status: Option<u8>,
     /// The typed cause [`AppError::render`] words from the catalog instead of
@@ -106,6 +107,7 @@ impl AppError {
             message_id,
             detail: None,
             is_config_save: false,
+            write_refused: false,
             exit_status: None,
             context: ErrorContext::None,
         }
@@ -117,6 +119,7 @@ impl AppError {
             message_id,
             detail: Some(detail.into()),
             is_config_save: false,
+            write_refused: false,
             exit_status: None,
             context: ErrorContext::None,
         }
@@ -128,6 +131,7 @@ impl AppError {
             message_id,
             detail: None,
             is_config_save: false,
+            write_refused: false,
             exit_status: None,
             context: ErrorContext::Cause(Box::new(cause)),
         }
@@ -139,6 +143,7 @@ impl AppError {
             message_id,
             detail: None,
             is_config_save: false,
+            write_refused: false,
             exit_status: None,
             context: if args.is_empty() {
                 ErrorContext::None
@@ -235,8 +240,12 @@ impl AppError {
         self.detail.as_deref()
     }
 
-    /// Whether the failure is the configuration file that could not be
-    /// written, as opposed to a value the session refused.
+    /// Whether writing the configuration file failed on disk.
+    pub fn is_write_refused(&self) -> bool {
+        self.write_refused
+    }
+
+    /// Whether saving the configuration failed, including a value the session refused.
     pub fn is_config_save(&self) -> bool {
         self.is_config_save
     }
@@ -319,6 +328,7 @@ impl AppError {
                     message_id: message_ids::TRAY,
                     detail: None,
                     is_config_save: false,
+                    write_refused: false,
                     exit_status: None,
                     context: ErrorContext::Tray(failure.clone()),
                 };
@@ -338,6 +348,7 @@ impl AppError {
                 message_id: message_ids::UI_NO_PROVIDER_AVAILABLE,
                 detail: None,
                 is_config_save: false,
+                write_refused: false,
                 exit_status: None,
                 context: if reasons.is_empty() {
                     ErrorContext::None

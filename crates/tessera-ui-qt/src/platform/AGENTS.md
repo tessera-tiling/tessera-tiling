@@ -20,7 +20,7 @@ The code that touches Qt itself: cxx-qt bridges to QML, the safe Rust wrapper ov
 | Directory | Purpose |
 |---|---|
 | `bridge/` | Bridge parts moved out of `bridge.rs` (see `bridge/AGENTS.md`) |
-| `shim/` | Probe driver for the shim (see `shim/AGENTS.md`) |
+| `shim/` | The chosen appearance and the probe driver of the shim (see `shim/AGENTS.md`) |
 
 ## For AI Agents
 

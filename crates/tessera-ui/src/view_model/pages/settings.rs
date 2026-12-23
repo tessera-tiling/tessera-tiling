@@ -3,7 +3,8 @@
 //! strip reports and what the integration group reports.
 
 use crate::integration::{
-    IntegrationAction, IntegrationResult, IntegrationStatus, error_text, outcome_text,
+    IntegrationAction, IntegrationKind, IntegrationResult, IntegrationStatus, error_text,
+    outcome_text,
 };
 use crate::preferences::navigation::SectionId;
 use crate::preferences::{GeneralPaneModel, McpListenerState, McpToolRow};
@@ -145,9 +146,13 @@ pub struct IntegrationStrip {
 }
 
 /// How a finished integration change reads: a good one by its outcome, a failed one by its reason.
-pub fn integration_outcome(result: &IntegrationResult, localizer: &Localizer) -> (Level, String) {
+pub fn integration_outcome(
+    kind: IntegrationKind,
+    result: &IntegrationResult,
+    localizer: &Localizer,
+) -> (Level, String) {
     match result {
-        Ok(outcome) => (Level::Success, outcome_text(outcome, localizer)),
+        Ok(outcome) => (Level::Success, outcome_text(kind, outcome, localizer)),
         Err(error) => (Level::Failure, error_text(error, localizer)),
     }
 }

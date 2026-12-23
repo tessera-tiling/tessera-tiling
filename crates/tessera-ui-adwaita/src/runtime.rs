@@ -30,7 +30,8 @@ pub fn start(
 ) -> Result<(), NativeError> {
     let system = system_nick(source);
     adw.init()?;
-    apply_nick(&adw.style_manager()?, scheme_nick(choice, system))?;
+    let manager = adw.style_manager()?;
+    apply_nick(&manager, scheme_nick(choice, system))?;
     // The core follows the style manager's accent from the start: every change repaints through
     // its accent listeners.
     follow_system_appearance(Rc::new(AdwSystemAppearance::new(adw.clone())));
@@ -42,9 +43,23 @@ pub fn start(
         });
         if first {
             tessera_ui::plugin::connect_scheme_changed(follow);
+            follow_contrast(&manager);
         }
     });
     Ok(())
+}
+
+/// Tells the GTK surfaces whether the style manager asks for more contrast, now and at each
+/// change: a notice opens without a window that follows it. The manager lives as long as the
+/// display, so the handler stays connected.
+fn follow_contrast(manager: &glib::Object) {
+    let tell = |manager: &glib::Object| {
+        tessera_ui_gtk_toolkit::preferences::set_provider_high_contrast(
+            manager.property::<bool>("high-contrast"),
+        );
+    };
+    tell(manager);
+    manager.connect_notify_local(Some("high-contrast"), move |manager, _| tell(manager));
 }
 
 /// The libadwaita this thread follows, set by [`start`]. The one scheme listener reads it, so

@@ -143,7 +143,8 @@ export class HotkeyGrabs {
                 collisions.push({ id, reason: HOTKEY_REFUSALS.grabbed });
                 continue;
             }
-            const action = global.display.grab_accelerator(accelerator, Meta.KeyBindingFlags.NONE);
+            const flags = id === 'show-shortcuts' ? Meta.KeyBindingFlags.IGNORE_AUTOREPEAT : Meta.KeyBindingFlags.NONE;
+            const action = global.display.grab_accelerator(accelerator, flags);
             if (action === Meta.KeyBindingAction.NONE) {
                 collisions.push({ id, reason: HOTKEY_REFUSALS.grabbed });
                 continue;

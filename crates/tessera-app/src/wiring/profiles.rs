@@ -10,6 +10,7 @@ use tessera_ui::hud::HudMessage;
 
 use super::*;
 use crate::extensions::{ContextProfilePort, ObservedContext};
+use crate::runtime::hud_controller::report;
 
 /// Why an explicit profile choice is refused.
 #[derive(Debug, thiserror::Error)]
@@ -150,8 +151,9 @@ impl App {
 
     /// Sets the user's explicit choice, or clears it with `None`, and follows
     /// it at once. The choice wins until it is cleared. Refused without
-    /// access to context profiles.
+    /// access to context profiles, and while the file that names them is broken.
     pub(crate) fn use_profile(&mut self, name: Option<&str>) -> Result<(), ProfileChoiceError> {
+        self.store.refuse_while_broken()?;
         self.require(Feature::CONTEXT_PROFILES)?;
         let manual = name.map(ProfileName::parse).transpose()?;
         if let Some(name) = &manual {
@@ -330,8 +332,14 @@ impl App {
             }
         }
         self.store.set_profile(active);
-        self.project(ProjectionCause::ProfileSwitch)?;
-        self.follow_profiles()
+        // The file holds the edit: a failure to arrange the windows now is no failure to save.
+        if let Err(error) = self
+            .project(ProjectionCause::ProfileSwitch)
+            .and_then(|_| self.follow_profiles())
+        {
+            report(&self.localizer, &error);
+        }
+        Ok(())
     }
 }
 

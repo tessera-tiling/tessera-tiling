@@ -240,3 +240,72 @@ fn the_pro_pages_follow_the_prototype() {
         "the features of Pro are not rows of a card"
     );
 }
+
+#[test]
+fn broken_configuration_walk_every_contributed_page() {
+    use tessera_pro::preferences::{
+        sync, sync_pane::SyncChange, window_sessions, window_sessions_pane::WindowSessionChange,
+    };
+    use tessera_ui::extension::{contributed_of, set_page_state};
+    use tessera_ui::preferences::{ConfigurationFault, pages::driver::PageEffect};
+    use tessera_ui::view_model::SettingsRequest;
+    let mut model = model(FeatureAccess::offered(ProStatus::Licensed { holder: None }));
+    set_page_state(&mut model, sync::SECTION, &super::sync::pro_with_conflict());
+    set_page_state(
+        &mut model,
+        window_sessions::SECTION,
+        &super::window_sessions::pane(),
+    );
+    model.configuration_fault = Some(ConfigurationFault {
+        title: "Line 2".into(),
+        code: Some("2  gap: ]".into()),
+        reason: "Invalid".into(),
+    });
+    let content = NodeId::root(Surface::Preferences)
+        .child("window")
+        .child("content");
+    let mut disable = 0;
+    for section in tessera_pro::preferences::pages() {
+        let open = || {
+            let snapshot = model.clone();
+            section
+                .open(content.clone(), Rc::new(move || snapshot.clone()))
+                .unwrap()
+        };
+        let page = open();
+        for node in page.tree().nodes().filter(|n| n.enabled) {
+            for (input, _) in tessera_app_test_support::control_walk::inputs(node) {
+                let effects = open().handle_event(&node.id, input);
+                for effect in effects.into_iter().flatten() {
+                    match effect {
+                        PageEffect::Submit(change) => {
+                            if contributed_of::<SyncChange>(&change, sync::SECTION)
+                                == Some(SyncChange::Disable)
+                            {
+                                disable += 1;
+                            } else {
+                                assert!(
+                                    contributed_of::<WindowSessionChange>(
+                                        &change,
+                                        window_sessions::SECTION
+                                    )
+                                    .is_some(),
+                                    "{} sent {change:?}",
+                                    node.id
+                                );
+                            }
+                        }
+                        PageEffect::Settings(
+                            SettingsRequest::OpenSection(_) | SettingsRequest::Copy(_),
+                        ) => {}
+                        PageEffect::Settings(_) | PageEffect::ChooseFolder { .. } => {
+                            panic!("{} admitted {effect:?}", node.id)
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+    }
+    assert_eq!(disable, 1);
+}

@@ -8,8 +8,8 @@ use tessera_ui::toolkit::names::{Color, Text};
 
 use super::chrome::*;
 use super::{
-    CHIP_CLASS, DARK_CLASS, FAILURE_CLASS, GnomeHig, LINE_OPACITY_HIGH, SECONDARY_OPACITY,
-    SECONDARY_OPACITY_HIGH, SEPARATOR_OPACITY, SMALL_MUTED_OPACITY, TOAST_CLASS,
+    CHIP_CLASS, DARK_CLASS, GnomeHig, LINE_OPACITY_HIGH, SECONDARY_OPACITY, SECONDARY_OPACITY_HIGH,
+    SEPARATOR_OPACITY, SMALL_MUTED_OPACITY, TOAST_CLASS,
 };
 
 /// The outline of a layout card, which the selection draws in the accent.
@@ -121,19 +121,6 @@ pub(super) fn framed(class: &str, card: &CardValues, fill: &str, border: &str) -
     )
 }
 
-/// The colours of the failure strip: the dark scheme under `prefix`, the light one without.
-pub(super) fn failure_colours(prefix: &str, drawn: &DrawnValues) -> String {
-    let dark = !prefix.is_empty();
-    let scheme = if dark { &drawn.dark } else { &drawn.light };
-    let css = GnomeHig::spec_theme_css;
-    format!(
-        "{prefix}.{FAILURE_CLASS} {{ color: {}; background-color: {}; border-color: {}; }}\n",
-        css(scheme.failure.foreground),
-        css(scheme.failure.background),
-        css(scheme.danger),
-    )
-}
-
 pub(super) fn chip(values: &SmallValues, border: &str) -> String {
     format!(
         ".{CHIP_CLASS} {{ border: {}px solid {border}; border-radius: {}px; \
@@ -225,7 +212,9 @@ pub fn high_contrast_rules() -> String {
         LINE_OPACITY_HIGH,
         LINE_OPACITY_HIGH,
     ) + &format!(
-        ".keycap, .tessera-segments, .tessera-check-chip {{ border-color: alpha(currentColor, {LINE_OPACITY_HIGH}); }}\n"
+        ".keycap, .tessera-segments, .tessera-check-chip {{ border-color: alpha(currentColor, {LINE_OPACITY_HIGH}); }}\n\
+         window.tessera-preferences label.tessera-secondary, window.tessera-preferences label.dim-label \
+         {{ color: alpha(currentColor, {SECONDARY_OPACITY_HIGH}); }}\n"
     )
 }
 

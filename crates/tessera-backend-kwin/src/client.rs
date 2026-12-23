@@ -175,6 +175,10 @@ impl KWinIpcClient {
         self.live().session.is_some()
     }
 
+    /// Begin a new handshake after a confirmed repair.
+    pub fn reset_refusal(&self) {
+        self.shared.state().last_refused_hello = None;
+    }
     /// Why the last `Hello` was refused, if any.
     pub fn last_refused_hello(&self) -> Option<crate::service::HelloRefusal> {
         self.shared.state().last_refused_hello.clone()

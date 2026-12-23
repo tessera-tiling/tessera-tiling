@@ -76,8 +76,10 @@ impl qobject::AboutController {
             "dialog": app.question_json(),
             "drawn": drawn_of(&factory),
             "busy": app.integration_busy(),
-            "result": app.integration_result().map(|(text, _)| text).unwrap_or_default(),
+            "result": app.integration_result().map(|(text,_)|text).unwrap_or_default(),
         });
+        // QML answers new data at once and can call back.
+        drop(controller);
         self.set_data(QString::from(data.to_string()));
     }
 

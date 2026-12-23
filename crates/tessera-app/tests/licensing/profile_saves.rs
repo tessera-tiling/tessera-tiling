@@ -341,3 +341,35 @@ fn profile_page_facts_use_base_and_reject_stale_revision() {
     assert!(app.manual_profile().is_none());
     assert_eq!(active(&app), None);
 }
+
+/// The file took the edit; only the arrangement of the windows failed after it.
+#[test]
+fn a_saved_profile_edit_is_not_reported_as_unsaved() {
+    use tessera_app::PageHost;
+    use tessera_config::ProfileEdit;
+    let mut fx = tessera_app_test_support::harness::fixture(EVENING);
+    fx.session
+        .install_context_profiles(Box::new(FakeContextProfiles::new(Arc::new(
+            FakeWallClock::default(),
+        ))));
+    fx.session.with_feature_access(pro());
+    PageHost::use_profile(&mut fx.session, Some("evening")).unwrap();
+    // The windows are arranged, so the new padding moves them.
+    fx.session.handle(Input::Start).result.unwrap();
+    fx.session.handle(Input::Tick).result.unwrap();
+    let rev = fx.session.profile_facts().revision;
+    *fx.shared.faults.fail_geometry_connection.lock().unwrap() = true;
+    let answer = fx.session.save_profiles(
+        &rev,
+        &ProfileEdit::Save {
+            index: Some(0),
+            fields: serde_json::json!({"name":"desk","set":{"screen-padding-top":90}}),
+        },
+    );
+    let text = fs::read_to_string(&fx.config).unwrap();
+    assert!(text.contains("name: desk"), "{answer:?}\n{text}");
+    assert!(
+        answer.is_ok(),
+        "saved, but the page hears a failure: {answer:?}"
+    );
+}

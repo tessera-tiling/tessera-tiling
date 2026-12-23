@@ -93,7 +93,8 @@ fn multi_output_layout_command_acts_on_the_pointer_output() {
             .env("TESSERA_UI_PLUGIN_DIR", &plugins)
             .env("XDG_CURRENT_DESKTOP", "KDE")
             .env("XDG_SESSION_TYPE", "wayland")
-            .env("XDG_CONFIG_HOME", dir.path().join("config"));
+            .env("XDG_CONFIG_HOME", dir.path().join("config"))
+            .env("XDG_STATE_HOME", dir.path().join("state"));
         command
     };
     let log = std::fs::File::create(&log_path).unwrap();

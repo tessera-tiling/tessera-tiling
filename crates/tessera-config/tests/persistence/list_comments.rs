@@ -246,6 +246,25 @@ floating:
 }
 
 #[test]
+fn a_rule_is_told_from_another_one_of_the_same_application() {
+    let text = "\
+floating:
+  # the list
+  - id: org.example.Mail
+    window-titles: [Inbox]
+  # the editor
+  - id: org.example.Mail
+    window-titles: [Compose]
+";
+    let changed = after(text, |config| {
+        config.floating.remove(0);
+        config.floating[0].enabled = false;
+    });
+    let kept = "  # the editor\n  - id: org.example.Mail\n    window-titles: [Compose]\n";
+    assert!(changed.contains(kept), "{changed}");
+}
+
+#[test]
 fn a_layout_moves_in_the_cycle_with_its_comment() {
     let text = "layouts:\r\n  - tall # mine\r\n  # for reading\r\n  - wide\r\n  - column\r\n";
     let moved = after(text, |config| {
