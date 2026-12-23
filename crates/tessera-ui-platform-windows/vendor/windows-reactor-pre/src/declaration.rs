@@ -2691,6 +2691,11 @@ pub(crate) mod generated_declarations {
     impl NavigationViewItem {
         reference_methods!(NavigationViewItem);
     }
+    impl Sealed for TextBlock {}
+    impl ReferenceElement for TextBlock {}
+    impl TextBlock {
+        reference_methods!(TextBlock);
+    }
 
     // Tessera patch: a navigation view takes resource overrides, as a button does, so an
     // application can restyle the parts its template draws.
