@@ -255,38 +255,49 @@ padding: {TOAST_PADDING}; box-shadow: {toast_shadow}; }}
     ) + &plain_level_marks(window, is_dark, drawn.notice_fill_percent)
 }
 
-/// The marks of a warning and of a failure in a window without libadwaita, in the colours of the
-/// core. GTK's own theme names an orange for a warning that reads 2.8:1 on a light card, and the
-/// same red for a failure in both schemes, which reads 2.2:1 on a dark one.
+/// The marks of the levels in a window without libadwaita, in the colours of the core. GTK's own
+/// theme names colours for a warning and a success that read 2.8:1 and 2:1 on a light card, and
+/// the same red for a failure in both schemes, which reads 2.2:1 on a dark one.
 fn plain_level_marks(window: &str, dark: bool, band_percent: u8) -> String {
     let w = format!("{window}:not(.{SYSTEM_ACCENT_CLASS})");
     let tint = f64::from(band_percent) / 100.0;
-    let marks = |banner: &str, card: &str, role: Color| {
+    let mark = |banner: &str, card: &str, role: Color| {
         let color = to_hex(role.srgb(dark));
         format!(
             "\
-{w} .tessera-banner.{banner}:not(.tessera-status-line) \
- {{ background-color: mix(@card_bg_color, {color}, {tint}); }}
 {w} .{banner} .tessera-notice-icon, {w} .tessera-health-card.{card} image, \
 {w} .tessera-health-card.{card} drawingarea {{ color: {color}; }}
 "
         )
     };
-    let warning = marks(
-        "tessera-banner-warning",
-        "tessera-level-warning",
-        Color::Warning,
-    );
-    if !dark {
-        // In the light scheme the failure keeps the red of the theme, which is legible there.
-        return warning;
-    }
-    warning
-        + &marks(
+    let band = |banner: &str, role: Color| {
+        let color = to_hex(role.srgb(dark));
+        format!(
+            "{w} .tessera-banner.{banner}:not(.tessera-status-line) \
+             {{ background-color: mix(@card_bg_color, {color}, {tint}); }}\n"
+        )
+    };
+    let mut css = band("tessera-banner-warning", Color::Warning)
+        + &mark(
+            "tessera-banner-warning",
+            "tessera-level-warning",
+            Color::Warning,
+        )
+        + &mark(
+            "tessera-banner-success",
+            "tessera-level-success",
+            Color::Success,
+        );
+    // In the light scheme the failure keeps the red of the theme, which is legible there.
+    if dark {
+        css += &band("tessera-drawn-failure", Color::Danger);
+        css += &mark(
             "tessera-drawn-failure",
             "tessera-level-failure",
             Color::Danger,
-        )
+        );
+    }
+    css
 }
 
 /// Drop shadow from a drawn offset, blur, colour and opacity.

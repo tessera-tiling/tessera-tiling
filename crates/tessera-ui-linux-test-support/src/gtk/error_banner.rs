@@ -291,17 +291,31 @@ pub fn assert_icon_contrast(window: &gtk4::ApplicationWindow) {
     for class in window.css_classes() {
         sample.add_css_class(&class);
     }
-    for (key, level) in [
-        ("layout-suggestion", Level::Info),
-        ("information", Level::Info),
-        ("warning", Level::Warning),
+    let (band, card) = (NodeKind::Banner, NodeKind::Card);
+    for (key, kind, level, symbol) in [
+        (
+            "layout-suggestion",
+            band,
+            Level::Info,
+            Symbol::Level(Level::Info),
+        ),
+        ("information", band, Level::Info, Symbol::Level(Level::Info)),
+        (
+            "warning",
+            band,
+            Level::Warning,
+            Symbol::Level(Level::Warning),
+        ),
+        ("granted", card, Level::Success, Symbol::StatusGranted),
+        ("attention", card, Level::Warning, Symbol::Warning),
+        ("denied", card, Level::Failure, Symbol::StatusDenied),
     ] {
         let localizer = Rc::new(Localizer::with_locale("en"));
         let mut factory = GtkFactory::new(&app, localizer.clone(), Rc::new(|_| {}));
         let id = NodeId::root(Surface::Preferences).keyed("banner", key);
-        let node = TreeNode::new(id.clone(), NodeKind::Banner)
+        let node = TreeNode::new(id.clone(), kind)
             .with_level(level)
-            .with_symbol(Symbol::Level(level))
+            .with_symbol(symbol)
             .with_look(Look::StatusBanner);
         let resolved = ResolvedNode::of(
             &node,
@@ -316,8 +330,11 @@ pub fn assert_icon_contrast(window: &gtk4::ApplicationWindow) {
             &localizer,
             Rc::new(DrawnValues::DEFAULT),
         );
-        let mut peer = factory.banner(&resolved);
-        peer.update(&resolved);
+        if kind == NodeKind::Card {
+            factory.card(&resolved).update(&resolved);
+        } else {
+            factory.banner(&resolved).update(&resolved);
+        }
         let strip = factory.native(&id).expect("native strip");
         sample.set_child(Some(&strip));
         sample.present();
