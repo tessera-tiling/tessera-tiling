@@ -104,7 +104,7 @@ FormCard.FormCard {
                 // Read again after a refresh, so what is shown is what copy would put.
                 text: { Bus.revision; return ShellActions.diagnosticReport(); }
                 wrapMode: Text.Wrap
-                font: Kirigami.Theme.fixedWidthFont
+                font: Translation.fontFixedWidth
                 padding: Translation.measureBandInlineInset
                 background: Rectangle {
                     color: Kirigami.Theme.backgroundColor

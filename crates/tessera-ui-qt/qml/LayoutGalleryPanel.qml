@@ -1710,7 +1710,7 @@ QQC2.ScrollView {
                                         readOnly: true
                                         selectByMouse: true
                                         text: Ui.text(cliRow.command)
-                                        font: Kirigami.Theme.fixedWidthFont
+                                        font: Translation.fontFixedWidth
                                         Accessible.name: text
                                     }
 
