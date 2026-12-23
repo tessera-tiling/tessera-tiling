@@ -31,61 +31,6 @@ pub(super) fn align(existing: &str, held: &Entries, wanted: &Entries) -> (String
     (text, held)
 }
 
-/// The fields that no profile has and that `wanted` leaves out, as comment lines with the position
-/// of their profile. A person wrote them, perhaps with a typing error, so none may vanish.
-pub(super) fn dropped_fields(held: &Entries, wanted: &Entries) -> Vec<(usize, String)> {
-    let (Some(RawValue::Sequence(held)), Some(RawValue::Sequence(wanted))) = (
-        held.get(crate::PROFILES_KEY),
-        wanted.get(crate::PROFILES_KEY),
-    ) else {
-        return Vec::new();
-    };
-    if held.len() != wanted.len() {
-        return Vec::new();
-    }
-    let unknown = |entry: &RawValue| {
-        serde_json::to_value(entry)
-            .map(|mut entry| crate::take_unknown(&mut entry))
-            .unwrap_or_default()
-    };
-    let mut dropped = Vec::new();
-    for (at, (have, want)) in held.iter().zip(wanted).enumerate() {
-        if have != want {
-            let kept = unknown(want);
-            let gone = unknown(have)
-                .into_iter()
-                .filter(|field| !kept.contains(field));
-            for field in gone {
-                let lines = crate::profile_yaml(&field);
-                dropped.extend(lines.lines().map(|line| (at, format!("# {line}"))));
-            }
-        }
-    }
-    dropped
-}
-
-/// `text` with each of `notes` right above its profile. `None` when a profile does not have whole
-/// lines of its own.
-pub(super) fn with_notes(text: String, notes: &[(usize, String)]) -> Option<String> {
-    if notes.is_empty() {
-        return Some(text);
-    }
-    let root = YamlFile::from_str(&text).ok()?.document()?.as_mapping()?;
-    let list = root
-        .get_sequence(crate::PROFILES_KEY)
-        .filter(|list| !list.is_flow_style())?;
-    let entries = lines_of(&list, &text)?;
-    let break_ = if text.contains("\r\n") { "\r\n" } else { "\n" };
-    let mut out = text.clone();
-    for (at, note) in notes.iter().rev() {
-        let dash = entries.get(*at)?.dash;
-        let line = &text[dash..];
-        let indent = &line[..line.find('-')?];
-        out.insert_str(dash, &format!("{indent}{note}{break_}"));
-    }
-    Some(out)
-}
-
 /// `text` with the lines of the list `key` as `source` has them.
 pub(super) fn with_list_of(text: &str, source: &str, key: &str) -> Option<String> {
     let lines = |text: &str| {
@@ -243,9 +188,9 @@ fn likeness(one: &RawValue, other: &RawValue) -> usize {
 }
 
 /// The lines of one entry of a list: the comments above it, then its own.
-struct Lines {
+pub(super) struct Lines {
     comments: std::ops::Range<usize>,
-    dash: usize,
+    pub(super) dash: usize,
     end: usize,
 }
 
@@ -298,7 +243,7 @@ fn emptied(list: &Sequence, text: &str) -> Option<String> {
         .then(|| [key, " []", &above[key.len()..], &comments, below].concat())
 }
 
-fn lines_of(list: &Sequence, text: &str) -> Option<Vec<Lines>> {
+pub(super) fn lines_of(list: &Sequence, text: &str) -> Option<Vec<Lines>> {
     let line_start = |at: usize| text[..at].rfind('\n').map_or(0, |line| line + 1);
     let starts_with = |at: usize, sign: char| text[at..].trim_start_matches(' ').starts_with(sign);
     let mut entries: Vec<Lines> = Vec::new();

@@ -4,7 +4,7 @@ use super::profiles_pane::{ProfilesPaneModel, network_offer};
 use crate::i18n::ids::*;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
-use tessera_config::{ProfileEdit, profile_yaml, take_unknown};
+use tessera_config::{ProfileEdit, UnknownField, profile_yaml, take_unknown};
 use tessera_core::{IdentityField, layout::LayoutId, profiles::*};
 use tessera_i18n::Message;
 use tessera_ui::toolkit::component::{
@@ -54,7 +54,7 @@ pub(super) struct Draft {
     show_file: bool,
     kept: Value,
     /// The fields that no profile has; the save turns them into comments.
-    unknown: Vec<Value>,
+    unknown: Vec<UnknownField>,
     platform: Platform,
 }
 
@@ -710,7 +710,7 @@ impl Draft {
             let fields = self
                 .unknown
                 .iter()
-                .map(|field| TextRef::verbatim(profile_yaml(field).trim_end().to_owned()));
+                .map(|field| TextRef::verbatim(field.yaml().trim_end().to_owned()));
             nodes.push(
                 note(
                     id.child("unknown"),

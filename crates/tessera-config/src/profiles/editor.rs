@@ -60,11 +60,31 @@ fn patch(target: &mut Value, fields: &Value, path: &str) -> Result<(), ProfileEr
     Ok(())
 }
 
-/// Takes the fields that keep `entry` from being a profile out of it, each inside the maps that
-/// hold it. An entry with one of them is never in force, and the page cannot show it, so a saved
-/// entry must not hold it: the store writes it as a comment.
+/// A field that no profile has.
+#[derive(Clone, Debug, PartialEq)]
+pub struct UnknownField {
+    /// The names of the maps that hold it, then its own.
+    pub path: Vec<String>,
+    pub value: Value,
+}
+
+impl UnknownField {
+    /// The field inside the maps that hold it, in the file format.
+    #[must_use]
+    pub fn yaml(&self) -> String {
+        let field = self.path.iter().rev().fold(
+            self.value.clone(),
+            |inner, name| serde_json::json!({ (name.as_str()): inner }),
+        );
+        profile_yaml(&field)
+    }
+}
+
+/// Takes the fields that keep `entry` from being a profile out of it. An entry with one of them is
+/// never in force, and the page cannot show it, so a saved entry must not hold it: the store writes
+/// it as a comment.
 #[must_use]
-pub fn take_unknown(entry: &mut Value) -> Vec<Value> {
+pub fn take_unknown(entry: &mut Value) -> Vec<UnknownField> {
     const MAPS: [(&[&str], &[&str]); 4] = [
         (&[], &["name", "priority", "when", "set"]),
         (&["when"], &["outputs", "time", "focused-app", "network"]),
@@ -86,12 +106,11 @@ pub fn take_unknown(entry: &mut Value) -> Vec<Value> {
             map.retain(|key, value| {
                 let keeps = known(key);
                 if !keeps {
-                    let field = serde_json::json!({ (key.as_str()): value.take() });
-                    let held = path
-                        .iter()
-                        .rev()
-                        .fold(field, |inner, map| serde_json::json!({ (*map): inner }));
-                    taken.push(held);
+                    let above = path.iter().copied();
+                    taken.push(UnknownField {
+                        path: above.chain([key.as_str()]).map(str::to_owned).collect(),
+                        value: value.take(),
+                    });
                 }
                 keeps
             });

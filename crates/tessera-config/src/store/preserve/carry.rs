@@ -9,7 +9,8 @@ use yaml_edit::YamlFile;
 
 use super::aliases::repair_aliases;
 use super::edit::{Lists, edit};
-use super::lists::{align, dropped_fields, with_list_of, with_notes};
+use super::lists::{align, with_list_of};
+use super::unknown::{commented, dropped_fields};
 use crate::codec::{decode_config, encode_config, holds_retired_spelling, parse_raw};
 use crate::error::serialization_error;
 use crate::schema::is_known_key;
@@ -57,22 +58,24 @@ pub(crate) fn carry_over(
     let expected = decode_config(encoded, path)?.0;
     // An edit of the lists entry by entry keeps the comments inside them. A list it cannot place
     // is written whole below, as a list on one line is.
-    if let Ok(Some(edited)) = catch_unwind(AssertUnwindSafe(|| {
-        let (aligned, now) = align(existing, &held, &wanted);
-        let notes = dropped_fields(&now, &wanted);
-        let noted = with_notes(aligned, &notes)?;
-        let edited = edit(&noted, encoded, &now, &wanted, &defaults, Lists::ByEntry).ok()?;
-        notes
-            .iter()
-            .all(|(_, note)| edited.contains(note.as_str()))
-            .then_some(edited)
-    })) && let Ok((actual, _)) = decode_config(&edited, path)
-        && actual == expected
-    {
-        return Ok(edited);
+    for in_place in [true, false] {
+        if let Ok(Some(edited)) = catch_unwind(AssertUnwindSafe(|| {
+            let (aligned, now) = align(existing, &held, &wanted);
+            let dropped = dropped_fields(&now, &wanted);
+            let (text, now, notes) = commented(aligned, now, &dropped, in_place)?;
+            let edited = edit(&text, encoded, &now, &wanted, &defaults, Lists::ByEntry).ok()?;
+            notes
+                .iter()
+                .all(|note| edited.contains(note.as_str()))
+                .then_some(edited)
+        })) && let Ok((actual, _)) = decode_config(&edited, path)
+            && actual == expected
+        {
+            return Ok(edited);
+        }
     }
 
-    // A list that is written whole has no place for them.
+    // A list that is written whole has no place for the unknown fields of a repaired profile.
     if !dropped_fields(&held, &wanted).is_empty() {
         return Err(ConfigError::NotEditableInPlace);
     }

@@ -544,32 +544,35 @@ profiles:
         let load = |text: &str| crate::support::TempConfig::with(text).load().0;
         let (profiles, errors) = load(&text).profiles();
         assert_eq!((profiles.len(), errors.len()), (2, 0), "{text}");
-        let (_, above) = text.split_once("  # OFFICE\n").expect("the own comment");
-        let (block, _) = above
-            .split_once("  - name: office # tail\n")
-            .expect("the comments stand above their profile");
-        // Without the comment signs each block is the whole field again.
-        let mut fields: Vec<String> = Vec::new();
-        for line in block.lines() {
-            let line = line.strip_prefix("  # ").expect("only comments");
-            if line.starts_with([' ', '-']) {
-                let field = fields.last_mut().expect("a field");
-                *field = format!("{field}\n    {line}");
-            } else {
-                fields.push(format!("profiles:\n  - {line}"));
-            }
+        for own in [
+            "  # OFFICE\n  # when:\n  #   network:\n  #     bssid: aa\n  - name: office # tail\n",
+            "    # future: # my plan\n    #   - 1\n    #   - two\n",
+            "      # window-margn-size: 4 # typing error\n",
+        ] {
+            assert!(text.contains(own), "{own}\n{text}");
         }
-        let fields: Vec<_> = fields
-            .iter()
-            .flat_map(|field| load(field).profile_entries())
-            .collect();
-        assert_eq!(
-            fields,
-            [
-                json!({"future": [1, "two"]}),
-                json!({"when": {"network": {"bssid": "aa"}}}),
-                json!({"set": {"window-margn-size": 4}}),
-            ],
+    }
+    /// The name of the unknown field stands on the line of the dash.
+    #[test]
+    fn a_first_unknown_field_keeps_its_line_as_a_comment() {
+        let text = "\
+profiles:
+  - plan: # mine
+    - 1
+    name: a
+    when: { network: { ssid: x } }
+    set: { window-margin-size: 1 }
+";
+        let edit = ProfileEdit::Save {
+            index: Some(0),
+            fields: json!({"set":{"window-margin-size":7}}),
+        };
+        let saved = super::super::saved_by_a_session(text, |c| {
+            c.set_profiles(&edit).unwrap();
+        });
+        let text = saved.text();
+        assert!(
+            text.contains("  # plan: # mine\n  # - 1\n  - name: a\n"),
             "{text}"
         );
     }

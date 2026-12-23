@@ -13,8 +13,9 @@ A save edits the file on disk instead of replacing it, so comments, order and sp
 | `carry.rs` | Carries a canonical rendering over the text on disk. |
 | `aliases.rs` | Writes out aliases an edit would otherwise change the meaning of. |
 | `find.rs` | Finds and removes the mapping entry that holds a key (`Unaddressable` error). |
-| `lists.rs` | Moves the entries of a list as text, each with its comments. Writes the unknown fields of a repaired profile as comments. |
+| `lists.rs` | Moves the entries of a list as text, each with its comments. |
 | `null_root.rs` | Handles documents whose root is a bare null. |
+| `unknown.rs` | Turns the unknown fields of a repaired profile into comments. |
 
 ## For AI Agents
 
