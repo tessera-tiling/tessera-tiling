@@ -113,6 +113,8 @@ pub(crate) struct State {
     /// `(peer, owner, epoch)` the origin last admitted: the owner pid is resolved over the bus
     /// only when this key changes. Refusals are never stored.
     pub(super) admitted: Option<(String, String, u64)>,
+    /// The shortcut that woke the script, while its event can still arrive.
+    pub(crate) woken: crate::client::wake::WokenShortcut,
 }
 
 impl State {
@@ -132,6 +134,7 @@ impl State {
             watch: None,
             last_refused_hello: None,
             admitted: None,
+            woken: Default::default(),
         }
     }
 

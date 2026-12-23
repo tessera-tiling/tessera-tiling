@@ -323,6 +323,15 @@ trait NativePlatform {
         out: &mut dyn std::io::Write,
     ) -> Option<Result<(), crate::AppError>>;
 }
+/// Tells a compositor script that kept the session of a Tessera that crashed to look for this one,
+/// through `chord`, a shortcut that changes no window.
+pub(crate) fn wake_integrations(chord: tessera_backend::facets::KeyChord) {
+    #[cfg(target_os = "linux")]
+    native::wake_script(chord);
+    #[cfg(not(target_os = "linux"))]
+    drop(chord);
+}
+
 /// Allow a background launch to acquire the first inventory before selection.
 pub fn wait_for_integrations() {
     #[cfg(target_os = "linux")]

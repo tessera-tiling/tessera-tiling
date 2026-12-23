@@ -209,7 +209,6 @@ fn serve_kwin(facts: &SessionFacts<'_>, language: &crate::ProcessLanguage) -> Re
             }
             other => AppError::backend_start(other),
         })?;
-    wake_script(connection.clone());
     let _ = PROCESS.served_kwin.set(connection);
     if data_home().is_some_and(|home| kwin_script(home).state() != IntegrationState::Absent) {
         begin_wait(true);
@@ -217,10 +216,14 @@ fn serve_kwin(facts: &SessionFacts<'_>, language: &crate::ProcessLanguage) -> Re
     Ok(())
 }
 
-/// Wakes the script beside the start, so a compositor that does not answer never holds it.
-fn wake_script(bus: zbus::Connection) {
+/// Wakes the script beside the start, so a compositor that does not answer never holds it. A second
+/// Tessera has no endpoint: it ended when the first one held the name.
+pub(super) fn wake_script(chord: tessera_backend::facets::KeyChord) {
+    let Some(bus) = PROCESS.served_kwin.get().cloned() else {
+        return;
+    };
     std::thread::spawn(move || {
-        if let Err(error) = tessera_backend_kwin::script_wake::wake_script(&bus) {
+        if let Err(error) = PROCESS.kwin.wake_script(&bus, &chord) {
             tracing::debug!(%error, "the KWin script was not woken");
         }
     });

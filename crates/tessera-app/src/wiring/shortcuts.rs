@@ -173,65 +173,85 @@ impl App {
                 );
                 continue;
             };
-            let parsed =
-                parse_chord(binding).map_err(|_| Self::undefined_modifier_group(binding))?;
-            let mut modifiers = Modifiers::NONE;
-            for group in parsed.groups {
-                let slot = match group {
-                    ModifierGroup::Mod1 => Some(&config.mod1),
-                    ModifierGroup::Mod2 => Some(&config.mod2),
-                    ModifierGroup::Mod3 => config.mod3.as_ref(),
-                    ModifierGroup::Mod4 => config.mod4.as_ref(),
-                    ModifierGroup::Shift => {
-                        modifiers.shift = true;
-                        continue;
-                    }
-                    ModifierGroup::Control => {
-                        modifiers.control = true;
-                        continue;
-                    }
-                    ModifierGroup::Alt => {
-                        modifiers.alt = true;
-                        continue;
-                    }
-                    ModifierGroup::Super => {
-                        modifiers.super_key = true;
-                        continue;
-                    }
-                };
-                let slot = slot.ok_or_else(|| Self::undefined_modifier_group(binding))?;
-                for modifier in slot {
-                    match modifier.parse::<ModifierGroup>() {
-                        Ok(ModifierGroup::Shift) => modifiers.shift = true,
-                        Ok(ModifierGroup::Control) => modifiers.control = true,
-                        Ok(ModifierGroup::Alt) => modifiers.alt = true,
-                        Ok(ModifierGroup::Super) => modifiers.super_key = true,
-                        _ => {
-                            return Err(AppError::with_cause(
-                                message_ids::CONFIG_SHORTCUT,
-                                AppError::with_args(
-                                    tessera_i18n::ids::ERROR_CONFIG_SHORTCUT_MODIFIER_UNSUPPORTED,
-                                    vec![(
-                                        "modifier",
-                                        crate::error::ErrorArg::Text(modifier.to_owned()),
-                                    )],
-                                ),
-                            ));
-                        }
-                    }
-                }
-            }
             bindings.push(KeyBinding {
-                chord: KeyChord {
-                    // Passed through in the config's neutral spelling; the
-                    // backend adapter translates it to its keysym.
-                    key: binding.key.clone(),
-                    modifiers,
-                },
+                chord: Self::chord_of(&config, binding)?,
                 action,
             });
         }
         Ok(bindings)
+    }
+
+    /// The chord of `binding`, its modifier groups resolved by `config`.
+    fn chord_of(
+        config: &tessera_settings::shortcuts::Bindings,
+        binding: &tessera_settings::shortcuts::KeyBinding,
+    ) -> Result<KeyChord, AppError> {
+        let parsed = parse_chord(binding).map_err(|_| Self::undefined_modifier_group(binding))?;
+        let mut modifiers = Modifiers::NONE;
+        for group in parsed.groups {
+            let slot = match group {
+                ModifierGroup::Mod1 => Some(&config.mod1),
+                ModifierGroup::Mod2 => Some(&config.mod2),
+                ModifierGroup::Mod3 => config.mod3.as_ref(),
+                ModifierGroup::Mod4 => config.mod4.as_ref(),
+                ModifierGroup::Shift => {
+                    modifiers.shift = true;
+                    continue;
+                }
+                ModifierGroup::Control => {
+                    modifiers.control = true;
+                    continue;
+                }
+                ModifierGroup::Alt => {
+                    modifiers.alt = true;
+                    continue;
+                }
+                ModifierGroup::Super => {
+                    modifiers.super_key = true;
+                    continue;
+                }
+            };
+            let slot = slot.ok_or_else(|| Self::undefined_modifier_group(binding))?;
+            for modifier in slot {
+                match modifier.parse::<ModifierGroup>() {
+                    Ok(ModifierGroup::Shift) => modifiers.shift = true,
+                    Ok(ModifierGroup::Control) => modifiers.control = true,
+                    Ok(ModifierGroup::Alt) => modifiers.alt = true,
+                    Ok(ModifierGroup::Super) => modifiers.super_key = true,
+                    _ => {
+                        return Err(AppError::with_cause(
+                            message_ids::CONFIG_SHORTCUT,
+                            AppError::with_args(
+                                tessera_i18n::ids::ERROR_CONFIG_SHORTCUT_MODIFIER_UNSUPPORTED,
+                                vec![(
+                                    "modifier",
+                                    crate::error::ErrorArg::Text(modifier.to_owned()),
+                                )],
+                            ),
+                        ));
+                    }
+                }
+            }
+        }
+        Ok(KeyChord {
+            // Passed through in the config's neutral spelling; the
+            // backend adapter translates it to its keysym.
+            key: binding.key.clone(),
+            modifiers,
+        })
+    }
+
+    /// The configured shortcut that shows the current layout: the one that changes no window.
+    pub(super) fn harmless_shortcut(config: &AppConfig) -> Option<KeyChord> {
+        let config = config.bindings().ok()?;
+        config.commands.iter().find_map(|(name, binding)| {
+            let tessera_settings::shortcuts::CommandBinding::Key(binding) = binding else {
+                return None;
+            };
+            (ShortcutAction::from_key(name) == Some(ShortcutAction::DisplayCurrentLayout))
+                .then(|| Self::chord_of(&config, binding).ok())
+                .flatten()
+        })
     }
 }
 pub(super) fn shortcut_operation_error<T>(

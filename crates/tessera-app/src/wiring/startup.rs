@@ -150,6 +150,9 @@ pub(crate) fn run_mode_with_ui_config(
     let language = crate::ProcessLanguage::default();
     language.follow_switches();
     crate::platform::serve_integrations(&language)?;
+    if let Some(chord) = App::harmless_shortcut(startup_config.config()) {
+        crate::platform::wake_integrations(chord);
+    }
     wait_without_window(mode, crate::platform::wait_for_integrations);
 
     // Capture the launch path while this executable still exists. After a
