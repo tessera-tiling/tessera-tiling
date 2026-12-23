@@ -4,7 +4,16 @@
 use super::*;
 
 fn stops_on_refusal(source: &str) -> bool {
-    let lines: Vec<_> = source.lines().collect();
+    let lines: Vec<_> = source
+        .lines()
+        .map(|line| {
+            if line.trim() == "#[test]" {
+                "#[cfg(test)]"
+            } else {
+                line
+            }
+        })
+        .collect();
     let hidden = test_only_lines(&lines);
     let code: String = lines
         .iter()
@@ -42,6 +51,9 @@ fn catches_inline_and_wrapped_calls_but_allows_checks() {
         "Tree::new(\n    build(page),\n).expect(\"valid\")"
     ));
     assert!(!stops_on_refusal("Tree::new(root).ok()?; other.unwrap()"));
+    assert!(!stops_on_refusal(
+        "#[test]\nfn checks() { Tree::new(root).unwrap(); }"
+    ));
 }
 
 #[test]
@@ -57,7 +69,15 @@ fn production_never_expects_a_page_tree() {
     let mut violations = Vec::new();
     for package in packages {
         let src = package.join("src");
-        if !src.is_dir() || package.ends_with("tessera-ui-test-support") {
+        if !src.is_dir()
+            || matches!(
+                package
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .and_then(role_of),
+                Some(Role::TestSupport)
+            )
+        {
             continue;
         }
         let files = rust_files(&src);
