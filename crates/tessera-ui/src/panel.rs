@@ -344,4 +344,4 @@ impl Band {
     }
 }
 mod scene;
-pub use scene::{Cell, LINE, Scene};
+pub use scene::{Cell, Contrast, LINE, Scene};
