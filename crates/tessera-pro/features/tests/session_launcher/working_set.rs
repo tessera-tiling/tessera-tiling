@@ -196,6 +196,8 @@ fn scenario() -> Result<(), String> {
         slot: SlotPlacement::Tiled { order },
         state: WindowStateFlags::default(),
     };
+    let mut expected = [first.clone(), second.clone()];
+    expected.sort();
     let existing = entry(first, 0);
     let missing = entry(second, 1);
     for fixture in [&existing, &missing] {
@@ -260,6 +262,18 @@ fn scenario() -> Result<(), String> {
         RestoreOutcome::Placed | RestoreOutcome::AlreadyPlaced
     ));
     assert_eq!(result[1], RestoreOutcome::LaunchedAndPlaced);
+    // A save names each window that is open now: the right two came back, not only two.
+    let (seen, name) = (home.path().join("seen"), SessionName::new("seen").unwrap());
+    app.save_window_session(&seen, name.clone(), true, 0)
+        .expect("the open windows are saved");
+    let mut open: Vec<_> = tessera_config::read_session(&seen, &name)
+        .expect("the saved windows read")
+        .entries
+        .into_iter()
+        .map(|entry| entry.app.value)
+        .collect();
+    open.sort();
+    assert_eq!(open, expected, "the windows of the working set");
     press(&mut app, SHORTCUTS[1].1)?;
     until(&mut app, |a| {
         a.last_restore_report()
@@ -271,7 +285,7 @@ fn scenario() -> Result<(), String> {
         .snapshot()
         .expect("focus before cancellation")
         .active_window
-        .ok_or("no fixture has keyboard focus")?;
+        .expect("one of the restored windows has the keyboard focus");
     press(&mut app, SHORTCUTS[2].1)?;
     until(&mut app, |a| {
         a.restore_in_progress() && launcher.pending.get()
