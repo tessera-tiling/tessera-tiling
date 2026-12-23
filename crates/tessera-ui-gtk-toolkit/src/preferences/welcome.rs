@@ -233,3 +233,6 @@ impl Host {
         true
     }
 }
+
+#[cfg(test)]
+mod tests;
