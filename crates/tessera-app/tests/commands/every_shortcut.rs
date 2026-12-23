@@ -311,3 +311,17 @@ fn put_windows_back_has_one_shortcut_notice_unless_presenting() {
     press(&mut fx, "toggle-presentation-mode");
     assert!(press(&mut fx, "restore-window-positions").is_empty());
 }
+
+use tessera_app_test_support::control_walk::actions as routes;
+
+#[test]
+fn every_action_has_an_entry() {
+    for id in tessera_core::actions::action_ids() {
+        assert!(ShortcutAction::from_key(&id).is_some(), "key {id}");
+        routes::cli(&id);
+    }
+    for id in tessera_core::actions::RUNTIME_ACTION_IDS {
+        routes::cli(id);
+    }
+    assert!(!routes::menu(&scene("").session).is_empty());
+}

@@ -7,6 +7,7 @@
 //! [`walk`] finds the controls in the trees of the pages, so a control that is added to a page is
 //! walked with no change here.
 
+pub mod actions;
 mod bench;
 mod desk;
 mod inputs;
