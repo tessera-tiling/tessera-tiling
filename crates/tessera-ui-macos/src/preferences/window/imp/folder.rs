@@ -151,3 +151,6 @@ fn url_to_path(url: &objc2_foundation::NSURL) -> Option<PathBuf> {
     }
     Some(PathBuf::from(std::ffi::OsStr::from_bytes(bytes)))
 }
+
+#[cfg(test)]
+mod tests;
