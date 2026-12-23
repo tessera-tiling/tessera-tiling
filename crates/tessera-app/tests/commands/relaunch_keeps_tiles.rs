@@ -64,33 +64,24 @@ fn a_small_tile_is_a_tile_and_a_small_dialog_floats_after_a_relaunch() {
     assert_eq!(frames(&fx), before);
 }
 
-/// The relaunch comes before the last two windows took the frames they were sent.
+/// The relaunch comes before the main window and a small tile took each other's place.
 #[test]
 fn a_small_tile_that_has_not_moved_yet_is_a_tile_after_a_relaunch() {
     let mut fx = desk();
     let clock = fx.manual_clock();
-    settle(&mut fx.session);
+    focus(&mut fx, 4);
     let slow = std::time::Duration::from_millis(300);
     let mut delays = fx.shared.apply_delay.lock().unwrap();
-    delays.extend((3..=4).map(|id| (WindowId::new(id), slow)));
+    delays.extend([1, 4].map(|id| (WindowId::new(id), slow)));
     drop(delays);
     let old = frames(&fx);
     fx.handle(Input::Command(Command::SwapMain)).unwrap();
-    fx.handle(Input::Action("expand-main".into())).unwrap();
-    assert_eq!(
-        frames(&fx)[3],
-        old[3],
-        "the setup: the window is still where it was"
-    );
+    assert_eq!(frames(&fx), old, "the setup: no window has moved yet");
 
     fx.handle(Input::Command(Command::Relaunch)).unwrap();
     clock.advance(slow);
-    fx.tick();
-    assert_ne!(
-        frames(&fx)[3],
-        old[3],
-        "the setup: the window moved after the record"
-    );
+    fx.shared.land_late_frames();
+    assert_eq!(frames(&fx)[0], old[3], "the setup: the windows moved after");
     fx.session = reopen(&fx.config, &fx.shared);
     settle(&mut fx.session);
 
