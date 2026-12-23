@@ -523,6 +523,7 @@ fn longest_notice_label() -> String {
                 UI_CONFIG_PREFERENCES,
                 UI_CONFIG_OPEN,
                 UI_TRAY_RELAUNCH,
+                UI_PROBLEM_VIEW,
                 UI_WORKING_CANCEL,
                 UI_WORKING_RETRY,
                 UI_WORKING_CLOSE,
