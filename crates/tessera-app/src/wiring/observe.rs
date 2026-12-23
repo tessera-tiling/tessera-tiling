@@ -418,6 +418,16 @@ impl App {
                         .edit_prefs(|prefs| prefs.per_workspace_layouts = per_workspace)?;
                 }
                 let scope = self.monitor_scope(profile);
+                // Updating policy creates live slots. Start from the global layout
+                // before that happens. A saved workspace layout still wins below.
+                let active = Some(self.state.workspace);
+                if changed_memory
+                    && per_workspace
+                    && self.state.stored_layout(active, None).is_none()
+                {
+                    self.state
+                        .store_layout(active, None, self.state.effective(None));
+                }
                 self.state.update_policy(|policy| {
                     policy.layout_memory = profile.layout_memory;
                     policy.scope = scope;
@@ -441,7 +451,6 @@ impl App {
             self.persist_topology_profiles();
             if let Some(profile) = restored {
                 let active = self.state.layout_slot(None);
-                let single_size = profile.workspace_ratios.is_empty();
                 let primary = profile
                     .main_pane_ratio
                     .map(|ratio| (profile.workspace, ratio));
@@ -456,8 +465,8 @@ impl App {
                         continue;
                     }
                     let entry = self.state.layouts().get(&slot);
-                    // Only the original single size can seed a missing active slot.
-                    if entry.is_none() && !(single_size && slot == active) {
+                    // Only the workspace on screen can start without a slot.
+                    if entry.is_none() && slot != active {
                         continue;
                     }
                     let mut options = entry.map(|entry| entry.user().options).unwrap_or_default();

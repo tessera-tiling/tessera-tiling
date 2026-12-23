@@ -86,8 +86,24 @@ pub struct TopologyProfileStore {
 }
 
 impl TopologyProfileStore {
-    /// Saves or overwrites the profile for `key`.
-    pub fn save(&mut self, key: TopologyKey, profile: TopologyProfile) {
+    /// Saves the latest capture, retaining sizes for workspaces yet to appear.
+    pub fn save(&mut self, key: TopologyKey, mut profile: TopologyProfile) {
+        if profile.layout_memory == LayoutMemory::PerWorkspace
+            && let Some(old) = self.profiles.get(&key)
+            && old.layout_memory == LayoutMemory::PerWorkspace
+        {
+            // Renumbering already discarded removed workspaces. The former active
+            // workspace may now belong among the other sizes.
+            let primary = old.workspace.zip(old.main_pane_ratio);
+            for (workspace, ratio) in primary
+                .into_iter()
+                .chain(old.workspace_ratios.iter().map(|(&id, &ratio)| (id, ratio)))
+            {
+                if Some(workspace) != profile.workspace {
+                    profile.workspace_ratios.entry(workspace).or_insert(ratio);
+                }
+            }
+        }
         self.profiles.insert(key, profile);
     }
 
@@ -169,7 +185,7 @@ impl TopologyProfileStore {
         active_profile: TopologyProfile,
     ) -> Option<TopologyProfile> {
         if !previous.0.is_empty() {
-            self.profiles.insert(previous.clone(), active_profile);
+            self.save(previous.clone(), active_profile);
         }
         self.profiles.get(current).cloned()
     }
@@ -202,6 +218,36 @@ pub fn is_builtin_name(connector: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn recapture_keeps_unseen_workspace_sizes_after_removal() {
+        let [active, former, unseen, removed, moved] = [0, 1, 2, 3, 4].map(WorkspaceId::new);
+        let dock = TopologyKey::from_outputs([OutputKey::new("dock")]);
+        let laptop = TopologyKey::from_outputs([OutputKey::new("laptop")]);
+        let mut store = TopologyProfileStore::default();
+        let mut session = crate::Session::default();
+        session.update_policy(|policy| policy.layout_memory = LayoutMemory::PerWorkspace);
+        session.slot_mut(None).options.main_pane_ratio = 0.63;
+        store.save(
+            dock.clone(),
+            TopologyProfile {
+                workspace: Some(former),
+                main_pane_ratio: Some(0.7),
+                workspace_ratios: [(active, 0.4), (unseen, 0.55), (removed, 0.8), (moved, 0.58)]
+                    .into(),
+                ..TopologyProfile::capture(&session, 5)
+            },
+        );
+        assert!(store.renumber_workspaces(&[(moved, removed)].into()));
+        store.on_outputs_changed(&dock, &laptop, TopologyProfile::capture(&session, 9));
+        let saved = store.get(&dock).unwrap();
+        assert_eq!(saved.workspace, Some(active));
+        assert_eq!(saved.main_pane_ratio, Some(0.63));
+        assert_eq!(
+            saved.workspace_ratios,
+            [(former, 0.7), (unseen, 0.55), (removed, 0.58)].into()
+        );
+    }
 
     #[test]
     fn topology_key_normalizes_and_dedups_output_order() {
