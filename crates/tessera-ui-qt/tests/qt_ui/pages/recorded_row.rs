@@ -277,13 +277,24 @@ crate::support::qt_tests! {
                     assert!(rect[2] > 0.0 && rect[3] > 0.0, "{width} px: {name} has no size: {rect:?}");
                     rect
                 };
-                let [[_, y, _, h], [_, below, ..]] = [bounds(&remove), bounds(&refused)];
-                assert!(below >= y + h, "{width} px: the refusal stands under the controls");
-                let window = open.number("preferences", "width");
+                // The page places its controls when it draws the next frame, late on a busy machine.
+                let under = || {
+                    let [[_, y, _, h], [_, below, ..]] = [bounds(&remove), bounds(&refused)];
+                    below >= y + h
+                };
+                assert!(
+                    support::until(under),
+                    "{width} px: the refusal {:?} stands under the controls {:?}",
+                    bounds(&refused),
+                    bounds(&remove)
+                );
                 let delete = "settings-row-session-delete".to_owned();
                 for name in [&recorder, &label, &remove, &refused, &delete] {
-                    let [x, _, w, _] = bounds(name);
-                    assert!(x >= 0.0 && x + w <= window, "{width} px: {name} at {x}+{w} leaves the window");
+                    let inside = || {
+                        let [x, _, w, _] = bounds(name);
+                        x >= 0.0 && x + w <= open.number("preferences", "width")
+                    };
+                    assert!(support::until(inside), "{width} px: {name} at {:?} leaves the window", bounds(name));
                 }
             }
 
