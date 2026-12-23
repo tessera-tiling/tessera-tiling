@@ -16,6 +16,32 @@ use tessera_ui_gtk_toolkit::preferences::style::{
 use tessera_ui_tables::gtk::{DARK_CLASS, GnomeHig};
 
 #[test]
+fn banner_titles_are_semibold_and_info_uses_the_accent() {
+    let drawn = custom_drawn();
+    let css = stylesheet(&drawn);
+    for (dark, scheme) in [(false, &drawn.light), (true, &drawn.dark)] {
+        let palette = Palette::new(scheme, dark);
+        assert!(css.contains(&format!(
+            ".tessera-banner-info .tessera-notice-icon {{ color: {};",
+            palette.accent
+        )));
+    }
+    for selector in [
+        ".tessera-banner label.tessera-banner-title",
+        ".tessera-banner > box > label:first-child",
+    ] {
+        let rule = css
+            .split_once(selector)
+            .unwrap()
+            .1
+            .split_once('}')
+            .unwrap()
+            .0;
+        assert!(rule.contains("font-weight: 600;"));
+    }
+}
+
+#[test]
 fn outline_uses_gtk_unfocused_borders() {
     assert_eq!(gtk_color_name(Color::Outline), Some("unfocused_borders"));
     assert_eq!(gtk_color_name(Color::Separator), Some("borders"));
@@ -62,7 +88,10 @@ fn custom_drawn_colors_apply_to_toast_and_seal_in_both_schemes() {
 
                 let banner = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
                 banner.add_css_class("tessera-banner");
-                banner.add_css_class("tessera-drawn-failure");
+                banner.add_css_class("tessera-banner-info");
+                let icon = gtk4::Image::from_icon_name("dialog-information-symbolic");
+                icon.add_css_class("tessera-notice-icon");
+                banner.append(&icon);
                 banner.set_size_request(stand_in::PILL.0, stand_in::PILL.1);
 
                 for child in [
@@ -115,7 +144,11 @@ fn custom_drawn_colors_apply_to_toast_and_seal_in_both_schemes() {
                     "seal background",
                 );
 
-                assert!(css.contains(".tessera-drawn-failure .tessera-notice-icon"));
+                assert_rgba_near(
+                    icon.color(),
+                    resolved(ColorSpec::role(Color::Accent), dark),
+                    "information icon",
+                );
                 assert!(css.contains(".tessera-banner.tessera-status-line"));
             }
         },

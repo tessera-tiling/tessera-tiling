@@ -239,10 +239,8 @@ fn near_bgra(pixel: &[u8], hex: &str, tolerance: i32) -> bool {
 
 /// Only the failure icon carries the danger colour.
 pub fn assert_banner_is_highlighted(window: &gtk4::ApplicationWindow, danger: &[&str]) {
-    let banner = banner(window)
-        .expect("the banner shows")
-        .first_child()
-        .expect("failure icon");
+    let strip = banner(window).expect("the banner shows");
+    let banner = strip.first_child().expect("failure icon");
     let width = usize::try_from(banner.width()).expect("the banner has a positive width");
     let height = usize::try_from(banner.height()).expect("the banner has a positive height");
     let mut pixels = vec![0u8; width * height * 4];
@@ -259,10 +257,24 @@ pub fn assert_banner_is_highlighted(window: &gtk4::ApplicationWindow, danger: &[
                 .iter()
                 .filter(|pixel| danger.iter().any(|hex| near_bgra(&pixel[..], hex, 24)))
                 .count();
-            seen > 0
+            seen >= 8
         }),
         "the failure icon paints in {danger:?}: {seen} such pixels in {width}x{height}"
     );
+    let frame = snapshot_texture(window, &strip);
+    let (w, h) = (frame.width() as usize, frame.height() as usize);
+    pixels.resize(w * h * 4, 0);
+    frame.download(&mut pixels, w * 4);
+    for x in w / 4..3 * w / 4 {
+        for at in [x, (h - 1) * w + x] {
+            assert!(
+                !danger
+                    .iter()
+                    .any(|hex| near_bgra(&pixels[4 * at..][..3], hex, 24)),
+                "failure colour on the outline at pixel {at}"
+            );
+        }
+    }
 }
 
 /// The text of the banner is drawn inside it, whole: every label and button of the banner lies

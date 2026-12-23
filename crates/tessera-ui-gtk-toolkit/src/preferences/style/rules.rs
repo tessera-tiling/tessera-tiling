@@ -106,21 +106,22 @@ pub fn rules(scope: &str, window: &str, scheme: &SchemeValues, drawn: &DrawnValu
  font-weight: {WEIGHT_BOLD}; padding: {GROUP_TITLE_PADDING}; }}
 {scope}.tessera-kbd {{ color: {muted}; background-color: alpha(@window_fg_color, {TINT}); border: {hairline} solid {line}; border-radius: {RADIUS_KEY}; \
  padding: {KBD_PADDING}; font-size: {TEXT_KBD}; }}
-{window} .tessera-banner {{ background-color: {surface}; background-image: none; color: {ink}; \
+{window} .tessera-banner {{ background-color: @card_bg_color; background-image: none; color: {ink}; \
  border: {hairline} solid {line}; border-radius: {notice_radius}px; \
  padding: {BANNER_PADDING}; margin: {BANNER_MARGIN}; }}
-{window} .tessera-banner.tessera-drawn-failure {{ background-color: mix({surface}, {danger}, {tint}); }}
-{window} .tessera-banner.tessera-banner-warning {{ background-color: mix({surface}, @warning_color, {tint}); }}
-{window} .tessera-banner.tessera-banner-info {{ background-color: mix({surface}, {accent}, {tint}); }}
+{window} .tessera-banner.tessera-drawn-failure {{ background-color: mix(@card_bg_color, {danger}, {tint}); }}
+{window} .tessera-banner.tessera-banner-warning {{ background-color: mix(@card_bg_color, @warning_color, {tint}); }}
+{window} .tessera-banner.tessera-banner-info {{ background-color: mix(@card_bg_color, {accent}, {tint}); }}
 {window} .tessera-banner.tessera-status-line {{ background-color: transparent; border: none; padding: 0; }}
 {window} .tessera-drawn-failure .tessera-notice-icon {{ color: {danger}; }}
+{window} .tessera-banner-info .tessera-notice-icon {{ color: {accent}; }}
 {window} .tessera-banner-warning .tessera-notice-icon {{ color: @warning_color; }}
 {window} .tessera-banner-success .tessera-notice-icon {{ color: @success_color; }}
 {window} .tessera-banner label {{ color: {ink}; font-weight: {WEIGHT_REGULAR}; }}
-{window} .tessera-banner > box > label:first-child {{ font-weight: {WEIGHT_BOLD}; }}
+{window} .tessera-banner > box > label:first-child {{ font-weight: {WEIGHT_SEMIBOLD}; }}
 {window} .tessera-banner > box > box label {{ color: {muted}; font-size: {TEXT_BANNER_NOTE}; }}
 {window} .tessera-banner > box > box button label {{ color: {ink}; font-size: 1em; }}
-{window} .tessera-banner label.tessera-banner-title {{ color: {ink}; font-size: 1em; font-weight: {WEIGHT_BOLD}; }}
+{window} .tessera-banner label.tessera-banner-title {{ color: {ink}; font-size: 1em; font-weight: {WEIGHT_SEMIBOLD}; }}
 {window} .tessera-banner.tessera-banner-inset {{ margin: {BANNER_INSET_MARGIN}; }}
 {window} .tessera-health-card.tessera-level-success image, \
 {window} .tessera-health-card.tessera-level-success drawingarea {{ color: @success_color; }}

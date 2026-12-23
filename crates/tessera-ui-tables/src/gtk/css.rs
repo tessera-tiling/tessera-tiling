@@ -7,7 +7,7 @@ use tessera_ui::toolkit::drawn::{CardValues, DrawnValues, SmallValues};
 use tessera_ui::toolkit::names::{Color, Text};
 
 use super::chrome::*;
-use super::{CHIP_CLASS, DARK_CLASS, FAILURE_CLASS, GnomeHig, TOAST_CLASS};
+use super::{CHIP_CLASS, DARK_CLASS, GnomeHig, TOAST_CLASS};
 
 /// The outline of a layout card, which the selection draws in the accent.
 pub(super) fn layout_card() -> String {
@@ -115,19 +115,6 @@ pub(super) fn framed(class: &str, card: &CardValues, fill: &str, border: &str) -
         ".{class} {{ background-color: {fill}; border: {}px solid {border}; \
          border-radius: {}px; padding: {}px {}px; margin: {}px; }}\n",
         card.border_width, card.radius, card.padding_block, card.padding_inline, card.margin,
-    )
-}
-
-/// The colours of the failure strip: the dark scheme under `prefix`, the light one without.
-pub(super) fn failure_colours(prefix: &str, drawn: &DrawnValues) -> String {
-    let dark = !prefix.is_empty();
-    let scheme = if dark { &drawn.dark } else { &drawn.light };
-    let css = GnomeHig::spec_theme_css;
-    format!(
-        "{prefix}.{FAILURE_CLASS} {{ color: {}; background-color: {}; border-color: {}; }}\n",
-        css(scheme.failure.foreground),
-        css(scheme.failure.background),
-        css(scheme.danger),
     )
 }
 
