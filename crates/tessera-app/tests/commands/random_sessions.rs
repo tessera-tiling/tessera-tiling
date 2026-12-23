@@ -383,7 +383,7 @@ fn generated(check: Check) {
         };
         let seed = 0x5eed_0000 + bits;
         if matches!(check, Check::NoOverlap) {
-            run(check, case, seed, 2, &docks);
+            run(check, case, seed, 8, &docks);
         } else {
             run(check, case, seed, 8, &sequences);
         }
