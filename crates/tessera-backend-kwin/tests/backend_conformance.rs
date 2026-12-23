@@ -21,8 +21,8 @@ use tessera_backend::BackendFactory;
 use tessera_backend::facets::WorkAreaSource;
 use tessera_backend::timing::BackendTimings;
 use tessera_backend::{
-    BackendError, BackendEvent, BackendSlug, CapabilityReport, OperationSet, OutputId, OutputInfo,
-    SessionDriver, SettlePolicy, SupportProfile, TILING_REQUIRED, WindowId,
+    BackendError, BackendEvent, BackendSlug, CapabilityReport, OperationSet, OutputHandle,
+    OutputId, OutputInfo, SessionDriver, SettlePolicy, SupportProfile, TILING_REQUIRED, WindowId,
 };
 use tessera_backend_bridge::{
     OperationReply, WindowStateDto, WireParent, WireParentId, WireRect, WireScale,
@@ -40,6 +40,7 @@ use tessera_backend_test_support::contract::conformance::{
     ReservedEdge, Role, Scenario, TombstoneSession, Unsupported, Waiver, ordinary_window_facts,
     run,
 };
+use tessera_backend_test_support::contract::monitors::{NativeMonitor, listed_monitors};
 use tessera_backend_test_support::contract::{
     ContractFixture, ContractSubject, NativeFacts, chord,
 };
@@ -324,12 +325,19 @@ impl ConformanceHarness for KwinHarness {
     // Recorded from the checks this harness failed before the kit applied them all; the run
     // fails once one of them passes.
     fn waivers(&self) -> Vec<Waiver> {
-        vec![Waiver {
-            check: Check::DerivedCapabilities,
-            since: "2026-12-12",
-            reason: "the fake script declares the tiling set while the session offers inspect, \
-                     pointer, size limits and workspace facets",
-        }]
+        vec![
+            Waiver {
+                check: Check::DerivedCapabilities,
+                since: "2026-12-12",
+                reason: "the fake script declares the tiling set while the session offers inspect, \
+                         pointer, size limits and workspace facets",
+            },
+            Waiver {
+                check: Check::MonitorKeys,
+                since: "2026-12-23",
+                reason: "the adapter reads no EDID: KWin gives only texts",
+            },
+        ]
     }
 
     fn clock(&self) -> FakeClock {
@@ -358,6 +366,16 @@ impl ConformanceHarness for KwinHarness {
             geometry: driver.output_geometry().expect("output geometry"),
             native_rotation: None,
         }
+    }
+
+    fn listed_monitors(&self, connected: &[NativeMonitor]) -> Vec<(OutputInfo, OutputHandle)> {
+        let outputs = (1..)
+            .zip((0..).step_by(1920))
+            .zip(connected)
+            .map(|((id, x), monitor)| output(id, monitor.port, x))
+            .collect();
+        self.outputs_after(outputs);
+        listed_monitors(self.session().0)
     }
 
     // The script reports the work area under a 44-pixel bottom panel; KWin lets a frame cover it.

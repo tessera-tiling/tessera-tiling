@@ -24,6 +24,7 @@ use tessera_core::WorkspaceId;
 use tessera_core::observed::WindowMembership;
 
 use super::NativeFacts;
+use super::monitors::{NativeMonitor, listed_monitors};
 pub use super::rect;
 
 mod populated;
@@ -562,6 +563,28 @@ impl ReferenceInputs {
         }
     }
 
+    /// The reference platform reads the EDID of each monitor and keeps no other key.
+    pub fn listed_monitors(
+        &self,
+        connected: &[NativeMonitor],
+    ) -> Vec<(OutputInfo, tessera_backend::OutputHandle)> {
+        let mut snapshot = snapshot();
+        let output = snapshot.outputs.remove(0);
+        snapshot.outputs = (1..)
+            .zip(connected)
+            .map(|(id, monitor)| OutputInfo {
+                output: OutputId::new(id),
+                connector: Some(monitor.port.to_owned()),
+                identity: monitor
+                    .edid
+                    .as_deref()
+                    .and_then(tessera_backend::parse_edid),
+                ..output.clone()
+            })
+            .collect();
+        listed_monitors(&RemovableDriver::new(snapshot))
+    }
+
     pub fn tombstone_session(&self) -> super::conformance::TombstoneSession<'_> {
         super::conformance::TombstoneSession {
             session: &self.tombstone,
@@ -576,16 +599,20 @@ impl ReferenceInputs {
 }
 
 #[test]
-fn identity_is_independent_of_the_storage_key() {
-    let mut snap = snapshot();
-    let identity = tessera_backend::parse_edid(&super::monitors::edid("ABC", 1, 7)).unwrap();
-    snap.outputs[0].identity = Some(identity.clone());
-    let driver = RemovableDriver::new(snap);
-    assert_eq!(
-        driver.snapshot().unwrap().outputs[0].identity,
-        Some(identity)
-    );
-    assert!(driver.output_storage_key(STUB_OUTPUT).is_none());
+fn the_storage_key_follows_the_identity() {
+    let mut output = snapshot().outputs.remove(0);
+    let key = |output: &OutputInfo| {
+        let handle = tessera_backend::OutputHandle::of(output);
+        tessera_backend::output_storage_keys(&[(output, handle)])[0]
+            .key
+            .clone()
+    };
+    let without = key(&output);
+    output.identity = tessera_backend::parse_edid(&super::monitors::edid("DEL", 0xa0b1, 7));
+    assert_ne!(key(&output), without);
+    let with = key(&output);
+    output.connector = Some("another port".to_owned());
+    assert_eq!(key(&output), with);
 }
 #[test]
 fn elsewhere_never_includes_an_inventory_window() {

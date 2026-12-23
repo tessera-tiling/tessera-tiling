@@ -56,6 +56,9 @@ pub(super) fn model_check(
             let transition = harness.output_transition();
             contract::output_identity_violations(&transition.before, &transition.after)
         }
+        Check::MonitorKeys => contract::monitors::monitor_key_violations(|connected| {
+            harness.listed_monitors(connected)
+        }),
         Check::OutputRotation => {
             let transition = harness.output_transition();
             contract::rotation_violations(

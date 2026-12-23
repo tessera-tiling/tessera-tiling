@@ -93,6 +93,8 @@ pub struct ScriptOutput {
     pub height: u16,
     pub rotation: x11rb::protocol::randr::Rotation,
     pub primary: bool,
+    /// The bytes of the `EDID` property; `None`: the output has no such property.
+    pub edid: Option<Vec<u8>>,
 }
 
 /// The size `GetGeometry` answers, at the origin, for a window the window manager never moved.

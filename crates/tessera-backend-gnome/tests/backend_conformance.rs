@@ -15,8 +15,8 @@ use support::scripted_peer::ScriptedPeer;
 use tessera_backend::facets::WorkAreaSource;
 use tessera_backend::timing::BackendTimings;
 use tessera_backend::{
-    BackendError, BackendEvent, BackendSlug, CapabilityReport, OperationSet, OutputId,
-    SessionDriver, SupportProfile, TILING_REQUIRED, WindowId,
+    BackendError, BackendEvent, BackendSlug, CapabilityReport, OperationSet, OutputHandle,
+    OutputId, OutputInfo, SessionDriver, SupportProfile, TILING_REQUIRED, WindowId,
 };
 use tessera_backend_bridge::{WindowStateDto, WireParent, WireParentId, WireRect};
 use tessera_backend_gnome::adapter::GNOME_WAYLAND_SLUG;
@@ -29,10 +29,11 @@ use tessera_backend_gnome::session::GnomeSessionDriver;
 use tessera_backend_gnome::transport::{read_frame, write_frame};
 use tessera_backend_test_support::FakeClock;
 use tessera_backend_test_support::contract::conformance::{
-    ConformanceHarness, Fault, Injection, OpenedSession, OutputTransition, Population,
+    Check, ConformanceHarness, Fault, Injection, OpenedSession, OutputTransition, Population,
     ReservedEdge, Role, Scenario, TombstoneSession, Unsupported, Waiver, ordinary_window_facts,
     run,
 };
+use tessera_backend_test_support::contract::monitors::{NativeMonitor, listed_monitors};
 use tessera_backend_test_support::contract::{
     ContractFixture, ContractSubject, NativeFacts, chord,
 };
@@ -244,7 +245,11 @@ impl ConformanceHarness for GnomeHarness {
     }
 
     fn waivers(&self) -> Vec<Waiver> {
-        Vec::new()
+        vec![Waiver {
+            check: Check::MonitorKeys,
+            since: "2026-12-23",
+            reason: "the adapter reads no EDID: Mutter gives only texts",
+        }]
     }
 
     fn clock(&self) -> FakeClock {
@@ -286,6 +291,15 @@ impl ConformanceHarness for GnomeHarness {
             output: OutputId::from_stable_key("DP-1"),
             native_rotation: None,
         }
+    }
+
+    fn listed_monitors(&self, connected: &[NativeMonitor]) -> Vec<(OutputInfo, OutputHandle)> {
+        let outputs = (0..)
+            .step_by(1920)
+            .zip(connected)
+            .map(|(x, monitor)| output(monitor.port, x))
+            .collect();
+        listed_monitors(scripted_shell(outputs, one_window()).0)
     }
 
     // The Shell reports the work area under its 32-pixel top bar; Mutter lets a frame cover it.

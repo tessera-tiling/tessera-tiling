@@ -9,7 +9,8 @@ use tessera_backend::facets::{OutputEnumeration, WorkAreaSource};
 use tessera_backend::registry::{BackendError, BackendEvent, BackendFactory};
 use tessera_backend::timing::BackendTimings;
 use tessera_backend::{
-    BackendSlug, CapabilityReport, OutputId, SessionDriver, SupportProfile, WindowId,
+    BackendSlug, CapabilityReport, OutputHandle, OutputId, OutputInfo, SessionDriver,
+    SupportProfile, WindowId,
 };
 use tessera_backend_macos::client::{
     AxAttribute, AxClient, AxDisplaySnapshot, AxWindowSnapshot, AxWindowState, output_id_of,
@@ -19,10 +20,11 @@ use tessera_backend_macos::mock::{MockAxClient, ax_window};
 use tessera_backend_macos::{AxNotification, MacOsAxFactory, MacOsAxSession};
 use tessera_backend_test_support::FakeClock;
 use tessera_backend_test_support::contract::conformance::{
-    ConformanceHarness, Fault, Injection, OpenedSession, OutputTransition, Population,
+    Check, ConformanceHarness, Fault, Injection, OpenedSession, OutputTransition, Population,
     ReservedEdge, Role, Scenario, TombstoneSession, Unsupported, Waiver, ordinary_window_facts,
     run,
 };
+use tessera_backend_test_support::contract::monitors::{NativeMonitor, listed_monitors};
 use tessera_backend_test_support::contract::{
     ContractFixture, ContractSubject, NativeFacts, chord,
 };
@@ -190,7 +192,11 @@ impl ConformanceHarness for MacOsHarness {
     }
 
     fn waivers(&self) -> Vec<Waiver> {
-        Vec::new()
+        vec![Waiver {
+            check: Check::MonitorKeys,
+            since: "2026-12-23",
+            reason: "the adapter does not read the three EDID numbers of CoreGraphics",
+        }]
     }
 
     fn inject(&self, fault: Fault) -> Injection {
@@ -264,6 +270,16 @@ impl ConformanceHarness for MacOsHarness {
             geometry: before,
             native_rotation: Some(Rotation::Rotate90),
         }
+    }
+
+    fn listed_monitors(&self, connected: &[NativeMonitor]) -> Vec<(OutputInfo, OutputHandle)> {
+        let displays = (0..)
+            .step_by(1920)
+            .zip(DISPLAYS)
+            .zip(connected)
+            .map(|((x, uuid), _)| display(uuid, x, Rotation::Normal))
+            .collect();
+        listed_monitors(session_over(displays))
     }
 
     /// A display under the 25-point menu bar; macOS keeps windows out of it.

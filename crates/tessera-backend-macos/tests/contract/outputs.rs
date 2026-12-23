@@ -202,6 +202,31 @@ fn the_storage_key_is_the_display_uuid_and_the_old_display_id_key_is_a_legacy_al
     assert_eq!(session.output_storage_key(odd), None);
 }
 
+/// Equal displays share the localized name, so only the UUID and the display id may retire.
+#[test]
+fn the_handle_is_the_display_uuid_and_only_keys_of_one_display_retire() {
+    use tessera_backend::registry::SessionDriver;
+    const UUID: &str = "9AA1B2C3-0000-4000-8000-000000000001";
+    let frame = Rect::new(0, 0, 1512, 982).unwrap();
+    let known = display("Studio Display", frame, true, Some(UUID));
+    let no_uuid = display("odd", frame, false, None);
+    let (id, odd) = (known.output_id, no_uuid.output_id);
+    let client = Arc::new(MockAxClient::default());
+    client.set_displays(vec![known, no_uuid]);
+    let session = MacOsAxSession::new(client);
+    assert_eq!(
+        session.output_handle(id),
+        Some(tessera_backend::OutputHandle {
+            handle: UUID.into(),
+            retired_keys: vec![UUID.into(), format!("Display {}", id.raw())],
+            shared_keys: vec!["Studio Display".into()],
+        })
+    );
+    let handle = session.output_handle(odd).expect("a handle");
+    assert_eq!(handle.handle, "odd");
+    assert_eq!(handle.retired_keys, [format!("Display {}", odd.raw())]);
+}
+
 #[test]
 fn an_output_without_a_readable_work_area_has_no_work_area_and_is_read_again() {
     use tessera_backend::facets::OutputGeometry;

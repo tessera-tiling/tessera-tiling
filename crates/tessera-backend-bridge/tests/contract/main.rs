@@ -12,7 +12,8 @@ use tessera_backend::facets::{OutputEnumeration, WorkAreaSource};
 use tessera_backend::registry::{BackendError, BackendEvent, SessionDriver};
 use tessera_backend::timing::BackendTimings;
 use tessera_backend::{
-    BackendSlug, CapabilityReport, OperationSet, OutputId, SupportProfile, WindowId,
+    BackendSlug, CapabilityReport, OperationSet, OutputHandle, OutputId, OutputInfo,
+    SupportProfile, WindowId,
 };
 use tessera_backend_bridge::BridgeSessionDriver;
 use tessera_backend_test_support::FakeClock;
@@ -20,6 +21,8 @@ use tessera_backend_test_support::contract::conformance::{
     ConformanceHarness, Fault, Injection, OpenedSession, OutputTransition, ReservedEdge, Scenario,
     TombstoneSession, Unsupported, Waiver, ordinary_window_facts, run,
 };
+use tessera_backend_test_support::contract::fakes::ReferenceInputs;
+use tessera_backend_test_support::contract::monitors::{NativeMonitor, listed_monitors};
 use tessera_backend_test_support::contract::{ContractFixture, ContractSubject, chord};
 use tessera_core::WorkspaceId;
 use tessera_core::geometry::Rotation;
@@ -76,6 +79,14 @@ impl ConformanceHarness for BridgeHarness {
             geometry: driver,
             native_rotation: Some(Rotation::Normal),
         }
+    }
+
+    // The driver passes on the outputs of its compositor; each platform reads its own EDIDs.
+    fn listed_monitors(&self, connected: &[NativeMonitor]) -> Vec<(OutputInfo, OutputHandle)> {
+        let outputs = ReferenceInputs::new(true).listed_monitors(connected);
+        let compositor =
+            FakeCompositor::with_outputs(outputs.into_iter().map(|(output, _)| output).collect());
+        listed_monitors(&BridgeSessionDriver::new(compositor))
     }
 
     fn reserved_edge(&self) -> ReservedEdge<'_> {

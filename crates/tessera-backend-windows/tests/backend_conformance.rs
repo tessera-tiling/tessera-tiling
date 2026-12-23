@@ -9,8 +9,8 @@ use tessera_backend::facets::{OutputEnumeration, WorkAreaSource};
 use tessera_backend::registry::{BackendError, BackendEvent, BackendFactory};
 use tessera_backend::timing::BackendTimings;
 use tessera_backend::{
-    BackendSlug, CapabilityReport, OutputId, SessionDriver, SupportProfile, WindowId,
-    WindowSizeLimits,
+    BackendSlug, CapabilityReport, OutputHandle, OutputId, OutputInfo, SessionDriver,
+    SupportProfile, WindowId, WindowSizeLimits, parse_edid,
 };
 use tessera_backend_test_support::FakeClock;
 use tessera_backend_test_support::contract::conformance::{
@@ -18,6 +18,7 @@ use tessera_backend_test_support::contract::conformance::{
     ReservedEdge, Role, Scenario, TombstoneSession, Unsupported, Waiver, ordinary_window_facts,
     run,
 };
+use tessera_backend_test_support::contract::monitors::{NativeMonitor, listed_monitors};
 use tessera_backend_test_support::contract::{
     ContractFixture, ContractSubject, NativeFacts, chord,
 };
@@ -260,6 +261,22 @@ impl ConformanceHarness for WindowsHarness {
             geometry: first_boot,
             native_rotation: None,
         }
+    }
+
+    fn listed_monitors(&self, connected: &[NativeMonitor]) -> Vec<(OutputInfo, OutputHandle)> {
+        let monitors = (0..)
+            .zip(connected)
+            .map(|(at, native)| MonitorInfoRecord {
+                identity: native.edid.as_deref().and_then(parse_edid),
+                ..monitor(
+                    u64::from(at.cast_unsigned()) + 1,
+                    &format!(r"\\.\DISPLAY{}", at + 1),
+                    RawRect::new(at * 1920, 0, (at + 1) * 1920, 1080),
+                    at == 0,
+                )
+            })
+            .collect();
+        listed_monitors(session_with(monitors, FakeClock::new()).1)
     }
 
     /// A monitor over a 40-pixel taskbar at its bottom edge; Windows lets a frame cover it.
