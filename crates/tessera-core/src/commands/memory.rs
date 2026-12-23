@@ -93,17 +93,24 @@ pub fn workspace_layout_refusal(
     layout: LayoutId,
 ) -> Option<(OutputId, CoreError)> {
     let mut candidate = state.clone();
-    let effects = set_workspace_layout(&mut candidate, workspace, layout).ok()?;
-    refused_retile(&candidate, &effects)
+    let mut effects = set_workspace_layout(&mut candidate, workspace, layout).ok()?;
+    refused_retile(state, &candidate, &mut effects)
 }
 
-pub(super) fn refused_retile(state: &Session, effects: &[Effect]) -> Option<(OutputId, CoreError)> {
-    effects.iter().find_map(|effect| {
-        let Effect::Retile { output } = effect else {
-            return None;
-        };
-        Some((*output, require_room(state, *output).err()?))
-    })
+pub(super) fn refused_retile(
+    before: &Session,
+    after: &Session,
+    effects: &mut [Effect],
+) -> Option<(OutputId, CoreError)> {
+    for effect in effects {
+        if let Effect::Retile { output } = *effect {
+            match retile_after_change(before, after, output) {
+                Ok(next) => *effect = next,
+                Err(error) => return Some((output, error)),
+            }
+        }
+    }
+    None
 }
 
 /// Sets a workspace's layout: the shared one and, with a layout per output, the one of each

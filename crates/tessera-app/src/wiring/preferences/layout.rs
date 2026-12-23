@@ -107,7 +107,11 @@ fn dispatch_layout(session: &mut App, command: Command) -> Result<(), AppError> 
         if let Ok(effects) = session.run_command(&mut candidate, command.clone()) {
             for effect in effects {
                 if let Effect::Retile { output } = effect
-                    && let Err(error) = tessera_core::commands::require_room(&candidate, output)
+                    && let Err(error) = tessera_core::commands::retile_after_change(
+                        &session.state,
+                        &candidate,
+                        output,
+                    )
                 {
                     session.announce_windows_do_not_fit(output);
                     return Err(AppError::command(&error));
@@ -240,16 +244,19 @@ fn set_workspace_layout(
 fn stage_independent_layouts(session: &mut App, picked: Option<OutputId>) -> Result<(), AppError> {
     let switch = Command::SelectArrangement(ArrangementMode::IndependentPerOutput);
     session.admit(&switch)?;
+    let before = session.state.clone();
     tessera_core::apply_command(&mut session.state, switch)
         .map_err(|error| AppError::command(&error))?;
     session.restore_monitors_after(ArrangementMode::Shared)?;
     for output in session.state.tiled_outputs() {
         if Some(output) != picked {
-            if let Err(error) = tessera_core::commands::require_room(&session.state, output) {
-                session.announce_windows_do_not_fit(output);
-                return Err(AppError::command(&error));
-            }
-            session.effects.push(Effect::Retile { output });
+            let effect =
+                tessera_core::commands::retile_after_change(&before, &session.state, output)
+                    .map_err(|error| {
+                        session.announce_windows_do_not_fit(output);
+                        AppError::command(&error)
+                    })?;
+            session.effects.push(effect);
         }
     }
     session

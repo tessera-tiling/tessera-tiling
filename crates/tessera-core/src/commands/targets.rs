@@ -67,6 +67,24 @@ pub fn require_room(state: &Session, output: OutputId) -> Result<(), CoreError> 
     Ok(())
 }
 
+/// Keep the current frames when an output lacked room both before and after an edit.
+///
+/// # Errors
+/// Returns a new refusal or any other placement error.
+pub fn retile_after_change(
+    before: &Session,
+    after: &Session,
+    output: OutputId,
+) -> Result<Effect, CoreError> {
+    match require_room(after, output) {
+        Ok(()) => Ok(Effect::Retile { output }),
+        Err(CoreError::Layout(error)) if error.is_refusal() && !floors_fit(before, output) => {
+            Ok(Effect::KeepCrowded { output })
+        }
+        Err(error) => Err(error),
+    }
+}
+
 /// Outputs to retile after a size change. An already crowded output keeps its
 /// frames until a reduction makes enough room, even over several changes.
 ///
@@ -78,10 +96,11 @@ pub fn size_change_outputs(
 ) -> Result<Vec<OutputId>, (OutputId, CoreError)> {
     let mut outputs = Vec::new();
     for output in after.tiled_outputs() {
-        match require_room(after, output) {
-            Ok(()) => outputs.push(output),
-            Err(CoreError::Layout(error)) if error.is_refusal() && !floors_fit(before, output) => {}
-            Err(error) => return Err((output, error)),
+        if matches!(
+            retile_after_change(before, after, output).map_err(|error| (output, error))?,
+            Effect::Retile { .. }
+        ) {
+            outputs.push(output);
         }
     }
     Ok(outputs)
