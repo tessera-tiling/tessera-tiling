@@ -13,7 +13,7 @@ use windows_reactor::test::inspection::{Element, canvas};
 
 #[path = "../../tests/common/mod.rs"]
 mod common;
-use common::uia::{bring_to_foreground, invoke_named, process_window, wait_until, with_uia};
+use common::uia::{bring_to_foreground, invoke_button, process_window, wait_until, with_uia};
 
 const WAIT: Duration = Duration::from_secs(15);
 static REQUEST: Mutex<Option<std::sync::mpsc::Sender<Value>>> = Mutex::new(None);
@@ -171,7 +171,7 @@ fn shortcuts_panel_reads_winui_elements() {
         .iter()
         .find(|c| c["edit"] == true)
         .unwrap();
-    assert!(invoke_named(window, action["text"].as_str().unwrap()));
+    assert!(invoke_button(window, action["text"].as_str().unwrap()));
     let change = terminal(&mut guide);
     wait_until(WAIT, || process_window().is_none().then_some(())).unwrap();
     let mut second = Guide::new();
