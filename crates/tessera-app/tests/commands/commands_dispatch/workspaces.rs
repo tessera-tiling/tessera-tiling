@@ -1252,6 +1252,15 @@ fn refused_direction_to_empty_c_keeps_b_selected() {
     use tessera_core::commands::CardinalDirection;
 
     let mut fx = selected_minimized_monitor();
+    let handled = press(&mut fx, ShortcutAction::FocusRight);
+    handled.result.unwrap();
+    let shown: Vec<&str> = handled.feedback.iter().map(|n| n.text.as_str()).collect();
+    assert_eq!(shown, ["that monitor has no window to focus"]);
+    assert_eq!(
+        fx.session.state().focused_output(),
+        Some(output_id(&fx.session, "B"))
+    );
+
     let error = fx
         .handle(Input::Command(Command::FocusCardinal(
             CardinalDirection::Right,
