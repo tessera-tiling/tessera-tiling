@@ -60,6 +60,88 @@ fn patch(target: &mut Value, fields: &Value, path: &str) -> Result<(), ProfileEr
     Ok(())
 }
 
+/// A field that no profile has.
+#[derive(Clone, Debug, PartialEq)]
+pub struct UnknownField {
+    /// The names of the maps that hold it, then its own.
+    pub path: Vec<String>,
+    pub value: Value,
+}
+
+impl UnknownField {
+    /// The field inside the maps that hold it, in the file format.
+    #[must_use]
+    pub fn yaml(&self) -> String {
+        let field = self.path.iter().rev().fold(
+            self.value.clone(),
+            |inner, name| serde_json::json!({ (name.as_str()): inner }),
+        );
+        profile_yaml(&field)
+    }
+}
+
+/// Takes the fields that keep `entry` from being a profile out of it. An entry with one of them is
+/// never in force, and the page cannot show it, so a saved entry must not hold it: the store writes
+/// it as a comment.
+#[must_use]
+pub fn take_unknown(entry: &mut Value) -> Vec<UnknownField> {
+    const MAPS: [(&[&str], &[&str]); 4] = [
+        (&[], &["name", "priority", "when", "set"]),
+        (&["when"], &["outputs", "time", "focused-app", "network"]),
+        (
+            &["when", "outputs"],
+            &[
+                "connected-all",
+                "connected-any",
+                "count-at-least",
+                "count-at-most",
+            ],
+        ),
+        (&["when", "network"], &["ssid", "interface"]),
+    ];
+    let mut taken = Vec::new();
+    let mut keep = |path: &[&str], known: &dyn Fn(&str) -> bool| {
+        let map = path.iter().try_fold(&mut *entry, |v, key| v.get_mut(*key));
+        if let Some(map) = map.and_then(Value::as_object_mut) {
+            map.retain(|key, value| {
+                let keeps = known(key);
+                if !keeps {
+                    let above = path.iter().copied();
+                    taken.push(UnknownField {
+                        path: above.chain([key.as_str()]).map(str::to_owned).collect(),
+                        value: value.take(),
+                    });
+                }
+                keeps
+            });
+        }
+    };
+    for (path, known) in MAPS {
+        keep(path, &|key| known.contains(&key));
+    }
+    keep(&["set"], &|key| OverlayKey::parse(key).is_ok());
+    if !taken.is_empty() {
+        drop_empty(entry, &["when", "outputs"]);
+        drop_empty(entry, &["when", "network"]);
+        drop_empty(entry, &["when"]);
+        drop_empty(entry, &["set"]);
+    }
+    taken
+}
+
+/// Removes the map at `path` when it holds nothing.
+fn drop_empty(entry: &mut Value, path: &[&str]) {
+    let Some((last, above)) = path.split_last() else {
+        return;
+    };
+    if let Some(map) = above.iter().try_fold(entry, |v, key| v.get_mut(*key))
+        && map[*last].as_object().is_some_and(Map::is_empty)
+        && let Some(map) = map.as_object_mut()
+    {
+        map.remove(*last);
+    }
+}
+
 impl AppConfig {
     /// Source entries, including those skipped by the follower.
     #[must_use]
@@ -103,7 +185,7 @@ impl AppConfig {
         if self
             .extra
             .get(PROFILES_KEY)
-            .is_some_and(|v| !matches!(v, RawValue::Sequence(_)))
+            .is_some_and(|v| !matches!(v, RawValue::Sequence(_) | RawValue::Null))
         {
             return Err(invalid());
         }
@@ -133,6 +215,7 @@ impl AppConfig {
                 }
                 let entry = entries.get_mut(i).ok_or_else(invalid)?;
                 patch(entry, fields, "")?;
+                let _ = take_unknown(entry);
                 if !order.contains(&i) {
                     entry["priority"] = 0.into();
                     if index.is_none() {
