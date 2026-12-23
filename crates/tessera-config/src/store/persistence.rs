@@ -459,10 +459,12 @@ fn write_atomically(
     // The last point before the target changes: everything slow (write,
     // fsync, mode) is done, so the recheck sits as close to the rename as the
     // filesystem API allows. A refusal drops `temp`, which removes it.
-    verify_unchanged().map_err(WriteFailure::BeforeReplace)?;
-
-    temp.persist(path)
-        .map_err(|error| before(path, error.error))?;
+    crate::replace::replace_checked(
+        temp,
+        path,
+        &|| verify_unchanged().map_err(WriteFailure::BeforeReplace),
+        |source| before(path, source),
+    )?;
 
     // The rename lives in the directory: until the directory is flushed, a
     // crash can bring back the old file, or none at all for a new one. The

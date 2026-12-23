@@ -230,12 +230,10 @@ pub(crate) fn write_raw(path: &Path, raw: &Value, replace: bool) -> Result<(), S
     let mut temp = tempfile::NamedTempFile::new_in(parent).map_err(failed)?;
     temp.write_all(&bytes).map_err(failed)?;
     temp.as_file().sync_all().map_err(failed)?;
-    let persisted = if replace {
-        temp.persist(path)
-    } else {
-        temp.persist_noclobber(path)
-    };
-    match persisted {
+    if replace {
+        return crate::replace_file(temp, path).map_err(failed);
+    }
+    match temp.persist_noclobber(path) {
         Ok(_) => Ok(()),
         Err(error) if error.error.kind() == std::io::ErrorKind::AlreadyExists => {
             Err(SessionFileError::Exists(path.to_owned()))
