@@ -262,13 +262,27 @@ pub(crate) fn write_raw(path: &Path, raw: &Value, replace: bool) -> Result<(), S
 }
 
 /// Gives the finished `temp` the name `path` with `publish`, only if nothing has that name.
+///
+/// Some file systems have neither an exclusive rename nor hard links, and each system reports
+/// that with another error. After any refusal but a taken name, the file is created under its
+/// own name, which also fails when the name is taken; dropping it before `keep` removes it.
 fn publish_new(
     temp: NamedTempFile,
     path: &Path,
     bytes: &[u8],
     publish: impl FnOnce(NamedTempFile) -> io::Result<()>,
 ) -> io::Result<()> {
-    publish(temp)
+    match publish(temp) {
+        Err(error) if error.kind() != io::ErrorKind::AlreadyExists => {}
+        published => return published,
+    }
+    let mut file = tempfile::Builder::new()
+        .prefix(path.file_name().unwrap_or_default())
+        .rand_bytes(0)
+        .tempfile_in(path.parent().unwrap_or(Path::new(".")))?;
+    file.write_all(bytes)?;
+    file.as_file().sync_all()?;
+    file.keep().map(drop).map_err(|refused| refused.error)
 }
 
 pub(crate) fn io_error(path: &Path, source: std::io::Error) -> SessionFileError {
