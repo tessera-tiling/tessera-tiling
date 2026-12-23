@@ -6,7 +6,9 @@
 use std::path::Path;
 
 use crate::extensions::Feature;
-use tessera_backend::{BackendOperation, InspectionRequest, InspectionScope, TitleVisibility};
+use tessera_backend::{
+    BackendError, BackendOperation, InspectionRequest, InspectionScope, TitleVisibility,
+};
 use tessera_config::{self as session_files, SessionFileError};
 use tessera_core::observed::WindowTitle;
 use tessera_core::rules::WindowRuleSet;
@@ -55,6 +57,19 @@ struct ActiveRestore {
 }
 
 impl App {
+    /// Refuses while no output is known: the desktop was not read yet, so a window that is
+    /// missing from the state may still be open.
+    fn require_inventory(&self) -> Result<(), AppError> {
+        if self.state.outputs.is_empty() {
+            return Err(AppError::backend_operation_with_detail(
+                &BackendError::NoInventory,
+                self.localizer
+                    .text(tessera_i18n::ids::UI_WELCOME_CONNECTING),
+            ));
+        }
+        Ok(())
+    }
+
     /// Saves the current session as `name` in `dir`; an existing session is replaced
     /// only with `replace`.
     pub fn save_window_session(
@@ -65,6 +80,7 @@ impl App {
         saved_at_unix: u64,
     ) -> Result<(), AppError> {
         self.require(Feature::WINDOW_SESSIONS)?;
+        self.require_inventory()?;
         if !replace && session_files::session_path(dir, &name).exists() {
             return Err(session_error(SessionFileError::Exists(dir.into()), &name));
         }
@@ -129,6 +145,7 @@ impl App {
         launcher: &dyn Launcher,
         launch: bool,
     ) -> Result<(), AppError> {
+        self.require_inventory()?;
         if self.window_sessions.active.is_some() {
             return Err(AppError::new(tessera_i18n::ids::ERROR_SESSION_BUSY));
         }
