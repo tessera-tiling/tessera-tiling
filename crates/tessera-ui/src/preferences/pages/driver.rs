@@ -113,6 +113,16 @@ pub trait PreferencesPage {
     /// Refreshes the page from the latest confirmed model/snapshot.
     fn session_changed(&mut self) -> Vec<PageEffect>;
 
+    /// Whether the existing follow tick has new data to present.
+    fn follow_due(&self) -> bool {
+        true
+    }
+
+    /// A deferred focus request caused by this window's own edit.
+    fn session_focus(&mut self) -> Option<NodeId> {
+        None
+    }
+
     /// Retexts this page in place. Returns `false` when the controller must rebuild it.
     fn retext(&mut self, _localizer: &Rc<Localizer>) -> bool {
         false

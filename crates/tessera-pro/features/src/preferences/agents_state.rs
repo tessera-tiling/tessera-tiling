@@ -45,6 +45,8 @@ pub struct AgentsPageState {
     removed: std::collections::BTreeSet<String>,
     refused: bool,
     history: bool,
+    requested_undo: bool,
+    refresh_at: Option<std::time::Instant>,
     /// The connection sheet, including its current selection.
     sheet: agents::connect::Sheet,
     /// Whether an integration change runs, so the buttons of its group are off.
@@ -87,6 +89,8 @@ impl AgentsPageState {
             removed: Default::default(),
             refused: false,
             history: false,
+            requested_undo: false,
+            refresh_at: None,
             sheet: agents::connect::Sheet::default(),
             running: false,
             outcome: None,
@@ -126,6 +130,7 @@ impl AgentsPageState {
     fn apply_snapshot(&mut self, now: PreferencesModel) {
         self.unsaved.follow(&self.saved, &now);
         if self.model.general.agent_undo != now.general.agent_undo
+            && std::mem::take(&mut self.requested_undo)
             && matches!(
                 now.general.agent_undo,
                 tessera_core::mcp::activity::AgentUndo::Undone(_)
@@ -146,6 +151,8 @@ impl AgentsPageState {
     }
 
     fn rebuild(&mut self) -> Result<(), RowsError> {
+        self.refresh_at =
+            agents::activity::deadline(&self.model, self.history, std::time::Instant::now());
         let localizer = self.model.localizer();
         if self.sheet.tree.is_some() {
             if self.history {
@@ -190,6 +197,8 @@ impl AgentsPageState {
         self.sheet.close(&self.parent);
         if self.history {
             self.history = false;
+            self.refresh_at =
+                agents::activity::deadline(&self.model, false, std::time::Instant::now());
             self.sheet.focus = Some(agents::activity::button(&self.parent));
         }
         vec![PageEffect::Realize, PageEffect::CloseDialog]
@@ -207,7 +216,8 @@ impl AgentsPageState {
         if let Some(effects) = self.integration_input(node) {
             return Some(effects);
         }
-        if *node == agents::undo_id(&self.parent) {
+        if *node == agents::undo_id(&self.parent) && self.tree.get(node).is_some() {
+            self.requested_undo = true;
             return Some(self.send(PreferencesChange::UndoLastAgentAction, None, Some(node)));
         }
         let target = self.tree.get(node)?;
@@ -354,6 +364,9 @@ impl AgentsPageState {
         if matches!(change, PreferencesChange::SetMcpPermissions { .. }) && outcome.is_err() {
             self.removed.clear();
         }
+        if outcome.is_err() && matches!(change, PreferencesChange::UndoLastAgentAction) {
+            self.requested_undo = false;
+        }
         let mut revert = None;
         if let Some(node) = node {
             self.unsaved.answered(node, change, outcome);
@@ -451,6 +464,8 @@ impl PreferencesPage for AgentsPageState {
             && self.tree.get(node).is_some()
         {
             self.history = true;
+            self.refresh_at =
+                agents::activity::deadline(&self.model, true, std::time::Instant::now());
             self.sheet.tree = Some(agents::activity::sheet(&self.model));
             self.sheet.focus = self.sheet.tree.as_ref().and_then(|tree| {
                 tree.nodes()
@@ -502,6 +517,23 @@ impl PreferencesPage for AgentsPageState {
     fn dialog(&self) -> Option<&Tree> {
         self.sheet.tree.as_ref()
     }
+    fn session_focus(&mut self) -> Option<NodeId> {
+        if self
+            .sheet
+            .focus
+            .as_ref()
+            .is_some_and(|id| *id == agents::activity::undone(&self.parent))
+        {
+            self.sheet.focus.take()
+        } else {
+            None
+        }
+    }
+    fn follow_due(&self) -> bool {
+        self.refresh_at
+            .is_some_and(|at| at <= std::time::Instant::now())
+            || (self.snapshot)() != self.saved
+    }
     fn focus_return(&self) -> Option<NodeId> {
         self.sheet.focus.clone()
     }
@@ -529,7 +561,11 @@ impl PreferencesPage for AgentsPageState {
     /// running behind the integration strip is kept as it is.
     fn session_changed(&mut self) -> Vec<PageEffect> {
         let now = (self.snapshot)();
-        if now == self.saved {
+        if now == self.saved
+            && !self
+                .refresh_at
+                .is_some_and(|at| at <= std::time::Instant::now())
+        {
             return Vec::new();
         }
         self.sheet.focus = None;

@@ -179,3 +179,50 @@ pub(crate) fn sheet(model: &PreferencesModel) -> Tree {
     ))
     .expect("unique call numbers")
 }
+
+pub(crate) fn deadline(
+    model: &PreferencesModel,
+    history: bool,
+    now: std::time::Instant,
+) -> Option<std::time::Instant> {
+    let g = &model.general;
+    let log = &g.agent_activity;
+    let away = log
+        .agents
+        .iter()
+        .filter(|a| !a.connected && g.mcp_listener == McpListenerState::Running)
+        .map(|a| a.seen);
+    let actions = log
+        .actions
+        .iter()
+        .filter(|a| history || g.agent_undo == AgentUndo::Ready(Some(a.number)))
+        .map(|a| a.at);
+    away.chain(actions)
+        .map(|at| {
+            at + std::time::Duration::from_secs(
+                (now.saturating_duration_since(at).as_secs() / 60 + 1) * 60,
+            )
+        })
+        .min()
+}
+
+#[test]
+fn agents_next_visible_minute() {
+    use std::time::{Duration, Instant};
+    let now = Instant::now();
+    let mut m = PreferencesModel::new(&Localizer::with_locale("en"));
+    m.general.agent_activity.actions.push(Action {
+        agent: String::new(),
+        number: 1,
+        permission: "list_windows",
+        at: now,
+        result: ActionResult::Done,
+    });
+    assert_eq!(deadline(&m, false, now), None);
+    assert_eq!(deadline(&m, true, now), Some(now + Duration::from_secs(60)));
+    m.general.agent_undo = AgentUndo::Ready(Some(1));
+    assert_eq!(
+        deadline(&m, false, now + Duration::from_secs(60)),
+        Some(now + Duration::from_secs(120))
+    );
+}

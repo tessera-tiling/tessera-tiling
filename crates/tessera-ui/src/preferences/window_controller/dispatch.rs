@@ -202,15 +202,12 @@ impl WindowController {
                     {
                         self.invalidate_folder_choice();
                     }
-                    if effects.is_empty()
-                        && self.page.as_ref().is_some_and(|page| {
-                            page.follows() == crate::preferences::pages::driver::Follow::Listener
-                        })
-                    {
-                        return;
-                    }
                     self.run(effects, host);
                     host.apply(WindowCommand::Render);
+                    if let Some(node) = self.page.as_mut().and_then(|p| p.session_focus()) {
+                        self.focus = Some(node.clone());
+                        host.apply(WindowCommand::Focus(node));
+                    }
                 }
             }
             WindowInput::LanguageChanged(localizer) => {

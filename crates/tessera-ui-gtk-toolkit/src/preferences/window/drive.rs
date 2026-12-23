@@ -333,7 +333,13 @@ impl App {
                     general.agent_revision,
                 );
                 let previous = self.listener.replace(now);
-                if previous != now {
+                if previous != now
+                    || self
+                        .controller
+                        .borrow()
+                        .page()
+                        .is_some_and(|p| p.follow_due())
+                {
                     if previous.0 != now.0
                         && let Some(id) = now.0.status_message_id()
                         && let Some(window) = ui.window()
