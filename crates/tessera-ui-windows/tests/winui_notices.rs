@@ -252,8 +252,9 @@ fn painted_notice_icons(choice: tessera_ui::color_scheme::SchemeChoice) {
     ];
     let trees = cases.map(|(key, level)| {
         let id = NodeId::root(Surface::Preferences).keyed("banner", key);
-        let group = TreeNode::new(id.child("text"), NodeKind::Group).with_child(
-            TreeNode::new(id.child("line"), NodeKind::Note).with_text(TextRef::verbatim(key)),
+        let text = id.child("text");
+        let group = TreeNode::new(text.clone(), NodeKind::Group).with_child(
+            TreeNode::new(text.child("line"), NodeKind::Note).with_text(TextRef::verbatim(key)),
         );
         Tree::new(
             TreeNode::new(id, NodeKind::Banner)
