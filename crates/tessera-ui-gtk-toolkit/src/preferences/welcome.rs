@@ -38,10 +38,13 @@ fn parts(mut root: tessera_ui::toolkit::component::TreeNode) -> (Tree, Tree) {
     )
 }
 
+/// The window and what draws its parts.
+type Open = (gtk4::ApplicationWindow, Vec<Box<dyn TreeRealizer>>);
+
 pub(super) struct Host {
     install: RefCell<welcome::Install>,
     app: gtk4::Application,
-    open: RefCell<Option<(gtk4::ApplicationWindow, Vec<Box<dyn TreeRealizer>>)>>,
+    open: RefCell<Option<Open>>,
 }
 impl Host {
     pub(super) fn new(app: &gtk4::Application) -> Self {
