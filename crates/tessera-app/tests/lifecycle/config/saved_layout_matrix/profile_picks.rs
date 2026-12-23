@@ -250,7 +250,7 @@ fn spiral_only_in_the_session(
     (fx, a)
 }
 
-fn follow_profiles_at(fx: &mut Fixture, hour: u8) -> std::sync::Arc<FakeWallClock> {
+pub(super) fn follow_profiles_at(fx: &mut Fixture, hour: u8) -> std::sync::Arc<FakeWallClock> {
     let wall = std::sync::Arc::new(FakeWallClock::default());
     wall.set(at(hour));
     fx.session

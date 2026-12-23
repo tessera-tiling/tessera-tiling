@@ -57,8 +57,8 @@ pub use presets::{LayoutPreset, PresetStore};
 pub use scope::{ResolvedScope, TargetOutputPolicy};
 pub(crate) use slots::LayoutSlot;
 pub use slots::{
-    Area, LayoutAddress, LayoutChoice, LayoutMemory, OutputLayout, PreviousLayouts,
-    RememberedLayout, SlotLayout, WorkspaceLayouts,
+    Area, ChosenOverProfile, LayoutAddress, LayoutChoice, LayoutMemory, OutputLayout,
+    PreviousLayouts, RememberedLayout, SlotLayout, WorkspaceLayouts,
 };
 
 pub use crate::workspace::{WorkspaceRef, WorkspaceScope};
@@ -111,6 +111,9 @@ pub struct Session {
     pub intent: SessionIntent,
     /// Layout selection, custom choice, and options keyed by policy-derived [`LayoutSlot`].
     pub(crate) layouts: BTreeMap<LayoutSlot, SlotLayout>,
+    /// What a profile shows on single outputs while all share one layout, over the entry of the
+    /// user on every workspace. One that the user chose over stays here until the profile switches.
+    pub(crate) profile_covers: BTreeMap<OutputId, SlotLayout>,
     /// Per-`(WorkspaceId, OutputId)` area arena: rank, weights, BSP tree, focus history.
     pub areas: BTreeMap<(WorkspaceId, OutputId), Area>,
     /// Global remembered layout options used while `layout_memory` is `Global`.
@@ -156,6 +159,7 @@ impl Default for Session {
             count_known: false,
             intent: SessionIntent::default(),
             layouts: BTreeMap::new(),
+            profile_covers: BTreeMap::new(),
             outputs_on_every_workspace: Vec::new(),
             areas: BTreeMap::new(),
             global_remembered_layouts: Vec::new(),
