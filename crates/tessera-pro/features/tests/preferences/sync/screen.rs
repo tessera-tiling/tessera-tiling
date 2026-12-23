@@ -165,3 +165,73 @@ fn cycle_names_use_the_locale_and_discovered_scripts_on_both_sides() {
         in_order(&words(&model), &expected);
     }
 }
+
+#[test]
+fn a_missing_folder_offers_retry_before_the_path_and_pauses_sync_now() {
+    let data = SyncPaneModel {
+        unreachable: true,
+        conflicts: vec![],
+        ..pro_with_conflict()
+    };
+    in_order(
+        &words(&model(data.clone())),
+        &[
+            "Tessera cannot find the folder",
+            "Your settings still apply here. What you change goes to the folder when it returns.",
+            "Look again",
+            "Folder",
+            "Out of reach",
+            "Change folder…",
+            "Turn off",
+            "Computers",
+            "This computer · Waiting for the folder",
+        ],
+    );
+    let mut page = super::state(data);
+    let id = page.page_id();
+    assert!(!page.tree().get(&sync::now_id(&id)).unwrap().enabled);
+    let retry = id.keyed("banner", "missing").child("action");
+    assert!(page.tree().get(&retry).unwrap().enabled);
+    assert_eq!(
+        page.handle_event(&retry, super::Edit::Press),
+        Some(vec![super::SyncEffect::Change(super::change(
+            super::SyncChange::Now
+        ))])
+    );
+}
+
+#[test]
+fn a_first_computer_shows_instructions_after_its_name() {
+    let data = SyncPaneModel {
+        machines: vec![],
+        conflicts: vec![],
+        ..pro_with_conflict()
+    };
+    in_order(
+        &words(&model(data)),
+        &[
+            "Computers",
+            "laptop",
+            "This computer · Up to date",
+            "No other computer yet",
+            "On the other computer, also with Tessera Pro, choose this same folder.",
+            "Goes to every computer",
+        ],
+    );
+}
+
+#[test]
+fn a_malformed_cycle_has_a_readable_fallback_and_reports_hidden_characters() {
+    let mut data = pro_with_conflict();
+    data.conflicts[0].key = "layouts".into();
+    data.conflicts[0].local = Some(serde_json::json!([]));
+    data.conflicts[0].remote = Some(serde_json::json!([null, "ne\u{202e}w"]));
+    in_order(
+        &words(&model(data)),
+        &[
+            "Here: No layouts",
+            "desktop: Unknown layout, Unknown layout (new)",
+            "Characters that cannot be shown were left out here. The saved value keeps them.",
+        ],
+    );
+}
