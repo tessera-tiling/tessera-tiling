@@ -168,6 +168,12 @@ pub trait SessionDriver {
         true
     }
 
+    /// Whether this adapter reports user drags of a window edge as
+    /// `BackendEvent::WindowResizedByMouse` in a tiling session.
+    fn reports_mouse_resize(&self) -> bool {
+        false
+    }
+
     /// Whether the system tiles a window by itself after a drag.
     ///
     /// The adapter reports the drop at the release either way; `true` tells

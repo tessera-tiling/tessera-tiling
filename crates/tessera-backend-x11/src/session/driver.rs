@@ -40,6 +40,10 @@ pub(crate) const fn xfwm4_operations() -> OperationSet {
 }
 
 impl SessionDriver for Xfwm4Session {
+    fn reports_mouse_resize(&self) -> bool {
+        true
+    }
+
     fn application_name_provider(&self) -> Option<&dyn tessera_backend::facets::ApplicationName> {
         Some(self)
     }

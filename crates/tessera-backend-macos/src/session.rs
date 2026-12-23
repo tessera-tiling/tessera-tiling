@@ -455,6 +455,10 @@ impl<C: AxClient> SessionDriver for MacOsAxSession<C> {
         .map(tessera_backend::WakePipe::wake_fd)
     }
 
+    fn reports_mouse_resize(&self) -> bool {
+        true
+    }
+
     fn native_drag_tiling(&self) -> bool {
         self.client.native_drag_tiling_enabled()
     }
