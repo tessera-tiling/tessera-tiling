@@ -219,7 +219,7 @@ fn gtk_section_labels_are_localized_and_differ_across_locales() {
 
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
-fn gtk_layout_preview_exposes_img_role() {
+fn gtk_layout_preview_beside_its_name_is_decoration() {
     gtk4::test_synced(|| {
         let (_app, window) = open_preferences("preview-role", "en");
         let layouts_page = section_page(&window, "layouts");
@@ -236,8 +236,8 @@ fn gtk_layout_preview_exposes_img_role() {
         let preview = preview_area.expect("the Layouts tab builds its preview drawing area");
         assert_eq!(
             preview.accessible_role(),
-            gtk4::AccessibleRole::Img,
-            "the layout preview must expose AccessibleRole::Img"
+            gtk4::AccessibleRole::Presentation,
+            "the name of the layout stands beside its picture"
         );
         window.close();
         settle();

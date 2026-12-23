@@ -469,8 +469,9 @@ fn the_layout_preview_is_decorative_and_hidden_from_assistive_technology() {
                 assert!(has_label_property(diagram), "an illustration has a name");
             }
             for preview in previews {
-                assert!(
-                    support::accessible_hidden_is(&preview, true),
+                assert_eq!(
+                    preview.accessible_role(),
+                    gtk4::AccessibleRole::Presentation,
                     "the {style} layout preview is hidden from assistive technology"
                 );
             }
