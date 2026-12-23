@@ -360,11 +360,17 @@ crate::support::qt_tests! {
             let data = tempfile::tempdir().expect("a data folder");
             let schemes = data.path().join("color-schemes");
             std::fs::create_dir(&schemes).expect("a folder for the schemes");
-            std::fs::write(
-                schemes.join("BreezeDark.colors"),
-                "[Colors:Window]\nBackgroundNormal=32,35,38\nForegroundNormal=252,252,252\nForegroundLink=29,153,243\n",
-            )
-            .expect("a dark scheme");
+            for (file, roles) in [
+                ("BreezeDark", ["32,35,38", "252,252,252", "29,153,243"]),
+                ("BreezeLight", ["239,240,241", "35,38,41", "41,128,185"]),
+            ] {
+                let [face, ink, link] = roles;
+                std::fs::write(
+                    schemes.join(format!("{file}.colors")),
+                    format!("[Colors:Window]\nBackgroundNormal={face}\nForegroundNormal={ink}\nForegroundLink={link}\n"),
+                )
+                .expect("a scheme");
+            }
             let system = std::env::var_os("XDG_DATA_DIRS").unwrap_or("/usr/local/share:/usr/share".into());
             let dirs = std::env::join_paths(
                 std::iter::once(data.path().to_owned()).chain(std::env::split_paths(&system)),
@@ -376,10 +382,14 @@ crate::support::qt_tests! {
             return;
         }
         let _window = open_on_mouse();
-        assert_eq!(
-            shim::scheme_on_desktop(SchemeChoice::Dark, (0xef_f0_f1, 0x23_26_29), false),
-            [0x20_23_26, 0xfc_fc_fc, 0x1d_99_f3]
-        );
+        let dark = [0x20_23_26, 0xfc_fc_fc, 0x1d_99_f3];
+        let light = [0xef_f0_f1, 0x23_26_29, 0x29_80_b9];
+        for (choice, [face, ink, _], chosen) in [
+            (SchemeChoice::Dark, light, dark),
+            (SchemeChoice::Light, dark, light),
+        ] {
+            assert_eq!(shim::scheme_on_desktop(choice, (face, ink), false), chosen, "{choice:?}");
+        }
         // Kirigami reads its colours from the file that Tessera publishes.
         let since = std::time::SystemTime::now();
         tessera_ui::plugin::notify_accent(Some([0xc2, 0x41, 0x0f]));
