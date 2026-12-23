@@ -36,6 +36,7 @@ use super::factory::AppKitFactory;
 use super::helpers::tinted;
 use super::native::Built;
 use super::peer::AppKitPeer;
+use crate::preferences::pages::shortcuts::recorder_press;
 use crate::preferences::widgets::stack;
 use crate::preferences::widgets::{self};
 use tessera_ui_tables::macos::font_size;
@@ -149,10 +150,12 @@ define_class!(
             path.stroke();
         }
 
-        // Pressing the button records nothing: the row draws what its node declares, and the
-        // recording starts on the sheet its "Change" button opens.
         #[unsafe(method(record:))]
-        fn record(&self, _sender: &AnyObject) {}
+        fn record(&self, _sender: &AnyObject) {
+            if let Some(input) = recorder_press(&self.ivars().id) {
+                self.report(input);
+            }
+        }
 
         // Command chords reach the views before the menu bar and the key view loop.
         #[unsafe(method(performKeyEquivalent:))]

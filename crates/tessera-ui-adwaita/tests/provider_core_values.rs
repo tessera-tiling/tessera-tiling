@@ -242,10 +242,10 @@ fn the_recorder_follows_the_core_chord_grammar() {
         }
         let app =
             tessera_ui_linux_test_support::gtk::application("app.tesseratiling.test.adw_behavior");
-        assert_recorder_follows_core(&mut LiveRecorder::new(
-            tessera_ui_linux_test_support::adwaita::adwaita_look(),
-            &app,
-        ));
+        let mut recorder =
+            LiveRecorder::new(tessera_ui_linux_test_support::adwaita::adwaita_look(), &app);
+        recorder.contributed_row();
+        assert_recorder_follows_core(&mut recorder);
     });
 }
 
