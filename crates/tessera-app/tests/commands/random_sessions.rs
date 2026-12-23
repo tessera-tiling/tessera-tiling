@@ -205,7 +205,7 @@ fn cancelling_main_count_restores_the_original_tiles_before_and_after_restart() 
         let live = fx.session.state().effective(Some(a));
         let (config, _) = tessera_config::load_config(&fx.config).unwrap();
         let entries = config.output_layout_entries();
-        let saved = &entries["A"];
+        let saved = &entries["port-a"];
         assert_eq!(live.layout(), LayoutId::Tall);
         assert_eq!(live.options.main_pane_count, count);
         assert_eq!(saved.layout, live.layout());
