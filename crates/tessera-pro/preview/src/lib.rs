@@ -56,6 +56,7 @@ fn with_reference(reference: fn(&mut PreferencesModel)) -> PreviewExtension {
 
 /// The licensed state and the prototype's sample rows of the Pro pages.
 pub fn reference(model: &mut PreferencesModel) {
+    model.program_license = tessera_pro::PROGRAM_LICENSE;
     preferences::set_access(
         model,
         &FeatureAccess::offered(ProStatus::Licensed {
@@ -126,6 +127,7 @@ pub fn reference(model: &mut PreferencesModel) {
 
 /// Activate before a key is entered.
 fn reference_free(model: &mut PreferencesModel) {
+    model.program_license = tessera_pro::PROGRAM_LICENSE;
     for section in [
         sync::SECTION,
         profiles::SECTION,

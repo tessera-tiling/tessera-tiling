@@ -73,6 +73,7 @@ cli-license-mismatch = 警告：此命令读取 { $path }，发现 Tessera Pro {
        *[free] 未激活
     }，与正在运行的 Tessera 不一致。两者可能使用了不同的状态文件夹。
 # Pro page.
+ui-pro-about-license-summary = 本程序受《Tessera 最终用户许可协议》约束。其核心是自由软件，遵循 GNU 通用公共许可证第 3 版或更高版本。第三方组件保留各自的许可证。本软件按“原样”提供，不提供任何形式的担保。
 ui-pro-heading = Tessera Pro
 ui-pro-description = 个人许可证。一次付费，无需订阅。
 ui-pro-features-heading = Pro 解锁的功能

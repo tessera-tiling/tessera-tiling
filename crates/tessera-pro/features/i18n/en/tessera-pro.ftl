@@ -76,6 +76,7 @@ cli-license-mismatch = Warning: this command reads { $path } and finds Tessera P
        *[free] not active
     }, unlike the running Tessera. The two may use different state folders.
 # Pro page.
+ui-pro-about-license-summary = This program is under the Tessera End User License Agreement. Its core is free software under the GNU General Public License, version 3 or later. Third-party components keep their own licenses. The software is provided "as is", without warranty of any kind.
 ui-pro-heading = Tessera Pro
 ui-pro-description = Individual license. Pay once, no subscription.
 ui-pro-features-heading = What Pro unlocks
