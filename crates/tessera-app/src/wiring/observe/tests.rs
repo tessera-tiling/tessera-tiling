@@ -658,7 +658,7 @@ fn workspace_ratios_follow_new_numbers_even_after_the_active_workspace_is_remove
     );
 }
 
-fn dock_without_workspace_layout() -> tessera_core::layout::LayoutId {
+fn dock_without_workspace_layout(connected: bool) -> tessera_core::layout::LayoutId {
     use tessera_core::layout::LayoutId;
     use tessera_core::model::{OutputKey, TopologyKey};
     use tessera_core::{LayoutMemory, WorkspaceId};
@@ -672,6 +672,14 @@ topology-profiles:
     let active = WorkspaceId::new(0);
     assert_eq!(session.state.workspace, active);
     assert_eq!(session.state.policy.layout_memory, LayoutMemory::Global);
+    if connected {
+        session
+            .state
+            .update_policy(|policy| policy.arrangement = tessera_core::ArrangementMode::Shared);
+        session
+            .state
+            .set_work_area(OutputId::new(1), Rect::new(0, 0, 800, 600).unwrap());
+    }
     session.state.slot_mut(None).pick(LayoutId::Wide);
     assert!(session.state.stored_layout(Some(active), None).is_none());
     let key = |name| TopologyKey::from_outputs([OutputKey::new(name)]);
@@ -694,13 +702,21 @@ topology-profiles:
 
 #[test]
 fn dock_seeds_only_the_active_workspace_ratio() {
-    let _ = dock_without_workspace_layout();
+    let _ = dock_without_workspace_layout(false);
 }
 
 #[test]
 fn dock_size_preserves_the_global_layout_on_the_active_workspace() {
     assert_eq!(
-        dock_without_workspace_layout(),
+        dock_without_workspace_layout(false),
+        tessera_core::layout::LayoutId::Wide
+    );
+}
+
+#[test]
+fn dock_preserves_the_layout_when_policy_creates_the_live_slot() {
+    assert_eq!(
+        dock_without_workspace_layout(true),
         tessera_core::layout::LayoutId::Wide
     );
 }
