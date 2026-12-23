@@ -193,7 +193,7 @@ pub fn save_with(
         None => encoded,
     };
     let text = match existing {
-        Some(existing) => super::preserve::carry_over(path, existing, &encoded)?,
+        Some(existing) => super::preserve::carry_over(path, existing, &encoded, floating_source)?,
         None => encoded,
     };
     let verify = || {

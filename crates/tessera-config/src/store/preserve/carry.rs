@@ -8,7 +8,8 @@ use std::str::FromStr;
 use yaml_edit::YamlFile;
 
 use super::aliases::repair_aliases;
-use super::edit::edit;
+use super::edit::{Lists, edit};
+use super::lists::{align, with_list_of};
 use crate::codec::{decode_config, encode_config, holds_retired_spelling, parse_raw};
 use crate::error::serialization_error;
 use crate::schema::is_known_key;
@@ -30,7 +31,11 @@ pub(crate) fn carry_over(
     path: &Path,
     existing: &str,
     encoded: &str,
+    floating_source: Option<&str>,
 ) -> Result<String, ConfigError> {
+    let restored =
+        floating_source.and_then(|source| restored_floating(path, existing, encoded, source));
+    let existing = restored.as_deref().unwrap_or(existing);
     let mut held = parse_raw(existing, path)?;
     let meaning = parse_raw(
         &encode_config(path, &decode_config(existing, path)?.0)?,
@@ -49,15 +54,27 @@ pub(crate) fn carry_over(
     let wanted = parse_raw(encoded, path)?;
     let defaults = parse_raw(&encode_config(path, &AppConfig::default())?, path)?;
 
+    let expected = decode_config(encoded, path)?.0;
+    // An edit of the lists entry by entry keeps the comments inside them. A list it cannot place
+    // is written whole below, as a list on one line is.
+    if let Ok(Ok(edited)) = catch_unwind(AssertUnwindSafe(|| {
+        let (aligned, now) = align(existing, &held, &wanted);
+        edit(&aligned, encoded, &now, &wanted, &defaults, Lists::ByEntry)
+    })) && let Ok((actual, _)) = decode_config(&edited, path)
+        && actual == expected
+    {
+        return Ok(edited);
+    }
+
     // `yaml-edit` is young: a panic on an unusual file must fail the save, not
     // take the daemon down with it.
     let edited = catch_unwind(AssertUnwindSafe(|| {
-        edit(existing, encoded, &held, &wanted, &defaults)
+        
+        edit(existing, encoded, &held, &wanted, &defaults, Lists::Whole)
             .and_then(|text| profile_comments(existing, text, &held, &wanted))
     }))
     .map_err(|_| ConfigError::NotEditableInPlace)??;
 
-    let expected = decode_config(encoded, path)?.0;
     if let Ok((actual, _)) = decode_config(&edited, path)
         && actual == expected
     {
@@ -74,6 +91,22 @@ pub(crate) fn carry_over(
     }
 
     Err(ConfigError::NotEditableInPlace)
+}
+
+/// `existing` with the rules of `source` in the lines `source` has them in, when they are the wanted
+/// ones: the undo of a removed rule brings the comments of the list back too.
+fn restored_floating(path: &Path, existing: &str, encoded: &str, source: &str) -> Option<String> {
+    let rules = |text: &str| {
+        let (config, _) = decode_config(text, path).ok()?;
+        parse_raw(&encode_config(path, &config).ok()?, path)
+            .ok()?
+            .remove("floating")
+    };
+    if rules(source)? != rules(encoded)? {
+        return None;
+    }
+    let text = catch_unwind(|| with_list_of(existing, source, "floating")).ok()??;
+    (rules(&text) == rules(source)).then_some(text)
 }
 
 /// Reuses each unchanged floating entry's original syntax, including inline
