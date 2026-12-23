@@ -195,10 +195,7 @@ pub fn for_each(body: impl Fn(&str, &str, &Look) + Send + Sync + std::panic::Unw
     });
 }
 
-/// The Layouts rows the page does not draw: "Scope" and "Output" are gone, and the per-monitor
-/// switch is offered only with two monitors (`preferences_layouts_page.rs`); the shared index
-/// keeps their anchors for the systems that still draw them.
-pub const NOT_ON_THE_PAGE: &[&str] = &["session.scope", "session.output", "session.arrangement"];
+pub const NOT_ON_THE_PAGE: &[&str] = &["session.arrangement"];
 
 /// The default model with the looks a Linux build with both providers offers; the composition
 /// root fills them.

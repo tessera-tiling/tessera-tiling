@@ -19,12 +19,9 @@ const WITHOUT_A_ROW: &[ControlId] = &[
     ControlId::McpEnabled,
     ControlId::McpMode,
     ControlId::McpToolsScope,
-    ControlId::RuleApplications,
     ControlId::RuleBlacklist,
     ControlId::RuleSmallThreshold,
     ControlId::RuleSmallWindows,
-    ControlId::SessionOutput,
-    ControlId::SessionScope,
 ];
 
 #[rstest::rstest]
