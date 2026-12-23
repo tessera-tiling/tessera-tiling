@@ -320,13 +320,13 @@ mod tests {
         let mut card = view("Starting", None);
         card.labels.push("Cancel".into());
         let render = |card: &HudView| card_element(card, Duration::ZERO, |_| ());
-        let mut widgets = Tree::new(&render(&card));
+        let mut widgets = Tree::new(render(&card));
         let marker = Rc::new(());
         widgets.children.last_mut().unwrap().state = tree::State::new(Rc::clone(&marker));
         let before = card.accessibility();
         card.title = "One of two".into();
         card.detail = Some("Opening Mail".into());
-        widgets.diff(&render(&card));
+        widgets.diff(render(&card));
         assert_eq!(Rc::strong_count(&marker), 2);
         let after = card.accessibility();
         assert_eq!(before.nodes[1], after.nodes[1]);
