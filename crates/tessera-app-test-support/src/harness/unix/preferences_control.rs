@@ -34,12 +34,17 @@ fn reply(reader: &mut BufReader<UnixStream>) -> ServerMessage {
 
 /// The main pane count the controller reports now.
 pub fn main_pane_count(socket: &Path) -> u32 {
+    snapshot(socket).main_pane_count
+}
+
+/// The running controller’s current preferences, including the effective tiling switch.
+pub fn snapshot(socket: &Path) -> tessera_ui::preferences::PreferencesModel {
     let (mut reader, mut writer) = connect(socket);
     writeln!(writer, "{}", encode_client(&ClientMessage::Snapshot)).expect("writes");
     let ServerMessage::Model(model) = reply(&mut reader) else {
         panic!("a snapshot is answered with the model");
     };
-    model.main_pane_count
+    model
 }
 
 /// Sets the main pane count through the preferences change path; the model it answers with.
