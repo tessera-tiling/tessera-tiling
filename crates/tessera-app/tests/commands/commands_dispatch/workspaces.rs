@@ -1225,3 +1225,49 @@ fn screen_and_direction_keys_select_an_output_with_only_minimized_windows() {
         assert_eq!(fx.session.state().active_window(), Some(WindowId::new(1)));
     }
 }
+
+fn selected_minimized_monitor() -> Fixture {
+    let mut inventory = snapshot();
+    inventory.screen = rect(0, 0, 3000, 800);
+    let mut empty = inventory.outputs[1].clone();
+    empty.output = tessera_backend::OutputId::new(3);
+    empty.name = "C".into();
+    empty.frame = Some(rect(2000, 0, 1000, 800));
+    inventory.outputs.push(empty);
+    inventory.windows[2].state.iconic = tessera_core::observed::Observed::Known(true);
+    let mut fx = fixture_with(CONFIG, Some(inventory));
+    press(&mut fx, ShortcutAction::FocusOutput(2))
+        .result
+        .unwrap();
+    assert_eq!(
+        fx.session.state().focused_output(),
+        Some(output_id(&fx.session, "B"))
+    );
+    fx.shared.take();
+    fx
+}
+
+#[test]
+fn refused_direction_to_empty_c_keeps_b_selected() {
+    use tessera_core::commands::CardinalDirection;
+
+    let mut fx = selected_minimized_monitor();
+    let error = fx
+        .handle(Input::Command(Command::FocusCardinal(
+            CardinalDirection::Right,
+        )))
+        .map(drop)
+        .unwrap_err();
+    assert_eq!(error.message_id(), message_ids::OUTPUT_WITHOUT_WINDOW);
+    assert_eq!(
+        fx.session.state().focused_output(),
+        Some(output_id(&fx.session, "B"))
+    );
+    assert_eq!(fx.session.state().active_window(), Some(WindowId::new(1)));
+    assert!(
+        !fx.shared
+            .take()
+            .iter()
+            .any(|call| call.starts_with("focus:"))
+    );
+}
