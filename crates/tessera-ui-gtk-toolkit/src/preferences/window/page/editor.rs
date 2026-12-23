@@ -109,11 +109,19 @@ impl PageView {
         sheet.connect_closed({
             let (post, open) = (Rc::clone(&self.post), Rc::clone(&active));
             move || {
+                // The page closed the sheet itself: it knows, and a press told later would close
+                // the editor it may have opened again meanwhile.
+                if !open.get() {
+                    return;
+                }
                 let (post, open, close) = (Rc::clone(&post), Rc::clone(&open), close.clone());
-                glib::idle_add_local_once(move || {
+                // Ahead of the next input event: at idle priority the close could wait for the end
+                // of the fade-out and then hit the editor the reader opened after it.
+                glib::source::idle_add_local_full(glib::Priority::HIGH, move || {
                     if open.get() {
-                        post(WindowInput::Edit(close, Edit::Press));
+                        post(WindowInput::Edit(close.clone(), Edit::Press));
                     }
+                    glib::ControlFlow::Break
                 });
             }
         });
