@@ -1,14 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Width and header checks shared by the long locales.
 
-use super::{each_new_page, window};
+use super::{check_pages, window};
 use crate::support;
+use tessera_ui::SectionId;
 
-pub(super) fn fixed_width(locale: &'static str) {
+// The two pages without an expansion share a window.
+pub(super) const SESSION_LAYOUTS: &[SectionId] = &[SectionId::Session, SectionId::Layouts];
+pub(super) const RULES: &[SectionId] = &[SectionId::Rules];
+pub(super) const SHORTCUTS: &[SectionId] = &[SectionId::Shortcuts];
+pub(super) const ABOUT: &[SectionId] = &[SectionId::About];
+
+pub(super) fn fixed_width(locale: &'static str, sections: &[SectionId]) {
     let open = window(locale);
     let width = || open.root.text_of("preferences", "width");
     let fixed = width().expect("the window has a width");
-    each_new_page(&open, |page| {
+    check_pages(&open, sections, |page| {
         let cut = open.root.cut_items().expect("the root is a window");
         // Application names may be arbitrary identifiers. Their labels explicitly
         // elide those values to keep the row within the fixed width.
@@ -29,7 +36,7 @@ pub(super) fn fixed_width(locale: &'static str) {
     });
 }
 
-pub(super) fn compact_header(locale: &'static str) {
+pub(super) fn compact_header(locale: &'static str, sections: &[SectionId]) {
     let open = window(locale);
     assert!(open.root.set_text("preferences", "compactWidth", "2000"));
     support::settle();
@@ -60,7 +67,7 @@ pub(super) fn compact_header(locale: &'static str) {
         "{locale}: top margin {}, expected 16 px",
         number("y")
     );
-    each_new_page(&open, |page| {
+    check_pages(&open, sections, |page| {
         assert_eq!(
             open.root.text_of("page-title", "truncated").as_deref(),
             Some("false"),

@@ -104,16 +104,17 @@ fn click(open: &OpenWindow, object: &str) -> bool {
     clicked
 }
 
-/// Shows each new page in turn, with what opens on it (the rules editor, the All filter,
-/// the log group of About), and calls `check` with what is on screen.
-fn each_new_page(open: &OpenWindow, check: impl Fn(&str)) {
-    for section in [
-        SectionId::Session,
-        SectionId::Rules,
-        SectionId::Layouts,
-        SectionId::Shortcuts,
-        SectionId::About,
-    ] {
+const NEW_PAGES: [SectionId; 5] = [
+    SectionId::Session,
+    SectionId::Rules,
+    SectionId::Layouts,
+    SectionId::Shortcuts,
+    SectionId::About,
+];
+
+/// Check each selected page and its expanded controls in the same window.
+fn check_pages(open: &OpenWindow, sections: &[SectionId], check: impl Fn(&str)) {
+    for &section in sections {
         let page = open
             .state
             .pages()
@@ -158,21 +159,25 @@ crate::support::qt_tests! {
         }
     }
 
-    fn new_pages_fit_the_fixed_width_in_de() {
-        fit::fixed_width("de");
-    }
+    fn new_pages_fit_the_fixed_width_in_de_session_layouts() { fit::fixed_width("de", fit::SESSION_LAYOUTS); }
+    fn new_pages_fit_the_fixed_width_in_de_rules() { fit::fixed_width("de", fit::RULES); }
+    fn new_pages_fit_the_fixed_width_in_de_shortcuts() { fit::fixed_width("de", fit::SHORTCUTS); }
+    fn new_pages_fit_the_fixed_width_in_de_about() { fit::fixed_width("de", fit::ABOUT); }
 
-    fn new_pages_fit_the_fixed_width_in_ru() {
-        fit::fixed_width("ru");
-    }
+    fn new_pages_fit_the_fixed_width_in_ru_session_layouts() { fit::fixed_width("ru", fit::SESSION_LAYOUTS); }
+    fn new_pages_fit_the_fixed_width_in_ru_rules() { fit::fixed_width("ru", fit::RULES); }
+    fn new_pages_fit_the_fixed_width_in_ru_shortcuts() { fit::fixed_width("ru", fit::SHORTCUTS); }
+    fn new_pages_fit_the_fixed_width_in_ru_about() { fit::fixed_width("ru", fit::ABOUT); }
 
-    fn new_pages_fit_the_compact_header_in_de() {
-        fit::compact_header("de");
-    }
+    fn new_pages_fit_the_compact_header_in_de_session_layouts() { fit::compact_header("de", fit::SESSION_LAYOUTS); }
+    fn new_pages_fit_the_compact_header_in_de_rules() { fit::compact_header("de", fit::RULES); }
+    fn new_pages_fit_the_compact_header_in_de_shortcuts() { fit::compact_header("de", fit::SHORTCUTS); }
+    fn new_pages_fit_the_compact_header_in_de_about() { fit::compact_header("de", fit::ABOUT); }
 
-    fn new_pages_fit_the_compact_header_in_ru() {
-        fit::compact_header("ru");
-    }
+    fn new_pages_fit_the_compact_header_in_ru_session_layouts() { fit::compact_header("ru", fit::SESSION_LAYOUTS); }
+    fn new_pages_fit_the_compact_header_in_ru_rules() { fit::compact_header("ru", fit::RULES); }
+    fn new_pages_fit_the_compact_header_in_ru_shortcuts() { fit::compact_header("ru", fit::SHORTCUTS); }
+    fn new_pages_fit_the_compact_header_in_ru_about() { fit::compact_header("ru", fit::ABOUT); }
 
     /// At the fixed width the window is not compact and every panel keeps wide
     /// form: an area's window, its Move to and its rule button on one line, a rule's buttons
@@ -184,7 +189,7 @@ crate::support::qt_tests! {
             Some("false")
         );
         let seen = std::cell::RefCell::new(Vec::new());
-        each_new_page(&open, |page| {
+        check_pages(&open, &NEW_PAGES, |page| {
             let rules = ["exceptions", "areas"].iter().find_map(|group| {
                 (0..4).find_map(|position| {
                     open.root
@@ -286,7 +291,7 @@ crate::support::qt_tests! {
     /// boxes, the hidden controls of About) has a name a screen reader reads.
     fn every_new_control_has_a_name() {
         let open = window("en");
-        each_new_page(&open, |page| {
+        check_pages(&open, &NEW_PAGES, |page| {
             let unnamed = open.root.unnamed_controls().expect("the root is a window");
             assert!(
                 unnamed.is_empty(),
