@@ -297,17 +297,24 @@ impl Painter<'_, '_> {
             .automation_name(self.spoken(node))
             .automation_help_text(self.help(node));
         // The ink below is chosen against the accent in force, so the fill paints that accent.
-        let button = if node.prominent && icon.is_none() {
-            button
-                .background(brand_color(accent()))
-                .resource_overrides(accent_fill())
-        } else if node.kind == NodeKind::Chip && !self.segmented.get() {
-            // `.chip-btn`: a pill, its radius at most half the height of the button.
-            let half = f64::from(self.table.control_size(ControlSize::Regular)) / 2.0;
-            let radius = f64::from(DrawnValues::for_design(Design::Windows).chip.radius).min(half);
-            button.resource_overrides(
-                ResourceOverrides::new().set("ControlCornerRadius", CornerRadius::from(radius)),
-            )
+        let accented = node.prominent && icon.is_none();
+        let radius = paint::chip_radius(
+            node,
+            self.segmented.get(),
+            &DrawnValues::for_design(Design::Windows),
+            self.table.control_size(ControlSize::Regular),
+        );
+        let button = if accented || radius.is_some() {
+            let (button, resources) = if accented {
+                (button.background(brand_color(accent())), accent_fill())
+            } else {
+                (button, ResourceOverrides::new())
+            };
+            let resources = match radius {
+                Some(value) => resources.set("ControlCornerRadius", CornerRadius::from(value)),
+                None => resources,
+            };
+            button.resource_overrides(resources)
         } else {
             button
         };
