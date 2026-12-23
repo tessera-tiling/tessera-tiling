@@ -260,11 +260,13 @@ fn a_window_that_no_workspace_can_take_stays_and_the_user_reads_why() {
     fx.handle(Input::Tick).unwrap();
     fx.shared.take();
 
+    let before = fx.session.state().workspace;
     let handled = press(&mut fx, ShortcutAction::ThrowToWorkspace(2));
 
     handled
         .result
         .expect("a refused shortcut is not a backend failure");
+    assert_eq!(fx.session.state().workspace, before);
     let shown: Vec<&str> = handled.feedback.iter().map(|n| n.text.as_str()).collect();
     assert_eq!(
         shown,
@@ -275,6 +277,30 @@ fn a_window_that_no_workspace_can_take_stays_and_the_user_reads_why() {
         .filter(|entry| entry.starts_with("workspace:") || entry.starts_with("activate:"))
         .collect();
     assert_eq!(asked, Vec::<String>::new());
+}
+
+#[test]
+fn a_workspace_command_on_a_spanning_monitor_returns_the_reason_without_moving() {
+    let mut fx = fixture(CONFIG);
+    fx.shared.spanning.lock().unwrap().insert(SCREEN_A);
+    fx.push_event(BackendEvent::OutputsChanged);
+    fx.handle(Input::Tick).unwrap();
+    fx.shared.take();
+    let before = fx.session.state().workspace;
+
+    let error = fx
+        .handle(Input::Command(Command::ThrowWorkspace(
+            WorkspaceTarget::Right,
+        )))
+        .map(drop)
+        .unwrap_err();
+
+    assert_eq!(
+        error.message_id(),
+        tessera_i18n::ids::ERROR_APP_COMMAND_MONITOR_WITHOUT_WORKSPACES
+    );
+    assert_eq!(fx.session.state().workspace, before);
+    assert!(fx.shared.take().is_empty());
 }
 
 /// "Sticky window" on a desktop without that feature is refused the same way.
