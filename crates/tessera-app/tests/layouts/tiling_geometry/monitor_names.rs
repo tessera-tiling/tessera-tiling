@@ -55,7 +55,7 @@ fn stored<const N: usize>(f: &mut Fixture, keys: [&str; N]) -> [Option<LayoutId>
 
 #[test]
 fn a_choice_goes_under_the_new_key_and_the_old_entry_stays() {
-    let config = format!("{INDEPENDENT}output-layouts:\n  A: column\n");
+    let config = format!("{INDEPENDENT}tessera-output-layouts:\n  A: column\n");
     let mut f = fixture_with(&config, Some(desk(monitor(1, 7), None)));
     assert_eq!(layout_on(&f, "A"), LayoutId::Column);
 
@@ -71,7 +71,7 @@ fn a_choice_goes_under_the_new_key_and_the_old_entry_stays() {
 
 #[test]
 fn an_edid_that_arrives_late_brings_the_saved_layout_of_the_monitor() {
-    let config = format!("{INDEPENDENT}output-layouts:\n  {FIRST}: column\n");
+    let config = format!("{INDEPENDENT}tessera-output-layouts:\n  {FIRST}: column\n");
     let mut f = fixture_with(&config, Some(desk(None, None)));
     assert_eq!(layout_on(&f, "A"), LayoutId::Tall);
 
@@ -82,7 +82,8 @@ fn an_edid_that_arrives_late_brings_the_saved_layout_of_the_monitor() {
 
 #[test]
 fn another_monitor_on_the_same_port_shows_its_own_layout() {
-    let config = format!("{INDEPENDENT}output-layouts:\n  {FIRST}: column\n  {SECOND}: wide\n");
+    let config =
+        format!("{INDEPENDENT}tessera-output-layouts:\n  {FIRST}: column\n  {SECOND}: wide\n");
     let mut f = fixture_with(&config, Some(desk(monitor(1, 7), None)));
     assert_eq!(layout_on(&f, "A"), LayoutId::Column);
 
@@ -96,7 +97,7 @@ fn another_monitor_on_the_same_port_shows_its_own_layout() {
 
 #[test]
 fn an_equal_monitor_that_connects_changes_the_key_and_not_the_layout() {
-    let config = format!("{INDEPENDENT}output-layouts:\n  {FIRST}: column\n");
+    let config = format!("{INDEPENDENT}tessera-output-layouts:\n  {FIRST}: column\n");
     let mut f = fixture_with(&config, Some(desk(monitor(1, 7), None)));
     pick(&mut f, "A", LayoutId::Wide);
 
@@ -116,7 +117,7 @@ fn an_equal_monitor_that_connects_changes_the_key_and_not_the_layout() {
 #[test]
 fn a_profile_that_names_the_port_gives_the_monitor_back_its_own_layout() {
     let profile = "profiles:\n  - name: evening\n    when:\n      time: { days: [mon], from: \"18:00\", to: \"23:00\" }\n    set:\n      output-layouts: { A: column }\n";
-    let config = format!("{INDEPENDENT}output-layouts:\n  {FIRST}: wide\n{profile}");
+    let config = format!("{INDEPENDENT}tessera-output-layouts:\n  {FIRST}: wide\n{profile}");
     let mut f = fixture_with(&config, Some(desk(monitor(1, 7), None)));
     let clock = std::sync::Arc::new(FakeWallClock::default());
     let monday = |hour| {

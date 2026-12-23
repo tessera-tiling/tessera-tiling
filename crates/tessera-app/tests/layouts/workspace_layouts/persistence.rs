@@ -208,11 +208,11 @@ fn per_output_layouts_of_a_workspace_survive_a_restart() {
     let (saved, diagnostics) = load_config(&fx.config).unwrap();
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
     let stored = saved.workspace_output_layout_entries(1);
-    assert_eq!(stored["A"].layout, LayoutId::Column);
-    assert_eq!(stored["A"].main_pane_ratio, Some(0.7));
-    assert_eq!(stored["A"].main_pane_count, Some(2));
-    assert_eq!(stored["B"].layout, LayoutId::Wide);
-    assert_eq!(stored["B"].main_pane_ratio, Some(0.3));
+    assert_eq!(stored["port-a"].layout, LayoutId::Column);
+    assert_eq!(stored["port-a"].main_pane_ratio, Some(0.7));
+    assert_eq!(stored["port-a"].main_pane_count, Some(2));
+    assert_eq!(stored["port-b"].layout, LayoutId::Wide);
+    assert_eq!(stored["port-b"].main_pane_ratio, Some(0.3));
 
     let mut restarted = reopen(&fx.config, &fx.shared);
     let a = output_id(&restarted, "A");
@@ -647,7 +647,7 @@ fn a_layout_set_for_another_area_and_monitor_survives_a_save() {
     let (reloaded, diagnostics) = load_config(&fx.config).unwrap();
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
     assert_eq!(
-        reloaded.workspace_output_layout_entries(1)["B"].layout,
+        reloaded.workspace_output_layout_entries(1)["port-b"].layout,
         LayoutId::Column
     );
 }
@@ -669,6 +669,6 @@ fn a_monitor_pick_equal_to_the_layout_in_use_is_saved_over_the_old_one() {
     fx.write_scheduled_save();
     let (reloaded, _) = load_config(&fx.config).unwrap();
     let saved = reloaded.workspace_output_layout_entries(0);
-    assert_eq!(saved["B"].layout, LayoutId::Wide, "{saved:?}");
-    assert_eq!(saved["A"].layout, LayoutId::Grid, "{saved:?}");
+    assert_eq!(saved["port-b"].layout, LayoutId::Wide, "{saved:?}");
+    assert_eq!(saved["port-a"].layout, LayoutId::Grid, "{saved:?}");
 }

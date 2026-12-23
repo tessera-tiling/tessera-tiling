@@ -91,7 +91,7 @@ pub fn report_diagnostic(localizer: &Localizer, diagnostic: &ConfigDiagnostic) {
     tracing::warn!(
         code = %diagnostic.code,
         field = diagnostic.field.as_deref(),
-        detail = hide_serial_numbers(&diagnostic.detail),
+        detail = %hide_serial_numbers(&diagnostic.detail),
         "{}",
         hide_serial_numbers(&diagnostic.text(localizer))
     );

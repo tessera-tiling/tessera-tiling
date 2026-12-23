@@ -86,7 +86,7 @@ impl ConformanceHarness for BridgeHarness {
         let outputs = ReferenceInputs::new(true).listed_monitors(connected);
         let compositor =
             FakeCompositor::with_outputs(outputs.into_iter().map(|(output, _)| output).collect());
-        listed_monitors(&BridgeSessionDriver::new(compositor))
+        listed_monitors(&BridgeSessionDriver::<FakeCompositor>::new(compositor))
     }
 
     fn reserved_edge(&self) -> ReservedEdge<'_> {

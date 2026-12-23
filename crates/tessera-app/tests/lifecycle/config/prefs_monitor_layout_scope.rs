@@ -69,8 +69,14 @@ fn assert_only_b_changed(fx: &Fixture) {
         LayoutId::Column
     );
     let (saved, _) = load_config(&fx.config).unwrap();
-    assert_eq!(saved.output_layouts().get("B"), Some(&LayoutId::Column));
-    assert_ne!(saved.output_layouts().get("A"), Some(&LayoutId::Column));
+    assert_eq!(
+        saved.output_layouts().get("port-b"),
+        Some(&LayoutId::Column)
+    );
+    assert_ne!(
+        saved.output_layouts().get("port-a"),
+        Some(&LayoutId::Column)
+    );
     assert_ne!(
         saved.active_layout(),
         Some(LayoutId::Column),
@@ -103,13 +109,13 @@ fn a_monitor_pick_with_per_workspace_memory_changes_only_that_monitor() {
     );
     let (saved, _) = load_config(&fx.config).unwrap();
     assert_eq!(
-        saved.workspace_output_layout_entries(0)["B"].layout,
+        saved.workspace_output_layout_entries(0)["port-b"].layout,
         LayoutId::Column
     );
     assert!(
         !saved
             .workspace_output_layout_entries(0)
-            .get("A")
+            .get("port-a")
             .is_some_and(|e| e.layout == LayoutId::Column)
     );
 }

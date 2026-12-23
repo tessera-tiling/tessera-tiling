@@ -221,6 +221,9 @@ fn integration_reconnect_restores_output_layouts_before_the_first_save() {
         .unwrap();
     fixture.write_scheduled_save();
     let (saved, _) = tessera_config::load_config(&fixture.config).unwrap();
-    assert_eq!(saved.output_layouts().get("A"), Some(&LayoutId::Column));
-    assert_eq!(saved.output_layouts().get("B"), Some(&LayoutId::Wide));
+    assert_eq!(
+        saved.output_layouts().get("port-a"),
+        Some(&LayoutId::Column)
+    );
+    assert_eq!(saved.output_layouts().get("port-b"), Some(&LayoutId::Wide));
 }

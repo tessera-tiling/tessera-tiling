@@ -403,7 +403,9 @@ impl App {
             r.monitors = None;
         }
         let connected: BTreeSet<_> = self.state.outputs.iter().map(|o| o.id).collect();
-        let change = r.topology.as_ref() != Some(&key) || r.monitors.is_none();
+        // A monitor that moved to another port keeps its key, and its output is a new one.
+        let change =
+            r.topology.as_ref() != Some(&key) || r.monitors.is_none() || r.connected != connected;
         if change && r.topology.is_some() {
             r.until = Some(now + QUIET);
             for (output, _) in changes

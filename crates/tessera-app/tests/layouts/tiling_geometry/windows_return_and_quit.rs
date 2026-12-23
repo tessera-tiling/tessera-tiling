@@ -299,7 +299,8 @@ fn the_same_monitor_on_another_port_gets_its_windows() {
 }
 
 /// The desk is known by the identity of its monitors. After a dock the identity comes late: the
-/// places of that moment must not replace the desk, and the next dock uses it.
+/// monitor on a known port counts as the last one there, so its windows return at once, and the
+/// identity then moves nothing.
 #[test]
 fn a_late_identity_does_not_replace_the_recorded_desk() {
     let name = |s: &mut Snapshot, known: bool| {
@@ -317,9 +318,10 @@ fn a_late_identity_does_not_replace_the_recorded_desk() {
         name(s, false);
     });
     run(&mut f, &clock, 6);
+    assert!(on(&f, 3, "B"), "the port was enough");
     change(&mut f, |s| name(s, true));
     run(&mut f, &clock, 6);
-    assert!(on(&f, 3, "A"), "a late identity moves nothing");
+    assert!(on(&f, 3, "B"), "a late identity moves nothing");
     change(&mut f, unplug);
     run(&mut f, &clock, 6);
     change(&mut f, |s| {
