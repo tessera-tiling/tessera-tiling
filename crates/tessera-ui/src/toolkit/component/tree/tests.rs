@@ -125,3 +125,34 @@ fn a_question_with_a_part_missing_never_opens() {
 fn a_debug_build_stops_at_a_refused_node() {
     let _ = Tree::of(node(&page(), NodeKind::Page).with_child(stray()));
 }
+
+#[test]
+fn a_pressable_card_cannot_lose_its_text() {
+    let card = node(&page().child("card"), NodeKind::Card).with_child(stray());
+    assert_eq!(left(node(&page(), NodeKind::Page).with_child(card)), ["."]);
+}
+
+#[test]
+fn a_text_row_goes_without_taking_its_neighbours() {
+    let card = page().child("card");
+    let root = node(&page(), NodeKind::Page).with_child(
+        node(&card, NodeKind::Card)
+            .with_child(node(&card.child("lost"), NodeKind::ListRow).with_child(stray()))
+            .with_child(row(&card, "good")),
+    );
+    assert_eq!(
+        left(root),
+        [".", "./card", "./card/good", "./card/good/switch"]
+    );
+}
+
+#[test]
+fn two_questions_with_the_same_stray_line_both_go() {
+    let root = node(&page(), NodeKind::Page).with_children(["first", "second"].map(|name| {
+        let id = page().child(name);
+        node(&id, NodeKind::Question)
+            .with_child(stray())
+            .with_child(node(&id.child("confirm"), NodeKind::Button))
+    }));
+    assert_eq!(left(root), ["."]);
+}
