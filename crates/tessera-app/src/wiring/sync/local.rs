@@ -132,8 +132,8 @@ impl App {
 
     /// The Shared keys and synced files of this machine, as snapshot files. `base` is what it
     /// recorded: the settings of a lost file are the recorded ones until they come back, and a
-    /// folder that holds none of its files, of two or more, was lost. It stays lost until all of
-    /// them are back.
+    /// folder that holds none of its files, of two or more, was lost, also when only one of them
+    /// has a place here. It stays lost until all of them are back.
     pub(super) fn local_sync_files(&self, base: &Base) -> Result<LocalFiles, SyncError> {
         let recorded = base.files.get(SHARED_FILE).filter(|_| base.lost);
         let shared = recorded.map_or_else(|| self.shared_text(), |text| Ok(text.clone()))?;
@@ -190,7 +190,9 @@ impl App {
                 .map(|name| dir.join(&name[prefix.len()..]))
                 .collect();
             if base.restoring.contains(prefix)
-                || placed.len() > 1 && !placed.iter().any(|path| is_there(path))
+                || recorded().count() > 1
+                    && !placed.is_empty()
+                    && !placed.iter().any(|path| is_there(path))
             {
                 files.missing.push((prefix, dir));
             }
