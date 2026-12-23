@@ -305,7 +305,7 @@ impl App {
                 local.edits.insert(key, before);
             }
         }
-        let merged = merge_with_defaults(&local, &remote, defaults.as_ref(), |name| {
+        let mut merged = merge_with_defaults(&local, &remote, defaults.as_ref(), |name| {
             here.unread(name).is_some()
         });
         let changed = !merged.apply.is_empty();
@@ -324,12 +324,22 @@ impl App {
         let (new, removed): (BTreeMap<_, _>, BTreeMap<_, _>) = files
             .into_iter()
             .partition(|(_, text)| matches!(text, Some(RawValue::String(_))));
+        // Saved since `here` was read: the file stays, and the next poll reads both again.
+        let mut saved_since = BTreeSet::new();
         for name in removed.keys() {
+            if !self.is_as_read(name, &here) {
+                saved_since.insert(name.clone());
+                continue;
+            }
             self.put_synced_file(name, None)?;
             base.files.remove(name);
             base.displaced.remove(name);
         }
         for (name, text) in new {
+            if !self.is_as_read(&name, &here) {
+                saved_since.insert(name);
+                continue;
+            }
             if let Some(RawValue::String(text)) = text {
                 self.keep_file(&mut base, name, text)?;
             }
@@ -359,7 +369,14 @@ impl App {
                 edits: Some(edits),
             })?;
         }
-        for key in &merged.settled {
+        for name in &saved_since {
+            match local.edits.remove(name) {
+                Some(before) => merged.edits.insert(name.clone(), before),
+                None => merged.edits.remove(name),
+            };
+        }
+        let settled = merged.settled.iter();
+        for key in settled.filter(|key| !saved_since.contains(*key)) {
             remove_file(&link.conflict_file(key))?;
             base.unsure.remove(key);
         }
@@ -368,9 +385,10 @@ impl App {
             base.computers
                 .insert(manifest.machine.clone(), computer.clone());
         }
-        base.read
-            .get_or_insert_with(|| base.seen.clone())
-            .insert(manifest.machine.clone(), manifest.generation);
+        let read = base.read.get_or_insert_with(|| base.seen.clone());
+        if saved_since.is_empty() {
+            read.insert(manifest.machine.clone(), manifest.generation);
+        }
         include(&mut base.seen, &clock);
         include(&mut base.before_update, &manifest.before_update);
         base.include_snapshots(&link.machine, manifest);

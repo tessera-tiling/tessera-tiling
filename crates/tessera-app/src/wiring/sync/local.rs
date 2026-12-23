@@ -122,6 +122,17 @@ impl App {
         Ok(None)
     }
 
+    /// Whether the synced file `name` still is what `here` read: nobody saved it since then.
+    pub(super) fn is_as_read(&self, name: &str, here: &LocalFiles) -> bool {
+        let Some(file) = self.synced_path(name) else {
+            return true;
+        };
+        match here.text(name) {
+            Some(text) => read_text(&file, FILE_CAP).is_ok_and(|now| now == text),
+            None => !is_there(&file) || is_listed(&file).is_ok_and(|listed| !listed),
+        }
+    }
+
     /// Writes the synced file `name` and records it in `base`, also when it has no place here.
     pub(super) fn keep_file(
         &self,
@@ -278,7 +289,10 @@ impl App {
         for (name, text) in base.files.clone() {
             let lost = missing.iter().find(|(prefix, _)| name.starts_with(prefix));
             if let Some((_, dir)) = lost {
-                if local.holds(&name) || local.unread(&name).is_some() {
+                if local.holds(&name)
+                    || local.unread(&name).is_some()
+                    || !self.is_as_read(&name, &local)
+                {
                     continue;
                 }
                 self.keep_file(&mut base, name, text)?;
