@@ -273,6 +273,9 @@ impl SystemAxClient {
     /// Writes need the TCC grant. This never prompts: the system prompt belongs to the
     /// Preferences permissions page the user clicks (`tessera-ui-macos`), never to a mutation.
     fn authorize_write(&self) -> Result<(), AxError> {
+        if self.only_app.is_some() {
+            return Err(AxError::ActionUnsupported);
+        }
         if self.is_process_trusted() {
             Ok(())
         } else {

@@ -182,6 +182,9 @@ impl AxClient for SystemAxClient {
     }
 
     fn warp_pointer(&self, x: i32, y: i32) -> Result<(), AxError> {
+        if self.only_app.is_some() {
+            return Err(AxError::ActionUnsupported);
+        }
         let point = CGPoint {
             x: f64::from(x),
             y: f64::from(y),

@@ -21,6 +21,7 @@ Live smokes that need `NSScreen`, `NSWindow` or the Accessibility client on the 
 A change of the path from a window event to a confirmed frame records a run before and after it, with the load average of each `STAT` line.
 
 - `TESSERA_RECONCILE_PROBE=read` opens no window: inventory reads (`A1` to `A3`), idle ticks (`I`) and a fresh tick (`F`). Run it with `.github/workflows/packages/macos/smoke-test-runner.sh <macos_live binary> macos_reconcile_probe --exact`. The line `macos_reconcile_probe: ok` is the verdict; the exit status is not.
+- `TESSERA_RECONCILE_PROBE=quiet` with `TESSERA_SMOKE_BACKGROUND=1`, by the same runner, measures beside a person: an application start (`D`), a window while one application never answers (`C`) and a pointer at rest (`H`). It reads only its own test applications. They are accessory applications, so an installed Tessera does not list them. Their windows are transparent, open behind all others and take no clicks. Every application ends when the probe ends, and after 150 seconds at the latest. It writes no frame and does not move the pointer.
 - `.github/workflows/packages/macos/reconcile-probe.sh <macos_live binary>` runs everything. It opens windows and an application that never answers, which delays a running Tessera, so it needs the agreement of the person at the machine.
 
 | Line | Budget |
@@ -30,6 +31,7 @@ A change of the path from a window event to a confirmed frame records a run befo
 | `C one app never answers open to event ms` | max at most 100 |
 | `C quiet frame write to confirmation ms` | median at most 10 |
 | `I ticks over 5 ms` | 0 without an inventory |
+| `H pointer at rest ticks over 5 ms` | 0 |
 
 ## For AI Agents
 
