@@ -130,3 +130,40 @@ pub fn assert_reader_conforms<P: Profile, R: std::fmt::Debug + PartialEq, Read>(
         }
     }
 }
+
+/// Check both positions of the disclosure and the selected shortcut filter.
+/// A native toggle button reports selection as pressed.
+pub fn assert_shortcut_states<P: Profile>(
+    platform: Platform,
+    mut show: impl FnMut(&Tree) -> std::collections::HashMap<NodeId, bool>,
+) {
+    use crate::preferences::navigation::SectionId;
+    let mut expanded = Vec::new();
+    let mut chips = 0;
+    for variant in [
+        SessionState::Fresh,
+        SessionState::ShortcutsBasesOpen,
+        SessionState::Fresh,
+    ] {
+        let tree = window_tree::<P>(SectionId::Shortcuts, variant, session_in(variant, platform));
+        let shown = show(&tree);
+        for node in tree.realized_nodes(false) {
+            let expected = state(node);
+            let on = match node.kind {
+                NodeKind::Fold => {
+                    let open = expected.expanded.expect("fold declares expansion");
+                    expanded.push(open);
+                    open
+                }
+                NodeKind::Chip if expected.selected.is_some() => {
+                    chips += 1;
+                    expected.selected.expect("filter declares selection")
+                }
+                _ => continue,
+            };
+            crate::assert_eq!(shown.get(&node.id), Some(&on), "{variant:?} {}", node.id);
+        }
+    }
+    assert!(expanded.contains(&true) && expanded.contains(&false));
+    assert!(chips > 0, "the shortcut filters were checked");
+}

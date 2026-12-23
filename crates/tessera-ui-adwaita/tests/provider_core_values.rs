@@ -426,5 +426,37 @@ fn a_control_that_is_off_says_why() {
                     .collect()
             },
         );
+        tessera_ui_test_support::conformance::assert_shortcut_states::<
+            tessera_ui_adwaita::AdwProfile,
+        >(tessera_ui::Platform::Linux, |tree| {
+            use tessera_ui::toolkit::component::NodeKind;
+            realizer
+                .realize(
+                    tree,
+                    &DrawnValues::DEFAULT,
+                    &localizer,
+                    Placement::Containers,
+                )
+                .expect("the shortcuts page realizes");
+            let factory = realizer.factory();
+            tree.realized_nodes(false)
+                .filter_map(|node| {
+                    use gtk4::AccessibleState;
+                    use tessera_ui_linux_test_support::gtk::accessible_state_is;
+                    let (widget, state) = match node.kind {
+                        NodeKind::Fold => (
+                            factory.control_of(&node.id.child("toggle"))?,
+                            AccessibleState::Expanded,
+                        ),
+                        NodeKind::Chip => (factory.control_of(&node.id)?, AccessibleState::Pressed),
+                        _ => return None,
+                    };
+                    let on = [true, false]
+                        .into_iter()
+                        .find(|value| accessible_state_is(&widget, state, *value))?;
+                    Some((node.id.clone(), on))
+                })
+                .collect()
+        });
     });
 }

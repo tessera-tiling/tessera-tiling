@@ -1371,41 +1371,32 @@ fn a_control_that_is_off_says_why(mtm: MainThreadMarker) {
                 .collect()
         },
     );
-    use tessera_ui::toolkit::component::{NodeKind, NodeState};
-    use tessera_ui_test_support::conformance::{SessionState, sweep};
-    let mut expanded = Vec::new();
-    for page in
-        sweep::<tessera_ui_macos::AppKitProfile>(tessera_ui::Platform::MacOs).filter(|page| {
-            page.section == tessera_ui::SectionId::Shortcuts
-                && matches!(
-                    page.state,
-                    SessionState::Fresh | SessionState::ShortcutsBasesOpen
+    tessera_ui_test_support::conformance::assert_shortcut_states::<tessera_ui_macos::AppKitProfile>(
+        tessera_ui::Platform::MacOs,
+        |tree| {
+            use tessera_ui::toolkit::component::NodeKind;
+            realizer
+                .realize(
+                    tree,
+                    &DrawnValues::DEFAULT,
+                    &localizer,
+                    Placement::Containers,
                 )
-                && !page.viewport.compact
-        })
-    {
-        realizer
-            .realize(
-                &page.tree,
-                &DrawnValues::DEFAULT,
-                &localizer,
-                Placement::Containers,
-            )
-            .expect("the shortcuts page realizes");
-        for node in page.tree.realized_nodes(false) {
-            let NodeState::Checked(on) = node.state else {
-                continue;
-            };
-            if node.kind == NodeKind::Fold {
-                let view = realizer.factory().view_of(&node.id).expect("fold view");
-                let arrow = common::first_of::<NSButton>(&view).expect("disclosure arrow");
-                assert_eq!(arrow.isAccessibilityExpanded(), on, "{}", node.id);
-                expanded.push(on);
-            } else if node.kind == NodeKind::Chip {
-                let view = realizer.factory().view_of(&node.id).expect("chip view");
-                assert_eq!(view.isAccessibilitySelected(), on, "{}", node.id);
-            }
-        }
-    }
-    assert!(expanded.contains(&true) && expanded.contains(&false));
+                .expect("the shortcuts page realizes");
+            let factory = realizer.factory();
+            tree.realized_nodes(false)
+                .filter_map(|node| {
+                    let view = factory.view_of(&node.id)?;
+                    let on = match node.kind {
+                        NodeKind::Fold => {
+                            common::first_of::<NSButton>(&view)?.isAccessibilityExpanded()
+                        }
+                        NodeKind::Chip => view.isAccessibilitySelected(),
+                        _ => return None,
+                    };
+                    Some((node.id.clone(), on))
+                })
+                .collect()
+        },
+    );
 }

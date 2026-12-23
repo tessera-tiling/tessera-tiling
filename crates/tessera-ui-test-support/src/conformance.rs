@@ -394,4 +394,4 @@ pub fn assert_notice_press(
 }
 
 mod reader;
-pub use reader::{ReaderControl, ReaderState, assert_reader_conforms};
+pub use reader::{ReaderControl, ReaderState, assert_reader_conforms, assert_shortcut_states};
