@@ -317,6 +317,7 @@ fn preferences_model_with(
         .and_then(|scope| scope.slot.output)
         .map(|id| id.raw());
     // Named by position: the ids of Windows desktops start at 1 and can have gaps.
+    model.workspace_identities = session.translator.identities.by_number();
     model.workspace_layout_rows = (0..)
         .zip(state.workspaces.iter().map(|known| known.id.raw()))
         .map(
