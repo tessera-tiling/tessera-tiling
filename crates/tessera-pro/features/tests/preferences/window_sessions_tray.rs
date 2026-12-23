@@ -19,8 +19,8 @@ use tessera_pro::preferences::window_sessions::{self, SECTION};
 use tessera_pro::preferences::window_sessions_pane::WindowSessionChange;
 use tessera_pro::preferences::window_sessions_tray::WindowSessionsTray;
 use tessera_ui::PreferencesChange;
-use tessera_ui::toolkit::id::{NodeId, Surface};
 use tessera_ui::extension::contributed_change;
+use tessera_ui::toolkit::id::{NodeId, Surface};
 
 use tessera_ui::tray::TrayAction;
 use tessera_ui_test_support::assert_eq;
@@ -106,10 +106,8 @@ fn the_menu_lists_a_copied_session_file_by_its_own_name() {
     let sessions = dir.path().join("sessions");
     std::fs::copy(sessions.join("work.json"), sessions.join("copy.json")).unwrap();
 
-    let tree = menu(&tray_model(&app));
-
-    let listed: Vec<_> = restore_submenu(&tree)
-        .expect("the restore session submenu")
+    let model = tray_model(&app);
+    let listed: Vec<_> = model.entries[0]
         .children
         .iter()
         .map(|entry| entry.action.clone())
@@ -161,7 +159,7 @@ fn the_page_names_the_session_files_it_cannot_list() {
 fn the_menu_lists_a_layout_named_twice_in_the_settings_once() {
     let (_dir, app, _) = session_with_gimp_missing("  - grid\n  - tall\n");
 
-    let tree = menu(&tray_model(&app));
+    let tree = tessera_ui::toolkit::tray::tray_menu(&tray_model(&app));
 
     let layouts: Vec<_> = tree
         .nodes()

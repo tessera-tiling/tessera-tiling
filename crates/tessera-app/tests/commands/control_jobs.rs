@@ -700,6 +700,7 @@ fn unsupported_workspace_actions_precede_validation_and_leave_the_batch_untouche
                     &mut fx.session,
                     &|_| true,
                     ControlJob {
+                        number: None,
                         request: Request::Agent(request),
                         deadline: CONFIRM_DEADLINE,
                         reply,

@@ -545,6 +545,7 @@ fn shortcuts_panel_local_command_opens_without_a_window_operation() {
     let (_dir, mut app) = crate::wiring::session_helpers::session_with_config("");
     let (reply, mut result) = oneshot::channel();
     let job = ControlJob {
+        number: None,
         request: Request::Local(tessera_control::LocalRequest::RunAction(
             "show-shortcuts".into(),
         )),

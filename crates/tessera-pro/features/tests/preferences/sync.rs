@@ -419,17 +419,13 @@ fn the_notice_of_what_came_back_names_it_until_it_is_closed() {
     tessera_pro::i18n::register();
     let id = sync::page_id(&content());
     let close = sync::close_restored_id(&id);
-    let with = |access, restored: &[&str]| {
+    let with = |restored: &[&str]| {
         state(SyncPaneModel {
-            access,
             restored: restored.iter().map(|path| (*path).to_owned()).collect(),
             ..pro_with_conflict()
         })
     };
-    let mut page = with(
-        SyncAccess::Available,
-        &["/home/ana/a.yml", "/home/ana/layouts"],
-    );
+    let mut page = with(&["/home/ana/a.yml", "/home/ana/layouts"]);
     let notice = page.tree().get(&id.keyed("banner", "restored")).unwrap();
     assert_eq!(notice.level, Level::Warning);
     let spoken = notice.accessible_name.as_ref().unwrap();
@@ -444,12 +440,7 @@ fn the_notice_of_what_came_back_names_it_until_it_is_closed() {
             .expect("a bound control"),
         vec![SyncEffect::Change(change(SyncChange::CloseRestored))]
     );
-    for (access, restored) in [
-        (SyncAccess::Available, [].as_slice()),
-        (SyncAccess::Locked, ["/home/ana/a.yml"].as_slice()),
-    ] {
-        assert!(with(access, restored).tree().get(&close).is_none());
-    }
+    assert!(with(&[]).tree().get(&close).is_none());
 }
 
 /// The folder is a form; this machine and the conflicts are lists of rows on a card.

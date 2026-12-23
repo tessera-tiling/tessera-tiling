@@ -23,7 +23,7 @@ use tessera_ui::preferences::pages::unsaved::TakenBack;
 use tessera_ui::preferences::{
     ChangeFailure, McpListenerState, McpToolRow, PreferencesChange, PreferencesModel,
 };
-use tessera_ui::toolkit::component::{NodeKind, NodeState, TextRef, Tree};
+use tessera_ui::toolkit::component::{Look, NodeKind, NodeState, TextRef, Tree};
 use tessera_ui::toolkit::id::{NodeId, Surface};
 use tessera_ui::toolkit::layout::Compact;
 use tessera_ui::view_model::SettingsRequest;
@@ -818,4 +818,26 @@ fn agents_failed_raise_keeps_the_effective_summary() {
             .resolve(&Localizer::with_locale("en"))
             .contains("Agents can view")
     );
+}
+
+/// The strip follows the notices of the other pages: only a failure is a box, and no strip has a bar.
+#[test]
+fn only_a_failed_listener_is_a_boxed_notice() {
+    for (listener, look) in [
+        (McpListenerState::Running, Look::StatusLine),
+        (McpListenerState::Failed, Look::StatusBanner),
+    ] {
+        let mut model = model("en", McpMode::Control, &[]);
+        model.general.mcp_listener = listener;
+        let state = state_of(model);
+        let page = state.tree().get(&agents::page_id(&content())).unwrap();
+        let strip = page
+            .children
+            .iter()
+            .find(|node| node.kind == NodeKind::Banner)
+            .expect("status banner");
+        assert_eq!(strip.look, look, "{listener:?}");
+        assert_eq!(strip.layout.bar, None);
+        assert_eq!(strip.layout.pad.is_some(), look == Look::StatusBanner);
+    }
 }
