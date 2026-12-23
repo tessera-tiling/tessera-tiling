@@ -90,3 +90,21 @@ pub(super) fn inputs(node: &TreeNode) -> Vec<(Edit, Option<String>)> {
         _ => Vec::new(),
     }
 }
+
+/// Only non-editable peers may be left out. New kinds need a driver or an explanation.
+pub(super) fn skip_reason(node: &TreeNode) -> Option<&'static str> {
+    use NodeKind::*;
+    Some(match node.kind {
+        Radio | Chip if node.state == NodeState::Checked(true) => "already selected",
+        Choice | MenuButton if node.options.len() <= 1 => "no alternate selection",
+        Number if matches!(&node.state,NodeState::Number(n) if n.low==n.high) => "fixed range",
+        Window | Header | Footer | Sidebar | Page | Group | List | Table | Dialog | Question
+        | Sheet | SecondarySurface | TrayMenu | SearchPopup => {
+            "container, children walked separately"
+        }
+        Diagram | Preview | Note | Feedback | Info | Banner | Toast | Hud | Notification
+        | Separator => "display only",
+        AreaBoard => "pointer geometry belongs to the areas provider tests",
+        _ => return None,
+    })
+}

@@ -355,3 +355,46 @@ impl Bench {
             .is_empty()
     }
 }
+
+impl Bench {
+    /// The header is shared even by pages whose own edits never write settings.
+    pub fn check_window_states(&mut self) {
+        use tessera_ui::preferences::{
+            edit::{ControlId, Edit},
+            pages::dialogs::DialogRequest,
+        };
+        let section = self.window.shown();
+        let header = NodeId::root(Surface::Preferences)
+            .child("window")
+            .child("header")
+            .keyed("row", ControlId::Tiling.id());
+        let wanted = !self.model().tiling_enabled;
+        crate::harness::block_saves(&self.config);
+        self.edit(&(header, Edit::Toggle(wanted)));
+        assert!(
+            self.sent
+                .last()
+                .is_some_and(|(_, answer)| answer.as_ref().is_err_and(ChangeFailure::is_not_saved)),
+            "{section:?}: {:?}",
+            self.sent
+        );
+        assert_eq!(self.model().tiling_enabled, wanted);
+        assert!(
+            self.tree()
+                .nodes()
+                .any(|n| n.id.key("banner") == Some("save-failed")),
+            "{section:?}"
+        );
+        let count = self.sent.len();
+        self.input(WindowInput::Ask {
+            request: DialogRequest::ResetLayouts,
+            focus_return: None,
+        });
+        assert!(self.window.question().is_some());
+        self.input(WindowInput::Escape);
+        assert!(self.window.question().is_none());
+        assert_eq!(self.sent.len(), count);
+        assert_eq!(self.window.shown(), section);
+        assert_eq!(self.model().tiling_enabled, wanted);
+    }
+}
