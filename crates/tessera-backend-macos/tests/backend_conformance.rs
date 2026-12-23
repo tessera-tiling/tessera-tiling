@@ -66,7 +66,12 @@ fn role_window(role: Role) -> AxWindowSnapshot {
         ..ax_window(*id)
     };
     match role {
-        Role::Minimized => window.minimized = true,
+        Role::Minimized => {
+            window.minimized = true;
+            window
+                .settable_attributes
+                .extend([AxAttribute::Main, AxAttribute::Minimized]);
+        }
         Role::Fullscreen => window.fullscreen = true,
         // Accessibility reads no zoom state: the window only fills the second display.
         Role::Maximized => window.frame = Rect::new(1920, 0, 1920, 1080).expect("rect"),

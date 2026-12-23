@@ -99,7 +99,7 @@ impl<C: AxClient> WindowFocusRequest for MacOsAxSession<C> {
                     )
                 };
                 let current = self.client.window(window).map_err(map_err)?;
-                if self.owns_keyboard_focus(&current).map_err(map_err)? {
+                if !current.minimized && self.owns_keyboard_focus(&current).map_err(map_err)? {
                     return Ok(OperationResult::applied(
                         FocusOutcome::NoOp { window },
                         self.clock.as_ref(),
@@ -116,6 +116,23 @@ impl<C: AxClient> WindowFocusRequest for MacOsAxSession<C> {
                     return Ok(OperationResult::Unsupported {
                         reason: DiagnosticCode::OperationAbsent,
                     });
+                }
+
+                // A hidden app also marks its windows minimized in the inventory.
+                // Only clear the window attribute when the window itself is in the Dock.
+                let restore =
+                    current.minimized && self.client.is_minimized(window).map_err(map_err)?;
+                if restore {
+                    if let Err(e) = self.client.set_minimized(window, false) {
+                        return ax_write_failure(
+                            window,
+                            e,
+                            BackendOperation::WindowFocusRequest,
+                            "restore for focus",
+                        );
+                    }
+                    // Even if activation fails, the restore may have changed the inventory.
+                    *lock(&self.last_snapshot) = None;
                 }
 
                 if let Err(e) = self.client.set_focused(window) {
@@ -137,10 +154,10 @@ impl<C: AxClient> WindowFocusRequest for MacOsAxSession<C> {
                 let is_now_focused = self
                     .client
                     .window(window)
-                    .and_then(|w| self.owns_keyboard_focus(&w))
+                    .and_then(|w| Ok(!w.minimized && self.owns_keyboard_focus(&w)?))
                     .unwrap_or(false);
 
-                if is_now_focused {
+                if is_now_focused && (!restore || self.client.is_minimized(window) == Ok(false)) {
                     Ok(OperationResult::applied(
                         FocusOutcome::Executed { window },
                         self.clock.as_ref(),
