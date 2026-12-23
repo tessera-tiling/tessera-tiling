@@ -209,21 +209,13 @@ impl App {
         Some(failed)
     }
 
-    /// The custom layout of the command output, if any.
-    pub fn custom_layout(&self) -> Option<&ActiveCustomLayout> {
-        self.custom_layout_of(self.state.command_output())
-    }
-
     /// The custom layout that arranges `output`, if any. A choice kept while the
     /// session may not use custom layouts is suspended and reads as none.
-    pub(super) fn custom_layout_of(&self, output: Option<OutputId>) -> Option<&ActiveCustomLayout> {
+    pub fn custom_layout_of(&self, output: Option<OutputId>) -> Option<&ActiveCustomLayout> {
         if self.require(Feature::CUSTOM_LAYOUTS).is_err() {
             return None;
         }
-        match self.state.layout_choice(output) {
-            Some(tessera_core::model::LayoutChoice::Custom(key)) => self.layouts.layout(key),
-            Some(tessera_core::model::LayoutChoice::Native) | None => None,
-        }
+        self.layouts.layout(self.state.custom_layout_key(output)?)
     }
 
     /// Keys of the custom layouts that arrange an output.
@@ -235,12 +227,9 @@ impl App {
             .collect()
     }
 
-    /// The custom layout named by the slot layout commands change, suspended or not.
-    pub fn stored_custom_key(&self) -> Option<String> {
-        match self.state.layout_choice(self.state.command_output()) {
-            Some(tessera_core::model::LayoutChoice::Custom(key)) => Some(key.clone()),
-            Some(tessera_core::model::LayoutChoice::Native) | None => None,
-        }
+    /// The custom layout named by the slot of `output`, suspended or not.
+    pub fn stored_custom_key(&self, output: Option<OutputId>) -> Option<String> {
+        self.state.custom_layout_key(output).map(str::to_owned)
     }
 
     /// Native placements for `output`, or the custom layout's geometry when one
@@ -289,7 +278,7 @@ impl App {
                         event = "LayoutRefused",
                         %error,
                         ?output,
-                        layout = ?self.state.output_layout(output).map(|slot| slot.layout),
+                        layout = ?self.state.effective(Some(output)).layout(),
                         windows = self.state.tiled_window_ids(output).len(),
                         area = ?self.state.output_work_area(output),
                     );
@@ -421,18 +410,20 @@ impl App {
                 windows_unchanged,
             },
         );
+        let mut new_state = false;
         for step in steps {
             match step {
                 Next::StoreState => {
                     if let Some(done) = &outcome
                         && let Some(stored) = self.layouts.layout_mut(&layout.key)
                     {
+                        new_state = stored.state != done.state;
                         stored.state = done.state.clone();
                     }
                 }
                 Next::Plan => {
                     if let Some(done) = outcome.take() {
-                        self.plan_output_frames(output, done.placements)?;
+                        self.plan_output_frames(output, done.placements, Some(&layout.key))?;
                     }
                 }
                 Next::PushRetile => self.push_retile(output, RelayoutCause::CustomLayout),
@@ -443,7 +434,25 @@ impl App {
                 .into_iter()
                 .filter(|effect| keep_deferred(effect, output, output_present)),
         );
+        if new_state {
+            self.retile_others_of_script(&layout.key, output);
+        }
         Ok(())
+    }
+
+    /// Retiles the outputs other than `placed` that show the script `key`: it has one state for
+    /// all of them. One whose retile is queued already is not asked for twice.
+    fn retile_others_of_script(&mut self, key: &str, placed: OutputId) {
+        for output in self.state.tiled_outputs() {
+            let shows_it = output != placed
+                && !self.state.tiled_window_ids(output).is_empty()
+                && self
+                    .custom_layout_of(Some(output))
+                    .is_some_and(|layout| layout.key == key);
+            if shows_it && !self.effects.contains(&Effect::Retile { output }) {
+                self.push_retile(output, RelayoutCause::CustomLayout);
+            }
+        }
     }
 
     /// Dispatches a layout command to the active custom layout and applies the

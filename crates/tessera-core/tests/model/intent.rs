@@ -177,15 +177,16 @@ fn workspace_change_confirmed_restores_layout_for_known_workspace() {
     tessera_core::commands::apply_command(
         &mut state,
         tessera_core::commands::Command::RestoreSlot {
-            slot: slot0,
-            entry: tessera_core::model::SlotLayout {
-                layout: LayoutId::Wide,
-                choice: tessera_core::model::LayoutChoice::Native,
-                options: LayoutOptions {
+            workspace: slot0.workspace,
+            output: slot0.output,
+            entry: tessera_core::model::SlotLayout::new(
+                LayoutId::Wide,
+                None,
+                LayoutOptions {
                     main_pane_ratio: 0.7,
                     ..LayoutOptions::default()
                 },
-            },
+            ),
         },
     )
     .unwrap();
@@ -200,15 +201,16 @@ fn workspace_change_confirmed_restores_layout_for_known_workspace() {
     tessera_core::commands::apply_command(
         &mut state,
         tessera_core::commands::Command::RestoreSlot {
-            slot: slot1,
-            entry: tessera_core::model::SlotLayout {
-                layout: LayoutId::Column,
-                choice: tessera_core::model::LayoutChoice::Native,
-                options: LayoutOptions {
+            workspace: slot1.workspace,
+            output: slot1.output,
+            entry: tessera_core::model::SlotLayout::new(
+                LayoutId::Column,
+                None,
+                LayoutOptions {
                     main_pane_ratio: 0.4,
                     ..LayoutOptions::default()
                 },
-            },
+            ),
         },
     )
     .unwrap();
@@ -222,8 +224,8 @@ fn workspace_change_confirmed_restores_layout_for_known_workspace() {
 
     assert!(delta.active_workspace_changed);
     assert_eq!(state.workspace, WorkspaceId::new(0));
-    assert_eq!(state.shared_layout().layout, LayoutId::Wide);
-    assert!((state.shared_layout().options.main_pane_ratio - 0.7).abs() < 1e-9);
+    assert_eq!(state.effective(None).layout(), LayoutId::Wide);
+    assert!((state.effective(None).options.main_pane_ratio - 0.7).abs() < 1e-9);
 }
 
 #[test]
@@ -238,15 +240,16 @@ fn workspace_change_to_unknown_workspace_keeps_layout() {
     tessera_core::commands::apply_command(
         &mut state,
         tessera_core::commands::Command::RestoreSlot {
-            slot: slot0,
-            entry: tessera_core::model::SlotLayout {
-                layout: LayoutId::Wide,
-                choice: tessera_core::model::LayoutChoice::Native,
-                options: LayoutOptions {
+            workspace: slot0.workspace,
+            output: slot0.output,
+            entry: tessera_core::model::SlotLayout::new(
+                LayoutId::Wide,
+                None,
+                LayoutOptions {
                     main_pane_ratio: 0.65,
                     ..LayoutOptions::default()
                 },
-            },
+            ),
         },
     )
     .unwrap();
@@ -260,6 +263,6 @@ fn workspace_change_to_unknown_workspace_keeps_layout() {
 
     assert!(delta.active_workspace_changed);
     assert_eq!(state.workspace, WorkspaceId::new(2));
-    assert_eq!(state.shared_layout().layout, LayoutId::Wide);
-    assert!((state.shared_layout().options.main_pane_ratio - 0.65).abs() < 1e-9);
+    assert_eq!(state.effective(None).layout(), LayoutId::Wide);
+    assert!((state.effective(None).options.main_pane_ratio - 0.65).abs() < 1e-9);
 }

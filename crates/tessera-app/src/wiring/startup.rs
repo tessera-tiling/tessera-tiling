@@ -110,8 +110,7 @@ pub(crate) fn run_mode_with_ui_config(
         }
         return Ok(());
     }
-    let first_activation = mode.on_start(crate::platform::session_permission_missing());
-    if claim_application(&application, first_activation)? {
+    if claim_application(&application, mode)? {
         return Ok(());
     }
     // Serves native integration endpoints (e.g. KWin script D-Bus) before the backend

@@ -45,11 +45,7 @@ fn pointer_on_b() -> Fixture {
 fn in_force(fx: &Fixture) -> (LayoutId, LayoutId) {
     let layout = |name| {
         let output = output_id(&fx.session, name);
-        fx.session
-            .state()
-            .output_layout(output)
-            .expect("a layout")
-            .layout
+        fx.session.state().layouts()[&fx.session.state().layout_slot(Some(output))].layout()
     };
     (layout("A"), layout("B"))
 }
@@ -116,7 +112,7 @@ fn a_custom_layout_goes_to_the_monitor_a_native_one_goes_to() {
     let choices = |fx: &Fixture| {
         ["A", "B"].map(|name| {
             let output = output_id(&fx.session, name);
-            fx.session.state().layout_choice(Some(output)).cloned()
+            fx.session.state().layout_choice(Some(output))
         })
     };
 

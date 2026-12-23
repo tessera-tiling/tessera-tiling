@@ -69,7 +69,9 @@ fn tile_workspace_action_applies_frames_to_every_unmanaged_tiled_window() {
     state.set_configured_layouts(vec![LayoutId::Tall]).unwrap();
 
     let command = action_command(ids::CYCLE_LAYOUT).expect("cycle-layout action resolves");
-    let effects = apply_command(&mut state, command).expect("tile action succeeds");
+    let effects = apply_command(&mut state, command)
+        .expect("tile action succeeds")
+        .effects;
 
     assert_placements(
         &effects,
@@ -95,7 +97,9 @@ fn float_action_updates_target_and_reflows_remaining_tiled_windows() {
     assert_eq!(before.len(), 3);
 
     let command = action_command(ids::TOGGLE_FLOAT).expect("float action resolves");
-    let effects = apply_command(&mut state, command).expect("float action succeeds");
+    let effects = apply_command(&mut state, command)
+        .expect("float action succeeds")
+        .effects;
 
     assert!(state.window(WindowId::new(2)).unwrap().is_floating());
     assert_placements(
@@ -115,8 +119,9 @@ fn close_action_removes_target_and_reconciles_remaining_frames() {
     ]);
     let removed = WindowId::new(1);
 
-    let effects =
-        apply_command(&mut state, Command::RemoveWindow(removed)).expect("close action succeeds");
+    let effects = apply_command(&mut state, Command::RemoveWindow(removed))
+        .expect("close action succeeds")
+        .effects;
 
     assert!(state.window(removed).is_none());
     assert_eq!(state.active_window(), None);
@@ -145,12 +150,20 @@ fn action_resolution_and_mutations_are_ordered_and_deterministic() {
     let mut first_state = make_state();
     let mut first = Vec::new();
     for command in commands {
-        first.extend(apply_command(&mut first_state, command).expect("action applies"));
+        first.extend(
+            apply_command(&mut first_state, command)
+                .expect("action applies")
+                .effects,
+        );
     }
     let mut second_state = make_state();
     let mut second = Vec::new();
     for command in ids_in_order.map(|id| action_command(id).expect("action resolves")) {
-        second.extend(apply_command(&mut second_state, command).expect("action applies"));
+        second.extend(
+            apply_command(&mut second_state, command)
+                .expect("action applies")
+                .effects,
+        );
     }
 
     assert_eq!(first, second);

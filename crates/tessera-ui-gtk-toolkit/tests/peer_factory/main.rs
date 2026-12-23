@@ -16,6 +16,7 @@ mod app_glyph;
 mod box_only_number;
 mod button_one_line;
 mod form_row_group;
+mod help_limit;
 mod overlays;
 mod own_app_icon;
 mod owner_hide;

@@ -323,7 +323,6 @@ impl App {
             access: env.extensions.license().access(env.platform)?,
             extensions: env.extensions,
             shortcuts: ShortcutState::default(),
-            last_write_failure: None,
             drop_hold: Default::default(),
             drag_origin: None,
             resize_notice: None,
@@ -405,6 +404,7 @@ impl App {
 
 mod accessors;
 mod commands;
+mod project;
 fn load_topology_profiles(
     config: &tessera_config::AppConfig,
 ) -> tessera_core::model::TopologyProfileStore {

@@ -17,14 +17,22 @@ use tessera_core::geometry::Rect;
 mod by_height;
 #[path = "size_limit_convergence/layout_not_kept.rs"]
 mod layout_not_kept;
+#[path = "size_limit_convergence/provisional_frames.rs"]
+mod provisional_frames;
 #[path = "size_limit_convergence/readmission.rs"]
 mod readmission;
 #[path = "size_limit_convergence/refusal_per_monitor.rs"]
 mod refusal_per_monitor;
 #[path = "size_limit_convergence/refused_command.rs"]
 mod refused_command;
+#[path = "size_limit_convergence/refused_size_per_monitor.rs"]
+mod refused_size_per_monitor;
+#[path = "size_limit_convergence/reorganize_per_monitor.rs"]
+mod reorganize_per_monitor;
 #[path = "size_limit_convergence/start_beside_a_full_monitor.rs"]
 mod start_beside_a_full_monitor;
+#[path = "size_limit_convergence/swap_or_flip.rs"]
+mod swap_or_flip;
 #[path = "size_limit_convergence/user_tiled.rs"]
 mod user_tiled;
 

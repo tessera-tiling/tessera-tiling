@@ -244,3 +244,19 @@ fn focus_and_a_disabled_or_unknown_target_send_nothing() {
 fn the_root_id_is_never_a_node_id() {
     assert_ne!(node_id(&root()), ROOT);
 }
+
+/// AccessKit reads the words of a label from its value; with a label alone a screen reader finds
+/// a text without words.
+#[test]
+fn a_text_is_read_with_its_words() {
+    let hint = root().child("hint");
+    let update = tree(
+        &items(&[TreeNode::new(hint.clone(), NodeKind::Info)
+            .with_text(TextRef::verbatim("Choose an app"))]),
+        "Tessera",
+        false,
+    );
+    let text = node(&update, &hint);
+    assert_eq!(text.role(), Role::Label);
+    assert_eq!(text.value(), Some("Choose an app"));
+}

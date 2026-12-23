@@ -11,20 +11,23 @@
 //!   hand. Readable entries are edited normally and neighbouring keys are
 //!   never touched.
 //! - A container that cannot hold the write (the extension itself, a
-//!   workspace entry, or its `outputs` / `bsp-splits` field) is never
+//!   workspace entry, or its `outputs`, `bsp-splits` or `bsp-flipped` field) is never
 //!   replaced either, with the same result.
 
 mod bsp;
 mod decode;
+mod desktops;
 mod encode;
 mod entries;
 mod output;
+mod renumber;
 mod validate;
 
 use crate::error::shown;
 use crate::{ConfigDiagnostic, OUTPUT_LAYOUTS_KEY, RawValue, WORKSPACE_LAYOUTS_KEY};
 
 pub(crate) use bsp::drop_strip_weights;
+pub use desktops::MAX_DESKTOPS;
 pub use entries::WorkspaceLayoutEntry;
 pub(crate) use validate::{unsupported_fields, validate};
 
@@ -51,6 +54,7 @@ const ENTRY_COUNT_FIELD: &str = "main-pane-count";
 const ENTRY_CUSTOM_FIELD: &str = "custom-layout";
 const ENTRY_OUTPUTS_FIELD: &str = "outputs";
 const ENTRY_BSP_SPLITS_FIELD: &str = "bsp-splits";
+const ENTRY_BSP_FLIPPED_FIELD: &str = "bsp-flipped";
 
 /// Why a stored workspace layout entry cannot be read. The variants carry
 /// data, never prose: each one names a catalog message.
@@ -108,6 +112,12 @@ pub enum LayoutReason {
         /// The value found.
         got: RawValue,
     },
+    /// `bsp-flipped` is not a mapping of output names to lists of booleans.
+    #[error("`bsp-flipped` must map output names to lists of true and false, got {got:?}")]
+    FlipsUnreadable {
+        /// The value found.
+        got: RawValue,
+    },
 }
 
 impl LayoutReason {
@@ -123,6 +133,7 @@ impl LayoutReason {
             Self::OutputsNotMapping { .. } => tessera_i18n::ids::ERROR_CONFIG_LAYOUT_OUTPUTS_SHAPE,
             Self::SplitsNotMapping { .. } => tessera_i18n::ids::ERROR_CONFIG_LAYOUT_SPLITS_SHAPE,
             Self::SplitsOutOfRange { .. } => tessera_i18n::ids::ERROR_CONFIG_LAYOUT_SPLITS_RANGE,
+            Self::FlipsUnreadable { .. } => tessera_i18n::ids::ERROR_CONFIG_LAYOUT_FLIPS_SHAPE,
         }
     }
 
@@ -135,7 +146,8 @@ impl LayoutReason {
             | Self::CountBelowOne { got }
             | Self::NotKeyOrMapping { got }
             | Self::OutputsNotMapping { got }
-            | Self::SplitsNotMapping { got } => vec![("got", shown(got))],
+            | Self::SplitsNotMapping { got }
+            | Self::FlipsUnreadable { got } => vec![("got", shown(got))],
             Self::SplitsOutOfRange { low, high, got } => vec![
                 ("low", low.to_string()),
                 ("high", high.to_string()),

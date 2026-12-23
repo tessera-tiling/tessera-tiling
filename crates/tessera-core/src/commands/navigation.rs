@@ -54,10 +54,22 @@ pub(super) fn swap_focused(
     let neighbor = neighbor_in_direction(&placements, window, direction)
         .ok_or(CoreError::NoWindowInDirection(direction))?;
 
-    swap_window_order(state, window, neighbor)?;
-    let mut effects = frame_effects(state, &[output])?;
+    let mut effects = swap_on_output(state, output, window, neighbor)?;
     effects.push(Effect::FocusWindow { window });
     Ok(effects)
+}
+
+/// Swaps two windows of `output` and gives its new frames.
+fn swap_on_output(
+    state: &mut Session,
+    output: OutputId,
+    left: WindowId,
+    right: WindowId,
+) -> Result<Vec<Effect>, CoreError> {
+    rearrange(state, Some(output), |state| {
+        swap_window_order(state, left, right)?;
+        Ok(Target::InScope(vec![output]))
+    })
 }
 
 /// Cycles focus forward (clockwise) or backward (counter-clockwise) on the active output.
@@ -86,8 +98,7 @@ pub(super) fn swap_circular(
             next,
         } => (output, current, next),
     };
-    swap_window_order(state, current, neighbor)?;
-    frame_effects(state, &[output])
+    swap_on_output(state, output, current, neighbor)
 }
 
 /// Where a circular focus or swap command lands.
@@ -151,7 +162,7 @@ fn bsp_navigation_order(state: &Session, output: OutputId) -> Vec<WindowId> {
         .areas
         .get(&(state.workspace, output))
         .and_then(|area| area.bsp.as_ref())
-        .filter(|_| state.output_layout(output).unwrap_or_default().layout == LayoutId::Bsp)
+        .filter(|_| state.effective(Some(output)).layout() == LayoutId::Bsp)
         .map(|tree| {
             tree.windows()
                 .into_iter()
@@ -218,8 +229,10 @@ pub(super) fn swap_windows(
     let (one, two) = (snapshot(left)?, snapshot(right)?);
     let (from, to) = (one.output(), two.output());
     if from == to {
-        swap_window_order(state, left, right)?;
-        return frame_effects(state, &state.tiled_outputs());
+        return rearrange(state, Some(from), |state| {
+            swap_window_order(state, left, right)?;
+            Ok(Target::InScope(state.tiled_outputs()))
+        });
     }
     if let Some(effects) = leave_if_excluded(state, from).or_else(|| leave_if_excluded(state, to)) {
         return Ok(effects);
@@ -281,8 +294,8 @@ pub(super) fn swap_window_order(
             .or_default()
             .previous_main = Some(*main);
     }
-    let swap_in_tree = left_output == right_output
-        && state.output_layout(left_output).unwrap_or_default().layout == LayoutId::Bsp;
+    let swap_in_tree =
+        left_output == right_output && state.effective(Some(left_output)).layout() == LayoutId::Bsp;
     // The tree that places the output is the active workspace's, whichever
     // workspace a sticky window reports; reconcile it before reordering, or a
     // tree built after the swap would be swapped back.
@@ -338,8 +351,7 @@ pub(super) fn swap_main(state: &mut Session) -> Result<Vec<Effect>, CoreError> {
             None => return Ok(Vec::new()),
         }
     };
-    swap_window_order(state, window, target)?;
-    let mut effects = frame_effects(state, &[output])?;
+    let mut effects = swap_on_output(state, output, window, target)?;
     effects.push(Effect::FocusWindow { window });
     Ok(effects)
 }
@@ -404,8 +416,7 @@ pub(super) fn swap_cardinal(
     }
     let placements = state.placements_for_output(output)?;
     if let Some(neighbor) = neighbor_in_direction(&placements, window, direction.into()) {
-        swap_window_order(state, window, neighbor)?;
-        let mut effects = frame_effects(state, &[output])?;
+        let mut effects = swap_on_output(state, output, window, neighbor)?;
         effects.push(Effect::FocusWindow { window });
         return Ok(effects);
     }

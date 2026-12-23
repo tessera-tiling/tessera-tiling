@@ -68,6 +68,62 @@ fn a_closed_window_reopens_fresh_on_the_opening_page() {
 }
 
 #[test]
+fn a_new_window_opens_on_the_permissions_page_while_the_permission_is_missing() {
+    let mut window = controller();
+    let mut host = Vec::new();
+    window.set_permission_listed(true);
+    window.handle(WindowInput::Open { page: None }, &mut host);
+    assert!(window.shell().permission_open());
+    assert!(host.contains(&WindowCommand::ShowPermissions));
+
+    let section = other_section();
+    window.handle(WindowInput::SectionPicked(section), &mut host);
+    host.clear();
+    window.handle(WindowInput::Open { page: None }, &mut host);
+    assert_eq!(
+        host,
+        [WindowCommand::Present],
+        "an open window keeps its page"
+    );
+    assert_eq!(window.shown(), section);
+
+    let mut asked = controller();
+    asked.set_permission_listed(true);
+    let page = Some(section.id().to_owned());
+    asked.handle(WindowInput::Open { page }, &mut host);
+    assert!(!asked.shell().permission_open());
+    assert_eq!(asked.shown(), section, "a page asked for by name wins");
+    assert!(asked.shell().permission_row().is_some());
+}
+
+#[test]
+fn the_permissions_page_stays_after_the_grant_until_the_reader_leaves_it() {
+    let on_the_page = || {
+        let mut window = controller();
+        let mut host = Vec::new();
+        window.set_permission_listed(true);
+        window.handle(WindowInput::Open { page: None }, &mut host);
+        window.set_permission_listed(false);
+        assert_eq!(window.shell().permission_row(), Some(true));
+        (window, host)
+    };
+
+    let (mut window, mut host) = on_the_page();
+    window.handle(WindowInput::SectionPicked(other_section()), &mut host);
+    window.set_permission_listed(false);
+    assert_eq!(window.shell().permission_row(), None);
+    assert_eq!(window.shown(), other_section());
+
+    let (mut window, mut host) = on_the_page();
+    window.handle(WindowInput::Closed, &mut host);
+    window.set_permission_listed(false);
+    assert_eq!(window.shell().permission_row(), None);
+    host.clear();
+    window.handle(WindowInput::Open { page: None }, &mut host);
+    assert!(host.contains(&WindowCommand::Show(OPENING_PAGE)));
+}
+
+#[test]
 fn escape_closes_the_question_then_clears_search_then_closes_the_window() {
     let (mut window, mut host) = opened();
     let back = nav_item_id(OPENING_PAGE);
@@ -1734,7 +1790,7 @@ mod with_pages {
         window.handle(WindowInput::Open { page: None }, &mut host);
         window.handle(WindowInput::Escape, &mut host);
         window.handle(WindowInput::Width(2000), &mut host);
-        window.set_permission_listed(true, &mut host);
+        window.set_permission_listed(true);
         window.handle(WindowInput::Open { page: None }, &mut host);
         assert!(!window.shell().narrow());
         assert!(window.shell().permission_row().is_some());

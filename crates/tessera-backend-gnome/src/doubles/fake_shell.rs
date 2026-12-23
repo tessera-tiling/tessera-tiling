@@ -95,6 +95,7 @@ pub fn one_window_page(epoch: u64, window_id: u64) -> GnomeResponse {
         outputs: vec![output_dto("DP-1")],
         active_workspace: 0,
         workspaces_count: 1,
+        workspace_keys: Vec::new(),
         focused_window: None,
     })
 }

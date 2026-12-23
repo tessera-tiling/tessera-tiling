@@ -11,12 +11,25 @@
  * else a stale-epoch denial and null), `deny(connection, operationId, reason)` and `send(connection, frame)`.
  */
 
+import Meta from 'gi://Meta';
+
+import { sizeLimit } from './inspection.js';
 import { POLICY } from './policy.js';
 
 const REASON_WINDOW_NOT_FOUND = POLICY.reasons.window_not_found;
 const REASON_WORKSPACE_NOT_FOUND = POLICY.reasons.workspace_not_found;
 
 const rectOf = (r) => ({ x: r.x, y: r.y, width: r.width, height: r.height });
+
+// `size` within the minimum and maximum the window declares; an axis of 0 has no limit.
+function withinLimits(win, size) {
+    const [minWidth, minHeight] = sizeLimit(win, 'get_min_size', false) ?? [0, 0];
+    const [maxWidth, maxHeight] = sizeLimit(win, 'get_max_size', true) ?? [0, 0];
+    return {
+        width: Math.max(minWidth, Math.min(size.width, maxWidth || Infinity)),
+        height: Math.max(minHeight, Math.min(size.height, maxHeight || Infinity)),
+    };
+}
 
 export class Mutations {
     constructor(host) {
@@ -28,7 +41,15 @@ export class Mutations {
             const target = payload.frame;
             // Mutter ignores a frame request for a maximized window.
             if (win.maximized_horizontally || win.maximized_vertically) win.unmaximize();
-            win.move_resize_frame(true, target.x, target.y, target.width, target.height);
+            // Mutter drops the position when it fits the size to what the window accepts. An X11 window has its frame
+            // when the request returns, so it is moved once more; a Wayland window is asked for the fitted size.
+            const x11 = win.get_client_type() === Meta.WindowClientType.X11;
+            const { width, height } = x11 ? target : withinLimits(win, target);
+            win.move_resize_frame(true, target.x, target.y, width, height);
+            if (x11) {
+                const { x, y } = win.get_frame_rect();
+                if (x !== target.x || y !== target.y) win.move_frame(true, target.x, target.y);
+            }
             this._answer(connection, payload.operation_id, { observed_frame: rectOf(win.get_frame_rect()) });
         });
     }

@@ -504,6 +504,7 @@ impl SessionDriver for ContractDriver {
             workspace: self.active.get(),
             workspaces: WORKSPACES.to_vec(),
             workspace_names: vec![String::new(); WORKSPACES.len()],
+            workspace_keys: Vec::new(),
             ..populated
         })
     }

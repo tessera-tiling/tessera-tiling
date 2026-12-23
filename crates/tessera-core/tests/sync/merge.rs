@@ -170,3 +170,49 @@ fn a_taken_or_agreed_value_includes_the_edits_of_both_machines() {
     assert_eq!(conflict.edits, local.edits, "a conflict stays one");
     assert_eq!(conflict.settled, Vec::<String>::new());
 }
+
+#[test]
+fn only_a_first_meeting_prefers_an_unedited_non_default() {
+    use tessera_core::sync::merge::merge_with_defaults;
+    let defaults = BTreeMap::from([("hud".to_owned(), 8)]);
+    let old = entries(Some(12), &[]);
+    let fresh = entries(Some(8), &[]);
+    let missing = entries(None, &[]);
+    assert_eq!(merge(&fresh, &old).conflicts.len(), 1);
+    for local in [&fresh, &missing] {
+        let result = merge_with_defaults(local, &old, Some(&defaults), |_| false);
+        assert_eq!(result.apply["hud"], Some(12));
+        assert!(result.conflicts.is_empty());
+        let reverse = merge_with_defaults(&old, local, Some(&defaults), |_| false);
+        assert!(reverse.apply.is_empty() && reverse.conflicts.is_empty());
+    }
+    assert_eq!(
+        merge_with_defaults(&old, &entries(Some(14), &[]), Some(&defaults), |_| false)
+            .conflicts
+            .len(),
+        1
+    );
+}
+
+/// Nobody knows whether the user changed an entry that cannot be read.
+#[test]
+fn a_change_of_an_unread_entry_is_a_conflict_and_replaces_nothing() {
+    use tessera_core::sync::merge::merge_with_defaults;
+    let defaults = BTreeMap::new();
+    let edited = entries(Some(2), &[("b", 2)]);
+    let removed = entries(None, &[("b", 2)]);
+    let never_edited = entries(Some(2), &[]);
+    for (local, remote) in [
+        (entries(Some(1), &[]), &edited),
+        (entries(Some(1), &[]), &removed),
+        (entries(None, &[]), &edited),
+        (entries(None, &[]), &never_edited),
+    ] {
+        let merged = merge_with_defaults(&local, remote, Some(&defaults), |key| key == "hud");
+        assert_eq!(merged.apply, BTreeMap::new());
+        assert_eq!(merged.conflicts.len(), 1, "{local:?} {remote:?}");
+        assert_eq!(merged.edits, local.edits);
+    }
+    let same = merge_with_defaults(&entries(Some(2), &[]), &edited, None, |_| true);
+    assert_eq!((same.apply, same.conflicts), (BTreeMap::new(), Vec::new()));
+}

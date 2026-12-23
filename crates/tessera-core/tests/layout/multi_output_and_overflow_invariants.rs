@@ -341,9 +341,25 @@ fn per_output_workspace_layout_independence() {
     .expect("swap window order on out1 ws_a");
 
     // Verify (out1, ws_a) reflected the mutations:
-    assert_eq!(state.output_layout(out1).unwrap().layout, LayoutId::TwoPane);
-    assert!((state.output_layout(out1).unwrap().options.main_pane_ratio - 0.70).abs() < 1e-6);
-    assert_eq!(state.output_layout(out1).unwrap().options.margins.top, 15);
+    assert_eq!(
+        state.layouts()[&state.layout_slot(Some(out1))].layout(),
+        LayoutId::TwoPane
+    );
+    assert!(
+        (state.layouts()[&state.layout_slot(Some(out1))]
+            .options
+            .main_pane_ratio
+            - 0.70)
+            .abs()
+            < 1e-6
+    );
+    assert_eq!(
+        state.layouts()[&state.layout_slot(Some(out1))]
+            .options
+            .margins
+            .top,
+        15
+    );
     let p_out1_wsa = state
         .placements_for_output(out1)
         .expect("placements out1 ws_a after mutation");
@@ -351,9 +367,12 @@ fn per_output_workspace_layout_independence() {
     assert_eq!(p_out1_wsa[1].window, WindowId::new(11));
 
     // ASSERTION 1: (out2, ws_a) remained completely untouched
-    let current_out2_layout = state.output_layout(out2).unwrap();
-    assert_eq!(current_out2_layout.layout, LayoutId::Column);
-    assert_eq!(current_out2_layout.options, initial_out2_opts);
+    let current_out2_layout = state.layouts()[&state.layout_slot(Some(out2))].clone();
+    assert_eq!(current_out2_layout.layout(), LayoutId::Column);
+    assert_eq!(
+        state.layouts()[&state.layout_slot(Some(out2))].options,
+        initial_out2_opts
+    );
     let current_p_out2_wsa = state
         .placements_for_output(out2)
         .expect("placements out2 ws_a after out1 mutation");
@@ -366,9 +385,12 @@ fn per_output_workspace_layout_independence() {
     apply_command(&mut state, Command::SelectWorkspace(ws_b)).expect("select ws_b");
 
     // ASSERTION 2: (out1, ws_b) remained completely untouched
-    let current_out1_wsb_layout = state.output_layout(out1).unwrap();
-    assert_eq!(current_out1_wsb_layout.layout, LayoutId::Grid);
-    assert_eq!(current_out1_wsb_layout.options, initial_out1_wsb_opts);
+    let current_out1_wsb_layout = state.layouts()[&state.layout_slot(Some(out1))].clone();
+    assert_eq!(current_out1_wsb_layout.layout(), LayoutId::Grid);
+    assert_eq!(
+        state.layouts()[&state.layout_slot(Some(out1))].options,
+        initial_out1_wsb_opts
+    );
     let current_p_out1_wsb = state
         .placements_for_output(out1)
         .expect("placements out1 ws_b after out1 ws_a mutation");

@@ -29,7 +29,7 @@ fn modifier_message_id(id: tessera_i18n::Message, names: ModifierNames) -> tesse
 }
 
 /// A localized modifier name or native glyph for a shortcut summary.
-pub(crate) fn modifier_label(key: &str, names: ModifierNames, localizer: &Localizer) -> String {
+pub fn modifier_label(key: &str, names: ModifierNames, localizer: &Localizer) -> String {
     let name = BaseModifier::from_alias(key).map_or_else(|| key, |modifier| modifier.name());
     if names == ModifierNames::Glyphs
         && let Some(glyph) = modifier_glyph(name)

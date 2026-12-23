@@ -236,12 +236,12 @@ impl AdwFactory {
             title_box.set_hexpand(true);
         }
         // The box of a number row is a number field: as wide as the table's
-        // entry and one control tall, whatever width its text could ask for.
+        // number box and one control tall, whatever width its text could ask for.
         if let Some(spin) = crate::preferences::widgets::find::<gtk4::SpinButton>(&row) {
             let table = tessera_ui_tables::adwaita::Libadwaita;
             let px = |name| i32::try_from(table.metric(name)).unwrap_or(i32::MAX);
             spin.set_width_chars(0);
-            spin.set_size_request(px(Measure::EntryMinWidth), px(Measure::ControlHeight));
+            spin.set_size_request(px(Measure::NumberBoxWidth), px(Measure::ControlHeight));
             // The filled row gives its suffix room: the box keeps the width of the table.
             spin.set_hexpand(false);
             spin.set_halign(gtk4::Align::End);

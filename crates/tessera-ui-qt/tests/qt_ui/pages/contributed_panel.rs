@@ -67,7 +67,7 @@ fn page() -> NodeId {
 
 fn object(path: &[&'static str]) -> String {
     path.iter()
-        .fold(page(), |id, part| id.child(*part))
+        .fold(page(), |id, part| id.child(part))
         .to_string()
 }
 

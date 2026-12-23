@@ -321,6 +321,8 @@ pub(super) fn gallery(page: &NodeId, state: &CycleState, model: &PreferencesMode
                 .with_layout(LayoutSpec {
                     sticky: true,
                     divider: true,
+                    // The line over it spans the list, as the lines between the rows do.
+                    span: Span::Full,
                     ..LayoutSpec::of(NodeKind::Button)
                 }),
         )
