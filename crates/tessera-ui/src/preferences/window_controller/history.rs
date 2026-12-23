@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Only confirmed session values enter the window's history. A batch sends
 //! one write at a time so a refusal cannot consume the remaining inverses.
-use super::values::{Delta, Setting, settings_of};
+use super::values::{Delta, Setting, same_target, settings_of};
 use super::*;
 use crate::preferences::{PreferencesChange as C, PreferencesModel as Model};
 use crate::toolkit::component::NodeKind;
@@ -32,7 +32,8 @@ pub(super) struct History {
     pending: Vec<Pending>,
     pub(super) join: Option<TimerId>,
     batch: Option<Batch>,
-    retry: Option<C>,
+    /// The undos the session could not write, each still a step.
+    retry: Vec<C>,
     pub(super) preview: Vec<Delta>,
     button: Option<NodeId>,
 }
@@ -61,6 +62,7 @@ impl WindowController {
             return;
         };
         let pending = self.history.pending.remove(at);
+        self.history.retry.retain(|undo| !same_target(undo, c));
         let Some(model) = self.snapshot() else { return };
         let mut edits: Vec<_> = pending
             .before
@@ -102,7 +104,7 @@ impl WindowController {
                 if !ok {
                     batch.failed.push(delta);
                     if batch.undo {
-                        self.history.retry = Some(c.clone());
+                        self.history.retry.push(c.clone());
                     }
                 } else if !batch.undo {
                     for edit in edits.drain(..) {
@@ -152,7 +154,6 @@ impl WindowController {
             step = old;
         }
         self.history.join = None;
-        self.history.retry = None;
         if step.edits.is_empty() {
             self.notices
                 .borrow_mut()
@@ -271,6 +272,9 @@ impl WindowController {
             self.edit(&node, Edit::Press, host);
             return;
         }
+        self.undo_step(host);
+    }
+    fn undo_step(&mut self, host: &mut dyn WindowHost) {
         let Some(model) = self.snapshot() else { return };
         if model.pending_reload {
             self.notices
@@ -400,7 +404,6 @@ impl WindowController {
             step.edits = batch.failed;
             self.history.steps.push(step);
         } else {
-            self.history.retry = None;
             let away = if step.page == self.shown() {
                 String::new()
             } else {
@@ -434,8 +437,24 @@ impl WindowController {
         }
     }
     pub(super) fn retry_history(&mut self, change: C, host: &mut dyn WindowHost) {
-        if self.history.retry.as_ref() == Some(&change) {
-            self.undo(host);
+        let undo = self
+            .history
+            .retry
+            .iter()
+            .any(|undo| same_target(undo, &change));
+        let step = self.snapshot().filter(|_| undo).and_then(|model| {
+            let asks = |delta: &Delta| {
+                let inverse = delta.inverse(&model);
+                inverse.is_some_and(|inverse| same_target(&inverse, &change))
+            };
+            let steps = &self.history.steps;
+            steps.iter().rposition(|step| step.edits.iter().any(asks))
+        });
+        if let Some(at) = step.filter(|_| self.available()) {
+            let step = self.history.steps.remove(at);
+            self.history.steps.push(step);
+            self.history.join = None;
+            self.undo_step(host);
         } else {
             self.dispatch(WindowInput::Submit(change), host);
         }
