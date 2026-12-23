@@ -23,12 +23,13 @@ pub use sheet::{NativeDialog, UnsupportedDialog};
 pub mod navigation;
 pub use navigation::NavigationShell;
 mod launcher;
+mod welcome;
 pub(crate) use launcher::PreferencesLauncher;
 #[doc(hidden)]
 pub mod style;
 pub use style::{
     GtkEnvironmentAppearance, GtkThemePalette, install_user_accent, set_provider_dark,
-    use_system_accent,
+    set_provider_high_contrast, use_system_accent,
 };
 #[cfg(test)]
 mod test_support;

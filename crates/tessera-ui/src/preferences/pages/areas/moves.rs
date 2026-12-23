@@ -93,6 +93,12 @@ pub(super) fn moved_toast(
             "app",
             TextArg::Data(outcome.app.clone().unwrap_or_default()),
         );
+    let text = match &outcome.reason {
+        Some(reason) => TextRef::new(tessera_i18n::ids::UI_AREAS_MOVE_REASON)
+            .arg("result", TextArg::Text(text))
+            .arg("reason", TextArg::Data(reason.clone())),
+        None => text,
+    };
     let level = if outcome.failed > 0 {
         Level::Failure
     } else {

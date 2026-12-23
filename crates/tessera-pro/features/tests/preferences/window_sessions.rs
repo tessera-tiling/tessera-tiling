@@ -35,7 +35,7 @@ fn content() -> NodeId {
         .child("content")
 }
 
-fn pane() -> WindowSessionsPaneModel {
+pub(super) fn pane() -> WindowSessionsPaneModel {
     WindowSessionsPaneModel {
         sessions: vec![
             WindowSessionRow {

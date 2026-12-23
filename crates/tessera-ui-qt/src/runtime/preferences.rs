@@ -57,6 +57,7 @@ pub fn load_preferences() -> Result<shim::Root, shim::ShimError> {
 
 /// The preferences window: built when asked for, kept (hidden) when closed.
 pub(super) struct Preferences {
+    pub(super) welcome: Rc<super::welcome::Welcome>,
     pub(super) services: RefCell<Option<Services>>,
     pub(super) root: Cell<Option<shim::Root>>,
     pub(super) failures: Failures,
@@ -92,6 +93,12 @@ impl Preferences {
     /// Opens the window, or brings the open one up with the current state. With a `section`
     /// the window shows that page, an open one included.
     pub(super) fn open(&self, section: Option<SectionId>) {
+        if section.is_none()
+            && let Some(s) = self.services.borrow().clone()
+            && self.welcome.show(s, true)
+        {
+            return;
+        }
         let was_shown = self.is_shown();
         let Some(position) = self.refresh_state(section) else {
             return;
@@ -220,6 +227,9 @@ impl Preferences {
     /// editor's window list) read the session again. No new state is built and nothing else
     /// reloads, so a search or a field being typed in stays. Nothing opens when none is shown.
     pub(super) fn session_changed(&self) {
+        if let Some(s) = self.services.borrow().clone() {
+            self.welcome.show(s, false);
+        }
         if self.is_shown() {
             bridge::announce(Announcement::Session);
         }

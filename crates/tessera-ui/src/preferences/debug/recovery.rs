@@ -4,7 +4,13 @@
 
 use tessera_i18n::Localizer;
 
-use crate::integration::ConsentPrompt;
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ConsentPrompt {
+    pub title: String,
+    pub body: String,
+    pub confirm: String,
+    pub cancel: String,
+}
 
 use crate::preferences::PreferencesChange;
 

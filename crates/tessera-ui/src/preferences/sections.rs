@@ -148,6 +148,7 @@ const FIXED_SUBJECTS: &[(&str, ShortcutSubject)] = {
         (ids::ENABLE_TILING, Session),
         (ids::DISABLE_TILING, Session),
         (ids::REEVALUATE_WINDOWS, Session),
+        (ids::SHOW_SHORTCUTS, Session),
         (ids::RESTORE_WINDOW_POSITIONS, Session),
         (ids::TOGGLE_FOCUS_FOLLOWS_MOUSE, Session),
         (ids::TOGGLE_PRESENTATION_MODE, Session),

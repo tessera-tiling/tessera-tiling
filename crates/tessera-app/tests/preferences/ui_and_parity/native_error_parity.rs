@@ -278,6 +278,7 @@ fn test_underlying_error_sources_format_without_panicking() {
             source: std::io::Error::new(std::io::ErrorKind::NotFound, "file missing"),
         },
         ConfigError::Parse {
+            line: None,
             path: dummy_path.clone(),
             message: "invalid YAML sequence at line 5 column 10".into(),
         },
