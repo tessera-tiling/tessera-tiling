@@ -92,7 +92,10 @@ impl UnsavedInputs {
 
     /// The session could not write `change`, which the input of `node` asked for.
     pub(super) fn failed(&mut self, node: &NodeId, change: &PreferencesChange) {
-        self.supersede(node, change);
+        // One distance for the whole screen takes the place of each side given before it.
+        if matches!(change, PreferencesChange::SetPadding(_)) {
+            self.forget_padding_before(node);
+        }
         if let Some((_, kept)) = self.0.iter_mut().find(|(id, _)| id == node) {
             kept.failed = Some(change.clone());
         }
@@ -146,23 +149,21 @@ impl UnsavedInputs {
         });
     }
 
-    /// The session saved `change`, which the input of `node` asked for.
+    /// The session saved `change`, which the input of `node` asked for. A side of the padding is
+    /// saved together with the other three, as the page showed them.
     pub(super) fn saved(&mut self, node: &NodeId, change: &PreferencesChange) {
-        self.supersede(node, change);
+        if sets_padding(change) {
+            self.forget_padding_before(node);
+        }
         self.remove(node);
     }
 
-    /// One distance for the whole screen, given on `node`, takes the place of each side given
-    /// before it.
-    fn supersede(&mut self, node: &NodeId, change: &PreferencesChange) {
-        if !matches!(change, PreferencesChange::SetPadding(_)) {
-            return;
-        }
+    /// The distances given before the one of `node` are gone.
+    fn forget_padding_before(&mut self, node: &NodeId) {
         let at = self.0.iter().position(|(id, _)| id == node);
         let newer = self.0.split_off(at.unwrap_or(self.0.len()));
-        self.0.retain(|(_, kept)| {
-            !matches!(kept.failed, Some(PreferencesChange::SetPaddingSides { .. }))
-        });
+        self.0
+            .retain(|(_, kept)| !kept.failed.as_ref().is_some_and(sets_padding));
         self.0.extend(newer);
     }
 
@@ -249,6 +250,13 @@ fn same_setting(
         PreferencesChange::SetMargins(_) => !before.window_margins || now.window_margins,
         _ => true,
     }
+}
+
+const fn sets_padding(change: &PreferencesChange) -> bool {
+    matches!(
+        change,
+        PreferencesChange::SetPadding(_) | PreferencesChange::SetPaddingSides { .. }
+    )
 }
 
 /// The side of `sides` that the control `node` sets.
