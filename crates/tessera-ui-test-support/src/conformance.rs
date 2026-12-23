@@ -10,11 +10,14 @@
 //! reaches the sink the provider was spawned with; every error renders through
 //! the catalog.
 
+mod problems;
+pub use problems::problem_trees;
 mod accent;
 mod announcements;
 mod chord;
 mod cycle_rows;
 mod disabled_reason;
+mod guide;
 mod hud;
 mod invariants;
 mod keyboard;
@@ -30,6 +33,7 @@ pub use announcements::RecordedAnnouncements;
 pub use chord::{NativeRecorder, RECORDED_PRESSES, RecorderOutcome, assert_recorder_follows_core};
 pub use cycle_rows::{RealizedCycleRow, assert_cycle_rows_conform};
 pub use disabled_reason::{ReasonRow, ReasonStep, ShownReason, assert_disabled_reason_conforms};
+pub use guide::{check_guide_dump, guide_dump};
 pub use hud::{ManualTimers, RealizedHud, assert_hud_conforms, assert_hud_plays_timeline};
 pub use invariants::{
     LayoutInvariant, LayoutViolation, assert_layout_invariants, layout_violations,
@@ -39,9 +43,10 @@ pub use navigation::{RealizedNavRow, assert_navigation_rows_match};
 pub use peers::{
     CONFORMANCE_COLOR, PeerFacts, PeerInventory, ProvidedNode, Realized, assert_names_follow_tree,
     assert_peers_conform, assert_preferences_window_policy, assert_probe_follows,
-    assert_provider_repeats_no_core_value, assert_tolerance_ratchet, contributed_page_tree,
-    control_and_rule_form_tree, drawn_violations, draws_drawn_values, layout_suggestion_page_tree,
-    node_draws_drawn_values, peer_violations, realized_from_inventory, unchanged_by_probe,
+    assert_provider_repeats_no_core_value, assert_tolerance_ratchet, broken_configuration_tree,
+    contributed_page_tree, control_and_rule_form_tree, drawn_violations, draws_drawn_values,
+    integration_page_tree, layout_suggestion_page_tree, node_draws_drawn_values, peer_violations,
+    realized_from_inventory, unchanged_by_probe,
 };
 pub use reorder_hint::assert_reorder_hint_keycaps;
 pub use rows::{
@@ -53,6 +58,7 @@ pub use rows::{
 pub use sweep::{
     SWEPT_SCHEMES, SWEPT_WIDTHS, SessionState, SweptPage, Transition, assert_patched_equals_fresh,
     dump_swept_page, node_dump, order_violations, patched_violations, sweep, transitions,
+    welcome_sweep, welcome_window_tree,
 };
 pub use undo::assert_undo_conforms;
 pub use window::{
@@ -346,6 +352,26 @@ impl TrayHost for NoopRuntime {
     }
 }
 
+/// A panel peer for testing the poll-loop controller without a desktop.
+#[derive(Clone, Default)]
+pub struct GuidePeer {
+    pub scenes: std::rc::Rc<std::cell::RefCell<Vec<tessera_ui::panel::Scene>>>,
+    pub closed: std::rc::Rc<std::cell::Cell<usize>>,
+    pub events:
+        std::rc::Rc<std::cell::RefCell<std::collections::VecDeque<tessera_ui::panel::PanelEvent>>>,
+}
+impl tessera_ui::panel::PanelSurface for GuidePeer {
+    fn show(&mut self, panel: &tessera_ui::panel::Panel) {
+        self.scenes.borrow_mut().push(panel.scene(&[]));
+    }
+    fn close(&mut self) {
+        self.closed.set(self.closed.get() + 1);
+    }
+    fn event(&mut self) -> Option<tessera_ui::panel::PanelEvent> {
+        self.events.borrow_mut().pop_front()
+    }
+}
+
 /// A press on the card of a notice runs its action once and takes the card away for good, and a
 /// target the provider installed for an earlier card runs nothing.
 ///
@@ -413,4 +439,60 @@ pub fn assert_notice_press(
     assert!(!input.current().enabled());
     assert!(!input.current().activate());
     assert!(rx.try_recv().is_err());
+}
+
+/// Check the two page notice looks against the provider's expected design values.
+pub fn assert_page_notices(drawn: &tessera_ui::toolkit::drawn::DrawnValues, tint: u8, outline: u8) {
+    use tessera_ui::preferences::pages::notices::banner;
+    use tessera_ui::toolkit::component::{Level, Look, TextRef};
+    use tessera_ui::toolkit::id::{NodeId, Surface};
+    let root = NodeId::root(Surface::Preferences);
+    for (level, look) in [
+        (Level::Failure, Look::StatusBanner),
+        (Level::Success, Look::StatusLine),
+    ] {
+        let band = banner(&root, "notice", level, [TextRef::verbatim("message")], None);
+        assert_eq!(band.look, look);
+        assert!(band.layout.bar.is_none());
+        assert_eq!(drawn.look_box(look).is_some(), look == Look::StatusBanner);
+    }
+    assert_eq!(drawn.notice_fill_percent, tint);
+    assert_eq!(drawn.notice_outline_percent, outline);
+    assert_eq!(drawn.banner.radius, drawn.card.radius);
+    assert_eq!(drawn.banner.border_width, 1);
+}
+
+#[cfg(test)]
+mod guide_tests {
+    use super::GuidePeer;
+    use tessera_ui::panel::{Controller, Panel, PanelEvent};
+    #[test]
+    fn shortcuts_panel_repaints_only_changes_and_dies_with_the_loop() {
+        let peer = GuidePeer::default();
+        let l = tessera_i18n::Localizer::with_locale("en");
+        let model = tessera_ui::PreferencesModel::new(&l);
+        let panel = Panel::build(&model, &l, 2, 3, "tall", [10, 132, 255]);
+        let make = || Some(Box::new(peer.clone()) as Box<dyn tessera_ui::panel::PanelSurface>);
+        {
+            let mut controller = Controller::default();
+            for _ in 0..2 {
+                controller.update(true, make, || panel.clone());
+            }
+            assert_eq!(&*peer.scenes.borrow(), &[panel.scene(&[])]);
+            peer.events.borrow_mut().push_back(PanelEvent::Change);
+            assert!(matches!(
+                controller.update(true, make, || panel.clone()),
+                Some(PanelEvent::Change)
+            ));
+            assert_eq!(peer.closed.get(), 1);
+            controller.update(true, make, || panel.clone());
+            peer.events.borrow_mut().push_back(PanelEvent::Closed);
+            assert!(matches!(
+                controller.update(true, make, || panel.clone()),
+                Some(PanelEvent::Closed)
+            ));
+            controller.update(true, make, || panel.clone());
+        }
+        assert_eq!(peer.closed.get(), 3);
+    }
 }

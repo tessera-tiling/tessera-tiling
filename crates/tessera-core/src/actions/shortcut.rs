@@ -62,7 +62,6 @@ pub enum ShortcutAction {
     /// `reevaluate-windows`.
     ReevaluateWindows,
     OpenSession(u8),
-    RestoreWindowPositions,
     /// `toggle-focus-follows-mouse`.
     ToggleFocusFollowsMouse,
     /// `toggle-new-windows-to-main`.
@@ -117,6 +116,10 @@ pub enum ShortcutAction {
     SelectLayout(LayoutId),
     /// `command1`..`command4` (custom layout commands).
     CustomCommand(CustomCommand),
+    /// `restore-window-positions`.
+    RestoreWindowPositions,
+    /// `show-shortcuts`.
+    ShowShortcuts,
 }
 
 impl ShortcutAction {

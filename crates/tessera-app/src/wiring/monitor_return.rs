@@ -14,14 +14,6 @@ use tessera_core::{
     profiles::Trigger,
 };
 
-pub(super) fn is_restore(command: &Command) -> bool {
-    matches!(
-        command,
-        Command::RestoreSlot { .. }
-            | Command::RestoreSlotOptions { .. }
-            | Command::RestoreArrangement(_)
-    )
-}
 const QUIET: Duration = Trigger::Outputs.settle();
 type Position = (OutputId, CoreWorkspaceId, Option<Rect>);
 
@@ -374,6 +366,10 @@ impl App {
         snapshot: &tessera_backend::Snapshot,
         key: TopologyKey,
     ) -> Result<(), AppError> {
+        // The file can turn this off, and the desktops have no numbers of the file yet.
+        if self.store.fault.is_some() {
+            return Ok(());
+        }
         let now = self.monitor_now();
         let r = &mut self.monitors;
         if !self.state.policy.return_windows_with_monitor {

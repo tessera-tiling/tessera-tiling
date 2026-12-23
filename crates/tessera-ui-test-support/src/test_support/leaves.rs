@@ -65,7 +65,7 @@ fn chrome_leaves(values: &DrawnValues, out: &mut Vec<(&'static str, String)>) {
         banner,
         banner_icon_size,
         banner_icon_gap,
-        banner_bar_width,
+        notice_fill_percent,
         page_padding,
         page_padding_compact,
         page_padding_block,
@@ -73,7 +73,7 @@ fn chrome_leaves(values: &DrawnValues, out: &mut Vec<(&'static str, String)>) {
         page_gap,
         group_heading_gap,
         chip_padding,
-        banner_status_border_alpha_percent,
+        notice_outline_percent,
         pill,
         chip,
         window_bar,
@@ -300,7 +300,7 @@ fn chrome_leaves(values: &DrawnValues, out: &mut Vec<(&'static str, String)>) {
     leaves!(out, "banner.fill", CardFill { light, dark } = banner.fill);
     out.push(("banner_icon_size", format!("{banner_icon_size:?}")));
     out.push(("banner_icon_gap", format!("{banner_icon_gap:?}")));
-    out.push(("banner_bar_width", format!("{banner_bar_width:?}")));
+    out.push(("notice_fill_percent", format!("{notice_fill_percent:?}")));
     out.push(("page_padding", format!("{page_padding:?}")));
     out.push(("page_padding_compact", format!("{page_padding_compact:?}")));
     out.push(("page_padding_block", format!("{page_padding_block:?}")));
@@ -309,8 +309,8 @@ fn chrome_leaves(values: &DrawnValues, out: &mut Vec<(&'static str, String)>) {
     out.push(("group_heading_gap", format!("{group_heading_gap:?}")));
     out.push(("chip_padding", format!("{chip_padding:?}")));
     out.push((
-        "banner_status_border_alpha_percent",
-        format!("{banner_status_border_alpha_percent:?}"),
+        "notice_outline_percent",
+        format!("{notice_outline_percent:?}"),
     ));
     leaves!(
         out,

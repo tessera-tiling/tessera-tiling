@@ -135,6 +135,7 @@ impl App {
             SessionFileError::Exists(_) => session_error(error, to),
             error => session_error(error, from),
         })?;
+        self.record_removed_files();
         self.move_binding(from, Some(to))
     }
 
@@ -147,6 +148,7 @@ impl App {
     ) -> Result<(), AppError> {
         session_files::delete_session(dir, name, force)
             .map_err(|error| session_error(error, name))?;
+        self.record_removed_files();
         self.move_binding(name, None)
     }
 
@@ -268,6 +270,7 @@ impl App {
                 .into_iter()
                 .filter_map(|(_, read)| read.ok())
                 .collect(),
+            misnamed_files: session_files::misnamed_session_files(dir),
             restoring: self.restore_in_progress(),
             windows: self
                 .state

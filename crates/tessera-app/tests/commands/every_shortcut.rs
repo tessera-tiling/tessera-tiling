@@ -24,7 +24,10 @@ fn every_shortcut_gives_a_sign() {
         .filter(|id| {
             let mut fx = scene(id);
             let shown = press(&mut fx, id);
-            shown.is_empty() && fx.shared.take().is_empty() && !fx.session.relaunch_requested()
+            shown.is_empty()
+                && fx.shared.take().is_empty()
+                && !fx.session.relaunch_requested()
+                && !fx.session.panel_requested()
         })
         .collect();
     assert_eq!(silent, [""; 0], "the actions without a sign");
@@ -152,7 +155,11 @@ fn a_shortcut_without_a_target_gives_the_reason_once(
         if shown.iter().any(|card| card == reason) {
             reasons += 1;
             assert_eq!((shown.len(), requests), (1, vec![]), "{id}");
-        } else if shown.is_empty() && requests.is_empty() && !fx.session.relaunch_requested() {
+        } else if shown.is_empty()
+            && requests.is_empty()
+            && !fx.session.relaunch_requested()
+            && !fx.session.panel_requested()
+        {
             without_sign.push(id);
         }
     }
@@ -190,6 +197,115 @@ fn a_focused_window_is_never_reported_as_missing(#[case] id: &str, #[case] expec
 }
 
 #[test]
+fn shortcuts_entry_and_shortcut_toggle_the_same_panel() {
+    let mut fx = scene("show-shortcuts");
+    fx.session
+        .handle(Input::Tray(TrayAction::ShowShortcuts))
+        .result
+        .unwrap();
+    assert!(fx.session.panel_requested());
+    press(&mut fx, "show-shortcuts");
+    assert!(!fx.session.panel_requested());
+    fx.session
+        .handle(Input::Action("show-shortcuts".into()))
+        .result
+        .unwrap();
+    assert!(fx.session.panel_requested());
+    press(&mut fx, "cycle-layout");
+    assert!(!fx.session.panel_requested());
+}
+
+#[test]
+fn shortcuts_panel_page_and_action_leave_the_desktop_alone() {
+    let mut fx = scene("show-shortcuts");
+    let _ = fx.shared.take();
+    fx.session
+        .handle(Input::Preferences(PreferencesChange::ShowShortcuts))
+        .result
+        .unwrap();
+    assert!(fx.session.panel_requested());
+    fx.session
+        .handle(Input::Action("show-shortcuts".into()))
+        .result
+        .unwrap();
+    assert!(!fx.session.panel_requested());
+    assert!(fx.shared.take().is_empty());
+}
+
+#[test]
+fn first_arrangement_one_notice_for_a_fresh_desktop() {
+    let mut fx = fixture_with(CONFIG, Some(inventory_with_window_four()));
+    let marker = fx.config.with_file_name("first-arrangement-notice");
+    std::fs::write(&marker, []).unwrap();
+    fx.session.handle(Input::Start).result.unwrap();
+    let mut feedback = vec![];
+    for _ in 0..3 {
+        let handled = fx.session.handle(Input::Tick);
+        handled.result.unwrap();
+        feedback.extend(handled.feedback.into_iter().map(|n| n.text));
+    }
+    assert!(!marker.exists());
+    let notices = feedback
+        .iter()
+        .filter(|text| text.contains("Your windows are arranged"))
+        .collect::<Vec<_>>();
+    assert_eq!(notices.len(), 1);
+    assert!(notices[0].contains('/'));
+}
+
+#[test]
+fn first_arrangement_with_a_removed_binding_keeps_the_way_back() {
+    let mut fx = fixture_with(
+        "layouts: [tall]\nshow-shortcuts: false\n",
+        Some(inventory_with_window_four()),
+    );
+    let marker = fx.config.with_file_name("first-arrangement-notice");
+    std::fs::write(&marker, []).unwrap();
+    fx.session.handle(Input::Start).result.unwrap();
+    let mut count = 0;
+    for _ in 0..3 {
+        let handled = fx.session.handle(Input::Tick);
+        handled.result.unwrap();
+        for notice in handled
+            .feedback
+            .iter()
+            .filter(|n| n.text.contains("Your windows are arranged"))
+        {
+            assert!(notice.actions.is_some() || notice.text.contains("Put my windows back"));
+            assert!(!notice.text.contains("All shortcuts"));
+            count += 1;
+        }
+    }
+    assert_eq!(count, 1);
+    assert!(!marker.exists());
+}
+
+#[test]
+fn shortcuts_panel_transient_focus_loss_keeps_the_former_client() {
+    let mut fx = scene("show-shortcuts");
+    let active = fx.session.state().active_window();
+    assert!(active.is_some());
+    let count = fx.session.state().tiled_window_count();
+    let _ = fx.shared.take();
+    press(&mut fx, "show-shortcuts");
+    assert!(fx.session.panel_requested());
+    fx.shared
+        .inventory
+        .lock()
+        .unwrap()
+        .as_mut()
+        .unwrap()
+        .active_window = None;
+    event(&mut fx, BackendEvent::ActiveWindowChanged(None));
+    assert_eq!(fx.session.state().active_window(), active);
+    assert_eq!(fx.session.state().tiled_window_count(), count);
+    assert!(fx.shared.take().is_empty());
+    press(&mut fx, "show-shortcuts");
+    assert!(!fx.session.panel_requested());
+    assert_eq!(fx.session.state().active_window(), active);
+}
+
+#[test]
 fn put_windows_back_has_one_shortcut_notice_unless_presenting() {
     let mut fx = scene("restore-window-positions");
     assert_eq!(press(&mut fx, "restore-window-positions").len(), 1);
@@ -201,7 +317,9 @@ use tessera_app_test_support::control_walk::actions as routes;
 
 #[test]
 fn every_action_has_an_entry() {
-    for id in tessera_core::actions::action_ids() {
+    let ids = tessera_core::actions::action_ids();
+    assert!(!ids.is_empty());
+    for id in ids {
         assert!(ShortcutAction::from_key(&id).is_some(), "key {id}");
         routes::cli(&id);
     }
@@ -219,16 +337,20 @@ fn every_action_by_key(
     #[values(true, false)] enabled: bool,
 ) {
     let mut faults = routes::Faults::default();
-    for id in tessera_core::actions::action_ids() {
+    let ids = tessera_core::actions::action_ids();
+    assert!(!ids.is_empty());
+    for id in ids {
         let mut fx = routes::on(platform, &id, enabled);
-        let before = routes::effect(&fx);
+        let before = routes::observed(&mut fx, vec![]);
         let feedback = press(&mut fx, &id);
-        if routes::effect(&fx) == before && fx.shared.take().is_empty() && feedback.is_empty() {
+        if routes::observed(&mut fx, feedback) == before && !has_no_target(&id) {
             faults.record("key", &id);
         }
     }
     faults.check(&["key"], platform, enabled);
 }
+
+type Observed = (String, Vec<String>, Vec<String>, Vec<u8>);
 
 #[rstest]
 fn every_action_from_menu_and_command(
@@ -239,31 +361,91 @@ fn every_action_from_menu_and_command(
     let mut faults = routes::Faults::default();
     let drive = |id: &str, input: Input| {
         let mut fx = routes::on(platform, id, enabled);
-        let result = fx.session.handle(input).result;
-        routes::settle_action(&mut fx);
-        (routes::effect(&fx), result)
+        let handled = fx.session.handle(input);
+        let mut notices: Vec<_> = handled.feedback.into_iter().map(|n| n.text).collect();
+        notices.extend(routes::settle_action(&mut fx));
+        (routes::observed(&mut fx, notices), handled.result)
     };
     let by_key = |id: &str| {
         let mut fx = routes::on(platform, id, enabled);
-        press(&mut fx, id);
-        routes::effect(&fx)
+        let notices = press(&mut fx, id);
+        routes::observed(&mut fx, notices)
     };
-    for id in tessera_core::actions::action_ids() {
+    // The card with the new state is for a key: a command answers, and the menu shows the state.
+    let same = |id: &str, actual: Observed, mut expected: Observed| {
+        if actual.1.is_empty() {
+            expected.1.clear();
+        }
+        if actual != expected {
+            eprintln!("{id}:\n  found {actual:?}\n  by key {expected:?}");
+        }
+        actual == expected
+    };
+    let ids = tessera_core::actions::action_ids();
+    assert!(!ids.is_empty());
+    for id in ids {
         let (actual, answer) = drive(&id, Input::Action(routes::cli(&id)));
-        if actual != by_key(&id) || (answer.is_err() && !has_no_target(&id)) {
+        if !same(&id, actual, by_key(&id)) || (answer.is_err() && !has_no_target(&id)) {
             faults.record("do", &id);
         }
     }
     for id in tessera_core::actions::RUNTIME_ACTION_IDS {
-        let (_, answer) = drive(id, Input::Action(routes::cli(id)));
+        use tessera_core::actions::ids::*;
+        let opposite = match *id {
+            SCOPE_ALL_OUTPUTS => SCOPE_FOCUSED_OUTPUT,
+            SCOPE_FOCUSED_SCREEN | SCOPE_FOCUSED_OUTPUT => SCOPE_ALL_OUTPUTS,
+            ARRANGEMENT_SHARED => ARRANGEMENT_INDEPENDENT_PER_OUTPUT,
+            ARRANGEMENT_INDEPENDENT_PER_OUTPUT => ARRANGEMENT_SHARED,
+            _ => panic!("undriven runtime action {id}"),
+        };
+        let mut fx = routes::on(platform, "", enabled);
+        fx.handle(Input::Action(routes::cli(opposite))).unwrap();
+        routes::settle_action(&mut fx);
+        let before = routes::effect(&fx);
+        let answer = fx.handle(Input::Action(routes::cli(id)));
+        routes::settle_action(&mut fx);
+        assert_ne!(before, routes::effect(&fx), "do {id}");
         assert!(answer.is_ok(), "do {id}: {answer:?}");
     }
-    for entry in routes::menu(&routes::on(platform, "", enabled).session) {
+    let menu = routes::menu(&routes::on(platform, "", enabled).session);
+    assert!(!menu.is_empty());
+    for entry in menu {
         let key = routes::key(&entry);
-        let (actual, reply) = drive(key.unwrap_or_default(), Input::Tray(entry.clone()));
+        // Some layouts (including BSP) have no dedicated chord. The
+        // announcement acknowledges selection. Verify the transition too.
+        if let TrayAction::SelectLayout(layout) = &entry {
+            let mut fx = routes::on(platform, key.unwrap_or_default(), enabled);
+            let selected =
+                |fx: &Fixture| tessera_app::wiring::preferences_model(&fx.session).selected_layout;
+            if selected(&fx) == *layout {
+                press(&mut fx, "cycle-layout-backward");
+            }
+            assert_ne!(selected(&fx), *layout);
+            let answer = fx
+                .session
+                .handle(Input::Tray(entry.clone()))
+                .result
+                .unwrap();
+            routes::settle_action(&mut fx);
+            assert_eq!(selected(&fx), *layout);
+            assert!(
+                matches!(answer, Reply::Announce(tessera_app::wiring::Announcement::Layout(value)) if value == *layout)
+            );
+            if key.is_none() {
+                continue;
+            }
+        }
+        let (mut actual, reply) = drive(key.unwrap_or_default(), Input::Tray(entry.clone()));
+        if let TrayAction::SelectLayout(layout) = &entry {
+            // The menu picks as the page does: the file also names the layout of new workspaces.
+            let line = format!("active-layout: {}\n", layout.key());
+            let saved = String::from_utf8(actual.3).unwrap();
+            assert!(saved.contains(&line), "tray {entry:?}: {saved}");
+            actual.3 = saved.replace(&line, "").into_bytes();
+        }
         let reply = reply.unwrap_or_else(|e| panic!("tray {entry:?}: {e}"));
         if let Some(id) = key {
-            if actual != by_key(id) {
+            if !same(id, actual, by_key(id)) {
                 faults.record("tray", id);
             }
         } else {
@@ -274,6 +456,8 @@ fn every_action_from_menu_and_command(
                 | (TrayAction::ResetLayouts, Reply::ConfirmResetLayouts) => true,
                 (TrayAction::CopyReport, Reply::CopyReport(text)) => !text.is_empty(),
                 (TrayAction::OpenPage(a), Reply::OpenPage(b)) => a == b,
+                // The desk has no profile, so the automatic choice is already in force.
+                (TrayAction::UseProfile(None), Reply::Applied) => true,
                 _ => false,
             };
             assert!(correct, "tray {entry:?}: {reply:?}");

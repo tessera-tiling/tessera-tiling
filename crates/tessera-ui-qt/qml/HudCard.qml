@@ -32,6 +32,7 @@ Kirigami.ShadowedRectangle {
     property string namePrefix: ""
 
     property real borderWidth
+    property color borderColor
     property real cardRadius
     property real paddingTop
     property real paddingRight
@@ -74,6 +75,7 @@ Kirigami.ShadowedRectangle {
     radius: cardRadius
     color: background
     border.width: borderWidth
+    border.color: borderColor
     shadow.size: shadowBlur
     shadow.yOffset: shadowOffsetY
     shadow.color: shadowColor

@@ -88,7 +88,9 @@ pub(super) fn open_with_fallback(
     }
     let url = match request.target {
         tessera_ui::OpenTarget::Url(url) => url,
-        tessera_ui::OpenTarget::Folder(path) => path.to_string_lossy().into_owned(),
+        tessera_ui::OpenTarget::File(path) | tessera_ui::OpenTarget::Folder(path) => {
+            path.to_string_lossy().into_owned()
+        }
         tessera_ui::OpenTarget::ThirdPartyLicenses => std::env::current_exe()
             .ok()
             .and_then(|exe| {

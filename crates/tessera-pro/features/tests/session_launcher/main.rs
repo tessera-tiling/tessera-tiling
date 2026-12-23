@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Elastic-2.0
 //! The launchers a window-session restore starts missing applications with.
 
+#[cfg(any(target_os = "linux", windows))]
+mod desktop_parts;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "macos")]
@@ -12,6 +14,8 @@ mod window_sessions_live;
 
 #[cfg(windows)]
 mod windows;
+#[cfg(windows)]
+mod windows_restore_live;
 
 #[cfg(any(windows, target_os = "linux"))]
 mod working_set;

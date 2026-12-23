@@ -3,7 +3,7 @@
 
 use crate::extensions::SyncFacts;
 
-use super::{App, ConflictRecord, Files, SyncLink, WAITING_AFTER, entries, to_json, unix_now};
+use super::{App, ConflictRecord, SyncError, SyncLink, WAITING_AFTER, entries, to_json, unix_now};
 
 impl App {
     /// The conflicts with the value this computer has now, which an answer replaces. A file
@@ -11,9 +11,9 @@ impl App {
     pub(super) fn sync_conflicts(&self) -> Vec<ConflictRecord> {
         let link = self.sync.link.as_ref();
         let mut records = link.map(SyncLink::conflicts).unwrap_or_default();
-        if !records.is_empty()
-            && let Ok(here) = self.local_sync_files()
-            && let Ok(values) = entries(&here.known(&Files::new()), self.store.path())
+        if let Some(base) = link.filter(|_| !records.is_empty()).map(SyncLink::recorded)
+            && let Ok(here) = self.local_sync_files(&base)
+            && let Ok(values) = entries(&here.known(&base.files), self.store.path())
         {
             for record in &mut records {
                 if here.unread(&record.key).is_none() {
@@ -21,7 +21,19 @@ impl App {
                 }
             }
         }
+        *self.sync.listed.borrow_mut() = records
+            .iter()
+            .map(|record| (record.key.clone(), record.local.clone()))
+            .collect();
         records
+    }
+
+    /// The user closed the notice about what came back.
+    pub(crate) fn close_restored_notice(&self) -> Result<(), SyncError> {
+        let link = self.sync.link.as_ref().ok_or(SyncError::Off)?;
+        let mut base = link.recorded();
+        base.restored.clear();
+        link.save_base(&base)
     }
 
     /// The sync facts; the failure is in the session's language.
@@ -65,6 +77,11 @@ impl App {
                         record.label
                     },
                 })
+                .collect(),
+            restored: link
+                .map(|link| link.recorded().restored)
+                .unwrap_or_default()
+                .into_iter()
                 .collect(),
             last_error: self.sync.last_error_shown.as_ref().map(|(id, file)| {
                 let text = self.localizer.text(*id);

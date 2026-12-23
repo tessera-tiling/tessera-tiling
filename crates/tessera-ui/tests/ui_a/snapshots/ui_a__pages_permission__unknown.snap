@@ -4,7 +4,7 @@ expression: "outlined(&tree_of(PermissionState::Unknown))"
 ---
 preferences/window/content/page:permissions Group Group level=Info symbol=none enabled=true text=ui-permission-accessibility-title name=
   preferences/window/content/page:permissions/purpose Note Label level=Info symbol=none enabled=true text=ui-permission-accessibility-purpose name=
-  preferences/window/content/page:permissions/banner:status Banner Alert level=Info symbol=level enabled=true text= name=ui-permission-status
+  preferences/window/content/page:permissions/banner:status Banner Status level=Info symbol=level enabled=true text= name=ui-permission-status
     preferences/window/content/page:permissions/banner:status/text Group Group level=Info symbol=none enabled=true text= name=
       preferences/window/content/page:permissions/banner:status/text/line:0 Note Label level=Info symbol=none enabled=true text=ui-permission-status name=ui-permission-status
   preferences/window/content/page:permissions/polling Info Label level=Info symbol=none enabled=true text=ui-permission-polling name=

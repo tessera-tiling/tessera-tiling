@@ -3,6 +3,7 @@
 use super::*;
 use std::time::{Duration, Instant};
 use tessera_config::first_frames::{self, Entry};
+use tessera_core::conciliation::OrderWait;
 use tessera_core::observed::{Window, matching_frame};
 use tessera_ui::hud::{HudNotice, RestoreOutcome};
 
@@ -15,7 +16,8 @@ pub(super) struct Recovery {
     /// The frame a window had before its put-back order, and the one it is ordered to.
     pub(super) watches: HashMap<WindowId, (Rect, Rect)>,
     pub(super) due: Option<Instant>,
-    warned: bool,
+    waiting_since: Option<Instant>,
+    retry_at: Option<Instant>,
 }
 
 impl Recovery {
@@ -50,7 +52,28 @@ impl Recovery {
     }
 
     pub(super) fn flush(&mut self, state: &Session, now: Instant, force: bool) {
+        self.write(state, now, force, &HashMap::new());
+    }
+
+    /// `left` is where a window stands, or goes, when that is newer than the last observation.
+    fn write(
+        &mut self,
+        state: &Session,
+        now: Instant,
+        force: bool,
+        left: &HashMap<WindowId, Rect>,
+    ) {
         let Some(path) = &self.path else { return };
+        // A window on another Space may first appear hours after launch.
+        if !self.waiting.is_empty()
+            && now.duration_since(*self.waiting_since.get_or_insert(now))
+                >= Duration::from_secs(86400)
+        {
+            self.waiting.clear();
+        }
+        if !force && self.retry_at.is_some_and(|retry| now < retry) {
+            return;
+        }
         let active: Vec<_> = state
             .windows
             .values()
@@ -61,7 +84,7 @@ impl Recovery {
                 }
                 Some(Entry {
                     first: w.model.initial?,
-                    last: w.observed.frame?,
+                    last: left.get(&w.id()).copied().or(w.observed.frame)?,
                     class: class.to_string(),
                     user_float: w.model.user_float(),
                     own_size: state.frozen_natural_size(w.id()),
@@ -90,18 +113,56 @@ impl Recovery {
         }
         self.due = None;
         match first_frames::save(path, &rows) {
-            Ok(()) => self.written = Some(rows),
+            Ok(()) => {
+                self.retry_at = None;
+                self.written = Some(rows);
+            }
             Err(error) => {
-                if !self.warned {
+                if self.retry_at.is_none() {
                     tracing::warn!(%error,"first-frames.json");
-                    self.warned = true;
                 }
+                self.retry_at = Some(now + Duration::from_secs(60));
+                self.due = self.retry_at;
             }
         }
     }
 }
 
 impl App {
+    /// Writes the record for a run that follows at once and finds the windows by their frames. The
+    /// windows are read once more, because the last moves may not have been observed yet. Nothing
+    /// is waited for: a window that has not moved yet is recorded where it was sent.
+    pub(super) fn record_for_relaunch(&mut self) {
+        let now = self.clock.now();
+        let snapshot = self.backend.snapshot().ok();
+        let sent: HashMap<WindowId, Rect> = self
+            .frames
+            .conciliator
+            .orders_view(now)
+            .into_iter()
+            .filter(|view| matches!(view.wait, OrderWait::Running { .. }))
+            .filter_map(|view| match view.order {
+                Order::Frame(target) => Some((view.window, target)),
+                _ => None,
+            })
+            .collect();
+        let left = self
+            .state
+            .windows
+            .values()
+            .filter_map(|window| {
+                let id = window.id();
+                let shown = snapshot
+                    .as_ref()
+                    .and_then(|snapshot| snapshot.window(id))
+                    .map(|info| info.frame);
+                let moved = shown.filter(|frame| window.observed.frame != Some(*frame));
+                Some((id, moved.or(sent.get(&id).copied()).or(shown)?))
+            })
+            .collect();
+        self.recovery.write(&self.state, now, true, &left);
+    }
+
     pub(super) fn record_move(&mut self, id: WindowId) {
         self.withdraw_restore(id);
         self.state.record_first_frame(id);
@@ -140,8 +201,12 @@ impl App {
         });
     }
 
-    pub(super) fn restore_notice(&mut self, outcome: Option<RestoreOutcome>) {
-        self.push_feedback(HudNotice::restored(outcome, &self.localizer));
+    pub(super) fn restore_notice(&self, outcome: Option<RestoreOutcome>) -> HudNotice {
+        let mut notice = HudNotice::restored(outcome, &self.localizer);
+        if self.store.fault.is_some() {
+            notice = HudNotice::from(self.localizer.text("ui-config-paused"));
+        }
+        notice
     }
 
     pub(super) fn restore_initial_geometry(
@@ -238,5 +303,58 @@ impl App {
             self.recovery.flush(&self.state, self.clock.now(), true);
         }
         decorations.map(|()| Some(outcome))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn first_frame_failed_delete_backs_off_then_retries() {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("first-frames.json");
+        std::fs::create_dir(&path).unwrap();
+        let mut recovery = Recovery::load(Some(path.clone()));
+        recovery.written = Some(vec![entry()]);
+        let now = Instant::now();
+        recovery.flush(&Session::default(), now, false);
+        std::fs::remove_dir(&path).unwrap();
+        recovery.flush(&Session::default(), now + Duration::from_secs(1), false);
+        assert!(
+            recovery
+                .written
+                .as_ref()
+                .is_some_and(|rows| !rows.is_empty())
+        );
+        recovery.flush(&Session::default(), now + Duration::from_secs(61), false);
+        assert!(recovery.written.as_ref().is_some_and(Vec::is_empty));
+    }
+
+    fn entry() -> Entry {
+        let frame = Rect::new(0, 0, 100, 100).unwrap();
+        Entry {
+            class: "Editor".into(),
+            last: frame,
+            first: tessera_core::observed::InitialFrame {
+                frame,
+                extents: None,
+            },
+            user_float: None,
+            own_size: None,
+        }
+    }
+
+    #[test]
+    fn first_frame_waits_for_late_windows_but_expires() {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("first-frames.json");
+        first_frames::save(&path, &[entry()]).unwrap();
+        let mut recovery = Recovery::load(Some(path.clone()));
+        let now = Instant::now();
+        recovery.flush(&Session::default(), now, false);
+        assert!(path.exists());
+        recovery.flush(&Session::default(), now + Duration::from_secs(86400), false);
+        assert!(!path.exists());
     }
 }

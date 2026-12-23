@@ -327,3 +327,30 @@ fn a_session_that_stays_stale_at_shutdown_names_the_decorations() {
 
     assert_eq!(error.message_id(), message_ids::DECORATIONS_RESTORE);
 }
+
+#[test]
+fn broken_configuration_leaves_windows_in_place_and_allows_put_back() {
+    let mut fx = fixture("window-max-count: ]");
+    for _ in 0..4 {
+        fx.tick();
+    }
+    for n in [1, 2] {
+        assert_eq!(
+            fx.window(id(n)).frame,
+            inventory().window(id(n)).unwrap().frame
+        );
+    }
+    let reply = fx
+        .session
+        .handle(Input::Tray(TrayAction::RestoreWindowPositions));
+    reply.result.unwrap();
+    assert_eq!(reply.feedback.len(), 1);
+    assert!(reply.feedback[0].actions.is_none());
+    assert!(!fx.session.state().policy.tiling_enabled);
+    assert!(
+        fx.session
+            .handle(Input::Tray(TrayAction::ArrangeAgain))
+            .result
+            .is_err()
+    );
+}

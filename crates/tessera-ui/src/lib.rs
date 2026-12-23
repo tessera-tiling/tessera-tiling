@@ -37,6 +37,7 @@ pub mod headless;
 pub mod hud;
 pub mod integration;
 pub mod notification;
+pub mod panel;
 pub mod plugin;
 pub mod preferences;
 pub mod preview;
@@ -76,9 +77,8 @@ pub use hud::{
 };
 pub use integration::{
     Confirmed, FlowRefusal, IntegrationAction, IntegrationError, IntegrationFault, IntegrationFlow,
-    IntegrationHandle, IntegrationJob, IntegrationKind, IntegrationOutcome,
-    IntegrationPresentation, IntegrationProvider, IntegrationResult, IntegrationState,
-    IntegrationStatus,
+    IntegrationHandle, IntegrationJob, IntegrationKind, IntegrationOutcome, IntegrationProvider,
+    IntegrationResult, IntegrationState, IntegrationStatus,
 };
 #[cfg(test)]
 pub use notification::InMemoryNotificationBackend;

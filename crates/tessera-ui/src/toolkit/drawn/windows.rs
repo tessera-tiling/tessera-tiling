@@ -25,6 +25,8 @@ impl DrawnValues {
             page_padding_compact: 14, // .page at the compact width
             page_padding_block: 22,   // .page
             group_heading_gap: 6,     // body[data-platform=windows] .group>h3
+            notice_fill_percent: 9,
+            notice_outline_percent: 0,
             banner: CardValues {
                 padding_block: base.banner.padding_block,
                 padding_inline: base.banner.padding_inline,

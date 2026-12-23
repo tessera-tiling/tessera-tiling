@@ -14,6 +14,11 @@ fn model() -> PreferencesModel {
     model.tiling_enabled = true;
     model.main_pane_count = 3;
     model.outputs = vec!["DP-1".to_owned(), "HDMI-1".to_owned()];
+    model.debug.last_write_failure = Some("disk full".to_owned());
+    model.debug.window_sizes_unsaved = true;
+    model.debug.file_warnings = vec!["2  key: unknown".to_owned()];
+    model.debug.first_arrangement_failure = Some("no answer".to_owned());
+    model.debug.log_folder = Some("logs".to_owned());
     model
 }
 
@@ -22,6 +27,11 @@ fn samples() -> Vec<PreferencesChange> {
     use tessera_settings::{ThemePreference, UiStyle};
     vec![
         PreferencesChange::OpenPreferences,
+        PreferencesChange::OpenLogFolder,
+        PreferencesChange::SaveNow,
+        PreferencesChange::ReevaluateWindows,
+        PreferencesChange::ReloadConfiguration,
+        PreferencesChange::RegisterShortcuts,
         PreferencesChange::Quit,
         PreferencesChange::CycleLayout { forward: false },
         PreferencesChange::SetPadding(12),

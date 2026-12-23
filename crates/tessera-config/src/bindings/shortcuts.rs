@@ -152,6 +152,9 @@ impl AppConfig {
             if bindings.yielded.contains(command) && *binding == CommandBinding::Disabled {
                 continue;
             }
+            if bindings.yielded.contains(command) && *binding == CommandBinding::Disabled {
+                continue;
+            }
             values.insert(
                 command.clone(),
                 command_to_raw(binding, bindings.extra.get(command))?,

@@ -35,8 +35,11 @@ pub fn key(action: &TrayAction) -> Option<&'static str> {
         TrayAction::RestoreWindowPositions => RESTORE_WINDOW_POSITIONS,
         TrayAction::ArrangeAgain => ENABLE_TILING,
         TrayAction::Relaunch => RELAUNCH_CONTROLLER,
+        TrayAction::ShowShortcuts => SHOW_SHORTCUTS,
         TrayAction::SelectCustomLayout(_)
+        | TrayAction::OpenConfigFile
         | TrayAction::OpenPreferences
+        | TrayAction::OpenWelcome
         | TrayAction::OpenPage(_)
         | TrayAction::OpenPermissions
         | TrayAction::CopyReport
@@ -132,8 +135,43 @@ pub fn scene_focusing(focused: &str, id: &str) -> Fixture {
 }
 
 pub fn on(platform: tessera_ui::Platform, id: &str, enabled: bool) -> Fixture {
-    let fx = fixture_on(platform, CONFIG);
-    *fx.shared.inventory.lock().unwrap() = Some(inventory_with_window_four());
+    on_with(platform, id, enabled, |_| {})
+}
+
+pub fn on_with(
+    platform: tessera_ui::Platform,
+    id: &str,
+    enabled: bool,
+    setup: impl FnOnce(&mut Fixture),
+) -> Fixture {
+    let mut fx = fixture_on(platform, CONFIG);
+    setup(&mut fx);
+    let mut inventory = inventory_with_window_four();
+    // Paused outputs have no placements. Give cardinal navigation a real
+    // monitor edge to cross, as it already has on the right.
+    if !enabled {
+        let origin = match id {
+            "focus-left" | "swap-left" => Some((-1000, 0)),
+            "focus-up" | "swap-up" => Some((0, -800)),
+            "focus-down" | "swap-down" => Some((0, 800)),
+            _ => None,
+        };
+        if let Some((x, y)) = origin {
+            let frame = rect(x, y, 1000, 800);
+            inventory.outputs[1].frame = Some(frame);
+            // The load read the area of the monitor at its first place.
+            fx.shared.own_work_areas.lock().unwrap().clear();
+            inventory.windows[2].frame = frame;
+            inventory.windows[2].client = frame;
+            inventory.screen = rect(
+                x.min(0),
+                y.min(0),
+                1000 + x.unsigned_abs(),
+                800 + y.unsigned_abs(),
+            );
+        }
+    }
+    *fx.shared.inventory.lock().unwrap() = Some(inventory);
     let mut fx = prepared(fx, "editor", id);
     if fx.session.state().policy.tiling_enabled != enabled {
         press(&mut fx, "toggle-tiling");
@@ -209,6 +247,7 @@ pub fn effect(fx: &Fixture) -> String {
             (
                 &fx.session.state().policy,
                 model.tiling_enabled,
+                fx.session.state().zoomed_window,
                 model.mouse.focus_follows_mouse
             ),
             model.selected_layout,
@@ -218,15 +257,46 @@ pub fn effect(fx: &Fixture) -> String {
             model.main_pane_ratio_percent,
             model.general.new_windows_to_main,
             model.general.window_max_count,
-            fx.session.relaunch_requested(),
+            (
+                fx.session.relaunch_requested(),
+                fx.session.panel_requested(),
+            ),
             desktop.active_window,
-            desktop.workspace,
+            (
+                desktop.workspace,
+                fx.session
+                    .state()
+                    .areas
+                    .iter()
+                    .map(|(key, area)| (key, &area.rank, &area.bsp))
+                    .collect::<Vec<_>>()
+            ),
             desktop
                 .windows
                 .iter()
-                .map(|w| (w.frame, &w.membership))
+                .map(|w| (
+                    w.frame,
+                    &w.membership,
+                    fx.session
+                        .state()
+                        .window(w.window)
+                        .map(|window| window.is_floating())
+                ))
                 .collect::<Vec<_>>()
         )
+    )
+}
+
+pub fn observed(
+    fx: &mut Fixture,
+    notices: Vec<String>,
+) -> (String, Vec<String>, Vec<String>, Vec<u8>) {
+    fx.write_scheduled_save();
+    (
+        effect(fx),
+        notices,
+        fx.shared.take(),
+        std::fs::read(&fx.config).unwrap(),
     )
 }
 

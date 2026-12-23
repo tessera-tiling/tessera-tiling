@@ -274,7 +274,7 @@ impl Libadwaita {
             .replace("%SIDEBAR_INSET%", &px(Measure::SidebarInset))
             .replace("%NUMBER_WIDTH%", &px(Measure::NumberBoxWidth))
             .replace("%SLIDER_WIDTH%", &px(Measure::SliderWidth))
-            .replace("%BANNER_BAR%", &px(Measure::BannerBar));
+            .replace("%BANNER_BAR%", &px(Measure::HealthBar));
         for (name, value) in NATIVE_LENGTHS {
             css = css.replace(&format!("%{name}%"), value);
         }

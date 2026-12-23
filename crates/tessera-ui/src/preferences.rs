@@ -11,12 +11,27 @@
 //! rejected inline with a localized message and is never emitted as a change,
 //! so a malformed value cannot silently reach the configuration layer.
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum WelcomePress {
+    Arrange,
+    NotNow,
+    Closed,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Welcome {
+    pub start_at_login: Option<bool>,
+    pub can_arrange: bool,
+    pub needs_permission: bool,
+}
+
 pub mod capture;
 pub mod change_port;
 pub mod diagram;
 pub mod edit;
 pub mod navigation;
 pub mod pages;
+pub mod problems;
 pub mod remote;
 pub mod rule_form;
 pub mod sections;
@@ -151,9 +166,10 @@ pub use layout_cycle::{
     CycleAsk, CycleEdit, CycleState, SAMPLE_WINDOWS_DEFAULT, SAMPLE_WINDOWS_MAX, SAMPLE_WINDOWS_MIN,
 };
 pub use model::{
-    ArrangementChoice, LayoutSuggestionRow, Margins, PreferenceTab, PreferencesModel, RuleFields,
-    ScopeChoice, WorkspaceAssignmentRow, WorkspaceLayoutRow,
+    ArrangementChoice, ConfigurationFault, LayoutSuggestionRow, Margins, PreferenceTab,
+    PreferencesModel, RuleFields, ScopeChoice, WorkspaceAssignmentRow, WorkspaceLayoutRow,
 };
+pub use pages::welcome;
 pub use pane_general::{
     ApplicationPaneModel, DecorationsSupport, GeneralPaneModel, HudOptions, LengthUnit,
     McpListenerState, McpToolDescriptor, McpToolRow, McpToolSelection, ModifierNames,

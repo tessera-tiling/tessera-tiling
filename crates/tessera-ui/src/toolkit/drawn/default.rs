@@ -119,7 +119,7 @@ impl DrawnValues {
         },
         banner_icon_size: 18,
         banner_icon_gap: 12,
-        banner_bar_width: 3,
+        notice_fill_percent: 0,
         page_padding: 16,
         page_padding_compact: 16,
         page_padding_block: 16,
@@ -127,7 +127,7 @@ impl DrawnValues {
         page_gap: 12,
         group_heading_gap: 8,
         chip_padding: 32,
-        banner_status_border_alpha_percent: 55,
+        notice_outline_percent: 0,
         pill: SmallValues {
             radius: 99,
             padding_block: 4,

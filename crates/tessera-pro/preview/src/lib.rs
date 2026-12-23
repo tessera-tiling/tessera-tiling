@@ -120,6 +120,7 @@ pub fn reference(model: &mut PreferencesModel) {
                     saved_at: saved_at.to_owned(),
                 })
                 .to_vec(),
+            misnamed_files: Vec::new(),
             restoring: false,
             report: None,
             windows: vec![(9, "Editor".into())],

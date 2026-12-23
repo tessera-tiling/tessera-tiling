@@ -492,6 +492,29 @@ mod planner {
     }
 
     #[test]
+    fn a_floating_window_that_did_not_move_is_already_placed() {
+        let mut session = desktop();
+        session.set_work_area(OutputId::new(1), Rect::new(1000, 0, 1920, 1040).unwrap());
+        let window = session.windows.get_mut(&WindowId::new(1)).unwrap();
+        window.model.set_user_float(true);
+        window.observed.output = OutputId::new(1);
+        window.observed.frame = Rect::new(1201, 101, 643, 421);
+        let area = session.output_work_area(OutputId::new(1)).unwrap();
+        let frame = Some(RelativeRect::of(
+            Rect::new(1201, 101, 643, 421).unwrap(),
+            area,
+        ));
+        let saved = entry("output-1", None, SlotPlacement::Floating { frame });
+        assert_eq!(
+            plan(&session, 1, &saved, true),
+            EntryPlan {
+                steps: vec![],
+                outcome: RestoreOutcome::AlreadyPlaced,
+            }
+        );
+    }
+
+    #[test]
     fn a_floating_entry_without_a_frame_only_floats_the_window() {
         let session = desktop();
         let saved = entry("output-0", None, SlotPlacement::Floating { frame: None });
@@ -781,5 +804,106 @@ mod run {
             [RestoreOutcome::Placed, cancelled]
         );
         assert_eq!(run.next_deadline(), None);
+    }
+}
+
+mod relative_frame {
+    use tessera_core::geometry::Rect;
+    use tessera_core::saved_session::RelativeRect;
+
+    /// The work areas of common monitors at common scales, each at the origin and beside or above
+    /// another monitor, with a bar of the desktop at the top.
+    fn work_areas() -> Vec<Rect> {
+        let mut areas = Vec::new();
+        for (width, height) in [
+            (1280, 720),
+            (1366, 768),
+            (1920, 1080),
+            (2560, 1440),
+            (3440, 1440),
+            (3840, 2160),
+            (1080, 1920),
+            (7680, 4320),
+        ] {
+            for scale in [100, 125, 150, 175, 200] {
+                let (width, height) = (width * 100 / scale, height * 100 / scale);
+                for (x, y) in [(0, 0), (0, 27), (1920, 0), (-1707, -961)] {
+                    areas.push(Rect::new(x, y, width, height - 27).unwrap());
+                }
+            }
+        }
+        areas
+    }
+
+    /// Frames at odd places and of odd sizes, also partly outside of `area`.
+    fn frames(area: Rect) -> impl Iterator<Item = Rect> {
+        let (across, down) = (area.width() as i32, area.height() as i32);
+        let places = (-201..across)
+            .step_by(97)
+            .zip((-101..down).step_by(37).cycle());
+        places.enumerate().map(move |(n, (x, y))| {
+            let n = n as u32;
+            Rect::new(area.x() + x, area.y() + y, 1 + n * 61, 1 + n * 43).unwrap()
+        })
+    }
+
+    #[test]
+    fn a_frame_stays_on_its_pixel_through_fifty_saves_and_restores() {
+        for area in work_areas() {
+            for frame in frames(area) {
+                let mut now = frame;
+                for round in 1..=50 {
+                    let back = RelativeRect::of(now, area).within(area);
+                    assert_eq!(back, Some(frame), "round {round} in {area:?}");
+                    now = back.unwrap();
+                }
+            }
+        }
+    }
+
+    /// The files of before hold parts that were rounded towards zero, and were read the same way.
+    #[test]
+    fn a_file_of_before_opens_at_its_place_or_one_pixel_nearer_to_the_true_one() {
+        let saved = |offset: i32, length: u32| i64::from(offset) * 10_000 / i64::from(length);
+        let read = |part: i64, length: u32| (part * i64::from(length) / 10_000) as i32;
+        for area in work_areas() {
+            for frame in frames(area) {
+                let true_place = [
+                    (frame.x() - area.x(), area.width()),
+                    (frame.y() - area.y(), area.height()),
+                    (frame.width() as i32, area.width()),
+                    (frame.height() as i32, area.height()),
+                ];
+                let [x, y, width, height] =
+                    true_place.map(|(offset, length)| saved(offset, length));
+                let opened = RelativeRect {
+                    x: x as i32,
+                    y: y as i32,
+                    width: width as u32,
+                    height: height as u32,
+                }
+                .within(area)
+                .unwrap();
+                let opened = [
+                    opened.x() - area.x(),
+                    opened.y() - area.y(),
+                    opened.width() as i32,
+                    opened.height() as i32,
+                ];
+                for ((part, (truth, length)), now) in [x, y, width, height]
+                    .into_iter()
+                    .zip(true_place)
+                    .zip(opened)
+                {
+                    let before = read(part, length);
+                    assert!(
+                        now == before
+                            || (now - before).abs() == 1
+                                && (now - truth).abs() < (before - truth).abs(),
+                        "true {truth}, before {before}, now {now} of {length}"
+                    );
+                }
+            }
+        }
     }
 }
