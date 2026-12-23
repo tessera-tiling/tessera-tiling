@@ -7,12 +7,14 @@ pub mod custom_layouts;
 pub mod extension;
 pub mod harness;
 pub mod launcher;
+pub mod live_client;
 pub mod mcp_listener;
 pub mod native_drag;
 pub mod network_source;
 pub mod recording_adapter;
 pub mod sync_folder;
 pub mod test_env;
+pub mod undo_live;
 pub mod wall_clock;
 
 pub use context_profiles::FakeContextProfiles;

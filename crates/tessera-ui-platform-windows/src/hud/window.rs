@@ -12,8 +12,9 @@ use tessera_i18n::Localizer;
 use tessera_ui::hud::{HudCard, HudColor};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::hud::HudParts;
-use tessera_ui::toolkit::names::{Color as Role, ColorScheme, ColorSpec};
-use tessera_ui_tables::windows::ContrastTheme;
+use tessera_ui::toolkit::layout::TranslationTable;
+use tessera_ui::toolkit::names::{Color as Role, ColorScheme, ColorSpec, Measure};
+use tessera_ui_tables::windows::{ContrastTheme, Win32Translation};
 use windows::Win32::Foundation::{LPARAM, RECT};
 use windows::Win32::Graphics::Gdi::{
     EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO,
@@ -489,10 +490,13 @@ impl Component for HudWindow {
             ));
         }
         let seq = show.seq;
+        let least = f64::from(Win32Translation.metric(Measure::MinTarget));
         for (index, label) in show.buttons.iter().enumerate() {
             lines.push(KeyedView::new(
                 format!("action-{index}"),
                 Button::new()
+                    .min_width(least)
+                    .min_height(least)
                     .automation_name(label)
                     .content(TextBlock::new().text(label.clone()))
                     .on_click(context.callback(move |()| Message::Press(seq, index))),

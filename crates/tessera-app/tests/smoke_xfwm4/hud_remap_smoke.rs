@@ -62,6 +62,15 @@ impl WindowStacking for Backend {
         true
     }
 
+    fn prepare_no_focus(&self, window: WindowId) {
+        self.0
+            .driver()
+            .window_above()
+            .expect("the above facet")
+            .prepare_no_focus(window)
+            .expect("the HUD refuses focus before mapping");
+    }
+
     fn keep_above(&self, window: Option<WindowId>) -> StackingOutcome {
         let facet = self.0.driver().window_above().expect("the above facet");
         match facet.keep_window_above(window.expect("an X11 window")) {
@@ -351,12 +360,20 @@ fn press_scenario() {
         support::settle_for(60, Duration::from_millis(10));
         let id = hud.placement().window().expect("an X11 window").id as u32;
         assert_eq!(server.focus(), before, "{card}: showing it moved the focus");
-        let size = server.0.get_geometry(id).unwrap().reply().unwrap();
+        // Only the button acts on a press, and the theme sets its size: aim at the button.
+        let window = hud.window();
+        let button = support::find_typed::<gtk4::Button>(window.upcast_ref())
+            .expect("the card has a button");
+        let bounds = button.compute_bounds(window).expect("a laid-out button");
+        let (inset_x, inset_y) = window.surface_transform();
+        let scale = f64::from(window.scale_factor());
         let origin = server.origin(id);
+        let x = f64::from(origin.0) + (inset_x + f64::from(bounds.center().x())) * scale;
+        let y = f64::from(origin.1) + (inset_y + f64::from(bounds.center().y())) * scale;
         let status = Command::new("xdotool")
             .arg("mousemove")
-            .arg((origin.0 + i32::from(size.width) / 2).to_string())
-            .arg((origin.1 + i32::from(size.height) / 2).to_string())
+            .arg((x as i32).to_string())
+            .arg((y as i32).to_string())
             .status()
             .expect("xdotool moves the pointer");
         assert!(status.success(), "xdotool mousemove failed");

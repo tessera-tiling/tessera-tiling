@@ -8,9 +8,10 @@ use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
-use tessera_app::platform::{flush_directory, is_listed, open_regular_file};
+use tessera_app::platform::{file_names, flush_directory, is_listed, open_regular_file};
 use tessera_core::sync::folder::{
-    MANIFEST_FILE, SyncFolder, SyncFolderError, check_paths, folder_cap, is_machine_id,
+    FileNames, MANIFEST_FILE, SyncFolder, SyncFolderError, check_paths, file_in, folder_cap,
+    is_machine_id,
 };
 
 /// The suffix of a file a publish has not renamed into place yet.
@@ -71,6 +72,17 @@ impl FolderSync {
         Ok(Some(path))
     }
 
+    /// File `path` of `machine`, right inside the folder that the path names.
+    fn file(&self, machine: &str, path: &str) -> Result<PathBuf, SyncFolderError> {
+        let refused = || SyncFolderError::UnsafePath(path.to_owned());
+        let names = self.file_names();
+        folder_cap(path, names)?;
+        let (sub, name) = path.rsplit_once('/').unwrap_or(("", path));
+        let dir = self.root.join("machines").join(machine).join(sub);
+        let file = file_in(&dir, name, names).filter(|_| is_machine_id(machine));
+        file.ok_or_else(refused)
+    }
+
     fn own_dir(&self) -> PathBuf {
         Path::new("machines").join(&self.machine)
     }
@@ -78,6 +90,7 @@ impl FolderSync {
     /// Writes `bytes` to `relative` under this machine's directory, through a
     /// temporary name, a flush and a rename.
     fn write(&self, relative: &str, bytes: &[u8]) -> Result<(), SyncFolderError> {
+        let final_path = self.file(&self.machine, relative)?;
         let target = self.own_dir().join(relative);
         let parent = target.parent().unwrap_or(Path::new(""));
         let dir = self.root.join(parent);
@@ -92,14 +105,12 @@ impl FolderSync {
             .map_err(io_error(&dir))?;
         file.write_all(bytes).map_err(io_error(&dir))?;
         file.as_file().sync_all().map_err(io_error(&dir))?;
-        let final_path = dir.join(target.file_name().unwrap_or_default());
         // A rename keeps the upper and lower case of a name that is there; the other computers
         // look for the new one.
         if final_path.exists() && !is_listed(&final_path).map_err(io_error(&final_path))? {
             std::fs::remove_file(&final_path).map_err(io_error(&final_path))?;
         }
-        file.persist(&final_path)
-            .map_err(|error| io_error(&final_path)(error.error))?;
+        tessera_config::replace_file(file, &final_path).map_err(io_error(&final_path))?;
         flush_directory(&dir).map_err(io_error(&dir))
     }
 }
@@ -123,14 +134,12 @@ impl SyncFolder for FolderSync {
     }
 
     fn read(&self, machine: &str, path: &str) -> Result<Option<Vec<u8>>, SyncFolderError> {
-        let cap = folder_cap(path)?;
-        if !is_machine_id(machine) {
-            return Err(SyncFolderError::UnsafePath(path.to_owned()));
-        }
+        let cap = folder_cap(path, self.file_names())?;
+        let file = self.file(machine, path)?;
         let relative = Path::new("machines").join(machine).join(path);
-        let Some(file) = self.resolve(&relative, false)? else {
+        if self.resolve(&relative, false)?.is_none() {
             return Ok(None);
-        };
+        }
         let content = open_regular_file(&file).map_err(io_error(&file))?;
         let mut size = content.metadata().map_err(io_error(&file))?.len();
         let mut bytes = Vec::new();
@@ -149,15 +158,18 @@ impl SyncFolder for FolderSync {
         Ok(Some(bytes))
     }
 
+    fn file_names(&self) -> FileNames {
+        file_names()
+    }
+
     fn is_one_place(
         &self,
         machine: &str,
         path: &str,
         other: &str,
     ) -> Result<bool, SyncFolderError> {
-        let dir = self.root.join("machines").join(machine);
         let listed = |path: &str| {
-            let file = dir.join(path);
+            let file = self.file(machine, path)?;
             is_listed(&file).map_err(io_error(&file))
         };
         Ok(!(listed(path)? && listed(other)?))
@@ -168,7 +180,7 @@ impl SyncFolder for FolderSync {
         files: &BTreeMap<String, Vec<u8>>,
         manifest: &[u8],
     ) -> Result<(), SyncFolderError> {
-        check_paths(files.keys())?;
+        check_paths(files.keys(), self.file_names())?;
         for (path, bytes) in files {
             self.write(path, bytes)?;
         }

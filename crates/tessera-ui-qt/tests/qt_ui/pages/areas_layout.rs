@@ -209,6 +209,12 @@ crate::support::qt_tests! {
         assert_eq!(listed(root), vec![2]);
         assert_eq!(letters(root, "0", "tiled"), ["M"]);
 
+        // A press on the monitor that is shown leaves its mark.
+        assert!(root.emit("areas-monitor-node-9", "toggle"));
+        click(root, "areas-monitor-node-9");
+        assert_eq!(root.text("areas-monitor-node-9", "checked"), "true");
+        assert_eq!(listed(root), vec![2]);
+
         let (root, _) = open_at(PANEL_URL, one_monitor_model, on_monitors(), &[]);
         assert_eq!(root.text("areas-monitor-selector", "visible"), "false");
         assert_eq!(listed(root), vec![1, 2]);

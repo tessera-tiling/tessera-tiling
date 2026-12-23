@@ -55,6 +55,12 @@ impl Applied {
                     .insert(slot.workspace.unwrap_or(after.workspace));
             }
         }
+        let covered = before.profile_covers.keys();
+        for output in covered.filter(|output| after.cover(Some(**output)).is_some()) {
+            let old = before.effective(Some(*output));
+            let new = after.effective(Some(*output));
+            changed.rearranged |= old.layout() == new.layout() && old.options != new.options;
+        }
         for key in before.areas.keys().chain(after.areas.keys()) {
             let previous = before.areas.get(key);
             let current = after.areas.get(key);

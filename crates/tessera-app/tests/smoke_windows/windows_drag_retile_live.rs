@@ -20,6 +20,7 @@ pub(super) fn run(test: &'static str, mode: &str) {
     if !common::test_env::require_profile(test, &["windows"]) {
         return;
     }
+    crate::windows_live::wait_for_clear_desktop();
     let dir = tempfile::tempdir().unwrap();
     let script = dir.path().join("drag.ps1");
     std::fs::write(

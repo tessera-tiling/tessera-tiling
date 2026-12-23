@@ -67,7 +67,9 @@ impl Drop for ScriptSetting {
 }
 
 fn restore(file: &Path, saved: &Path, live: bool) -> io::Result<()> {
-    write(file, &fs::read_to_string(saved)?)?;
+    // Even a failed write may have changed the file. Always request a live reload,
+    // and keep the recovery record until both operations have succeeded.
+    let written = fs::read_to_string(saved).and_then(|value| write(file, &value));
     if live
         && !Command::new("gdbus")
             .args([
@@ -85,6 +87,7 @@ fn restore(file: &Path, saved: &Path, live: bool) -> io::Result<()> {
     {
         return Err(io::Error::other("KWin reconfigure failed"));
     }
+    written?;
     fs::remove_file(saved)
 }
 

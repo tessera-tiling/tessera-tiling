@@ -13,7 +13,9 @@ use windows_reactor::test::inspection::{Element, canvas};
 
 #[path = "../../tests/common/mod.rs"]
 mod common;
-use common::uia::{bring_to_foreground, invoke_named, process_window, wait_until, with_uia};
+use common::uia::{
+    bring_to_foreground, invoke_button, largest_live_button, process_window, wait_until, with_uia,
+};
 
 const WAIT: Duration = Duration::from_secs(15);
 static REQUEST: Mutex<Option<std::sync::mpsc::Sender<Value>>> = Mutex::new(None);
@@ -171,13 +173,14 @@ fn shortcuts_panel_reads_winui_elements() {
         .iter()
         .find(|c| c["edit"] == true)
         .unwrap();
-    assert!(invoke_named(window, action["text"].as_str().unwrap()));
+    assert!(invoke_button(window, action["text"].as_str().unwrap()));
     let change = terminal(&mut guide);
     wait_until(WAIT, || process_window().is_none().then_some(())).unwrap();
     let mut second = Guide::new();
     second.show(&panel);
     let other = wait_until(WAIT, process_window).unwrap();
     assert!(bring_to_foreground(other));
+    observe();
     Keys(vec![VK_ESCAPE.0 as u8]).down();
     let closed = terminal(&mut second);
     verify(
@@ -187,4 +190,59 @@ fn shortcuts_panel_reads_winui_elements() {
         [idle, lit, plain],
         [held, released, change, closed],
     );
+}
+
+/// Nobody touches the panel before Esc, so only the panel itself can have taken the keyboard.
+#[test]
+#[ignore = "requires an isolated Windows VM desktop"]
+fn each_opening_takes_the_keyboard_once() {
+    let mut panel = fixture();
+    for opening in 1..=2 {
+        let mut guide = Guide::new();
+        guide.show(&panel);
+        observe();
+        let window = process_window().unwrap();
+        assert!(bring_to_foreground(window));
+        Keys(vec![VK_ESCAPE.0 as u8]).down();
+        assert!(
+            matches!(terminal(&mut guide), PanelEvent::Closed),
+            "opening {opening}"
+        );
+        wait_until(WAIT, || process_window().is_none().then_some(())).unwrap();
+    }
+
+    let mut guide = Guide::new();
+    guide.show(&panel);
+    let edit = observe()["cells"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|cell| cell["edit"] == true)
+        .and_then(|cell| cell["text"].as_str().map(str::to_owned))
+        .unwrap();
+    let window = process_window().unwrap();
+    assert!(bring_to_foreground(window));
+    let on_edit = |take: bool| {
+        with_uia(window, |automation, root| {
+            // SAFETY: plain calls on the live button under test.
+            unsafe {
+                let button = largest_live_button(automation, root, &edit)?;
+                if take {
+                    button.SetFocus()?;
+                }
+                Ok(button.CurrentHasKeyboardFocus()?.as_bool())
+            }
+        }) == Some(true)
+    };
+    on_edit(true);
+    wait_until(WAIT, || on_edit(false).then_some(())).expect("the button has the keyboard");
+    panel.held = panel.bands[0].chord;
+    guide.show(&panel);
+    observe();
+    assert!(
+        on_edit(false),
+        "a new scene leaves the keyboard where it is"
+    );
+    guide.close();
+    wait_until(WAIT, || process_window().is_none().then_some(())).unwrap();
 }

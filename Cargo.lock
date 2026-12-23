@@ -2056,6 +2056,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "gdk4-wayland"
+version = "0.11.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "99cc5266dc4e8745a4c4683b26a0c54977a452809d572c940e39c6844663c0ec"
+dependencies = [
+ "gdk4",
+ "gdk4-wayland-sys",
+ "gio",
+ "glib",
+ "libc",
+]
+
+[[package]]
+name = "gdk4-wayland-sys"
+version = "0.11.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bb55bc5225519d34fdf1412db3755af88d1388a1c2a053d92e6751db13d96e68"
+dependencies = [
+ "glib-sys",
+ "libc",
+ "system-deps",
+]
+
+[[package]]
 name = "gdk4-x11"
 version = "0.11.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4192,9 +4216,9 @@ dependencies = [
 
 [[package]]
 name = "ordered-stream"
-version = "0.2.0"
+version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9aa2b01e1d916879f73a53d01d1d6cee68adbb31d6d9177a8cfce093cced1d50"
+checksum = "7e27344bab6bd370563c941d3bc338c1af8c6b93245abbe4a9a75f7c03a8c41f"
 dependencies = [
  "futures-core",
  "pin-project-lite",
@@ -4767,9 +4791,9 @@ dependencies = [
 
 [[package]]
 name = "rmcp"
-version = "3.12.1"
+version = "3.16.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cd5a841e76c67fd1268613d8117baaf6b021019b07bc152b2dca77865865fc2d"
+checksum = "e0bd0df65c02a8f9ea22a93879a9dffb1636f1ec5fb248b932067c1f2d7e7e50"
 dependencies = [
  "futures",
  "indexmap",
@@ -4781,7 +4805,6 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
- "sha2",
  "thiserror 2.0.21",
  "tokio",
  "tokio-util",
@@ -5808,6 +5831,7 @@ dependencies = [
  "tessera-app",
  "tessera-backend",
  "tessera-backend-gnome",
+ "tessera-backend-kwin",
  "tessera-backend-macos",
  "tessera-backend-test-support",
  "tessera-core",
@@ -5922,6 +5946,7 @@ dependencies = [
  "tessera-backend",
  "tessera-core",
  "thiserror 2.0.21",
+ "windows 0.101.0",
 ]
 
 [[package]]
@@ -6230,6 +6255,7 @@ dependencies = [
 name = "tessera-ui-gtk-toolkit"
 version = "0.1.0-alpha.4"
 dependencies = [
+ "gdk4-wayland",
  "gdk4-x11",
  "gtk4",
  "tempfile",
@@ -6310,6 +6336,7 @@ dependencies = [
  "objc2-core-graphics",
  "objc2-foundation 0.3.2",
  "objc2-quartz-core 0.3.2",
+ "tessera-app-test-support",
  "tessera-backend-test-support",
  "tessera-core",
  "tessera-i18n",
@@ -6424,6 +6451,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "tessera-app-test-support",
  "tessera-core",
  "tessera-i18n",
  "tessera-settings",
@@ -6467,6 +6495,7 @@ dependencies = [
 name = "tessera-ui-windows"
 version = "0.1.0-alpha.4"
 dependencies = [
+ "tessera-app-test-support",
  "tessera-core",
  "tessera-i18n",
  "tessera-settings",
@@ -6475,6 +6504,7 @@ dependencies = [
  "tessera-ui-tables",
  "tessera-ui-test-support",
  "tracing",
+ "tracing-subscriber",
  "windows 0.101.0",
  "windows-reactor-pre",
 ]

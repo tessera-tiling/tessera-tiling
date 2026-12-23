@@ -181,49 +181,6 @@ fn assert_no_debug_forms(log: &str) {
     }
 }
 
-/// Ensures the VM's KWin session loads the script shipped by this build.
-fn reload_kwin_script() {
-    use tessera_backend::package::CompositorPackage;
-    let home = std::env::var("HOME").expect("HOME");
-    let data = std::path::PathBuf::from(
-        std::env::var("XDG_DATA_HOME").unwrap_or_else(|_| format!("{home}/.local/share")),
-    );
-    tessera_backend_kwin::contracts::KwinCompositorPackage
-        .install(&data)
-        .expect("install kwin script");
-    let gdbus = |path: &str, method: &str, args: &[&str]| {
-        let out = Command::new("gdbus")
-            .args([
-                "call",
-                "--session",
-                "--dest",
-                "org.kde.KWin",
-                "--object-path",
-                path,
-                "--method",
-                method,
-            ])
-            .args(args)
-            .output()
-            .expect("gdbus");
-        String::from_utf8_lossy(&out.stdout).into_owned()
-    };
-    gdbus(
-        "/Scripting",
-        "org.kde.kwin.Scripting.unloadScript",
-        &["tessera-kwin-wayland"],
-    );
-    let main = data.join("kwin/scripts/tessera-kwin-wayland/contents/code/main.js");
-    gdbus(
-        "/Scripting",
-        "org.kde.kwin.Scripting.loadScript",
-        &[main.to_str().expect("utf8 path"), "tessera-kwin-wayland"],
-    );
-    // Not `Script<id>.run`: KWin numbers a new script by its script count, so after an unload the
-    // id can name another loaded script's D-Bus object. `start` runs every loaded script not yet running.
-    gdbus("/Scripting", "org.kde.kwin.Scripting.start", &[]);
-}
-
 /// Temporarily syncs the GNOME Shell extension with this build (the VM image may hold an older
 /// copy) and restores the previous files on drop.
 struct GnomeExtensionGuard {
@@ -304,7 +261,7 @@ fn kwin_wayland_maximized_reconcile_diagnostics() {
     if !test_env::require_profile("wayland_maximized_live::kde", &["kwin-wayland"]) {
         return;
     }
-    reload_kwin_script();
+    common::kwin_live::reload_kwin_script();
     let dir = tempfile::tempdir().expect("scratch dir");
     let (_daemon, log_path) = start_daemon(dir.path(), "KDE");
     std::thread::sleep(Duration::from_secs(2));

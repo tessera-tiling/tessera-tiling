@@ -864,6 +864,7 @@ mod work_area;
 #[cfg(windows)]
 #[test]
 fn add_to_cycle_sheet_lives_in_window_closes_on_escape_and_reopens() {
+    let _live = uia::live_window();
     use tessera_ui::preferences::navigation::{SectionId, preferences_page_action};
     use tessera_ui::{ActionBus, PreferencesHost};
     use tessera_ui_windows::{Win32RuntimeAdapter, platform};

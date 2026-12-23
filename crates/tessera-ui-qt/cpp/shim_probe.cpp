@@ -127,6 +127,14 @@ int tessera_qt_window_has_maximize_button(void *object) {
     return window->flags().testFlag(Qt::WindowMaximizeButtonHint) ? 1 : 0;
 }
 
+int tessera_qt_window_accepts_pointer(void *object) {
+    auto *window = qobject_cast<QWindow *>(static_cast<QObject *>(object));
+    if (!window) {
+        return -1;
+    }
+    return window->flags().testFlag(Qt::WindowTransparentForInput) ? 0 : 1;
+}
+
 int tessera_qt_window_is_maximized(void *object) {
     auto *window = qobject_cast<QWindow *>(static_cast<QObject *>(object));
     if (!window) {
@@ -325,6 +333,10 @@ int tessera_qt_point_at(void *root, const char *object_name, int down) {
     if (down) {
         QMouseEvent press(QEvent::MouseButtonPress, at, global, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
         QCoreApplication::sendEvent(window, &press);
+        if (down == 2) {
+            QMouseEvent release(QEvent::MouseButtonRelease, at, global, Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+            QCoreApplication::sendEvent(window, &release);
+        }
     }
     return 1;
 }

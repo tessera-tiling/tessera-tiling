@@ -181,7 +181,7 @@ define_class!(
         #[unsafe(method(tableView:viewForTableColumn:row:))]
         fn view_for_row(
             &self,
-            _table: &NSTableView,
+            table: &NSTableView,
             _column: Option<&NSTableColumn>,
             row: NSInteger,
         ) -> *mut NSView {
@@ -192,7 +192,7 @@ define_class!(
             };
             let cell = match row {
                 SidebarRow::Group(title) => sidebar_cell(mtm, title, None, None, None),
-                SidebarRow::Separator => separator_cell(mtm),
+                SidebarRow::Separator => separator_cell(mtm, table.intercellSpacing().height),
                 SidebarRow::Page {
                     title,
                     symbol,

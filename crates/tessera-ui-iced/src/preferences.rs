@@ -41,7 +41,7 @@ use crate::window_state::WindowState;
 mod measure;
 mod shell;
 mod welcome;
-pub(crate) use measure::{measure, on_one_line, one_line, shaped};
+pub(crate) use measure::{measure, on_one_line, one_line, shaped, shaped_in};
 
 /// The node the preferences pane carries.
 pub(crate) fn window_id() -> NodeId {
@@ -76,6 +76,7 @@ pub(crate) type Paint = Box<dyn Fn(Vec<Item>, (u32, u32), bool)>;
 /// What the provider supplies beyond drawing: the clipboard, the application actions and the
 /// window of the dialog.
 pub(crate) struct Services {
+    pub(crate) focus: Box<dyn Fn(NodeId)>,
     pub(crate) copy: Box<dyn Fn(String)>,
     pub(crate) run: Box<dyn Fn(&str)>,
     /// Paints (or, with `None`, closes) the dialog window, in the given theme.
@@ -557,8 +558,8 @@ impl WindowHost for Host {
             WindowCommand::ChooseFolder(id, initial) => {
                 crate::folder::choose(id, initial, &self.inbox);
             }
-            WindowCommand::Focus(_)
-            | WindowCommand::Announce(_)
+            WindowCommand::Focus(node) => (self.services.focus)(node),
+            WindowCommand::Announce(_)
             | WindowCommand::ClearSearch
             | WindowCommand::About(_)
             | WindowCommand::Form { .. } => {}

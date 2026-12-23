@@ -284,11 +284,36 @@ fn the_compact_gallery_reflows_instead_of_scrolling_sideways() {
         // The content, not the scrollbar: no column may need room past the viewport.
         let scrolled = scrolled_in(&dialog);
         let across = scrolled.hadjustment();
+        let cards = catalog_cards(&dialog);
+        let last = cards.last().expect("the gallery lists choices");
+        let down = scrolled.vadjustment();
+        let content = scrolled
+            .child()
+            .and_then(|viewport| viewport.first_child())
+            .expect("the viewport holds the gallery content");
+        let widths = || {
+            let grids: Vec<_> = grids_in(&dialog)
+                .iter()
+                .map(|grid| {
+                    (
+                        grid.width(),
+                        grid.column_spacing(),
+                        grid.max_children_per_line(),
+                    )
+                })
+                .collect();
+            let cards: Vec<_> = cards.iter().map(|card| card.width()).collect();
+            format!(
+                "page {}px, gallery {}px, grids (width, gap, max columns) {grids:?}, card widths {cards:?}px",
+                across.page_size(),
+                content.width()
+            )
+        };
         assert!(
             across.upper() <= across.page_size() + 1.0,
-            "the gallery fits its viewport without sideways scrolling: upper {} in page {}",
+            "the gallery fits its viewport without sideways scrolling: upper {}, {}",
             across.upper(),
-            across.page_size()
+            widths()
         );
         // The actual grid allocation: every card ends inside its own line.
         for grid in grids_in(&dialog) {
@@ -299,20 +324,14 @@ fn the_compact_gallery_reflows_instead_of_scrolling_sideways() {
                 let bounds = card.compute_bounds(&grid).expect("a card inside its grid");
                 assert!(
                     f64::from(bounds.x() + bounds.width()) <= f64::from(grid.width()) + 1.0,
-                    "no card bleeds past its line in the {}px grid",
-                    grid.width()
+                    "no card bleeds past its line in the {}px grid, {}",
+                    grid.width(),
+                    widths()
                 );
             }
         }
 
         // Scroll the last gallery choice into the viewport before activating it.
-        let cards = catalog_cards(&dialog);
-        let last = cards.last().expect("the gallery lists choices");
-        let down = scrolled.vadjustment();
-        let content = scrolled
-            .child()
-            .and_then(|viewport| viewport.first_child())
-            .expect("the viewport holds the gallery content");
         let bounds = last
             .compute_bounds(&content)
             .expect("the last card is in the content");
@@ -322,14 +341,17 @@ fn the_compact_gallery_reflows_instead_of_scrolling_sideways() {
         );
         assert!(
             end > down.page_size(),
-            "the last choice starts below the fold"
+            "the last choice starts below the fold, {}",
+            widths()
         );
         down.set_value(end - down.page_size());
         settle();
         let (top, bottom) = (down.value(), down.value() + down.page_size());
         assert!(
             start >= top - 1.0 && end <= bottom + 1.0,
-            "last card {start}..{end} lies inside the scrolled viewport {top}..{bottom}"
+            "last card {start}..{end} lies inside the scrolled viewport {top}..{bottom}, upper {}, {}",
+            down.upper(),
+            widths()
         );
 
         // Pressing it is the end of the reach: the layout joins the cycle.

@@ -59,6 +59,57 @@ mod values {
             tessera_ui_test_support::conformance::assert_undo_conforms::<QtProfile>();
         }
 
+    fn page_notice_looks_and_values() {
+        use tessera_ui::toolkit::component::Level;
+        let probe = QmlProbe::write_file("Notice.qml",r#"
+import QtQuick
+import app.tesseratiling.tessera
+Window {
+    id: probe
+    width: 430
+    height: 200
+    visible: true
+    objectName: "probe"
+    property string dataJson: "null"
+    readonly property var node: JSON.parse(dataJson)
+    readonly property string spoken: band.Accessible.name
+    readonly property color accent: Translation.colorAccent
+    readonly property color warning: Translation.colorWarning
+    readonly property color danger: Translation.colorDanger
+    readonly property color success: Translation.colorSuccess
+    property int created: 0
+    StatusBand {
+        id: band
+        objectName: "notice"
+        width: parent.width
+        text: probe.node ? Ui.text(Ui.parts(Ui.part(probe.node, "text"), "line")[0]) : ""
+        symbol: probe.node?.symbol ?? ""
+        Component.onCompleted: probe.created++
+    }
+}"#);
+        let open = OpenWindow::builder().locale("en").open_at(&probe.url);
+        let mut realizer = Realizer::new(QtFactory::new(std::rc::Rc::new(|_| {})));
+        let drawn = DrawnValues::for_design(tessera_ui::provider::Design::Kde);
+        let localizer = Localizer::with_locale("en");
+        tessera_ui_test_support::conformance::assert_page_notices(&drawn,12,70,|tree,level| {
+            realizer.realize(tree,&drawn,&localizer,Placement::Containers).expect("notice");
+            let node = node_json(realizer.factory(),tree.root()).expect("notice JSON");
+            assert!(open.root.set_text("probe","dataJson",&node.to_string()));
+            support::settle();
+            let (icon,role) = match level {
+                Level::Info => ("dialog-information-symbolic","accent"),
+                Level::Warning => ("dialog-warning-symbolic","warning"),
+                Level::Failure => ("dialog-error-symbolic","danger"),
+                Level::Success => ("emblem-ok-symbolic","success"),
+            };
+            assert_eq!(open.text("notice-icon","source"),icon);
+            assert_eq!(open.text("notice-icon","color"),open.text("probe",role));
+            let created = open.text("probe","created");
+            assert_eq!(created,"1");
+            (created,open.text("probe","spoken"))
+        });
+    }
+
     fn icon_tile_draws_a_square() {
         use tessera_ui::toolkit::component::{Look, NodeKind, Symbol, TreeNode};
         use tessera_ui::toolkit::id::Surface;
@@ -127,6 +178,12 @@ Window {
             "secondary-text alpha {secondary_text_alpha} differs from core {core_secondary_text_alpha}"
         );
         assert!(count > 0, "the probe draws the nodes it was handed");
+        let (track, fill, ink) = DrawnValues::DEFAULT.levels();
+        for (property, role) in [("levelTrack", track), ("levelFill", fill), ("levelInk", ink)] {
+            let actual = open.text("provider-values", property);
+            assert!(!actual.is_empty(), "{property}");
+            assert_eq!(actual, open.text("provider-values", &format!("color{role:?}")), "{property}");
+        }
         support::wait_for("every probe dialog sampled while open", || {
             (0..count)
                 .all(|index| open.text(&format!("provided-{index}"), "settled") == "true")
@@ -224,14 +281,30 @@ Window {
     fn the_hud_shows_and_speaks_what_the_core_built() {
         let mut hud = LiveHud::new();
         assert_hud_conforms(&mut hud, &Localizer::with_locale("en"));
-        tessera_ui_test_support::conformance::assert_notice_press(
+        tessera_ui_test_support::conformance::assert_notice_press_with_title(
             &hud.hud,
             support::settle,
-            |label| {
+            |label, button| {
                 let window = LiveHud::window();
-                for (property, expected) in [("pointerMode", "button"), ("acceptsPointer", "true"), ("rejectsKeyboard", "true")] {
+                for (property, expected) in [("pointerMode", "button"), ("rejectsKeyboard", "true")] {
                     assert_eq!(window.text_of("hud", property).as_deref(), Some(expected), "{property}");
                 }
+                assert_eq!(window.accepts_pointer(), Some(true));
+                use tessera_ui::toolkit::{layout::TranslationTable, names::Measure};
+                if !button {
+                    assert_eq!(window.text_of("message", "text").as_deref(), Some(label));
+                    assert!(window.click_item("message"));
+                    return;
+                }
+                let name = ["hudButton0", "hudButton1"].into_iter()
+                    .find(|name| window.text_of(name, "text").as_deref() == Some(label))
+                    .expect("named button");
+                let [left, top, width, height] = window.item_rect("card").expect("card");
+                let [x, y, w, h] = window.item_rect(name).expect("button");
+                let least = f64::from(tessera_ui_tables::qt::QtTable::REFERENCE.metric(Measure::MinTarget));
+                assert!(w >= least && h >= least, "{label}: {w} x {h}");
+                assert!(x >= left && y >= top && x + w <= left + width && y + h <= top + height,
+                    "{label}: {:?} in {:?}", window.item_rect(name), window.item_rect("card"));
                 assert!(window.invoke_text("clickButton", label, 0));
             },
             || LiveHud::window().text_of("hud", "visible").as_deref() == Some("true"),
@@ -842,11 +915,6 @@ fn qt_colors_come_from_kirigami_theme_not_hex() {
 
 #[cfg(all(target_os = "linux", tessera_qt_available))]
 fn main() -> std::process::ExitCode {
-    tessera_ui_test_support::conformance::assert_page_notices(
-        &tessera_ui::toolkit::drawn::DrawnValues::for_design(tessera_ui::provider::Design::Kde),
-        12,
-        70,
-    );
     support::run_binary("provider_core_values", values::TESTS)
 }
 

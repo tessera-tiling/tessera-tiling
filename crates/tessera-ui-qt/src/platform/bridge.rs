@@ -422,6 +422,11 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "keyHintInk"]
         fn key_hint_ink(self: &StyleCatalog, dark: bool) -> QString;
+        /// The least share of the text colour `ink` that an outline on `ground` keeps (both as
+        /// `#rrggbb`), where the frames of the desktop have the share `frame`.
+        #[qinvokable]
+        #[cxx_name = "outlineFloor"]
+        fn outline_floor(self: &StyleCatalog, ink: &QString, ground: &QString, frame: f64) -> f64;
         /// What the toast draws as a JSON object `Toast.qml` reads: the fill and the ink of
         /// each scheme, the measures and the time it stays, all from the core
         /// (`preferences/toast.rs`).
@@ -438,10 +443,6 @@ pub mod qobject {
         #[qsignal]
         #[cxx_name = "languageChanged"]
         fn language_changed(self: Pin<&mut Bus>);
-        /// A window opened or closed on its own: the parts that list the session's windows read
-        /// them again. Nothing else reloads (no search is cleared, no row is rebuilt).
-        #[qsignal]
-        fn session(self: Pin<&mut Bus>);
         /// The window was asked for again.
         #[qsignal]
         fn present(self: Pin<&mut Bus>);

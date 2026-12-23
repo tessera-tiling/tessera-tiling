@@ -132,13 +132,18 @@ impl Painter<'_, '_> {
         } else {
             Edit::Toggle(true)
         };
+        let label: View = if node.kind == NodeKind::Chip {
+            crate::preferences::WinUiThemePalette::level_label(self.text(node), checked).into()
+        } else {
+            TextBlock::new().text(self.text(node)).into()
+        };
         let button = RadioButton::new()
             .group_name(node.id.key("row").unwrap_or_default())
             .is_checked(checked)
             .is_enabled(node.enabled)
             .automation_name(self.spoken(node))
             .automation_help_text(self.help(node))
-            .content(TextBlock::new().text(self.text(node)))
+            .content(label)
             .on_checked(
                 self.context
                     .callback(move |_: Option<bool>| Message::Control(id.clone(), edit.clone())),
@@ -554,5 +559,26 @@ impl Painter<'_, '_> {
             .border_brush(ThemeBrush::CardStroke)
             .content(button)
             .into()
+    }
+}
+
+impl crate::preferences::WinUiThemePalette {
+    /// Resolve a role using the same contrast settings as the rest of the window.
+    #[doc(hidden)]
+    pub fn brush(color: Role) -> Color {
+        role(color)
+    }
+
+    /// The native radio retains the focus, selection and automation behaviour.
+    #[doc(hidden)]
+    pub fn level_label(text: String, checked: bool) -> Border {
+        let (track, fill, ink) = DrawnValues::for_design(Design::Windows).levels();
+        Border::new()
+            .background(Self::brush(if checked { fill } else { track }))
+            .content(
+                TextBlock::new()
+                    .text(text)
+                    .foreground(Self::brush(if checked { ink } else { Role::Text })),
+            )
     }
 }

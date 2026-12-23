@@ -34,6 +34,7 @@ use tessera_backend_bridge::{IpcFault, Page};
 pub(crate) struct Peer {
     clock: FakeClock,
     delay: std::time::Duration,
+    pub epoch: u64,
     pub sent: Vec<(BridgeCommand, u64, OperationId)>,
     /// Replies in order; once none is left the peer answers `Unsupported`.
     pub replies: VecDeque<Result<OperationReply, Unanswered>>,
@@ -57,7 +58,7 @@ impl CompositorBridgeClient for FakeClient {
     type Error = IpcFault;
 
     fn epoch(&self) -> u64 {
-        7
+        self.peer.lock().unwrap().epoch
     }
 
     fn drain_events(&mut self) -> Result<Vec<BackendEvent>, BackendError> {
@@ -251,6 +252,7 @@ impl CompositorPlatform for FakePlatform {
 /// A driver over a fake peer that announced `announced`.
 pub(crate) fn open(announced: &[BackendOperation]) -> (BridgeSessionDriver<FakePlatform>, Shared) {
     let peer = Shared::default();
+    peer.lock().unwrap().epoch = 7;
     let platform = FakePlatform {
         announced: OperationSet::from_slice(announced),
         peer: Arc::clone(&peer),

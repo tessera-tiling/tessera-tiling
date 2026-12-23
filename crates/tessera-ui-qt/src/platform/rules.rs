@@ -12,9 +12,11 @@ use tessera_ui::SectionId;
 use tessera_ui::preferences::OrderArrow;
 use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::window_controller::WindowInput;
+use tessera_ui::toolkit::id::NodeId;
 
 use crate::peers::json::{drawn_of, node_json};
 use crate::platform::bridge;
+use crate::preferences::app::QtApp;
 use crate::preferences::pages::settings::{editor_json, find};
 
 #[derive(Default)]
@@ -54,6 +56,9 @@ mod qobject {
         /// A field of the rules page changed.
         #[qinvokable]
         fn edit(self: Pin<&mut RulesController>, id: &QString, text: &QString);
+        /// A search answer names `anchor`: the controller shows it.
+        #[qinvokable]
+        fn reveal(self: Pin<&mut RulesController>, anchor: &QString);
         /// Escape on the rules page: the controller decides what it drops or whether the
         /// window closes. Always `true`: the window closes itself.
         #[qinvokable]
@@ -74,10 +79,11 @@ mod qobject {
         #[qinvokable]
         #[cxx_name = "moveOrderDown"]
         fn move_order_down(self: Pin<&mut RulesController>, earlier: &QString, later: &QString);
-        /// The reader dropped an area rule at `from` onto the place `to`.
+        /// The row `id` of an area rule was dragged and dropped on the row `onto`: its rule takes
+        /// the place of the other.
         #[qinvokable]
-        #[cxx_name = "moveOrderTo"]
-        fn move_order_to(self: Pin<&mut RulesController>, from: i32, to: i32);
+        #[cxx_name = "dropOnto"]
+        fn drop_onto(self: Pin<&mut RulesController>, id: &QString, onto: &QString);
     }
 }
 
@@ -121,12 +127,7 @@ impl qobject::RulesController {
     /// The reader acted on the node `id` of the page or of its editor.
     fn act(self: Pin<&mut Self>, id: &QString, edit: Edit) {
         let Some(app) = bridge::app() else { return };
-        let id = id.to_string();
-        if app.controller().shown() != SectionId::Rules {
-            return;
-        }
-        let node = find(&app, &id);
-        if let Some(node) = node {
+        if let Some(node) = rule_node(&app, &id.to_string()) {
             app.post(WindowInput::Edit(node, edit));
             self.render();
         }
@@ -154,6 +155,15 @@ impl qobject::RulesController {
 
     fn edit(self: Pin<&mut Self>, id: &QString, text: &QString) {
         self.act(id, Edit::Text(text.to_string()));
+    }
+
+    fn reveal(self: Pin<&mut Self>, anchor: &QString) {
+        let Some(app) = bridge::app() else { return };
+        app.post(WindowInput::SearchHit {
+            section: SectionId::Rules,
+            anchor: anchor.to_string(),
+        });
+        self.render();
     }
 
     fn escape(self: Pin<&mut Self>) -> bool {
@@ -190,12 +200,21 @@ impl qobject::RulesController {
         self.move_order(earlier, later, OrderArrow::Down);
     }
 
-    fn move_order_to(self: Pin<&mut Self>, from: i32, to: i32) {
-        let (Ok(from), Ok(to)) = (usize::try_from(from), usize::try_from(to)) else {
-            return;
-        };
-        let Some(app) = bridge::app() else { return };
-        app.post(WindowInput::MoveItem { from, to });
+    fn drop_onto(self: Pin<&mut Self>, id: &QString, onto: &QString) {
+        if let Some(app) = bridge::app()
+            && let Some(node) = rule_node(&app, &id.to_string())
+            && let Some(onto) = rule_node(&app, &onto.to_string())
+        {
+            app.post(WindowInput::Drop { node, onto });
+        }
         self.render();
     }
+}
+
+/// The node of the Rules page or of its editor that `id` names.
+fn rule_node(app: &QtApp, id: &str) -> Option<NodeId> {
+    if app.controller().shown() != SectionId::Rules {
+        return None;
+    }
+    find(app, id)
 }

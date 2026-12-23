@@ -595,24 +595,12 @@ pub fn desktop_submenu_children(name: &str) -> Option<Vec<String>> {
     })
 }
 
-/// Invokes the desktop menu item exactly named `name` through its invoke pattern.
-/// `false` when the item is missing or offers no invoke pattern.
+/// Presses the desktop menu item exactly named `name`, including checkable items.
 pub fn desktop_invoke(name: &str) -> bool {
     // SAFETY: the desktop window is always live.
     let desktop = unsafe { GetDesktopWindow() };
     with_uia(desktop, |automation, root| {
-        // SAFETY: the pattern acts on the live menu item under test.
-        unsafe {
-            let item = menu_item_named(automation, root, name)?;
-            // A checkable item takes the toggle pattern in place of invoke.
-            match item.GetCurrentPattern(UIA_InvokePatternId) {
-                Ok(pattern) => pattern.cast::<IUIAutomationInvokePattern>()?.Invoke()?,
-                Err(_) => item
-                    .GetCurrentPattern(UIA_TogglePatternId)?
-                    .cast::<IUIAutomationTogglePattern>()?
-                    .Toggle()?,
-            }
-        }
+        press_element(&menu_item_named(automation, root, name)?)?;
         Ok(true)
     })
     .unwrap_or(false)
@@ -969,6 +957,28 @@ pub fn toggle_named_switch(window: HWND, name: &str) -> bool {
     .unwrap_or(false)
 }
 
+/// Prefer Invoke. Only a missing pattern permits Toggle, never a failed press.
+fn press_element(element: &IUIAutomationElement) -> windows::core::Result<()> {
+    // SAFETY: both patterns act on the same live element under test.
+    unsafe {
+        match element.GetCurrentPattern(UIA_InvokePatternId) {
+            Ok(pattern) => pattern.cast::<IUIAutomationInvokePattern>()?.Invoke(),
+            Err(_) => element
+                .GetCurrentPattern(UIA_TogglePatternId)?
+                .cast::<IUIAutomationTogglePattern>()?
+                .Toggle(),
+        }
+    }
+}
+
+/// Presses a named control that may be a toggle button, through Invoke or Toggle.
+pub fn press_named(window: HWND, name: &str) -> bool {
+    with_uia(window, |automation, root| {
+        press_element(&named_element(automation, root, name)?)
+    })
+    .is_some()
+}
+
 /// Presses the button named `name` through its UI Automation invoke pattern.
 pub fn invoke_named(window: HWND, name: &str) -> bool {
     with_uia(window, |automation, root| {
@@ -984,11 +994,29 @@ pub fn invoke_named(window: HWND, name: &str) -> bool {
     .unwrap_or(false)
 }
 
+/// Presses the button named `name` through its UI Automation invoke pattern, also when a group,
+/// a label or a field before it has the same name.
+pub fn invoke_button(window: HWND, name: &str) -> bool {
+    with_uia(window, |automation, root| {
+        // SAFETY: the pattern acts on the live button under test.
+        unsafe {
+            largest_live_button(automation, root, name)?
+                .GetCurrentPattern(UIA_InvokePatternId)?
+                .cast::<IUIAutomationInvokePattern>()?
+                .Invoke()?;
+        }
+        Ok(true)
+    })
+    .unwrap_or(false)
+}
+
 /// Holds the process's one preferences window for the length of a test: the WinUI run is
 /// process-wide, so tests that open it take turns instead of reconfiguring each other's page.
 pub fn live_window() -> std::sync::MutexGuard<'static, ()> {
     static LIVE_WINDOW: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    LIVE_WINDOW
+    let guard = LIVE_WINDOW
         .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    tessera_ui_test_support::windows_live::wait_for_clear_desktop();
+    guard
 }

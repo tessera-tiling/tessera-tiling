@@ -348,6 +348,7 @@ error-ui-main-pane-ratio-invalid = O tamanho da área principal aceita números 
 error-ui-small-window-threshold-invalid = O limite de janelas pequenas aceita números inteiros de { $min } a { $max }.
 error-ui-shortcut-accelerator-invalid = Atalhos precisam de um modificador e uma tecla, como <Alt>space.
 error-ui-window-rule-invalid = As regras de janelas são padrões separados por vírgula, sem itens vazios.
+error-ui-accent-color-invalid = As cores são um # e seis dígitos hexadecimais, como #336699.
 
 ui-layout-tall = Principal à esquerda
 ui-layout-tall-right = Principal à direita
@@ -1219,7 +1220,7 @@ ui-report-capability-tray = Ícone na bandeja
 ui-report-capability-agents = Ponte para agentes de IA
 ui-report-privacy = Sem títulos de janela nem caminhos.
 error-mcp-listen-failed = o ouvinte MCP não pôde iniciar
-ui-preferences-mcp-enabled = Permitir que agentes de IA se conectem
+ui-preferences-mcp-enabled = Permitir que agentes se conectem
 ui-preferences-mcp-off-hint = O Tessera não abre nenhuma conexão para agentes.
 ui-preferences-mcp-mode = O que os agentes podem fazer
 ui-preferences-mcp-mode-read-only = Somente leitura
@@ -1855,6 +1856,7 @@ error-sync-session-invalid = um arquivo de sessão na pasta de sincronização n
 error-sync-snapshot-invalid = um computador na pasta de sincronização tem configurações que não podem ser lidas, por isso ele não é sincronizado
 error-sync-file-unread = este arquivo ou esta pasta não pode ser lido, é grande demais ou não é texto, por isso não é sincronizado e os outros computadores mantêm a versão deles
 error-sync-file-name-taken = outro arquivo aqui tem este nome com maiúsculas ou minúsculas diferentes, por isso este só existe nos outros computadores
+error-sync-file-name-refused = o Windows não permite este nome de arquivo, por isso o arquivo só existe nos outros computadores até receber outro nome neles
 error-sync-conflict-not-found = nenhum conflito está registrado para essa chave
 
 ui-folder-chooser-title = Escolher pasta…

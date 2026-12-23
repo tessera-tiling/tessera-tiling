@@ -5,8 +5,8 @@
 use std::sync::Arc;
 
 use super::{
-    ArrangementMode, LayoutChoice, LayoutMemory, LayoutSlot, OutputId, OutputLayout,
-    RememberedLayout, Session, SlotLayout, WorkspaceId, WorkspaceLayouts,
+    ArrangementMode, ChosenOverProfile, LayoutChoice, LayoutMemory, LayoutSlot, OutputId,
+    OutputLayout, RememberedLayout, Session, SlotLayout, WorkspaceId, WorkspaceLayouts,
 };
 use crate::error::CoreError;
 use crate::geometry::Point;
@@ -27,29 +27,97 @@ impl Session {
     }
 
     /// Gives every entry back to the user, when a profile ends or before its layouts are read
-    /// again. Returns the entries that the user chose over the profile, for
-    /// [`Self::keep_over_profile`].
-    pub fn end_profile_layouts(&mut self) -> Vec<LayoutSlot> {
+    /// again. Returns what the user chose over the profile, for [`Self::keep_over_profile`].
+    pub fn end_profile_layouts(&mut self) -> ChosenOverProfile {
         let chosen = self.chosen_over_profile();
         self.layouts.values_mut().for_each(SlotLayout::end_profile);
+        self.profile_covers.clear();
         chosen
     }
 
-    /// The entries that the user chose over the layout of the active profile.
-    pub fn chosen_over_profile(&self) -> Vec<LayoutSlot> {
+    /// What the user chose over the layout of the active profile.
+    pub fn chosen_over_profile(&self) -> ChosenOverProfile {
         let entries = self.layouts.iter();
-        entries
-            .filter(|(_, entry)| entry.is_over_profile())
-            .map(|(slot, _)| *slot)
-            .collect()
+        let covers = self.profile_covers.iter();
+        ChosenOverProfile {
+            slots: entries
+                .filter(|(_, entry)| entry.is_over_profile())
+                .map(|(slot, _)| *slot)
+                .collect(),
+            outputs: covers
+                .filter(|(_, cover)| cover.is_over_profile())
+                .map(|(output, _)| *output)
+                .collect(),
+        }
     }
 
     /// Keeps the layout of the active profile away from `chosen` until the profile switches.
-    pub fn keep_over_profile(&mut self, chosen: &[LayoutSlot]) {
-        for slot in chosen {
-            if let Some(entry) = self.layouts.get_mut(slot) {
+    pub fn keep_over_profile(&mut self, chosen: &ChosenOverProfile) {
+        let independent = self.policy.arrangement == ArrangementMode::IndependentPerOutput;
+        for (slot, entry) in &mut self.layouts {
+            let on_output = slot.output.is_some_and(|it| chosen.outputs.contains(&it));
+            if chosen.slots.contains(slot) || (independent && on_output) {
                 entry.keep_over_profile();
             }
+        }
+        for output in &chosen.outputs {
+            let cover = self.profile_covers.entry(*output).or_default();
+            cover.keep_over_profile();
+        }
+    }
+
+    /// Shows the layout of a profile on `output` alone while all outputs share one layout. It
+    /// stays away where the user chose over the profile. Returns whether `output` changed.
+    pub fn cover_with_profile_layout(&mut self, output: OutputId, layout: LayoutId) -> bool {
+        if self.policy.arrangement != ArrangementMode::Shared {
+            return false;
+        }
+        let mut entries = self.layouts.iter();
+        if entries.any(|(slot, entry)| slot.output == Some(output) && entry.is_over_profile()) {
+            self.uncover(Some(output));
+            return false;
+        }
+        let shown = self.profile_covers.get(&output);
+        if shown.is_some_and(|cover| cover.is_over_profile() || cover.layout() == layout) {
+            return false;
+        }
+        let cover = SlotLayout::new(layout, None, LayoutOptions::default());
+        self.profile_covers.insert(output, cover);
+        true
+    }
+
+    /// What a profile shows on single outputs, also where the user chose over it since.
+    pub fn profile_covers(&self) -> &std::collections::BTreeMap<OutputId, SlotLayout> {
+        &self.profile_covers
+    }
+
+    /// Puts back what [`Self::profile_covers`] held for `output`.
+    pub fn restore_profile_cover(&mut self, output: OutputId, cover: Option<SlotLayout>) {
+        match cover {
+            Some(cover) => self.profile_covers.insert(output, cover),
+            None => self.profile_covers.remove(&output),
+        };
+    }
+
+    /// The layout of a profile in force on `output` alone.
+    pub(crate) fn cover(&self, output: Option<OutputId>) -> Option<&SlotLayout> {
+        let cover = self.profile_covers.get(&output?)?;
+        let shared = self.policy.arrangement == ArrangementMode::Shared;
+        (shared && !cover.is_over_profile()).then_some(cover)
+    }
+
+    /// The user chose for `output`: the shared layout shows there until the profile switches.
+    pub(crate) fn uncover(&mut self, output: Option<OutputId>) {
+        if let Some(cover) = output.and_then(|output| self.profile_covers.get_mut(&output)) {
+            cover.keep_over_profile();
+        }
+    }
+
+    /// The options that a command for `output` changes.
+    pub(crate) fn options_mut(&mut self, output: Option<OutputId>) -> &mut LayoutOptions {
+        match output.filter(|_| self.cover(output).is_some()) {
+            Some(output) => &mut self.profile_covers.entry(output).or_default().options,
+            None => &mut self.slot_mut(output).options,
         }
     }
 
@@ -80,6 +148,7 @@ impl Session {
     /// Discard temporary layout choices before projecting the first readable configuration.
     pub fn forget_layouts(&mut self) {
         self.layouts.clear();
+        self.profile_covers.clear();
         self.global_remembered_layouts.clear();
         self.previous_layouts = Default::default();
     }
@@ -87,6 +156,7 @@ impl Session {
     /// Forgets the layouts, splits and line weights of `output`, for another monitor in its place.
     pub fn forget_output(&mut self, output: OutputId) {
         self.layouts.retain(|slot, _| slot.output != Some(output));
+        self.profile_covers.remove(&output);
         for (_, area) in self.areas.iter_mut().filter(|((_, of), _)| *of == output) {
             area.weights.clear();
             if let Some(tree) = &mut area.bsp {
@@ -174,7 +244,8 @@ impl Session {
         }
     }
 
-    /// The entry of `output`, else the one its workspace shares, without screen padding.
+    /// The entry of `output`, else the one its workspace shares, without screen padding and
+    /// without what a profile shows on `output` alone.
     fn entry_in_force(&self, output: Option<OutputId>) -> SlotLayout {
         let own = self.layout_slot(output);
         let shared = LayoutSlot {
@@ -191,6 +262,9 @@ impl Session {
     /// The layout in force, including screen padding for a concrete monitor.
     pub fn effective(&self, output: Option<OutputId>) -> SlotLayout {
         let mut entry = self.entry_in_force(output);
+        if let Some(cover) = self.cover(output) {
+            entry = entry.beneath(cover.clone());
+        }
         if let Some(id) = output {
             let builtin = self.output(id).is_some_and(|o| o.builtin);
             entry.options.margins = self.policy.screen_padding.on_output(builtin);
@@ -255,6 +329,9 @@ impl Session {
     /// The active layout choice (`Native` or `Custom(key)`) of the slot that
     /// applies to `output`, or `None` when that slot does not exist.
     pub fn layout_choice(&self, output: Option<OutputId>) -> Option<LayoutChoice> {
+        if let Some(cover) = self.cover(output) {
+            return Some(cover.choice());
+        }
         self.layouts
             .get(&self.layout_slot(output))
             .map(SlotLayout::choice)
@@ -262,11 +339,20 @@ impl Session {
 
     /// Script named by this exact slot, including when suspended.
     pub fn custom_layout_key(&self, output: Option<OutputId>) -> Option<&str> {
+        if self.cover(output).is_some() {
+            return None;
+        }
         self.layouts.get(&self.layout_slot(output))?.custom_key()
     }
 
     /// Sets the active layout choice (`Native` or `Custom(key)`) for `output`.
     pub fn set_layout_choice(&mut self, output: Option<OutputId>, choice: LayoutChoice) {
+        if self.cover(output).is_some() {
+            if choice == LayoutChoice::Native {
+                return;
+            }
+            self.uncover(output);
+        }
         let scope = self.slot_scope(output);
         self.slot_mut(scope.slot.output).choose(choice);
     }
@@ -321,14 +407,14 @@ impl Session {
 
     /// Picks the built-in layout of `output`, honoring the current arrangement mode.
     pub fn set_output_layout(&mut self, output: OutputId, layout: LayoutId) {
+        self.uncover(Some(output));
         let scope = self.slot_scope(Some(output));
         self.slot_mut(scope.slot.output).pick(layout);
     }
 
     /// Stores options for `output`, honoring the current arrangement mode.
     pub fn set_output_options(&mut self, output: OutputId, options: LayoutOptions) {
-        let scope = self.slot_scope(Some(output));
-        self.slot_mut(scope.slot.output).options = options;
+        *self.options_mut(Some(output)) = options;
     }
 
     /// Remembers a layout's options in the active memory list (per-workspace in `Area`,

@@ -135,7 +135,9 @@ pub fn anchors_mount(look: Rc<dyn GtkLook>, id: &str) {
                 && w.state_flags().contains(gtk4::StateFlags::CHECKED)
         })
         .expect("selected level");
-        let accent = super::theme_color(&selected, "@accent_bg_color");
+        let (_, fill, ink) = tessera_ui::toolkit::drawn::DrawnValues::DEFAULT.levels();
+        let table = tessera_ui_tables::gtk::GnomeHig;
+        let accent = super::theme_color(&selected, &table.color(fill));
         assert!(
             super::behavior::paints(&selected, accent),
             "selected fill, dark={dark}"
@@ -149,6 +151,19 @@ pub fn anchors_mount(look: Rc<dyn GtkLook>, id: &str) {
                 .expect("the level has its name");
             // The accent pair belongs to the desktop, whose stock blue holds 3.8:1.
             let chosen = level.state_flags().contains(gtk4::StateFlags::CHECKED);
+            if chosen {
+                let expected = super::theme_color(&label, &table.color(ink));
+                let actual = label.color();
+                for (channel, byte) in [actual.red(), actual.green(), actual.blue()]
+                    .into_iter()
+                    .zip(expected)
+                {
+                    assert!(
+                        (channel * 255.0 - f32::from(byte)).abs() <= 1.0,
+                        "selected ink, dark={dark}"
+                    );
+                }
+            }
             let least = if chosen { 3.0 } else { 4.5 };
             let ratio =
                 super::badge_contrast::painted_badge_contrast(open.window.upcast_ref(), &label);
@@ -199,6 +214,30 @@ pub fn anchors_mount(look: Rc<dyn GtkLook>, id: &str) {
         &open.window,
         &button(&open, "fake.connect")
     )));
+}
+
+/// The sheet of a contributed page opens again when its button is pressed right after its own
+/// button closed it.
+pub fn a_sheet_opened_while_it_closes_stays_open(look: Rc<dyn GtkLook>, id: &str) {
+    use tessera_ui_test_support::test_support::extension::DONE;
+    let open = open(look, id, None);
+    let connect = button(&open, "fake.connect");
+    let done = || {
+        gtk4::Window::list_toplevels()
+            .iter()
+            .find_map(|window| label_showing(window, DONE))
+            .filter(|label| label.is_mapped())
+    };
+    connect.emit_clicked();
+    assert!(wait_until(|| done().is_some()), "the sheet opens");
+    done()
+        .and_then(|label| label.ancestor(gtk4::Button::static_type()))
+        .and_downcast::<gtk4::Button>()
+        .expect("the sheet has its button")
+        .emit_clicked();
+    connect.emit_clicked();
+    pump_for(Duration::from_millis(500));
+    assert!(done().is_some(), "the press opens the sheet again");
 }
 
 /// A refused text says why inline, the entry keeps the text and takes the focus back.

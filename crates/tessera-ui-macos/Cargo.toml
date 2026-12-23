@@ -123,6 +123,7 @@ objc2-app-kit = { workspace = true, features = [
   "NSStatusItem",
   "NSText",
   "NSTextContainer",
+  "NSTextStorage",
   "NSTextField",
   "NSTextFieldCell",
   "NSTextView",
@@ -192,6 +193,8 @@ objc2-foundation = { workspace = true, features = [
 # The provider conformance checks (`tessera_ui_test_support::conformance`).
 tessera-ui-test-support.workspace = true
 tessera-backend-test-support.workspace = true
+# The live Undo scenario over the session (`tests/undo/undo_live.rs`).
+tessera-app-test-support.workspace = true
 
 [[test]]
 name = "provider_core_values"

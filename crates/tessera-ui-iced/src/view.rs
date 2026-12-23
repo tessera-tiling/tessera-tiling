@@ -11,6 +11,31 @@ use tessera_ui::toolkit::realize::{Placement, RealizeError, Realizer};
 
 use crate::factory::IcedFactory;
 
+/// Resolve a colour through the painter's active theme.
+#[doc(hidden)]
+pub fn role(color: tessera_ui::toolkit::names::Color, dark: bool) -> iced::Color {
+    crate::surface_draw::role(color, dark)
+}
+
+/// Inspect the button style computed from the realized frame and the active theme.
+#[doc(hidden)]
+pub fn button_style_at(
+    store: &crate::MirrorStore,
+    id: &tessera_ui::toolkit::id::NodeId,
+    dark: bool,
+) -> Option<iced::widget::button::Style> {
+    use crate::surface_draw::{button_style, plan, theme};
+    let item = plan(store, id.surface())
+        .into_iter()
+        .find(|item| item.id == *id)?;
+    Some(button_style(
+        &item.style,
+        &theme(dark),
+        iced::widget::button::Status::Active,
+        dark,
+    ))
+}
+
 /// One draw pass: solve the tree's frames (RTL-mirrored inside `layout::solve`) and realize the
 /// nodes into the mirror at those frames. Reads only the mirror afterward.
 #[allow(clippy::too_many_arguments)] // draw parts are distinct; a struct would only rename them
@@ -26,6 +51,31 @@ pub fn draw(
 ) -> Result<(), RealizeError> {
     let frames = layout::solve(tree, table, viewport, direction, drawn, measure);
     realizer.realize(tree, drawn, localizer, Placement::Frames(&frames))
+}
+
+/// The single notice and its leading glyph in the current paint pass.
+#[doc(hidden)]
+pub fn notice_parts(
+    store: &crate::MirrorStore,
+    id: &tessera_ui::toolkit::id::NodeId,
+) -> (String, tessera_ui::toolkit::names::Color, String) {
+    use crate::surface_draw::{Widget, plan};
+    let items = plan(store, id.surface());
+    let one = |key: &tessera_ui::toolkit::id::NodeId| {
+        let mut found = items.iter().filter(|item| item.id == *key);
+        let item = found.next().expect("painted part");
+        assert!(found.next().is_none(), "duplicate {key}");
+        item
+    };
+    let icon = one(&id.child("icon"));
+    let Widget::Label(mark) = &icon.widget else {
+        panic!("notice glyph")
+    };
+    (
+        mark.clone(),
+        icon.style.ink.expect("notice ink"),
+        one(id).semantics.name.clone(),
+    )
 }
 
 #[cfg(test)]

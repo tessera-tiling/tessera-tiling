@@ -117,13 +117,14 @@ impl Sheet {
         self.focus = Some(node.clone());
     }
     pub fn show(&mut self, model: &PreferencesModel) {
+        let os = Platform::from_os(std::env::consts::OS).unwrap_or(Platform::Linux);
+        self.show_on(os, model);
+    }
+    fn show_on(&mut self, os: Platform, model: &PreferencesModel) {
         let pane: AgentsPaneModel = page_state(model, SECTION);
-        let guide = self.client.guide(
-            &pane,
-            Platform::from_os(std::env::consts::OS).unwrap_or(Platform::Linux),
-            self.json,
-        );
-        self.text = guide.text;
+        let guide = self.client.guide(&pane, os, self.json);
+        let refused = guide.text.is_none();
+        self.text = guide.text.unwrap_or_default();
         let loc = model.localizer();
         let root = dialogs::sheet_id(&window_id(), "connect-agent");
         let cards = root.child("clients");
@@ -149,10 +150,10 @@ impl Sheet {
         let line = |key, text| {
             TreeNode::new(root.child(key), NodeKind::Note).with_text(TextRef::verbatim(text))
         };
-        let mut children = vec![
-            choices,
-            line("first", format!("1. {}", loc.text(guide.first))),
-        ];
+        let mut children = vec![choices];
+        if !refused {
+            children.push(line("first", format!("1. {}", loc.text(guide.first))));
+        }
         if self.client == Client::Other {
             let id = root.child("format");
             let mut formats = TreeNode::new(id.clone(), NodeKind::Group)
@@ -174,52 +175,57 @@ impl Sheet {
             }
             children.push(formats);
         }
-        if let Some(file) = guide.file {
-            children.push(line("file", file.to_owned()).with_selectable(true));
-        }
-        children.push(
-            TreeNode::new(root.child("command"), NodeKind::Info)
-                .with_text(TextRef::verbatim(self.text.clone()))
-                .with_state(NodeState::Text(self.text.clone()))
-                .with_look(Look::Command)
-                .with_selectable(true)
-                .with_layout(LayoutSpec {
-                    wrap: true,
-                    text: Some(Text::Mono),
-                    ..LayoutSpec::of(NodeKind::Info)
-                }),
-        );
-        children.push(
-            TreeNode::new(root.child("copy"), NodeKind::Button)
-                .with_text(TextRef::new(pro_ids::UI_BUTTON_MCP_COPY))
-                .with_prominent(),
-        );
-        if self.text.starts_with('{') {
-            children.push(line("keep", loc.text("ui-mcp-keep-others")));
-        }
-        children.push(line("next", format!("2. {}", loc.text(guide.next))));
         let log = &model.general.agent_activity;
         if self.tree.is_none() {
             self.opened = log.joins;
         }
-        let wait = if log.joins != self.opened
-            && log
-                .agents
-                .iter()
-                .any(|a| a.connected && a.name == log.latest)
-        {
-            loc.text_with(
-                "ui-mcp-arrived",
-                &tessera_i18n::fluent_args!["name"=>name(&loc,&log.latest)],
-            )
+        if refused {
+            let reason = line("refused", loc.text("ui-mcp-path-refused"));
+            children.push(reason.with_live(Live::Polite));
         } else {
-            let mut line = loc.text("ui-mcp-wait");
-            if let Some(check) = guide.check {
-                line.push_str(&format!(" {} {check}", loc.text("ui-mcp-check")));
+            if let Some(file) = guide.file {
+                children.push(line("file", file.to_owned()).with_selectable(true));
             }
-            line
-        };
-        children.push(line("wait", wait).with_live(Live::Polite));
+            children.push(
+                TreeNode::new(root.child("command"), NodeKind::Info)
+                    .with_text(TextRef::verbatim(self.text.clone()))
+                    .with_state(NodeState::Text(self.text.clone()))
+                    .with_look(Look::Command)
+                    .with_selectable(true)
+                    .with_layout(LayoutSpec {
+                        wrap: true,
+                        text: Some(Text::Mono),
+                        ..LayoutSpec::of(NodeKind::Info)
+                    }),
+            );
+            children.push(
+                TreeNode::new(root.child("copy"), NodeKind::Button)
+                    .with_text(TextRef::new(pro_ids::UI_BUTTON_MCP_COPY))
+                    .with_prominent(),
+            );
+            if self.text.starts_with('{') {
+                children.push(line("keep", loc.text("ui-mcp-keep-others")));
+            }
+            children.push(line("next", format!("2. {}", loc.text(guide.next))));
+            let wait = if log.joins != self.opened
+                && log
+                    .agents
+                    .iter()
+                    .any(|a| a.connected && a.name == log.latest)
+            {
+                loc.text_with(
+                    "ui-mcp-arrived",
+                    &tessera_i18n::fluent_args!["name"=>name(&loc,&log.latest)],
+                )
+            } else {
+                let mut line = loc.text("ui-mcp-wait");
+                if let Some(check) = guide.check {
+                    line.push_str(&format!(" {} {check}", loc.text("ui-mcp-check")));
+                }
+                line
+            };
+            children.push(line("wait", wait).with_live(Live::Polite));
+        }
         children.push(
             TreeNode::new(root.child("done"), NodeKind::Button)
                 .with_text(TextRef::new(ids::UI_BUTTON_CLOSE)),
@@ -233,5 +239,40 @@ impl Sheet {
             ))
             .expect("unique connection steps"),
         );
+    }
+}
+
+#[test]
+fn a_refused_path_shows_the_reason_and_nothing_to_copy() {
+    crate::i18n::register();
+    let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
+    let pane = AgentsPaneModel {
+        program: r"C:\My $Apps\tessera.exe".into(),
+    };
+    tessera_ui::extension::set_page_state(&mut model, SECTION, &pane);
+    model.general.agent_activity.joins = 3;
+    for (client, json, refused) in [
+        (Client::Claude, false, true),
+        (Client::Codex, false, true),
+        (Client::Other, false, true),
+        (Client::Other, true, false),
+        (Client::Desktop, false, false),
+    ] {
+        let mut sheet = Sheet {
+            client,
+            json,
+            ..Sheet::default()
+        };
+        sheet.show_on(Platform::Windows, &model);
+        let tree = sheet.tree.as_ref().unwrap();
+        let has = |name| tree.nodes().any(|n| n.id.name() == Some(name));
+        assert_eq!(has("refused"), refused);
+        for name in ["first", "command", "copy", "next", "wait"] {
+            assert_eq!(has(name), !refused, "{name}");
+        }
+        assert!(has("clients") && has("done"));
+        assert_eq!(sheet.text.is_empty(), refused);
+        // An agent that joined before the sheet opened is no answer to a later choice.
+        assert_eq!(sheet.opened, 3);
     }
 }

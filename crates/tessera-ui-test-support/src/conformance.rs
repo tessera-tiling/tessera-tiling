@@ -374,15 +374,42 @@ impl tessera_ui::panel::PanelSurface for GuidePeer {
     }
 }
 
-/// A press on the card of a notice runs its action once and takes the card away for good, and a
+/// A press on a notice button runs its action once and takes the card away for good, and a
 /// target the provider installed for an earlier card runs nothing.
 ///
-/// `press` sends the interface's own press to the card on screen, `frames` lets the interface draw
+/// `press` targets the named button. `frames` lets the interface draw
 /// for a while, shorter than the surface holds a card, and `shown` reads its window.
 pub fn assert_notice_press(
     surface: &dyn tessera_ui::HudSurface,
     frames: impl Fn(),
     press: impl Fn(&str),
+    shown: impl Fn() -> bool,
+) {
+    check_notice_press(surface, frames, &press, None, shown);
+}
+
+/// Exercise the same button checks with a press on the title before each notice action.
+/// The second argument to `press` is true for a button and false for the title.
+pub fn assert_notice_press_with_title(
+    surface: &dyn tessera_ui::HudSurface,
+    frames: impl Fn(),
+    press: impl Fn(&str, bool),
+    shown: impl Fn() -> bool,
+) {
+    check_notice_press(
+        surface,
+        frames,
+        &|label| press(label, true),
+        Some(&|title| press(title, false)),
+        shown,
+    );
+}
+
+fn check_notice_press(
+    surface: &dyn tessera_ui::HudSurface,
+    frames: impl Fn(),
+    press: &dyn Fn(&str),
+    press_title: Option<&dyn Fn(&str)>,
     shown: impl Fn() -> bool,
 ) {
     use tessera_ui::{
@@ -394,24 +421,46 @@ pub fn assert_notice_press(
     let (tx, rx) = std::sync::mpsc::channel();
     input.bind(std::sync::Arc::new(move |action| tx.send(action).unwrap()));
     let plain = HudNotice::from("Done".to_owned());
-    let action = plain.clone().with_actions(
-        NoticeAction {
+    let localizer = tessera_i18n::Localizer::with_locale("en");
+    let longest = longest_notice_label();
+    let primary = NoticeAction {
+        label: TextRef::verbatim(longest.clone()),
+        action: TrayAction::OpenPreferences,
+    };
+    let action = plain
+        .clone()
+        .with_actions(primary.clone(), None, &localizer);
+    let pair = plain.clone().with_actions(
+        primary,
+        Some(NoticeAction {
             label: TextRef::verbatim("Open"),
-            action: TrayAction::OpenPreferences,
-        },
-        None,
-        &tessera_i18n::Localizer::with_locale("en"),
+            action: TrayAction::OpenConfigFile,
+        }),
+        &localizer,
     );
-    surface.show(&Hud::tree(&action));
-    let target = input.current();
-    assert!(target.enabled());
-    frames();
-    assert!(shown(), "the card is on the screen");
-    press("Open");
-    frames();
-    assert_eq!(rx.try_recv(), Ok(TrayAction::OpenPreferences));
-    assert!(!shown(), "the pressed card stays away");
-    assert!(!target.activate());
+    for (notice, label, expected) in [
+        (&action, longest.as_str(), TrayAction::OpenPreferences),
+        (&pair, longest.as_str(), TrayAction::OpenPreferences),
+        (&pair, "Open", TrayAction::OpenConfigFile),
+    ] {
+        surface.show(&Hud::tree(notice));
+        let target = input.current();
+        assert!(target.enabled());
+        frames();
+        assert!(shown(), "the card is on the screen");
+        if let Some(press_title) = press_title {
+            press_title(&plain.text);
+            frames();
+            assert!(shown(), "pressing the title dismissed the card");
+            assert!(rx.try_recv().is_err(), "pressing the title ran an action");
+        }
+        press(label);
+        frames();
+        assert_eq!(rx.try_recv(), Ok(expected));
+        assert!(rx.try_recv().is_err());
+        assert!(!shown(), "the pressed card stays away");
+        assert!(!target.activate());
+    }
 
     // Exercise the same native press and focus checks on session progress.
     use tessera_ui::working_set::{Card, CardEvent};
@@ -459,8 +508,45 @@ pub fn assert_notice_press(
     assert!(rx.try_recv().is_err());
 }
 
+fn longest_notice_label() -> String {
+    use tessera_i18n::ids::*;
+    tessera_i18n::shipped_locales()
+        .into_iter()
+        .flat_map(|locale| {
+            let l = tessera_i18n::Localizer::with_locale(locale);
+            [
+                UI_COMMAND_RESTORE_WINDOW_POSITIONS,
+                UI_TRAY_ORGANIZE,
+                UI_WELCOME_OPEN,
+                UI_BUTTON_NEW_VERSION_NOTES,
+                UI_ARRANGE_AGAIN,
+                UI_CONFIG_PREFERENCES,
+                UI_CONFIG_OPEN,
+                UI_TRAY_RELAUNCH,
+                UI_PROBLEM_VIEW,
+                UI_WORKING_CANCEL,
+                UI_WORKING_RETRY,
+                UI_WORKING_CLOSE,
+            ]
+            .into_iter()
+            .map(move |id| l.text(id))
+        })
+        .max_by_key(|label| label.chars().count())
+        .expect("notice labels")
+}
+
 /// Check the two page notice looks against the provider's expected design values.
-pub fn assert_page_notices(drawn: &tessera_ui::toolkit::drawn::DrawnValues, tint: u8, outline: u8) {
+/// Keep the same realization alive. The provider checks its icon and ink and returns
+/// the identity of the single notice and the label exposed to a screen reader.
+pub fn assert_page_notices<I: PartialEq>(
+    drawn: &tessera_ui::toolkit::drawn::DrawnValues,
+    tint: u8,
+    outline: u8,
+    mut observe: impl FnMut(
+        &tessera_ui::toolkit::component::Tree,
+        tessera_ui::toolkit::component::Level,
+    ) -> (I, String),
+) {
     use tessera_ui::preferences::pages::notices::banner;
     use tessera_ui::toolkit::component::{Level, Look, TextRef};
     use tessera_ui::toolkit::id::{NodeId, Surface};
@@ -473,6 +559,23 @@ pub fn assert_page_notices(drawn: &tessera_ui::toolkit::drawn::DrawnValues, tint
         assert_eq!(band.look, look);
         assert!(band.layout.bar.is_none());
         assert_eq!(drawn.look_box(look).is_some(), look == Look::StatusBanner);
+    }
+    let mut first = None;
+    for (level, message) in [
+        (Level::Info, "Checking permission"),
+        (Level::Warning, "Permission needed"),
+        (Level::Failure, "Permission denied"),
+        (Level::Info, "Checking permission again"),
+    ] {
+        let band = banner(&root, "notice", level, [TextRef::verbatim(message)], None);
+        let tree = tessera_ui::toolkit::component::Tree::new(band).expect("notice tree");
+        let (identity, spoken) = observe(&tree, level);
+        assert_eq!(spoken, message, "spoken notice at {level:?}");
+        if let Some(original) = &first {
+            assert!(original == &identity, "notice replaced at {level:?}");
+        } else {
+            first = Some(identity);
+        }
     }
     assert_eq!(drawn.notice_fill_percent, tint);
     assert_eq!(drawn.notice_outline_percent, outline);
@@ -521,3 +624,4 @@ mod notice_events;
 pub use notice_events::NoticeEvents;
 mod reader;
 pub use reader::{ReaderControl, ReaderState, assert_reader_conforms, assert_shortcut_states};
+pub mod session_recorder;

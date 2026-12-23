@@ -190,3 +190,23 @@ fn a_direction_starts_at_the_selected_monitor_when_its_windows_are_all_minimized
         assert_ne!(state.focused_output(), Some(B));
     }
 }
+
+#[test]
+fn next_monitor_wraps_across_three_empty_monitors() {
+    use tessera_core::commands::{ScreenTarget, apply_command};
+
+    let mut state = Session::default();
+    let [first, second, third] = [1, 2, 3].map(OutputId::new);
+    for (output, x) in [(first, 0), (second, 1000), (third, 2000)] {
+        state.set_work_area(output, Rect::new(x, 0, 1000, 800).unwrap());
+    }
+    // With no active window, a direction key establishes the initial choice.
+    apply_command(&mut state, Command::FocusCardinal(Key::Right)).unwrap();
+    assert_eq!(state.focused_output(), Some(first));
+    for output in [second, third, first] {
+        let outcome = apply_command(&mut state, Command::FocusScreen(ScreenTarget::Next)).unwrap();
+        assert_eq!(outcome.effects, [Effect::FocusOutput { output }]);
+        assert_eq!(state.focused_output(), Some(output));
+        assert_eq!(state.active_window(), None);
+    }
+}

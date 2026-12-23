@@ -57,6 +57,9 @@ FormCard.AbstractFormDelegate {
     // Where the picture of a card row goes.
     readonly property Item leadingHost: form.leadingHost
 
+    // What the field of the row says to a reader: the focus is in the field, not on the row.
+    readonly property string spokenField: [root.unit, root.Accessible.description].filter(text => text !== "").join(". ")
+
     focusPolicy: Qt.StrongFocus
     background: FoldBackground { control: root }
 

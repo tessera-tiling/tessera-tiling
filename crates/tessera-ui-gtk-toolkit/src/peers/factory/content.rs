@@ -41,7 +41,7 @@ impl GtkFactory {
             && let Some(glyph) = icon_glyph(node.symbol)
         {
             let area = gtk4::DrawingArea::builder()
-                .accessible_role(gtk4::AccessibleRole::Img)
+                .accessible_role(picture_role(node))
                 .css_classes(["row-diagram"])
                 .build();
             let root = gtk4::Overlay::new();
@@ -81,7 +81,7 @@ impl GtkFactory {
             );
         }
         let area = gtk4::DrawingArea::builder()
-            .accessible_role(gtk4::AccessibleRole::Img)
+            .accessible_role(picture_role(node))
             .css_classes(["row-diagram"])
             .build();
         let name = TextSink::Name(area.clone().upcast());
@@ -103,7 +103,7 @@ impl GtkFactory {
         }
         // The picture is as tall as its width asks: a card taller than it must not stretch it.
         let area = gtk4::DrawingArea::builder()
-            .accessible_role(gtk4::AccessibleRole::Img)
+            .accessible_role(picture_role(node))
             .hexpand(true)
             .valign(gtk4::Align::Start)
             .css_classes(["tessera-preview"])

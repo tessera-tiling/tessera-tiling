@@ -141,6 +141,8 @@ pub(super) fn identity(bindings: &mut Commands, page: &NodeId, state: &AboutStat
     // The application icon leads the row, in the size the core names.
     let mark = TreeNode::new(head_id.child("mark"), NodeKind::Diagram)
         .with_symbol(Symbol::OwnApplication)
+        // The name of the application stands beside it.
+        .with_decorative(true)
         .with_layout(LayoutSpec {
             size: SizeRule::Metric(Measure::BrandMarkSize),
             ..LayoutSpec::of(NodeKind::Diagram)

@@ -66,6 +66,8 @@ pub(crate) enum PaneCommand {
         items: Vec<Item>,
     },
     Close(u64),
+    /// Move focus within an existing pane without activating its window.
+    Focus(u64, NodeId),
     /// Puts text on the system clipboard.
     Copy(String),
     /// Provider shutdown or a surface reconfigure: no window is left.

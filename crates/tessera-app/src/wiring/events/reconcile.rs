@@ -148,6 +148,7 @@ impl App {
                 | BackendEvent::WindowDragged { .. }
                 | BackendEvent::WindowDropped { .. }
                 | BackendEvent::GeometryReconciled(_)
+                | BackendEvent::WindowClicked(_)
                 | BackendEvent::ActiveWindowChanged(_)
                 | BackendEvent::WorkspaceChanged(_)
                 | BackendEvent::OutputsChanged
@@ -175,6 +176,9 @@ impl App {
                 self.drag_origin = None;
             }
             match event {
+                BackendEvent::WindowClicked(window) if !resync_required => {
+                    self.state.observe_window_click(*window);
+                }
                 // A backend with no workspace of its own (macOS Spaces) reports a switch as a
                 // change of the one workspace it has: `select_workspace` never runs, so the
                 // HUD the Space-change preference asks for is owed to the next observation.
@@ -322,6 +326,7 @@ impl App {
                 | BackendEvent::WindowStateChanged { .. }
                 | BackendEvent::WindowMetadataChanged(_)
                 | BackendEvent::PointerEntered(_)
+                | BackendEvent::WindowClicked(_)
                 | BackendEvent::ActiveWindowChanged(_)
                 | BackendEvent::WorkspaceChanged(_)
                 | BackendEvent::OutputsChanged
@@ -407,6 +412,7 @@ impl App {
             | BackendEvent::WindowDropped { .. }
             | BackendEvent::WindowResizedByMouse { .. }
             | BackendEvent::GeometryReconciled(_)
+            | BackendEvent::WindowClicked(_)
             | BackendEvent::ActiveWindowChanged(_)
             | BackendEvent::WorkspaceChanged(_)
             | BackendEvent::OutputsChanged
@@ -509,6 +515,7 @@ impl App {
                 | BackendEvent::WindowDropped { .. }
                 | BackendEvent::WindowResizedByMouse { .. }
                 | BackendEvent::GeometryReconciled(_)
+                | BackendEvent::WindowClicked(_)
                 | BackendEvent::ActiveWindowChanged(_)
                 | BackendEvent::WorkspaceChanged(_)
                 | BackendEvent::OutputsChanged
@@ -559,7 +566,13 @@ impl App {
             // orders wait for the next observed tick.
             return self.run_effects().map_err(EffectFailure::into_app_error);
         }
-        let arranged = if let Some(cause) = self.frames.take_owed() {
+        // A backend that reads the button can hold a window that is gone; a resize clears the
+        // origin, so its neighbours follow the pointer. A drop that waits is still a move.
+        let moving = self.drag_origin.as_ref().is_some_and(|origin| {
+            self.state.window(origin.window).is_some()
+                && self.held_windows().contains(&origin.window)
+        });
+        let arranged = if let Some(cause) = self.frames.take_owed_after_drop(moving, now) {
             // A failed flush leaves the relayout unpaid.
             let paid = self.retile_all_at(cause, now);
             if paid.is_err() {

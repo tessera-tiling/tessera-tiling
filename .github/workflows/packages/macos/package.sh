@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Build, bundle and package Tessera for macOS in one idempotent step.
 # Usage: package.sh [--install] [--bundle-only] [out-dir]   (default out-dir: <repo>/target/dist)
-#   Builds both slices (app + sidecar worker), fuses them with lipo, checks the
+#   Builds both slices (app + optional sidecar worker), fuses them with lipo, checks the
 #   binaries report the Cargo.toml version, assembles Tessera.app (bundle-app.sh),
 #   writes the .zip and .dmg (package-artifacts.sh) and checks them
 #   (verify-artifacts.sh). Every run rebuilds the outputs from scratch and the
@@ -74,21 +74,23 @@ if [ -n "${CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO:-}" ]; then
     export CARGO_PROFILE_RELEASE_DEBUG=${CARGO_PROFILE_RELEASE_DEBUG:-line-tables-only}
 fi
 
-# The official build's package names: TESSERA_OFFICIAL_PACKAGE, TESSERA_WORKER_PACKAGE.
-# shellcheck source=/dev/null
-. "$root/crates/tessera-pro/packaging.env"
+# shellcheck source=bundle-common.sh
+. "$script_dir/bundle-common.sh"
+bundle_settings
 cd "$root"
 for triple in aarch64-apple-darwin x86_64-apple-darwin; do
-    cargo build ${profile_flag[@]+"${profile_flag[@]}"} --locked -p "$TESSERA_OFFICIAL_PACKAGE" \
+    cargo build ${profile_flag[@]+"${profile_flag[@]}"} --locked -p "$package" \
         --target-dir "$target_dir" --target "$triple"
-    cargo build ${profile_flag[@]+"${profile_flag[@]}"} --locked -p "$TESSERA_WORKER_PACKAGE" \
-        --features sidecar --target-dir "$target_dir" --target "$triple"
+    if [ "$edition" = official ]; then
+        cargo build ${profile_flag[@]+"${profile_flag[@]}"} --locked -p "$TESSERA_WORKER_PACKAGE" \
+            --features sidecar --target-dir "$target_dir" --target "$triple"
+    fi
 done
 rm -rf "$universal"
 mkdir -p "$universal"
-for exe in tessera tessera-layout-worker; do
+for exe in "${binaries[@]}"; do
     input=$exe
-    if [ "$exe" = tessera ]; then input=${TESSERA_OFFICIAL_BIN:-tessera}; fi
+    if [ "$edition" = official ] && [ "$exe" = tessera ]; then input=$TESSERA_OFFICIAL_BIN; fi
     lipo -create -output "$universal/$exe" \
         "$target_dir/aarch64-apple-darwin/$profile/$input" \
         "$target_dir/x86_64-apple-darwin/$profile/$input"

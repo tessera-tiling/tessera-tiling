@@ -251,8 +251,8 @@ QQC2.ScrollView {
         return null;
     }
 
-    // Scrolls to the row of the control `anchor`, as a search answer asks; a tree node that
-    // carries the key also takes the focus. `scroller`, not `contentItem`: the ScrollView has
+    // Scrolls to the row of the control `anchor`, as a search answer asks, and gives the control
+    // the focus. `scroller`, not `contentItem`: the ScrollView has
     // more than one child, so `contentItem` is its own Flickable.
     // The core opens the folds above the row first (`SearchHit`): the row is drawn only then.
     function reveal(anchor) {
@@ -263,7 +263,22 @@ QQC2.ScrollView {
             const node = root.findAnchor(body, anchor);
             if (node)
                 node.focusControl();
+            else
+                root.focusRow(Ui.named(body, "settings-row-" + anchor));
         });
+    }
+
+    // `row` takes the focus and hands it to its field, as a click on it does. A row that keeps the
+    // focus and is no stop of its own gives it to its first control.
+    function focusRow(row) {
+        if (!row)
+            return;
+        row.forceActiveFocus();
+        const stop = row.activeFocus && !row.activeFocusOnTab ? row.nextItemInFocusChain(true) : null;
+        for (let at = stop; at; at = at.parent) {
+            if (at === row)
+                return stop.forceActiveFocus();
+        }
     }
 
     // The row a search answer named: the view follows it while the page lays out (the rows of a
@@ -288,7 +303,7 @@ QQC2.ScrollView {
 
     function scrollToReveal() {
         const anchor = root.revealAnchor;
-        const row = anchor !== "" ? (root.findAnchor(body, anchor) ?? root.find(body, "settings-row-" + anchor)) : null;
+        const row = anchor !== "" ? (root.findAnchor(body, anchor) ?? Ui.named(body, "settings-row-" + anchor)) : null;
         if (!row)
             return;
         root.following = true;
@@ -325,8 +340,10 @@ QQC2.ScrollView {
         objectName: "settings-controller"
         onDataChanged: {
             const next = data === "" ? root.model : JSON.parse(data);
-            root.model = next;
-            root.show(root.flatten(next.tree));
+            Ui.redraw(body, () => {
+                root.model = next;
+                root.show(root.flatten(next.tree));
+            });
             consent.visible = next.dialog !== null;
             if (next.editor && !next.dialog) {
                 if (!editor.visible)
@@ -351,8 +368,6 @@ QQC2.ScrollView {
     Connections {
         target: Bus
         function onRefresh() { root.reload(); }
-        // The listener starts on the tick after the switch, or fails later.
-        function onSession() { root.reload(); }
         // The controller drew the page again (an edit, an answer, the follow of the session).
         function onRendered() { settings.render(); }
     }

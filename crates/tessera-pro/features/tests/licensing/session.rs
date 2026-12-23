@@ -10,20 +10,28 @@ use tessera_app::wiring::{App, StartupEnv, SystemClock};
 use tessera_app_test_support::extension::FakeLicense;
 use tessera_app_test_support::harness::{Factory, pro};
 use tessera_backend::BackendRegistry;
-use tessera_core::sync::folder::{SyncFolder, SyncFolderError};
+use tessera_core::sync::folder::{FileNames, SyncFolder, SyncFolderError};
 use tessera_pro::access::{FeatureAccess, ProFeature};
 
 thread_local! {
     /// Runs right after a snapshot of this test is in the folder, before the session goes on.
     pub static PUBLISHED: std::cell::RefCell<Option<Box<dyn FnOnce()>>> = const { std::cell::RefCell::new(None) };
+    /// Whether a computer whose sync opens now holds only the file names that Windows takes.
+    pub static WINDOWS_NAMES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// The sync folder on disk, which tells [`PUBLISHED`] of each publish.
-struct WatchedFolder(Box<dyn SyncFolder>);
+/// The sync folder on disk, which tells [`PUBLISHED`] of each publish, on a computer with these file
+/// names.
+struct WatchedFolder(Box<dyn SyncFolder>, FileNames);
 
 fn watched_folder(folder: &Path, machine: &str) -> Option<Box<dyn SyncFolder>> {
     let folder = tessera_pro::sync_folder::open(folder, machine)?;
-    Some(Box::new(WatchedFolder(folder)))
+    let names = if WINDOWS_NAMES.get() {
+        FileNames::Windows
+    } else {
+        folder.file_names()
+    };
+    Some(Box::new(WatchedFolder(folder, names)))
 }
 
 impl SyncFolder for WatchedFolder {
@@ -32,7 +40,12 @@ impl SyncFolder for WatchedFolder {
     }
 
     fn read(&self, machine: &str, path: &str) -> Result<Option<Vec<u8>>, SyncFolderError> {
+        assert!(path == "manifest.json" || self.has_place(path), "{path}");
         self.0.read(machine, path)
+    }
+
+    fn file_names(&self) -> FileNames {
+        self.1
     }
 
     fn is_one_place(
@@ -49,6 +62,7 @@ impl SyncFolder for WatchedFolder {
         files: &BTreeMap<String, Vec<u8>>,
         manifest: &[u8],
     ) -> Result<(), SyncFolderError> {
+        assert!(files.keys().all(|path| self.has_place(path)), "{files:?}");
         self.0.publish(files, manifest)?;
         if let Some(then) = PUBLISHED.take() {
             then();

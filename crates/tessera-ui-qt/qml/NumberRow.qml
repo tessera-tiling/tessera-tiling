@@ -16,6 +16,8 @@ FieldRow {
     property alias to: spinbox.to
     // A row inside a fold draws the short field and its unit alone, no slider.
     property bool plain: false
+    // The name of the slider and the field: with the unit when the row draws none.
+    property string spokenName: label
     // The text box has no arrows. Only a visible slider offers steps.
     numberStep: slider.visible ? slider.stepSize : 0
 
@@ -34,6 +36,9 @@ FieldRow {
     // The field draws the focus; the row draws no hover band.
     background: null
 
+    // The slider and the field are the stops of the row.
+    focusPolicy: Qt.NoFocus
+    onActiveFocusChanged: if (activeFocus) spinbox.forceActiveFocus(focusReason)
     onClicked: spinbox.forceActiveFocus()
 
     // One layout for both: two items each reparented into `fieldHost` land in whatever order
@@ -88,7 +93,8 @@ FieldRow {
                 radius: width / 2
                 color: Kirigami.Theme.highlightColor
             }
-            Accessible.name: root.label
+            Accessible.name: root.spokenName
+            Accessible.description: root.spokenField
 
             // The slider follows the field (a refused or reverted value moves it back).
             Binding {
@@ -117,9 +123,9 @@ FieldRow {
 
             objectName: root.objectName + "-field"
             Layout.preferredWidth: Translation.measureNumericWidth
-            Accessible.name: root.label
+            Accessible.name: root.spokenName
             // The unit drawn beside the box is hidden from readers: the box carries it.
-            Accessible.description: root.unit
+            Accessible.description: root.spokenField
             editable: true
             validator: null
             valueFromText: (text, locale) => value

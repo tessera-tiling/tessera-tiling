@@ -85,6 +85,8 @@ QQC2.ScrollView {
     property string spoken: ""
     function hear(heard) {
         root.spoken = heard.text;
+        if (root.spoken !== "")
+            Accessible.announce(root.spoken, Accessible.Polite);
         if (heard.focus === "")
             return;
         Qt.callLater(() => {
@@ -126,7 +128,7 @@ QQC2.ScrollView {
         onDataChanged: {
             const next = JSON.parse(data);
             const heard = next.heard.seq !== root.model.heard.seq ? next.heard : null;
-            root.model = next;
+            Ui.redraw(body, () => { root.model = next; });
             if (heard)
                 root.hear(heard);
         }
@@ -142,8 +144,6 @@ QQC2.ScrollView {
         target: Bus
         function onRefresh() { root.reload(); }
         function onRendered() { shortcuts.render(); }
-        // A window opened or closed on its own: the conflicts the page names are read again.
-        function onSession() { root.reload(); }
     }
 
     // One command: its name, the recorder, the menu, who holds its combination and why the last
@@ -354,14 +354,15 @@ QQC2.ScrollView {
                                 const next = shortcuts.capture(recorderWrap.nodeId, key, modifiers, pressed);
                                 if (next === "listen")
                                     return true;
-                                const button = findButton();
+                                if (next !== "leave")
+                                    forceActiveFocus();
+                                stop();
+                                // Cancel goes away with the recording: only now is the next control
+                                // one that stays.
                                 if (next === "leave") {
                                     const forward = (modifiers & Qt.ShiftModifier) === 0;
-                                    button.nextItemInFocusChain(forward).forceActiveFocus(forward ? Qt.TabFocusReason : Qt.BacktabFocusReason);
-                                } else {
-                                    forceActiveFocus();
+                                    findButton().nextItemInFocusChain(forward).forceActiveFocus(forward ? Qt.TabFocusReason : Qt.BacktabFocusReason);
                                 }
-                                stop();
                                 return true;
                             }
                             // KDE's button, which records while it is checked.
@@ -488,6 +489,7 @@ QQC2.ScrollView {
                             border.color: alterButton.visualFocus ? Translation.colorAccent : Ui.borderColor
                         }
                         Accessible.name: row.change && row.change.accessibleName ? row.change.accessibleName : text
+                        Accessible.description: recorder.desiredSequence
                         onClicked: recorder.startCapturing()
                     }
 
@@ -518,11 +520,7 @@ QQC2.ScrollView {
                         // A sentence names the command, else the text the box shows.
                         Accessible.name: row.more && row.more.accessibleName ? row.more.accessibleName : displayText
                         model: row.more ? row.more.options.map(option => option.text) : []
-                        currentIndex: -1
-                        onActivated: index => {
-                            root.choose(row.more.id, index);
-                            currentIndex = -1;
-                        }
+                        onActivated: index => root.choose(row.more.id, index)
                     }
             }
         }

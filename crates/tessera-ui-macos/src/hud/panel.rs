@@ -63,7 +63,22 @@ fn rect(x: i32, y: i32, w: i32, h: i32) -> CGRect {
         CGSize::new(w.into(), h.into()),
     )
 }
+enum Presentation {
+    Desktop,
+    Offscreen(Option<Contrast>),
+}
+
+/// Build the real panel without ordering it onto the desktop or taking the keyboard.
+#[doc(hidden)]
+pub fn panel_for_test(contrast: Option<Contrast>) -> (impl PanelSurface, Retained<NSPanel>) {
+    let mut guide = Guide::new();
+    guide.presentation = Presentation::Offscreen(contrast);
+    let window = Retained::into_super(guide.window.clone());
+    (guide, window)
+}
+
 pub struct Guide {
+    presentation: Presentation,
     window: Retained<Window>,
     area: Option<Rect>,
     /// The scene on the panel and the text of each cell; the button of the system has none.
@@ -72,14 +87,25 @@ pub struct Guide {
 fn paint(field: &NSTextField, c: &tessera_ui::panel::Cell) {
     field.setTextColor(Some(&color(c.ink)));
     if let (Some(fill), Some(layer)) = (c.fill, field.layer()) {
-        layer.setCornerRadius(c.radius.into());
-        layer.setBackgroundColor(Some(&color(fill).CGColor()));
-        if let Some((width, line)) = c.line {
-            layer.setBorderWidth(width.into());
-            layer.setBorderColor(Some(&color(line).CGColor()));
-        }
+        paint_layer(&layer, c, fill);
     }
 }
+
+fn paint_layer(layer: &objc2_quartz_core::CALayer, c: &tessera_ui::panel::Cell, fill: [u8; 3]) {
+    layer.setCornerRadius(c.radius.into());
+    layer.setBackgroundColor(Some(&color(fill).CGColor()));
+    if let Some((width, line)) = c.line {
+        layer.setBorderWidth(width.into());
+        layer.setBorderColor(Some(&color(line).CGColor()));
+    } else {
+        layer.setBorderWidth(0.0);
+    }
+}
+
+fn panel_scene(panel: &Panel, appearance: &dyn tessera_ui::EnvironmentAppearance) -> Scene {
+    panel.scene_in(&[], Contrast::asked_by(appearance))
+}
+
 impl Guide {
     pub fn new() -> Self {
         let mtm = MainThreadMarker::new().expect("UI thread");
@@ -97,6 +123,7 @@ impl Guide {
         window.setHasShadow(true);
         window.setHidesOnDeactivate(false);
         Self {
+            presentation: Presentation::Desktop,
             window,
             area: None,
             shown: None,
@@ -110,7 +137,10 @@ impl PanelSurface for Guide {
     }
     fn show(&mut self, panel: &Panel) {
         let mtm = self.window.mtm();
-        let scene = panel.scene_in(&[], Contrast::asked_by(&AppKitEnvironmentAppearance));
+        let scene = match self.presentation {
+            Presentation::Desktop => panel_scene(panel, &AppKitEnvironmentAppearance),
+            Presentation::Offscreen(contrast) => panel.scene_in(&[], contrast),
+        };
         if let Some((earlier, fields)) = &mut self.shown
             && scene.recolors(earlier)
         {
@@ -153,6 +183,8 @@ impl PanelSurface for Guide {
             if c.edit {
                 let b = NSButton::initWithFrame(NSButton::alloc(mtm), frame);
                 b.setTitle(&text);
+                b.setFont(Some(&NSFont::systemFontOfSize(c.size.into())));
+                b.setAccessibilityLabel(Some(&NSString::from_str(&c.name)));
                 // SAFETY: the target owns the button and implements this action.
                 unsafe {
                     b.setTarget(Some(&self.window));
@@ -187,7 +219,9 @@ impl PanelSurface for Guide {
         } else {
             self.window.center();
         }
-        self.window.makeKeyAndOrderFront(None);
+        if matches!(self.presentation, Presentation::Desktop) {
+            self.window.makeKeyAndOrderFront(None);
+        }
         // The arrow and page keys scroll the panel.
         self.window.makeFirstResponder(Some(&scroll));
         self.shown = Some((scene, fields));
@@ -199,5 +233,108 @@ impl PanelSurface for Guide {
     }
     fn close(&mut self) {
         self.window.orderOut(None);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tessera_ui::toolkit::names::ColorScheme;
+
+    struct IncreaseContrast(bool);
+    impl tessera_ui::EnvironmentAppearance for IncreaseContrast {
+        fn color_scheme(&self) -> ColorScheme {
+            ColorScheme::Dark
+        }
+
+        fn prefers_high_contrast(&self) -> bool {
+            self.0
+        }
+    }
+
+    fn panel() -> Panel {
+        let l = tessera_i18n::Localizer::with_locale("en");
+        let model = tessera_ui::PreferencesModel::new(&l);
+        Panel::build(&model, &l, 2, 3, "tall", [10, 132, 255])
+    }
+
+    #[test]
+    fn increase_contrast_outlines_the_panel_layer_only_while_requested() {
+        let panel = panel();
+        let layer = objc2_quartz_core::CALayer::new();
+        for asked in [false, true, false] {
+            let scene = panel_scene(&panel, &IncreaseContrast(asked));
+            let card = &scene.cells[0];
+            paint_layer(&layer, card, card.fill.unwrap());
+            assert_eq!(layer.borderWidth(), if asked { 1.0 } else { 0.0 });
+            if asked {
+                assert_eq!(layer.borderColor().unwrap(), color([255; 3]).CGColor());
+            }
+        }
+    }
+
+    #[test]
+    fn without_increase_contrast_every_scene_value_matches_the_original() {
+        use tessera_ui::panel::Cell;
+
+        let mut panel = panel();
+        for held in [Default::default(), panel.bands[0].chord] {
+            panel.held = held;
+            assert_eq!(
+                panel_scene(&panel, &IncreaseContrast(false)),
+                panel.scene(&[])
+            );
+        }
+
+        // Check the title and footer against fixed geometry and colours without any bands.
+        panel.toggle.clear();
+        panel.bands.clear();
+        let label = |x, y, width, text: &str| Cell {
+            x,
+            y,
+            width,
+            height: 28,
+            radius: 0,
+            fill: None,
+            line: None,
+            ink: [250, 250, 252],
+            size: 13,
+            text: text.into(),
+            name: text.into(),
+            edit: false,
+        };
+        let original = Scene {
+            width: 1120,
+            height: 108,
+            cells: vec![
+                Cell {
+                    height: 108,
+                    radius: 22,
+                    fill: Some([28, 28, 31]),
+                    ..label(0, 0, 1120, "")
+                },
+                Cell {
+                    size: 20,
+                    ..label(24, 16, 340, &panel.title)
+                },
+                Cell {
+                    radius: 8,
+                    fill: Some([66, 66, 72]),
+                    name: String::new(),
+                    ..label(24, 62, 43, "Esc")
+                },
+                Cell {
+                    ink: [193, 193, 200],
+                    ..label(72, 62, 280, &panel.close)
+                },
+                Cell {
+                    radius: 8,
+                    fill: Some([64, 64, 70]),
+                    edit: true,
+                    ..label(850, 62, 246, &panel.change)
+                },
+            ],
+        };
+        assert_eq!(panel_scene(&panel, &IncreaseContrast(false)), original);
     }
 }

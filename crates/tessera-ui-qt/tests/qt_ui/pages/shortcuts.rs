@@ -4,8 +4,54 @@
 //! recorder listens for as long as the page says that the row records, and no longer.
 
 use crate::support;
-use crate::support::fixtures::{KEY_ESCAPE, Probe, Shortcut};
-use tessera_ui::preferences::sections::describe_shortcuts;
+use crate::support::fixtures::{KEY_ESCAPE, OpenWindow, Probe, Shortcut};
+use tessera_ui::SectionId;
+use tessera_ui::preferences::PreferencesChange;
+use tessera_ui::preferences::sections::{ShortcutFilter, describe_shortcuts};
+use tessera_ui_qt::platform::shim::{self, Politeness};
+
+fn focus_main(refuse: Option<&'static str>) -> Shortcut {
+    let open = OpenWindow::builder()
+        .refuse(refuse)
+        .edit(|model| {
+            model
+                .shortcuts
+                .command_accelerators
+                .insert("focus-main".into(), "<Alt>j".into());
+        })
+        .follow(|model, change| {
+            let accelerator = match change {
+                PreferencesChange::SetShortcut { accelerator, .. }
+                | PreferencesChange::SetCommandShortcut { accelerator, .. } => accelerator,
+                _ => return,
+            };
+            model
+                .shortcuts
+                .command_accelerators
+                .insert("focus-main".into(), accelerator.clone());
+        })
+        .open();
+    open.show(SectionId::Shortcuts);
+    open.choose_filter(ShortcutFilter::All);
+    let row = Shortcut {
+        open,
+        key: "focus-main".into(),
+    };
+    assert!(support::until(|| row
+        .open
+        .root
+        .text_of(&row.part("title"), "text")
+        .is_some()));
+    row
+}
+
+fn record_and_listen(row: &Shortcut) -> Vec<(Politeness, String)> {
+    shim::record_announcements(true);
+    row.record("Ctrl+Alt+U");
+    let heard = shim::take_announcements();
+    shim::record_announcements(false);
+    heard
+}
 
 /// Starts the recorder of the row of `command`, as Change does.
 fn start(row: &Shortcut, command: &str) -> String {
@@ -29,6 +75,36 @@ fn press_a_combination(row: &Shortcut) {
 }
 
 crate::support::qt_tests! {
+    fn recorded_shortcut_speaks_the_action_and_keys_once() {
+        let row = focus_main(None);
+        let action = row.text("title", "text");
+        let heard = record_and_listen(&row);
+        let result = row.open.text("shortcuts-announcement", "text");
+        assert!(!action.is_empty() && result.contains(&action), "{result}");
+        assert!(result.contains("Ctrl+Alt+U"), "{result}");
+        let shortcuts: Vec<_> = heard.into_iter()
+            .filter(|(_, text)| text.contains(&action) || text.contains("Ctrl+Alt+U"))
+            .collect();
+        assert_eq!(shortcuts, vec![(Politeness::Polite, result)]);
+    }
+
+    fn recorded_shortcut_updates_the_change_button_description() {
+        let row = focus_main(None);
+        let description = || row.open.root.accessible_description(&row.part("shortcuts-alter"));
+        assert_eq!(description().as_deref(), Some("Alt+J"));
+        row.record("Ctrl+Alt+U");
+        assert_eq!(description().as_deref(), Some("Ctrl+Alt+U"));
+    }
+
+    fn recorded_shortcut_refusal_keeps_the_previous_keys() {
+        let row = focus_main(Some("taken"));
+        let heard = record_and_listen(&row);
+        assert!(row.open.text("feedback", "text").contains("taken"));
+        assert!(heard.iter().all(|(_, text)| !text.contains("Ctrl+Alt+U")), "{heard:?}");
+        let description = row.open.root.accessible_description(&row.part("shortcuts-alter"));
+        assert_eq!(description.as_deref(), Some("Alt+J"));
+    }
+
     /// Escape while a recorder listens stops it and keeps the window; the next Escape, with
     /// nothing left to drop, closes the window.
     fn escape_while_a_recorder_listens_is_answered_by_the_page() {

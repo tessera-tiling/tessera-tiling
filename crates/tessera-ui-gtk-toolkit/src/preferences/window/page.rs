@@ -17,8 +17,6 @@ use gtk4::glib;
 use gtk4::glib::Propagation;
 use gtk4::prelude::*;
 use tessera_ui::integration::{IntegrationAction, action_anchor};
-use tessera_ui::preferences::Segment;
-use tessera_ui::preferences::WindowSession;
 use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::navigation::SectionId;
 use tessera_ui::preferences::pages::about::{Action, action_of};
@@ -26,7 +24,7 @@ use tessera_ui::preferences::pages::cards::card_id;
 use tessera_ui::preferences::pages::dialogs::{anchored_footer, default_button};
 use tessera_ui::preferences::pages::driver::{PageRenderer, PreferencesPage, active_sheet};
 use tessera_ui::preferences::pages::integration;
-use tessera_ui::preferences::pages::layouts::{CycleMove, detail_id, remove_id};
+use tessera_ui::preferences::pages::layouts::{detail_id, remove_id};
 use tessera_ui::preferences::pages::rules::new_id;
 use tessera_ui::preferences::pages::shortcuts::{
     BASES_ANCHOR, SEARCH_ANCHOR, base_key_anchor, base_key_id, bases_toggle_id, chip_anchor,
@@ -34,6 +32,7 @@ use tessera_ui::preferences::pages::shortcuts::{
 };
 use tessera_ui::preferences::sections::ShortcutFilter;
 use tessera_ui::preferences::window_controller::WindowInput;
+use tessera_ui::preferences::{OrderArrow, Segment, WindowSession};
 use tessera_ui::toolkit::component::{Look, NodeKind, NodeState, Tree, TreeNode};
 use tessera_ui::toolkit::event::{EventSink, UiEvent};
 use tessera_ui::toolkit::id::NodeId;

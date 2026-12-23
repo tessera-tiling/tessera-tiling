@@ -133,7 +133,7 @@ fn the_filter_and_search_list_the_commands_the_page_shows() {
     let label = |row: &CommandShortcutRow| row.label.clone();
     assert_eq!(
         shortcut_commands_kept(&rows, choices[0], "", label).len(),
-        ShortcutAction::ALL.len()
+        ShortcutAction::ALL.len() + 1
     );
     for action in ShortcutAction::ALL {
         assert_eq!(

@@ -579,7 +579,7 @@ fn push_live_drag(step: DragStep, drain: &mut EventDrain) {
                 .events
                 .push(BackendEvent::WindowResizedByMouse { window, frame });
         }
-        DragStep::Dropped { .. } | DragStep::ResizeEnded { .. } => {}
+        DragStep::Clicked(_) | DragStep::Dropped { .. } | DragStep::ResizeEnded { .. } => {}
     }
 }
 

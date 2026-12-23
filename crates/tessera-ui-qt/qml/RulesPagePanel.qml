@@ -64,6 +64,36 @@ QQC2.ScrollView {
         return null;
     }
 
+    // Follow the search anchors of the rendered tree. The window scrolls the
+    // focused control into view once the page has finished laying out.
+    // The core hears the answer first: it lets go of the row of the page in the sidebar.
+    function reveal(anchor) {
+        rules.reveal(anchor);
+        Qt.callLater(() => {
+            const item = root.searchControl(anchor);
+            if (item && item.visible && item.enabled)
+                item.forceActiveFocus();
+        });
+    }
+
+    function searchControl(anchor) {
+        if (small.switchNode?.searchAnchor === anchor)
+            return floatSmall;
+        if (small.thresholdNode?.searchAnchor === anchor)
+            return threshold.enabled ? threshold : floatSmall;
+        for (const option of modes.parts) {
+            if (option.searchAnchor === anchor)
+                return Ui.named(modes, "rules-mode-" + option.key);
+        }
+        for (const group of root.lists) {
+            if (Ui.part(group, "list")?.searchAnchor === anchor) {
+                const prefix = "rules-" + group.name;
+                return Ui.named(body, prefix + "-row-0") ?? Ui.named(body, prefix + "-empty-action");
+            }
+        }
+        return null;
+    }
+
     // What the last input said, for the screen reader, and where it sent the focus: the page
     // is drawn again first, so the control exists when the focus goes to it.
     property string spoken: ""
@@ -88,7 +118,7 @@ QQC2.ScrollView {
             const shown = root.model.notice;
             const noticed = next.notice !== null && (shown === null || next.notice.id !== shown.id || next.notice.text !== shown.text);
             const heard = next.heard.seq !== root.model.heard.seq ? next.heard : null;
-            root.model = next;
+            Ui.redraw(body, () => { root.model = next; });
             if (heard)
                 root.hear(heard);
             const window = root.host;
@@ -113,8 +143,6 @@ QQC2.ScrollView {
         target: Bus
         function onRefresh() { root.reload(); }
         function onRendered() { rules.render(); }
-        // A window opened or closed on its own: the windows the editor and the test offer are read again.
-        function onSession() { root.reload(); }
     }
 
     ColumnLayout {
@@ -162,7 +190,10 @@ QQC2.ScrollView {
                 border.width: Translation.values.measureCardBorder
                 border.color: Ui.accentColor
             }
-            onClicked: root.press(root.newRule.id)
+            onClicked: {
+                root.press(root.newRule.id);
+                ruleEditor.start();
+            }
         }
 
         // Which rule does what to a window: the first open window is tested until another is
@@ -176,6 +207,7 @@ QQC2.ScrollView {
         // The rule editor `pages::rule_editor` declares, inline in the list as the prototype
         // draws it on KDE: no header, Cancel and Save at its foot.
         RuleEditor {
+            id: ruleEditor
             readonly property string nodeId: root.page ? root.page.id + "/editor" : ""
             readonly property bool placesItself: true
             node: root.editor
@@ -322,6 +354,7 @@ QQC2.ScrollView {
                             drawn: root.drawn
                             compact: root.compact
                             controller: rules
+                            onEditAsked: ruleEditor.start()
                         }
                     }
                 }

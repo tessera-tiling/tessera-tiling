@@ -101,8 +101,8 @@ void register_icons() {
     }
     registered = true;
     // The icons are in `:/icons/hicolor` (`icons.qrc`), where Qt's and KDE's icon loaders both look
-    // for the hicolor theme; KDE's never reads the fallback paths. A host with no hicolor index
-    // still finds them through the fallback path.
+    // for the hicolor theme; KDE's reads the fallback paths last, after shorter names. A host with
+    // no hicolor index still finds them through the fallback path.
     auto fallback = QIcon::fallbackSearchPaths();
     fallback.append(QStringLiteral(":/icons/hicolor/scalable/apps"));
     QIcon::setFallbackSearchPaths(fallback);
@@ -581,9 +581,9 @@ static void publish_window_roles(const QPalette &palette) {
         // One file per set of roles: KSharedConfig keeps a file it opened by its name, so a
         // refreshed accent gets a fresh file instead of the cached one.
         const QString path = QDir::temp().filePath(
-            QStringLiteral("tessera-scheme-%1-%2-%3-%4.colors")
+            QStringLiteral("tessera-scheme-%1-%2-%3-%4-%5.colors")
                 .arg(face.name().mid(1), ink.name().mid(1), highlight.name().mid(1),
-                     highlightedText.name().mid(1)));
+                     highlightedText.name().mid(1), palette.color(QPalette::Link).name().mid(1)));
         const auto triple = [](const QColor &color) {
             return QStringLiteral("%1,%2,%3").arg(color.red()).arg(color.green()).arg(color.blue());
         };
@@ -598,9 +598,14 @@ static void publish_window_roles(const QPalette &palette) {
                                .arg(QString::fromLatin1(name), triple(background), triple(foreground))
                                .toUtf8());
             };
+            const QString link =
+                QStringLiteral("ForegroundLink=%1\n").arg(triple(palette.color(QPalette::Link)));
             group("Colors:Window", face, ink);
+            file.write(link.toUtf8());
             group("Colors:View", palette.color(QPalette::Base), palette.color(QPalette::Text));
+            file.write(link.toUtf8());
             group("Colors:Button", palette.color(QPalette::Button), palette.color(QPalette::ButtonText));
+            file.write(link.toUtf8());
             group("Colors:Selection", highlight, highlightedText);
             file.close();
             qApp->setProperty("KDE_COLOR_SCHEME_PATH", path);
@@ -662,7 +667,7 @@ static QString color_scheme_path(int code) {
     return QString();
 }
 
-// The palette a `.colors` scheme names: the window, view and button roles the scheme writes,
+// The palette a `.colors` scheme names: the window, view, button and link roles the scheme writes,
 // over the palette the platform has now. A scheme names colours; this copies them, never
 // invents any.
 static QPalette palette_from_color_scheme(const QString &path) {
@@ -708,6 +713,9 @@ static QPalette palette_from_color_scheme(const QString &path) {
     if (const QColor ink = role("Colors:Window", "ForegroundNormal"); ink.isValid()) {
         palette.setColor(QPalette::WindowText, ink);
         palette.setColor(QPalette::Text, ink);
+    }
+    if (const QColor link = role("Colors:Window", "ForegroundLink"); link.isValid()) {
+        palette.setColor(QPalette::Link, link);
     }
     if (const QColor face = role("Colors:View", "BackgroundNormal"); face.isValid()) {
         palette.setColor(QPalette::Base, face);

@@ -103,6 +103,43 @@ fn open_xfce(
     (exclusive, open)
 }
 
+/// The search results paint only their own card: the room for its shadow shows the window behind.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn the_xfce_search_results_stand_in_no_box() {
+    if !crate::test_env::require_profile(
+        "the_xfce_search_results_stand_in_no_box",
+        &["x11-bare", "x11", "all"],
+    ) {
+        return;
+    }
+    gtk4::test_synced(|| {
+        let (_exclusive, open) = open_xfce("xfce.results", SectionId::Application, 1120);
+        let search = descendants(open.window.upcast_ref())
+            .into_iter()
+            .find_map(|w| w.downcast::<gtk4::SearchEntry>().ok())
+            .expect("the window has a search field");
+        search.set_text("spacing");
+        let popover =
+            || mapped_with_class(open.window.upcast_ref(), "tessera-search-results").pop();
+        settle_until("the results open", || popover().is_some());
+        pump_frames(&open.window, 3);
+        let (bytes, w, h) = paint(&open.window, &popover().expect("the results are open"));
+        let alpha = |x: usize, y: usize| bytes[(y * w + x) * 4 + 3];
+        assert_eq!(alpha(w / 2, h / 2), 255, "the card is painted");
+        let corners = [
+            alpha(1, 1),
+            alpha(w - 2, 1),
+            alpha(1, h - 2),
+            alpha(w - 2, h - 2),
+        ];
+        assert!(
+            corners.iter().all(|alpha| *alpha < 32),
+            "the corners around the card are painted: {corners:?}"
+        );
+    });
+}
+
 /// A chooser is grey like a button, 24 px high, with its arrow at the end.
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
@@ -412,5 +449,57 @@ fn the_xfce_primary_button_paints_the_prototype_fill_unless_disabled() {
             pump_frames(&open.window, 30);
             assert!(near(fill(), disabled, 6), "{theme} disabled: {:?}", fill());
         }
+    });
+}
+
+/// Read the displayed frame. A new snapshot would repaint the stale strip away.
+#[test]
+#[ignore = "live session: needs the private X11 display"]
+fn the_xfce_spacing_gap_is_clean_after_narrowing() {
+    if !crate::test_env::require_profile(
+        "the_xfce_spacing_gap_is_clean_after_narrowing",
+        &["x11-bare", "x11", "all"],
+    ) {
+        return;
+    }
+    gtk4::test_synced(|| {
+        use crate::support::{capture, origin, spin, test_display};
+        assert_eq!(std::env::var("DISPLAY").unwrap(), test_display());
+        let (_exclusive, open) = open_xfce("xfce.gap", SectionId::Spacing, 1120);
+        let window = &open.window;
+        assert_eq!(window.width(), 1120);
+        assert_eq!(window.scale_factor(), 1);
+        tessera_ui_gtk_toolkit::preferences::hold_width(window, 430);
+        settle_until("the window narrowed", || window.width() == 430);
+        // Let allocation and paint finish without queuing another draw.
+        spin(std::time::Duration::from_millis(500));
+        let page = open.page(SectionId::Spacing);
+        let picture = crate::support::find_widget(&page, &|w| {
+            w.has_css_class("spacing-preview") && w.is_mapped()
+        })
+        .expect("the preview is shown");
+        let surface = window
+            .surface()
+            .and_downcast::<gdk4_x11::X11Surface>()
+            .unwrap();
+        let (x, y) = origin(surface.xid());
+        let (dx, dy) = window.surface_transform();
+        let bounds = picture.compute_bounds(window).unwrap();
+        let left = x + (dx + f64::from(bounds.x())).round() as u32;
+        let bottom = y + (dy + f64::from(bounds.y() + bounds.height())).round() as u32;
+        // Leave the outer corners and scrollbar out. Greybird painted #cecece
+        // throughout the gap on Xfce. Sample the trailing background for other versions.
+        let width = picture.width() as u32 - 16;
+        let gap = capture(left + 8, bottom + 1, width, 8);
+        let background = &gap[gap.len() - 3..];
+        assert!(background.iter().all(|&channel| channel > 153));
+        for (index, pixel) in gap.chunks_exact(3).enumerate() {
+            assert_eq!(pixel, background, "ink in the gap at pixel {index}");
+        }
+
+        // A constant request would place the heading using the previous width
+        // even when the renderer happens to repaint the entire window.
+        let height = |width| picture.measure(gtk4::Orientation::Vertical, width).1;
+        assert!(height(picture.width() / 2) < height(picture.width()));
     });
 }

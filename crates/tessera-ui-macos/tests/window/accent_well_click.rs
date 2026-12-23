@@ -76,6 +76,8 @@ mod native {
     pub fn main() {
         // The colour panel can take the keyboard.
         tessera_backend_test_support::live_session::needs_disposable_desktop("accent_well_click");
+        // Nobody works here, and AppKit can hide the panel of a program that is not active.
+        tessera_ui_platform_macos::runloop::set_activation_tap(None);
         let mtm = MainThreadMarker::new().expect("the runner owns the main thread");
         let app = NSApplication::sharedApplication(mtm);
 

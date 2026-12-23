@@ -460,6 +460,9 @@ fn broken_configuration_permission_denied_on_a_regular_file() {
     std::fs::write(&path, bytes).unwrap();
     let original = std::fs::metadata(&path).unwrap().permissions();
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000)).unwrap();
+    if rustix::process::geteuid().is_root() && std::fs::read(&path).is_ok() {
+        return; // the RPM build runs this as root, and root reads any file
+    }
     assert_eq!(
         std::fs::read(&path).unwrap_err().kind(),
         std::io::ErrorKind::PermissionDenied

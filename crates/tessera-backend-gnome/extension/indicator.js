@@ -203,7 +203,8 @@ export class PanelIndicator {
             entry.add_child(new St.Label({
                 text: item.shortcut,
                 style_class: 'tessera-indicator-hint',
-                style: `color: ${POLICY.indicator.hint_color}; padding-left: ${POLICY.indicator.hint_padding_px}px;`,
+                style: `padding-left: ${POLICY.indicator.hint_padding_px}px;`,
+                opacity: POLICY.indicator.hint_opacity,
                 y_align: Clutter.ActorAlign.CENTER,
             }));
         }

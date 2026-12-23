@@ -160,9 +160,9 @@ pub(super) const fn cross_horizontal(align: Align, span: Span) -> HorizontalAlig
 
 /// The call to action of a surface takes the accent fill (Fluent `AccentButtonStyle`); a
 /// button that only draws its symbol is the prototype's flat icon button (`.btn.icon`), the
-/// Fluent `SubtleButtonStyle`; any other button keeps the default one.
-pub(super) const fn button_style(prominent: bool, icon_only: bool) -> ButtonStyle {
-    if icon_only {
+/// Fluent `SubtleButtonStyle`, also used for borderless text buttons.
+pub(super) const fn button_style(prominent: bool, icon_only: bool, look: Look) -> ButtonStyle {
+    if icon_only || matches!(look, Look::Borderless) {
         ButtonStyle::Subtle
     } else if prominent {
         ButtonStyle::Accent
@@ -177,4 +177,27 @@ pub(super) const fn action_alignment(buttons: Option<Align>) -> HorizontalAlignm
         Some(align) => cross_horizontal(align, Span::Content),
         None => HorizontalAlignment::Left,
     }
+}
+
+/// Reserve the intrinsic band even across separate card frames. An automatic
+/// grid row can grow beyond this minimum when WinUI wraps its text.
+pub(super) fn shared_minima(
+    root: &TreeNode,
+    compact: bool,
+) -> std::collections::HashMap<NodeId, u32> {
+    let drawn = DrawnValues::for_design(Design::Windows);
+    let table = WinUiTranslation::default();
+    paint::shared_heights(root, compact, |part| {
+        let minimum = child_hints(part, compact, &table, &drawn)
+            .min_height
+            .unwrap_or_default();
+        let natural = if let Some(frame) = &part.preview {
+            preview_width(part, frame) * frame.aspect
+        } else if part.heading.is_some() {
+            drawn.group_heading_line_height
+        } else {
+            0.0
+        };
+        minimum.max(natural.ceil() as u32)
+    })
 }

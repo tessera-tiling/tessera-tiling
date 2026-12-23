@@ -452,13 +452,17 @@ fn editor_model() -> PreferencesModel {
     })
 }
 
+fn with_verdicts(model: PreferencesModel) -> PreferencesModel {
+    use tessera_core::profiles::Verdict;
+    with_profiles(model, |p| {
+        p.verdicts = vec![Verdict::Active, Verdict::Waiting];
+    })
+}
+
 #[test]
 fn the_buttons_of_a_profile_share_one_line_that_wraps() {
     let page_state = state(editor_model());
-    let line = node(
-        page_state.tree(),
-        &page().child("list").child("card").keyed("actions", "0"),
-    );
+    let line = node(page_state.tree(), &profiles::actions_id(&page(), 0));
     assert!(line.children.len() > 1, "{line:?}");
     assert_eq!(
         (line.layout.axis, line.layout.wrap),
@@ -488,8 +492,7 @@ fn a_monitor_that_the_profile_names_by_its_port_has_one_row() {
         });
     });
     let mut editor = state(model);
-    let card = page().child("list").child("card");
-    let edit = card.keyed("actions", "0").keyed("edit", "0");
+    let edit = profiles::actions_id(&page(), 0).keyed("edit", "0");
     editor.handle_event(&edit, Edit::Press);
     let id = page().keyed("sheet", "edit");
     let dialog = editor.dialog().unwrap();
@@ -509,11 +512,7 @@ fn profiles_discard_confirmation_keeps_handwritten_fields_and_unsaved_text() {
     let mut page_state = state(editor_model());
     let id = page().keyed("sheet", "edit");
     page_state.handle_event(
-        &page()
-            .child("list")
-            .child("card")
-            .keyed("actions", "0")
-            .keyed("edit", "0"),
+        &profiles::actions_id(&page(), 0).keyed("edit", "0"),
         Edit::Press,
     );
     page_state.handle_event(&id.child("name"), Edit::Text("Nova mesa".into()));
@@ -543,13 +542,7 @@ fn profiles_discard_confirmation_keeps_handwritten_fields_and_unsaved_text() {
     assert!(page_state.dialog().is_none());
     assert_eq!(
         page_state.focus_return(),
-        Some(
-            page()
-                .child("list")
-                .child("card")
-                .keyed("actions", "0")
-                .keyed("edit", "0")
-        )
+        Some(profiles::actions_id(&page(), 0).keyed("edit", "0"))
     );
 }
 
@@ -558,11 +551,7 @@ fn profiles_reorder_refusal_leaves_the_original_order() {
     let mut editor = state(with_profiles(editor_model(), |p| p.rows[1].error = None));
     let changes = editor
         .handle_event(
-            &page()
-                .child("list")
-                .child("card")
-                .keyed("actions", "0")
-                .keyed("down", "0"),
+            &profiles::actions_id(&page(), 0).keyed("down", "0"),
             Edit::Press,
         )
         .expect("a bound control");
@@ -583,6 +572,10 @@ fn profiles_reorder_refusal_leaves_the_original_order() {
         .collect();
     assert_eq!(rows, ["docked", "broken"]);
     assert!(node(editor.tree(), &page().child("failure")).text.is_some());
+    // An accepted move takes the keyboard to a control that the page has.
+    editor.change_answered(change, &Ok(()));
+    let focus = editor.focus_return().expect("a control to return to");
+    assert_eq!(node(editor.tree(), &focus).kind, NodeKind::Button);
 }
 
 #[test]
@@ -598,11 +591,7 @@ fn profiles_new_is_searchable_and_fix_can_save() {
     );
     let mut editor = state(model);
     editor.handle_event(
-        &page()
-            .child("list")
-            .child("card")
-            .keyed("actions", "1")
-            .keyed("edit", "1"),
+        &profiles::actions_id(&page(), 1).keyed("edit", "1"),
         Edit::Press,
     );
     assert!(
@@ -656,11 +645,7 @@ fn profiles_handwritten_time_extension_survives_disabling_the_condition() {
             serde_json::json!({"from":"08:00","to":"12:00","future-zone":"keep"});
     }));
     editor.handle_event(
-        &page()
-            .child("list")
-            .child("card")
-            .keyed("actions", "0")
-            .keyed("edit", "0"),
+        &profiles::actions_id(&page(), 0).keyed("edit", "0"),
         Edit::Press,
     );
     let id = page().keyed("sheet", "edit");
@@ -681,11 +666,7 @@ fn profiles_the_sheet_says_which_fields_become_comments() {
         p.entries[0]["set"]["window-margn-size"] = 4.into();
     }));
     editor.handle_event(
-        &page()
-            .child("list")
-            .child("card")
-            .keyed("actions", "0")
-            .keyed("edit", "0"),
+        &profiles::actions_id(&page(), 0).keyed("edit", "0"),
         Edit::Press,
     );
     let id = page().keyed("sheet", "edit");
@@ -751,4 +732,38 @@ fn profiles_sheet_and_order_use_the_window_contract_at_both_widths() {
     }
     editor.handle_escape();
     assert!(editor.dialog().is_none());
+}
+
+/// The state of a session with profiles: a verdict for each. A tree that refuses an id would end
+/// the program here.
+#[test]
+fn the_page_opens_with_a_verdict_and_working_buttons_for_each_profile() {
+    let model = with_verdicts(editor_model());
+    let opened = state(model.clone());
+    let nodes: Vec<_> = opened.tree().nodes().collect();
+    let verdicts = nodes.iter().filter(|n| n.id.name() == Some("verdict"));
+    assert_eq!(verdicts.count(), 2);
+    let edits: Vec<_> = nodes
+        .iter()
+        .filter(|n| n.id.name() == Some("edit"))
+        .map(|n| n.id.clone())
+        .collect();
+    assert_eq!(edits.len(), 2);
+    for edit in edits {
+        let mut page = state(model.clone());
+        page.handle_event(&edit, Edit::Press);
+        assert!(page.dialog().is_some(), "{edit:?} opens the sheet");
+    }
+}
+
+/// The card has no padding of its own, so a child that is no row would touch its edge.
+#[test]
+fn everything_in_the_card_of_the_profiles_stands_in_a_row() {
+    let model = with_verdicts(editor_model());
+    let tree = Tree::new(profiles::page(&content(), &model)).unwrap();
+    let card = node(&tree, &page().child("list").child("card"));
+    assert!(!card.children.is_empty());
+    for child in &card.children {
+        assert_eq!(child.kind, NodeKind::ListRow, "{:?}", child.id);
+    }
 }

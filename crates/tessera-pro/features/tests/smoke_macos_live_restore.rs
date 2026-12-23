@@ -4,6 +4,9 @@
 //! scenario shared with the libtest suite runs from this `main`.
 
 #[cfg(target_os = "macos")]
+#[path = "session_launcher/agent_live.rs"]
+mod agent_live;
+#[cfg(target_os = "macos")]
 #[path = "session_launcher/desktop_parts.rs"]
 mod desktop_parts;
 #[cfg(target_os = "macos")]
@@ -16,6 +19,11 @@ mod working_set;
 
 #[cfg(target_os = "macos")]
 fn main() {
+    if std::env::var_os("TESSERA_AGENT_LIVE").is_some() {
+        agent_live::run();
+        println!("test agent_live ... ok\ntest result: ok. 1 passed; 0 failed");
+        return;
+    }
     if std::env::var_os("TESSERA_WORKING_FIRST").is_some() {
         working_set::run();
         println!("test working_set_live ... ok\ntest result: ok. 1 passed; 0 failed");

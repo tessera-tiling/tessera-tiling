@@ -262,9 +262,13 @@ fn the_session_reports_events_a_reply_wait_buffered_as_due_now() {
         readable(&wake, common::DEADLINE),
         "the root PropertyNotify never reached the session's fd"
     );
-    session.snapshot().expect("inventory read");
+    // A real desktop sends unrelated X traffic that can wake the fd again after the read; the
+    // next inventory read buffers that too and still leaves the drain to the tick.
     assert!(
-        !readable(&wake, QUIET_TIMEOUT),
+        wait_for(common::DEADLINE, || {
+            session.snapshot().expect("inventory read");
+            !readable(&wake, QUIET_TIMEOUT)
+        }),
         "precondition: the inventory read buffered the event"
     );
     let due = session.next_deadline().expect("buffered events are due");

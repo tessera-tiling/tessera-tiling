@@ -413,3 +413,15 @@ impl AppKitFactory {
         Some(self.reporting(node, NodeKind::Chip, Retained::into_super(chip)))
     }
 }
+
+/// The track, selection and selected text used by the native segment painter.
+#[doc(hidden)]
+pub fn segment_colors(peer: &super::PeerRecord) -> Option<[Retained<NSColor>; 3]> {
+    let control = peer.object.as_deref()?.downcast_ref::<Segments>()?;
+    let look = &control.ivars().look;
+    Some([
+        look.tray.clone(),
+        look.pill.clone(),
+        look.selected_ink.clone()?,
+    ])
+}

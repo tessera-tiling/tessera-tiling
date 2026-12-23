@@ -407,6 +407,10 @@ impl PreferencesHost for IcedRuntime {
                 move || shared.send_pane(shell::PaneCommand::Close(PREFERENCES_PANE))
             }),
             preferences::Services {
+                focus: Box::new({
+                    let shared = Arc::clone(&shared);
+                    move |node| shared.send_pane(shell::PaneCommand::Focus(PREFERENCES_PANE, node))
+                }),
                 copy: Box::new({
                     let shared = Arc::clone(&shared);
                     move |text| shared.send_pane(shell::PaneCommand::Copy(text))
@@ -574,6 +578,14 @@ pub(crate) fn check_card_motion(
             assert!((alpha - 1.0).abs() < f32::EPSILON);
         } else {
             assert!(alpha < 1.0);
+            let card = DrawnValues::DEFAULT.hud;
+            let fade = Duration::from_millis(u64::from(card.fade_in_ms));
+            let mut reference = tessera_ui::hud::HudTimeline::new(card, hold);
+            reference.trigger();
+            reference.advance(fade / 2);
+            let midpoint = crate::hud_draw::card_alpha(&view, fade / 2);
+            assert!((f64::from(midpoint) - reference.opacity()).abs() <= 1.0 / 255.0);
+            assert_eq!(crate::hud_draw::card_alpha(&view, fade), 1.0);
         }
     }
 }

@@ -57,6 +57,9 @@ QtObject {
     readonly property real iconRegular: Kirigami.Units.iconSizes.smallMedium
     readonly property real iconLarge: Kirigami.Units.iconSizes.medium
 
+    // Kirigami names the fixed-width font of the desktop from 6.14 on.
+    readonly property font fontFixedWidth: Kirigami.Theme.fixedWidthFont ?? Qt.font({ family: "monospace", pointSize: Kirigami.Theme.defaultFont.pointSize })
+
     // The item the text scale is measured in: the window sets its content item, so the Labels
     // below read the theme a Label of that window reads (read outside an item, the small font is
     // another one and its line is 4 px taller).
@@ -83,7 +86,7 @@ QtObject {
         textFormat: Text.PlainText
         parent: Translation.host
         visible: false
-        font: Kirigami.Theme.fixedWidthFont
+        font: fontFixedWidth
         text: "Ag"
     }
     readonly property real fontPointSizeBrand: fontPointSizeBody * 1.3 // `Text::BRAND_EM`
@@ -195,9 +198,12 @@ QtObject {
     readonly property real measureSharpRadius: values.measureSharpRadius
     readonly property real measureNoMatchPadding: values.measureNoMatchPadding
     readonly property real opacityHint: values.opacityHint
-    readonly property real opacityOutline: values.opacityOutline
-    readonly property real opacityOutlineSoft: values.opacityOutlineSoft
-    readonly property real opacityOutlineMid: values.opacityOutlineMid
+    // The least share of an outline: a colour scheme of high contrast asks for that of the
+    // desktop's own frames.
+    readonly property real opacityOutlineFloor: StyleCatalog.outlineFloor(String(colorText), String(colorWindowBackground), Kirigami.Theme.frameContrast)
+    readonly property real opacityOutline: Math.max(values.opacityOutline, opacityOutlineFloor)
+    readonly property real opacityOutlineSoft: Math.max(values.opacityOutlineSoft, opacityOutlineFloor)
+    readonly property real opacityOutlineMid: Math.max(values.opacityOutlineMid, opacityOutlineFloor)
     readonly property real opacityHover: values.opacityHover
     readonly property real opacitySelection: values.opacitySelection
     // `--hover` of the KDE sidebar row: the accent at 15 %.
@@ -206,7 +212,7 @@ QtObject {
     readonly property real opacityDescription: values.opacityDescription
     // The title line of a window in the spacing picture (`TitleBarValues::line_opacity`).
     readonly property real opacityPreviewTitle: values.opacityPreviewTitle
-    readonly property real opacityPillOutline: values.opacityPillOutline
+    readonly property real opacityPillOutline: Math.max(values.opacityPillOutline, opacityOutlineFloor)
     readonly property real opacityCardOutline: values.opacityCardOutline
     // The dimmed control: a disabled button of a row.
     readonly property real opacityDisabled: values.opacityDisabled

@@ -349,14 +349,21 @@ fn painted_notice_icons_in_both_schemes() {
                 .with_symbol(Symbol::Level(level))
                 .with_look(Look::StatusBanner),
         );
-        let items = plan(&store, Surface::Preferences);
+        let mut items = plan(&store, Surface::Preferences);
+        // Four times as big: DejaVu Sans has no info sign, and at 1:1 the thin line of a
+        // fallback font never covers a whole pixel, so the peak would be the font, not the ink.
+        for item in &mut items {
+            let (x, y, w, h) = item.frame;
+            item.frame = (4 * x, 4 * y, 4 * w, 4 * h);
+            item.style.size = item.style.size.map(|size| 4.0 * size);
+        }
         let mut icons = items.iter().filter(|item| item.id == id.child("icon"));
         let (x, y, w, h) = icons.next().expect("banner paints its symbol").frame;
         assert!(icons.next().is_none(), "duplicate icon for {key}");
         for dark in [false, true] {
-            let pixels = crate::preferences::snapshot::render(&items, (144, 56), dark);
+            let pixels = crate::preferences::snapshot::render(&items, (576, 224), dark);
             let rgb = |x: u32, y: u32| {
-                let at = ((144 * y + x) * 4) as usize;
+                let at = ((576 * y + x) * 4) as usize;
                 [pixels[at], pixels[at + 1], pixels[at + 2]].map(f64::from)
             };
             let ground = rgb(x + w + 2, y + h / 2);

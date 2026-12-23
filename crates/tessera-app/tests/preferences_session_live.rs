@@ -17,6 +17,9 @@ use tessera_ui::preferences::remote::{ClientMessage, ServerMessage, decode_serve
 #[allow(unused_imports)]
 use tessera_app_test_support::harness as common;
 
+#[path = "preferences_session_live/undo_live.rs"]
+mod undo_live;
+
 /// How long any single step may take before the test gives up.
 const WATCHDOG: Duration = Duration::from_secs(40);
 
@@ -41,12 +44,12 @@ impl Window {
         Self { reader, writer }
     }
 
-    fn line(&mut self) -> Option<String> {
+    fn line(&mut self, last: &str) -> Option<String> {
         let mut line = String::new();
         match self.reader.read_line(&mut line) {
             Ok(0) => None,
             Err(e) if matches!(e.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock) => {
-                panic!("preferences session read timed out")
+                panic!("preferences session read timed out, last line: {last}")
             }
             Err(e) => panic!("preferences session read failed: {e}"),
             Ok(_) => Some(line.trim().to_owned()),
@@ -55,18 +58,20 @@ impl Window {
 
     fn require_end(&mut self, timeout: Duration) {
         let deadline = Instant::now() + timeout;
+        let mut last = String::from("<none>");
         loop {
             let remaining = deadline.saturating_duration_since(Instant::now());
             assert!(
                 !remaining.is_zero(),
-                "preferences session did not close before the deadline"
+                "preferences session read timed out, last line: {last}"
             );
             self.reader
                 .get_ref()
                 .set_read_timeout(Some(remaining))
                 .expect("bound the final read");
-            let Some(line) = self.line() else { return };
+            let Some(line) = self.line(&last) else { return };
             decode_server(&line).expect("a queued server message before EOF");
+            last = line;
         }
     }
 
@@ -75,7 +80,7 @@ impl Window {
     }
 
     fn server(&mut self) -> ServerMessage {
-        let line = self.line().expect("the controller answers");
+        let line = self.line("<none>").expect("the controller answers");
         decode_server(&line).expect("a message of this wire version")
     }
 }
@@ -243,5 +248,34 @@ fn a_silent_open_session_is_not_eof() {
         writer: socket.try_clone().unwrap(),
         reader: BufReader::new(socket),
     };
+    listener.require_end(Duration::from_millis(100));
+}
+
+fn session_with_two_pushes() -> (Window, UnixStream) {
+    use tessera_ui::preferences::navigation::SectionId;
+    use tessera_ui::preferences::remote::PreferencesService;
+
+    let (socket, mut peer) = UnixStream::pair().unwrap();
+    for page in [None, Some(SectionId::Shortcuts)] {
+        writeln!(peer, "{}", PreferencesService::activate_line(page)).unwrap();
+    }
+    let listener = Window {
+        writer: socket.try_clone().unwrap(),
+        reader: BufReader::new(socket),
+    };
+    (listener, peer)
+}
+
+#[test]
+fn a_session_can_close_after_two_pushes() {
+    let (mut listener, peer) = session_with_two_pushes();
+    drop(peer);
+    listener.require_end(WATCHDOG);
+}
+
+#[test]
+#[should_panic(expected = "Shortcuts")]
+fn an_open_session_reports_the_last_push_on_timeout() {
+    let (mut listener, _open_peer) = session_with_two_pushes();
     listener.require_end(Duration::from_millis(100));
 }

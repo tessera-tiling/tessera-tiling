@@ -1029,13 +1029,58 @@ fn assert_notice_press(surface: &tessera_ui_platform_windows::Win32HudSurface) {
         .into_iter()
         .find_map(window_titled)
     };
-    tessera_ui_test_support::conformance::assert_notice_press(
+    // SAFETY: sample the foreground window without changing activation.
+    let foreground = || unsafe { GetForegroundWindow() };
+    let before = foreground();
+    assert!(!before.0.is_null(), "a foreground window is required");
+    tessera_ui_test_support::conformance::assert_notice_press_with_title(
         surface,
-        || common::uia::pump_for(Duration::from_secs(1)),
-        |label| {
+        || {
+            common::uia::pump_for(Duration::from_secs(1));
+            assert_eq!(
+                foreground(),
+                before,
+                "the card changed the foreground window"
+            );
+        },
+        |label, button| {
             let window = card().expect("card");
             // SAFETY: only query the current foreground window.
             assert_ne!(unsafe { GetForegroundWindow() }, window);
+            use tessera_ui::toolkit::{layout::TranslationTable, names::Measure};
+            use windows::Win32::UI::HiDpi::GetDpiForWindow;
+            let (frame, bounds) = common::uia::with_uia(window, |automation, root| {
+                let target = common::uia::named_element(automation, root, label)?;
+                // SAFETY: both peers belong to the live test window on the UIA thread.
+                unsafe {
+                    Ok((
+                        root.CurrentBoundingRectangle()?,
+                        target.CurrentBoundingRectangle()?,
+                    ))
+                }
+            })
+            .expect("realized card and named child");
+            assert!(
+                bounds.left >= frame.left
+                    && bounds.right <= frame.right
+                    && bounds.top >= frame.top
+                    && bounds.bottom <= frame.bottom,
+                "{label}: {bounds:?} in {frame:?}"
+            );
+            if !button {
+                assert!(bounds.right > bounds.left && bounds.bottom > bounds.top);
+                assert!(!common::uia::invoke_named(window, label));
+                return;
+            }
+            // SAFETY: the card is still on screen. UIA returns physical pixels.
+            let dpi = unsafe { GetDpiForWindow(window) };
+            assert_ne!(dpi, 0);
+            let least = tessera_ui_windows::WinUiTranslation::default().metric(Measure::MinTarget);
+            let pixels = i32::try_from((least * dpi).div_ceil(96)).unwrap();
+            assert!(
+                bounds.right - bounds.left >= pixels && bounds.bottom - bounds.top >= pixels,
+                "{label}: {bounds:?}, minimum {pixels}px"
+            );
             assert!(common::uia::invoke_named(window, label));
         },
         || card().is_some(),
@@ -1436,11 +1481,79 @@ fn a_control_that_is_off_says_why() {
 
 #[test]
 fn page_notice_looks_and_values() {
-    tessera_ui_test_support::conformance::assert_page_notices(
-        &tessera_ui::toolkit::drawn::DrawnValues::for_design(tessera_ui::provider::Design::Windows),
-        9,
-        0,
-    );
+    use tessera_ui::toolkit::component::Level;
+    use tessera_ui::toolkit::names::{Color, ColorSpec};
+    use windows_reactor::test::{
+        ComponentHost, ObjectType, PropertyId, PropertyValue, RecordingAdapter,
+    };
+    use windows_reactor::{Component, ComponentContext, View, ViewContext, component};
+    struct Page;
+    impl Component for Page {
+        type Input = Tree;
+        type Message = ();
+        fn create(_: &Tree, _: &ComponentContext<Self>) -> Self {
+            Self
+        }
+        fn view(&self, tree: &Tree, _: &mut ViewContext<Self>) -> View {
+            platform::recorded_tree(tree.clone())
+        }
+    }
+    let _scheme = platform::notice_test_scheme(tessera_ui::color_scheme::SchemeChoice::Light);
+    let drawn =
+        tessera_ui::toolkit::drawn::DrawnValues::for_design(tessera_ui::provider::Design::Windows);
+    let mut host: Option<ComponentHost<RecordingAdapter>> = None;
+    tessera_ui_test_support::conformance::assert_page_notices(&drawn, 9, 0, |tree, level| {
+        if let Some(page) = &mut host {
+            page.update_input::<Page>(&"page".into(), tree.clone());
+        } else {
+            host = Some(ComponentHost::mount(
+                RecordingAdapter::new(),
+                [component::<Page>("page", tree.clone())],
+            ));
+        }
+        let graph = host.as_ref().expect("mounted page").runtime().graph();
+        let property = |object, id| {
+            graph
+                .properties(object)?
+                .iter()
+                .find(|p| p.id == id)
+                .map(|p| &p.value)
+        };
+        let mut icons = graph
+            .objects()
+            .filter(|&object| graph.kind(object) == Some(ObjectType::FontIcon));
+        let icon = icons.next().expect("one icon");
+        assert!(icons.next().is_none());
+        let (glyph, ink) = match level {
+            Level::Info => ("\u{E946}", drawn.light.accent_soft_ink),
+            Level::Warning => ("\u{E7BA}", ColorSpec::role(Color::Warning)),
+            Level::Failure => ("\u{EA39}", drawn.light.danger),
+            Level::Success => ("\u{E73E}", ColorSpec::role(Color::Success)),
+        };
+        assert_eq!(
+            property(icon, PropertyId::Glyph),
+            Some(&PropertyValue::String(glyph.into()))
+        );
+        assert_eq!(
+            property(icon, PropertyId::Foreground),
+            Some(&PropertyValue::Brush(
+                platform::recorded_ink(ink, false).into()
+            ))
+        );
+        let id = PropertyValue::String(tree.root().id.to_string().into());
+        let mut bands = graph
+            .objects()
+            .filter(|&object| property(object, PropertyId::AutomationId) == Some(&id));
+        let outer = bands.next().expect("notice");
+        assert!(bands.next().is_none());
+        let band = graph
+            .child(outer, windows_reactor::test::RelationId::Content)
+            .expect("banner border");
+        let Some(PropertyValue::String(name)) = property(band, PropertyId::AutomationName) else {
+            panic!("notice name")
+        };
+        ((band, icon), name.to_string())
+    });
 }
 
 #[test]
@@ -1555,9 +1668,10 @@ fn assert_layout_tops(locale: &str) {
         .expect("set the reference window size");
     }
     common::uia::pump_for(Duration::from_millis(250));
-    let (list, card) = wait_until(APPEAR, || {
+    let split = state.tree().get(&layouts::split_id(&page)).expect("split");
+    let (list, card, title, hint) = wait_until(APPEAR, || {
         with_uia(window, |automation, root| {
-            // SAFETY: read the rectangles of two descendants on the UIA thread.
+            // SAFETY: read the rectangles of the shared row and its two bodies on the UIA thread.
             let bounds = |id: NodeId| unsafe {
                 let condition = automation.CreatePropertyCondition(
                     UIA_AutomationIdPropertyId,
@@ -1569,15 +1683,52 @@ fn assert_layout_tops(locale: &str) {
             Ok((
                 bounds(layouts::gallery_id(&page))?,
                 bounds(layouts::detail_id(&page))?,
+                bounds(split.children[0].children[0].id.clone())?,
+                bounds(split.children[1].children[0].id.clone())?,
             ))
         })
-        .filter(|(list, card)| {
-            list.right > list.left && card.left >= list.right && card.right > card.left
+        .filter(|(list, card, title, hint)| {
+            title.bottom > title.top
+                && hint.bottom > hint.top
+                && list.right > list.left
+                && card.left >= list.right
+                && card.right > card.left
         })
     })
     .expect("two visible columns");
+    eprintln!("{locale}: list {list:?}, card {card:?}, title {title:?}, hint {hint:?}");
+    assert!(
+        (title.bottom - title.top).abs_diff(hint.bottom - hint.top) <= 1,
+        "title {title:?}, hint {hint:?}"
+    );
     assert!(
         list.top.abs_diff(card.top) <= 1,
         "list {list:?}, card {card:?}"
     );
+}
+
+#[test]
+fn permission_level_colors() {
+    use tessera_ui::toolkit::drawn::DrawnValues;
+    use tessera_ui::toolkit::names::Color;
+    use tessera_ui_windows::preferences::WinUiThemePalette;
+    use windows_reactor::{Border, TextBlock};
+    let (track, fill, ink) = DrawnValues::for_design(tessera_ui::Design::Windows).levels();
+    for checked in [false, true] {
+        let expected = Border::new()
+            .background(WinUiThemePalette::brush(if checked { fill } else { track }))
+            .content(
+                TextBlock::new()
+                    .text("See")
+                    .foreground(WinUiThemePalette::brush(if checked {
+                        ink
+                    } else {
+                        Color::Text
+                    })),
+            );
+        assert_eq!(
+            WinUiThemePalette::level_label("See".to_owned(), checked),
+            expected
+        );
+    }
 }

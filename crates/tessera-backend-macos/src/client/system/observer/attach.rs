@@ -8,7 +8,7 @@ use tessera_core::ops::UNSUPPORTED_ATTACH_ATTEMPTS;
 
 use super::*;
 use crate::client::system::tracking::RetryBudget;
-use crate::client::system::{AX_APP_SCAN_TIMEOUT_SECONDS, app_names, stable_app_id};
+use crate::client::system::{AX_APP_SCAN_TIMEOUT_SECONDS, read_apps};
 
 /// One app's observer and its run-loop source. Lives and dies on the observer thread.
 pub(super) struct AppObserver {
@@ -109,26 +109,11 @@ impl Apps {
         self.retries.due(now)
     }
 
-    /// Brings the observed apps in line with the running regular apps. An app to attach is
+    /// Brings the observed apps in line with the running apps that are read. An app to attach is
     /// first asked whether it answers, on a thread of its own: this thread delivers the
     /// notifications of every other app and must not wait for a silent one.
-    pub(super) fn sync(&mut self, waker: &Arc<Waker>, clock: &dyn Clock) {
-        let running: HashMap<i32, String> = NSWorkspace::sharedWorkspace()
-            .runningApplications()
-            .to_vec()
-            .into_iter()
-            .filter(|app| app.activationPolicy() == NSApplicationActivationPolicy::Regular)
-            .map(|app| {
-                let pid = app.processIdentifier();
-                let (executable, _) = app_names(&app);
-                let app_id = stable_app_id(
-                    app.bundleIdentifier().map(|s| s.to_string()),
-                    &executable,
-                    pid.unsigned_abs(),
-                );
-                (pid, app_id)
-            })
-            .collect();
+    pub(super) fn sync(&mut self, only_app: Option<&str>, waker: &Arc<Waker>, clock: &dyn Clock) {
+        let running: HashMap<i32, String> = read_apps(only_app).into_iter().collect();
         self.retries.retain(|pid| running.contains_key(pid));
         self.asked.retain(|pid, _| running.contains_key(pid));
         let gone: Vec<i32> = self

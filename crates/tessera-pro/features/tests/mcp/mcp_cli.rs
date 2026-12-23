@@ -224,19 +224,35 @@ fn a_bridge_the_daemon_closed_says_why_it_cannot_come_back_and_returns_later() {
 #[test]
 fn the_bridge_gives_up_on_a_socket_that_never_appears_after_two_seconds() {
     let directory = tempfile::tempdir().unwrap();
-    let config = enabled_config(directory.path());
+    assert_connect_timeout(directory.path());
+}
+
+#[cfg(windows)]
+#[test]
+fn the_bridge_retries_a_busy_pipe_for_two_seconds() {
+    use tessera_mcp::bridge::{Trust, connect, runtime};
+    use tessera_mcp::ipc::Listener;
+
+    let directory = tempfile::tempdir().unwrap();
+    let endpoint = crate::mcp_wire::endpoint(directory.path());
+    let runtime = runtime().unwrap();
+    // Without accept there is no second instance for the bridge to open.
+    let (_listener, _client) = {
+        let _entered = runtime.enter();
+        let listener = Listener::bind(&endpoint).unwrap();
+        let client = connect(&endpoint, Trust::own()).unwrap();
+        (listener, client)
+    };
+    assert_connect_timeout(directory.path());
+}
+
+fn assert_connect_timeout(directory: &Path) {
+    let config = enabled_config(directory);
     let started = Instant::now();
-    let error = bridge(
-        &config,
-        directory.path(),
-        &licensed(),
-        || {},
-        Captured::default(),
-    )
-    .unwrap_err();
+    let error = bridge(&config, directory, &licensed(), || {}, Captured::default()).unwrap_err();
     let waited = started.elapsed();
     assert_eq!(error.message_id(), ids::CLI_MCP_DAEMON_NOT_RUNNING);
-    let socket = crate::mcp_wire::endpoint(directory.path());
+    let socket = crate::mcp_wire::endpoint(directory);
     assert_eq!(error.detail(), socket.to_str(), "the tried path is named");
     assert!(
         (Duration::from_secs(2)..Duration::from_secs(4)).contains(&waited),

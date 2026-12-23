@@ -120,7 +120,13 @@ impl TitledWindow {
 /// once the window manager lists it in `_NET_CLIENT_LIST`. `None` when the
 /// display cannot be opened or no window manager manages the window in time.
 pub fn map_titled_window(display: &str, title: &str) -> Option<TitledWindow> {
-    map_window(display, title, None, None)
+    map_window(display, title, (320, 240), None, None)
+}
+
+/// Like [`map_titled_window`], for a window of `size` (width, height). The
+/// default settings float a 320x240 window; one of 500 or more on an axis is tiled.
+pub fn map_sized_window(display: &str, title: &str, size: (u16, u16)) -> Option<TitledWindow> {
+    map_window(display, title, size, None, None)
 }
 
 /// Like [`map_titled_window`], for a window whose `WM_NORMAL_HINTS` declare
@@ -131,7 +137,7 @@ pub fn map_window_with_minimum_size(
     title: &str,
     minimum: (u32, u32),
 ) -> Option<TitledWindow> {
-    map_window(display, title, Some(minimum), None)
+    map_window(display, title, (320, 240), Some(minimum), None)
 }
 
 /// Like [`map_titled_window`], for a window whose `WM_NORMAL_HINTS` declare
@@ -141,12 +147,13 @@ pub fn map_window_with_maximum_size(
     title: &str,
     maximum: (u32, u32),
 ) -> Option<TitledWindow> {
-    map_window(display, title, None, Some(maximum))
+    map_window(display, title, (320, 240), None, Some(maximum))
 }
 
 fn map_window(
     display: &str,
     title: &str,
+    size: (u16, u16),
     minimum: Option<(u32, u32)>,
     maximum: Option<(u32, u32)>,
 ) -> Option<TitledWindow> {
@@ -159,8 +166,8 @@ fn map_window(
         root,
         0,
         0,
-        320,
-        240,
+        size.0,
+        size.1,
         0,
         WindowClass::INPUT_OUTPUT,
         COPY_FROM_PARENT,

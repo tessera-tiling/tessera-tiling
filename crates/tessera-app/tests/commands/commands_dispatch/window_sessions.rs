@@ -353,9 +353,11 @@ fn a_second_restore_is_refused_while_one_runs() {
         .start_restore(with_missing(saved(&fx), "Gimp"), launcher.clone(), true)
         .unwrap();
 
+    let mut second = saved(&fx);
+    second.name = name("office");
     let refused = fx
         .session
-        .start_restore(saved(&fx), launcher.clone(), true)
+        .start_restore(second, launcher.clone(), true)
         .expect_err("one restore at a time");
 
     assert_eq!(refused.message_id(), message_ids::ERROR_SESSION_BUSY);
@@ -382,13 +384,20 @@ fn a_saved_session_is_restored_renamed_and_deleted_by_name() {
     assert_eq!(
         refused(
             fx.session
-                .save_window_session(dir.path(), name("desk"), false, 0)
+                .save_window_session(dir.path(), name("desk"), false, 1)
         ),
         message_ids::ERROR_SESSION_EXISTS
     );
+    let stored = || {
+        tessera_config::read_session(dir.path(), &name("desk"))
+            .unwrap()
+            .saved_at_unix
+    };
+    assert_eq!(stored(), 0);
     fx.session
-        .save_window_session(dir.path(), name("desk"), true, 0)
+        .save_window_session(dir.path(), name("desk"), true, 2)
         .unwrap();
+    assert_eq!(stored(), 2);
     fx.session
         .rename_window_session(dir.path(), &name("desk"), &name("work"))
         .unwrap();
@@ -877,4 +886,51 @@ fn working_set_rename_that_fails_twice_keeps_the_shortcut_on_the_old_name() {
         .unwrap_err();
     assert!(!work.exists());
     assert_eq!(fx.session.config().session_shortcuts(), original);
+}
+
+#[rstest::rstest]
+#[case::confirmed(None)]
+#[case::failed(Some(true))]
+#[case::quiet(Some(false))]
+fn working_set_waits_for_placement_before_resolving(#[case] frame_failure: Option<bool>) {
+    use tessera_core::saved_session::RelativeRect;
+    let mut fx = named();
+    let clock = fx.manual_clock();
+    let launcher = std::rc::Rc::new(FakeLauncher::default().with_app(key("Gimp"), gimp()));
+    let mut desk = with_missing(saved(&fx), "Gimp");
+    desk.entries[0].slot = SlotPlacement::Floating {
+        frame: frame_failure.map(|_| RelativeRect {
+            x: 100,
+            y: 200,
+            width: 3200,
+            height: 4300,
+        }),
+    };
+    fx.session
+        .start_restore(desk, launcher.clone(), true)
+        .unwrap();
+    assert!(launcher.resolved().is_empty());
+    // The first tick sees the change to floating and can now request the frame.
+    clock.advance(Duration::from_millis(500));
+    if frame_failure == Some(true) {
+        *fx.shared.faults.fail_geometry_connection.lock().unwrap() = true;
+    }
+    fx.handle(Input::Tick).unwrap();
+    if frame_failure == Some(false) {
+        clock.advance(Duration::from_millis(1999));
+        fx.handle(Input::Tick).unwrap();
+        assert!(launcher.resolved().is_empty());
+        assert!(launcher.launched().is_empty());
+        clock.advance(Duration::from_millis(1));
+        fx.handle(Input::Tick).unwrap();
+    }
+    assert_eq!(launcher.resolved(), [key("Gimp")]);
+    assert_eq!(launcher.launched(), [gimp()]);
+    fx.session.cancel_opening();
+    let result = outcomes(&fx);
+    match frame_failure {
+        None => assert_eq!(result[0], RestoreOutcome::Placed),
+        Some(true) => assert!(matches!(result[0], RestoreOutcome::Failed { .. })),
+        Some(false) => assert_eq!(result[0], RestoreOutcome::Canceled),
+    }
 }

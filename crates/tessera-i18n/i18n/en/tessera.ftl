@@ -354,6 +354,7 @@ error-ui-main-pane-ratio-invalid = The main pane size accepts whole numbers from
 error-ui-small-window-threshold-invalid = The small window threshold accepts whole numbers from { $min } to { $max }.
 error-ui-shortcut-accelerator-invalid = Shortcuts need a modifier and a key, like <Alt>space.
 error-ui-window-rule-invalid = Window rules are comma-separated non-empty patterns.
+error-ui-accent-color-invalid = Colors are a # and six hexadecimal digits, like #336699.
 
 ui-layout-tall = Main on left
 ui-layout-tall-right = Main on right
@@ -1214,7 +1215,7 @@ ui-report-capability-tray = Tray icon
 ui-report-capability-agents = Bridge for AI agents
 ui-report-privacy = No window titles or paths.
 error-mcp-listen-failed = the MCP listener could not start
-ui-preferences-mcp-enabled = Allow AI agents to connect
+ui-preferences-mcp-enabled = Allow agents to connect
 ui-preferences-mcp-off-hint = Tessera does not open any connection for agents.
 ui-preferences-mcp-mode = What agents can do
 ui-preferences-mcp-mode-read-only = Read only
@@ -1848,6 +1849,7 @@ error-sync-session-invalid = a session file in the sync folder does not read as 
 error-sync-snapshot-invalid = a computer in the sync folder has settings that cannot be read, so it is not synced
 error-sync-file-unread = this file or folder cannot be read, is too large or is not text, so it is not synced and the other computers keep their version
 error-sync-file-name-taken = another file here has this name with other upper or lower case, so this one is only on the other computers
+error-sync-file-name-refused = Windows does not allow this file name, so the file is only on the other computers until it gets another name there
 error-sync-conflict-not-found = no conflict is recorded for that key
 
 ui-folder-chooser-title = Choose folder…

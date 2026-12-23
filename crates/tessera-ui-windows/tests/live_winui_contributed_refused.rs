@@ -11,7 +11,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-use common::uia::{has_named_element, largest_live_button, process_window, wait_until, with_uia};
+use common::uia::{has_named_element, invoke_button, process_window, wait_until, with_uia};
 use tessera_i18n::Localizer;
 use tessera_ui::preferences::navigation::preferences_page_action;
 use tessera_ui::preferences::{OpenWindows, PreferencesChange, PreferencesModel};
@@ -23,8 +23,8 @@ use tessera_ui_test_support::test_support::extension::{
 use tessera_ui_windows::{Win32RuntimeAdapter, platform};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Accessibility::{
-    IUIAutomationInvokePattern, IUIAutomationValuePattern, TreeScope_Descendants,
-    UIA_EditControlTypeId, UIA_InvokePatternId, UIA_LiveSettingPropertyId, UIA_ValuePatternId,
+    IUIAutomationValuePattern, TreeScope_Descendants, UIA_EditControlTypeId,
+    UIA_LiveSettingPropertyId, UIA_ValuePatternId,
 };
 use windows::core::Interface;
 
@@ -61,22 +61,6 @@ fn replace_saved_selection(window: HWND, name: &str, text: &str) -> bool {
             }
             Ok(false)
         }
-    })
-    .unwrap_or(false)
-}
-
-/// Invokes the button named `name`: the page's text field shares the button's name, so the
-/// first element of that name is no button.
-fn invoke_button(window: HWND, name: &str) -> bool {
-    with_uia(window, |automation, root| {
-        // SAFETY: the pattern acts on the live button under test.
-        unsafe {
-            largest_live_button(automation, root, name)?
-                .GetCurrentPattern(UIA_InvokePatternId)?
-                .cast::<IUIAutomationInvokePattern>()?
-                .Invoke()?;
-        }
-        Ok(true)
     })
     .unwrap_or(false)
 }
@@ -150,6 +134,7 @@ fn polite_announces(window: HWND, needle: &str) -> bool {
 #[test]
 #[ignore = "live UIA: run with --ignored on a Windows desktop session"]
 fn a_refused_contributed_text_returns_focus_to_its_field_and_announces_politely() {
+    let _live = crate::common::uia::live_window();
     tessera_ui::register_sections(&FAKE_SECTIONS).expect("the fake section registers once");
     let localizer = Localizer::with_locale("en");
     let adapter = Win32RuntimeAdapter::new();
@@ -293,6 +278,7 @@ fn page_controls(
 #[test]
 #[ignore = "requires the logged-on Windows test desktop"]
 fn tab_walk() {
+    let _live = crate::common::uia::live_window();
     use tessera_ui::preferences::pages::shell::nav_item_id;
     use windows::Win32::UI::Accessibility::IUIAutomationElement;
     let adapter = Win32RuntimeAdapter::new();

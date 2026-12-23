@@ -224,3 +224,13 @@ fn pro_pages_follow_the_license_in_an_open_window() {
         }
     }
 }
+
+#[test]
+fn losing_sync_focuses_activate_without_presenting_the_window() {
+    let mut host = WinUiHost::default();
+    let row = tessera_ui_test_support::test_support::extension::navigation_fixture::background_loss(
+        &mut host,
+    );
+    assert_eq!(host.focused(), Some(&row));
+    assert!(!host.visible());
+}

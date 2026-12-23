@@ -59,8 +59,8 @@ Rectangle {
 
     // Puts the keyboard on the row at `position`: the list is the focus stop, the row its current one.
     function focusRow(position) {
-        list.currentIndex = position;
         list.forceActiveFocus();
+        list.currentIndex = position;
     }
 
     // Opens the answer the arrows stopped on, or the first one.
@@ -135,12 +135,30 @@ Rectangle {
                         implicitWidth: Translation.values.measureNavIconSize
                         implicitHeight: Translation.values.measureNavIconSize
                     }
+                // The popup leaves focus here. Orca needs an explicit announcement.
+                property string lastStatus: ""
+                function chooseAnswer(index) {
+                    if (index === resultList.currentIndex)
+                        return;
+                    resultList.currentIndex = index;
+                    const answer = resultList.currentItem;
+                    if (answer) {
+                        lastStatus = "";
+                        Accessible.announce(answer.Accessible.name + ". " + answer.Accessible.description, Accessible.Polite);
+                    }
+                }
                 onTextChanged: {
                     results.search(text);
                     if (results.searchHasQuery) {
                         resultList.currentIndex = -1;
                         resultsPopup.open();
+                        const status = results.count > 0 ? countLabel.text : emptyLabel.text;
+                        if (status !== lastStatus) {
+                            lastStatus = status;
+                            Accessible.announce(status, Accessible.Polite);
+                        }
                     } else {
+                        lastStatus = "";
                         resultsPopup.close();
                     }
                 }
@@ -159,14 +177,21 @@ Rectangle {
                     else
                         QQC2.ApplicationWindow.window.close();
                 }
+                // Tab leaves the field, and the answers with it.
+                Keys.onTabPressed: event => leave(event)
+                Keys.onBacktabPressed: event => leave(event)
+                function leave(event) {
+                    resultsPopup.close();
+                    event.accepted = false;
+                }
                 Keys.onDownPressed: {
                     if (results.count > 0) {
-                        resultList.currentIndex = Math.min(resultList.currentIndex + 1, results.count - 1);
+                        chooseAnswer(Math.min(resultList.currentIndex + 1, results.count - 1));
                     }
                 }
                 Keys.onUpPressed: {
                     if (results.count > 0) {
-                        resultList.currentIndex = Math.max(resultList.currentIndex - 1, 0);
+                        chooseAnswer(Math.max(resultList.currentIndex - 1, 0));
                     }
                 }
 
@@ -220,6 +245,7 @@ Rectangle {
             // How many answers: said to a screen reader, never drawn. Zero height keeps it in the accessibility tree.
             QQC2.Label {
                 textFormat: Text.PlainText
+                id: countLabel
                 objectName: "search-count"
                 visible: results.count > 0
                 Layout.fillWidth: true
@@ -233,6 +259,7 @@ Rectangle {
 
             QQC2.Label {
                 textFormat: Text.PlainText
+                id: emptyLabel
                 objectName: "no-results"
                 visible: results.count === 0
                 Layout.fillWidth: true
@@ -339,7 +366,13 @@ Rectangle {
 
         // Whether the pointer, not the keyboard, last drove the list; any key clears it.
         property bool byMouse: false
-        onActiveFocusChanged: if (!activeFocus) byMouse = false
+        // Tab comes in at the open page.
+        onActiveFocusChanged: {
+            if (activeFocus)
+                currentIndex = root.current;
+            else
+                byMouse = false;
+        }
         Keys.onPressed: event => {
             byMouse = false;
             event.accepted = false;
@@ -386,12 +419,15 @@ Rectangle {
             Accessible.name: item.model.choice
             Accessible.description: item.model.subtitle
 
+            // The row that Enter opens, while the keyboard is in the list.
+            readonly property bool place: list.activeFocus && !list.byMouse && ListView.isCurrentItem
+
             // `.nav-item[aria-current=page]` on KDE: the accent at the selection opacity with a
             // 1 px accent outline, square corners; hover is the accent at the hover opacity.
             background: Rectangle {
                 objectName: "section-" + item.index + "-row"
                 color: Qt.alpha(Kirigami.Theme.highlightColor, item.highlighted ? Translation.opacitySelection : (item.hovered ? Translation.opacityNavHover : 0))
-                border.width: item.highlighted ? Translation.values.measureHairline : 0
+                border.width: item.place ? Translation.spacingHairline : item.highlighted ? Translation.values.measureHairline : 0
                 border.color: Kirigami.Theme.highlightColor
             }
 

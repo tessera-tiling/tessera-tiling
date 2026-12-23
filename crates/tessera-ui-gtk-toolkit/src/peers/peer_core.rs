@@ -76,6 +76,9 @@ pub(super) fn set_code_run(label: &gtk4::Label, shown: &str, code: &str) {
 impl Core {
     pub(super) fn update(&mut self, node: &ResolvedNode) {
         self.style.sync(&node.drawn);
+        if node.kind == NodeKind::Banner {
+            factory::update_banner(&self.widget, node);
+        }
         // The node's text is visible even when a label has a different accessible name.
         let shown = node.text.as_deref().unwrap_or_default();
         self.text.set(shown);

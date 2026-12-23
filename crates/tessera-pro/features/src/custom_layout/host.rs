@@ -515,6 +515,7 @@ fn queue(changes: &mut Vec<LayoutChange>, events: &[BackendEvent]) {
             BackendEvent::WindowFrameChanged { .. }
             | BackendEvent::WindowStateChanged { .. }
             | BackendEvent::WindowMetadataChanged(_)
+            | BackendEvent::WindowClicked(_)
             | BackendEvent::PointerEntered(_)
             | BackendEvent::WindowDragged { .. }
             | BackendEvent::WindowDropped { .. }
