@@ -4,77 +4,6 @@
 use super::*;
 use crate::platform::window::prepare_preferences_window;
 
-/// The reactor skips regions that first become live in the current batch.
-/// Keep a single peer mounted across page rebuilds. `said` is a new node for each
-/// thing said, so its keyed text tells a repeat of the same words.
-fn spoken_region(
-    key: &'static str,
-    live: windows_reactor::AutomationLiveSetting,
-    words: &str,
-    said: Option<TreeNode>,
-) -> KeyedView {
-    let text = said.map(|node| KeyedView::new(node.id.to_string(), TextBlock::new().text(words)));
-    KeyedView::new(
-        key,
-        ScrollViewer::new()
-            .width(0.0)
-            .height(0.0)
-            .automation_name(words)
-            .automation_live_setting(live)
-            .content(StackPanel::new().keyed_children(text)),
-    )
-}
-
-/// The words of the save failure band. Only a new refusal replaces the keyed text
-/// when the visible band's words stay the same.
-fn save_alert(
-    page: Option<&mut TreeNode>,
-    voice: &mut Option<TreeNode>,
-    localizer: &Localizer,
-) -> KeyedView {
-    use tessera_ui::toolkit::component::Live;
-    use windows_reactor::AutomationLiveSetting;
-
-    fn find(node: &mut TreeNode) -> Option<&mut TreeNode> {
-        if node.kind == NodeKind::Banner && node.id.key("banner") == Some("save-failed") {
-            return Some(node);
-        }
-        node.children.iter_mut().find_map(find)
-    }
-
-    let words = page
-        .and_then(find)
-        .and_then(|band| {
-            band.live = None;
-            band.accessible_name
-                .as_ref()
-                .map(|name| name.resolve(localizer))
-        })
-        .unwrap_or_default();
-    let repeat = voice.take_if(|node| node.live == Some(Live::Assertive));
-    spoken_region(
-        "save-alert",
-        AutomationLiveSetting::Assertive,
-        &words,
-        repeat,
-    )
-}
-
-/// What a retry answered.
-fn retry_answer(voice: Option<TreeNode>, localizer: &Localizer) -> KeyedView {
-    let words = voice
-        .as_ref()
-        .and_then(|node| node.accessible_name.as_ref())
-        .map(|name| name.resolve(localizer))
-        .unwrap_or_default();
-    spoken_region(
-        "retry-answer",
-        windows_reactor::AutomationLiveSetting::Polite,
-        &words,
-        voice,
-    )
-}
-
 impl PreferencesWindow {
     pub(crate) fn shell(&self, context: &mut ViewContext<Self>) -> View {
         let localizer = self.app.localizer();
@@ -132,7 +61,7 @@ impl PreferencesWindow {
         let mut page = self.app.page_tree();
         let floating = page.as_mut().map(take_toasts).unwrap_or_default();
         let mut voice = self.app.notices().voice();
-        let alert = save_alert(page.as_mut(), &mut voice, &localizer);
+        let alert = alerts::save_alert(page.as_mut(), &mut voice, &localizer);
         let sections = pages::navigation_entries(&localizer, &model);
         // The core puts the focus on a sidebar row (opening the window, or giving it back after a
         // question): the row of that node takes the keyboard focus once it is realized.
@@ -295,7 +224,7 @@ impl PreferencesWindow {
             }))
             .content(self.page(context, page.as_ref(), &localizer, compact));
 
-        let mut children = vec![alert, retry_answer(voice, &localizer)];
+        let mut children = vec![alert, alerts::retry_answer(voice, &localizer)];
         // The bar names the application, as the prototype's does; the window keeps its own title
         // for the taskbar and assistive technology. The `Title` of the control would replace that
         // title, so the name stands in its header. Narrow, the name would push the header under
