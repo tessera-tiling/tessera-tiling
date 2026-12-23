@@ -300,3 +300,17 @@ pub(super) fn unknown_names(general: &GeneralPaneModel) -> Vec<McpToolRow> {
         })
         .collect()
 }
+
+#[test]
+fn agents_connect_search_follows_the_listener() {
+    let mut m = PreferencesModel::new(&Localizer::with_locale("en"));
+    let entry = ANCHORS.iter().find(|a| a.key == "agents.connect").unwrap();
+    for listener in [
+        McpListenerState::Stopped,
+        McpListenerState::Running,
+        McpListenerState::Failed,
+    ] {
+        m.general.mcp_listener = listener;
+        assert_eq!((entry.shown)(&m), listener == McpListenerState::Running);
+    }
+}

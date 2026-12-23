@@ -220,6 +220,25 @@ pub fn the_listener_line_follows_the_session(look: Rc<dyn GtkLook>, id: &str) {
         .is_some_and(|label| label.is_mapped())),
         "the page follows the running listener"
     );
+    open.session.borrow_mut().general.agent_revision = 1;
+    let scroll = button(&open, FAKE_ANCHOR)
+        .ancestor(gtk4::ScrolledWindow::static_type())
+        .and_downcast::<gtk4::ScrolledWindow>()
+        .expect("scrollable contributed page");
+    let adjustment = scroll.vadjustment();
+    assert!(wait_until_within(Duration::from_secs(5), || adjustment
+        .upper()
+        - adjustment.page_size()
+        > 100.0));
+    adjustment.set_value(80.0);
+    open.session.borrow_mut().general.agent_revision = 2;
+    open.session.borrow_mut().general.mcp_listener = McpListenerState::Stopped;
+    assert!(wait_until_within(Duration::from_secs(5), || label_showing(
+        &root(&open),
+        &running
+    )
+    .is_none_or(|l| !l.is_mapped())));
+    assert!((scroll.vadjustment().value() - 80.0).abs() < 1.0);
 }
 
 /// A chosen folder the session did not save raises the window's failed-save strip.

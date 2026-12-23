@@ -748,3 +748,130 @@ fn agents_undo_names_only_the_matching_call() {
         assert!(text("activity").contains("refused"));
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn agents_failed_save_never_grants_control_and_still_revokes_it() {
+    use tessera_pro::mcp::listener::policy_from_config;
+    for (before, after) in [
+        ("control", McpMode::ReadOnly),
+        ("read-only", McpMode::Control),
+    ] {
+        let (dir, mut session) =
+            session_with_config(&format!("mcp-enabled: true\nmcp-mode: {before}\n"));
+        let loc = Localizer::with_locale("en");
+        assert_eq!(
+            policy_from_config(session.config(), &loc).permits_name("focus_window"),
+            before == "control"
+        );
+        let path = dir.path().join("tessera.yml");
+        std::fs::rename(&path, dir.path().join("backup")).unwrap();
+        std::fs::create_dir(&path).unwrap();
+        let change = PreferencesChange::SetMcpPermissions {
+            mode: after,
+            tools: vec![],
+        };
+        session
+            .handle(Input::Preferences(change))
+            .result
+            .unwrap_err();
+        assert!(!policy_from_config(session.config(), &loc).permits_name("focus_window"));
+    }
+}
+
+#[test]
+fn agents_refresh_preserves_open_subject_and_its_controls() {
+    let snapshot = Rc::new(std::cell::RefCell::new(model("en", McpMode::ReadOnly, &[])));
+    let read = Rc::clone(&snapshot);
+    let mut state =
+        AgentsPageState::new(content(), Rc::new(move || read.borrow().clone())).unwrap();
+    let title = agents::page_id(&content())
+        .keyed("group", "ui-mcp-tools-title")
+        .child("card")
+        .keyed("row", "windows")
+        .child("copy")
+        .child("title");
+    state.handle_event(&title, Edit::Press).unwrap();
+    let controls = |s: &AgentsPageState| {
+        s.tree()
+            .nodes()
+            .filter(|n| n.id.key("tool").is_some())
+            .map(|n| n.id.clone())
+            .collect::<Vec<_>>()
+    };
+    let before = controls(&state);
+    assert!(!before.is_empty());
+    assert!(!state.follow_due());
+    snapshot
+        .borrow_mut()
+        .general
+        .agent_activity
+        .actions
+        .push(action());
+    assert!(state.follow_due());
+    assert_eq!(state.session_changed(), vec![PageEffect::Realize]);
+    assert_eq!(controls(&state), before);
+    assert!(state.focus_return().is_none());
+    assert!(!state.follow_due());
+}
+
+#[test]
+fn agents_hidden_workspace_changes_do_not_raise_monitors() {
+    let grant = tessera_mcp::policy::grants()
+        .find(|g| g.needs_workspaces && g.class == tessera_core::mcp::ToolClass::Mutate)
+        .unwrap();
+    let mut m = model("en", McpMode::Control, &[grant.name, "list_windows"]);
+    m.general.workspace_assignments_unsupported = Some("Unavailable".into());
+    let state = state_of(m);
+    let selected = state
+        .tree()
+        .nodes()
+        .find(|n| n.id.key("row") == Some("places") && n.id.key("level") == Some("change"))
+        .unwrap();
+    assert_eq!(selected.state, NodeState::Checked(false));
+}
+
+#[test]
+fn agents_failed_raise_keeps_the_effective_summary() {
+    let mut state = state_of(model("en", McpMode::ReadOnly, &[]));
+    let row = agents::page_id(&content())
+        .keyed("group", "ui-mcp-tools-title")
+        .child("card")
+        .keyed("row", "windows");
+    let change = row.child("level").keyed("level", "change");
+    let effects = state.handle_event(&change, Edit::Press).unwrap();
+    let asked = effects
+        .iter()
+        .find_map(|e| {
+            if let PageEffect::Submit(c) = e {
+                Some(c)
+            } else {
+                None
+            }
+        })
+        .unwrap();
+    state.change_answered(
+        asked,
+        &Err(ChangeFailure::NotSaved {
+            message: "full".into(),
+            detail: "full".into(),
+        }),
+    );
+    assert_eq!(
+        state.tree().get(&change).unwrap().state,
+        NodeState::Checked(false)
+    );
+    let result = state
+        .tree()
+        .nodes()
+        .find(|n| n.id.name() == Some("result") && n.id.key("group") == Some("ui-mcp-tools-title"))
+        .unwrap();
+    assert!(
+        result
+            .text
+            .as_ref()
+            .unwrap()
+            .resolve(&Localizer::with_locale("en"))
+            .contains("Agents can view")
+    );
+}

@@ -224,6 +224,14 @@ pub fn fake_page(
                         .with_live(Live::Polite)
                 }),
         );
+    let panel = if model.general.agent_revision > 0 {
+        panel.with_children((0..60).map(|i| {
+            TreeNode::new(id.keyed("event", i.to_string()), NodeKind::Note)
+                .with_text(TextRef::verbatim(format!("Event {i}")))
+        }))
+    } else {
+        panel
+    };
     headed(
         TreeNode::new(id, NodeKind::Group).with_child(panel),
         FAKE_SECTION,

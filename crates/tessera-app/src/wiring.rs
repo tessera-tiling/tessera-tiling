@@ -239,7 +239,18 @@ impl App {
         &mut self,
         activity: tessera_core::mcp::activity::AgentActivity,
     ) -> bool {
-        if self.mcp.activity == activity {
+        // Connected peers have no visible timestamp. Publish their last request on departure.
+        let prior = &self.mcp.activity;
+        if prior.joins == activity.joins
+            && prior.latest == activity.latest
+            && prior.actions == activity.actions
+            && prior.agents.len() == activity.agents.len()
+            && prior
+                .agents
+                .iter()
+                .zip(&activity.agents)
+                .all(|(a, b)| a == b || (a.connected && b.connected && a.name == b.name))
+        {
             return false;
         }
         self.mcp.revision = self.mcp.revision.wrapping_add(1);
@@ -571,7 +582,17 @@ mod tests {
         assert!(!app.set_agent_activity(view.clone()));
         view.joins = 1;
         assert!(app.set_agent_activity(view.clone()));
-        assert!(!app.set_agent_activity(view));
+        assert!(!app.set_agent_activity(view.clone()));
+        view.agents.push(tessera_core::mcp::activity::Agent {
+            name: "A".into(),
+            connected: true,
+            seen: std::time::Instant::now(),
+        });
+        assert!(app.set_agent_activity(view.clone()));
+        view.agents[0].seen += std::time::Duration::from_secs(1);
+        assert!(!app.set_agent_activity(view.clone()));
+        view.agents[0].connected = false;
+        assert!(app.set_agent_activity(view));
         let revision = app.mcp.revision;
         app.set_agent_undo(app.mcp.undo);
         assert_eq!(app.mcp.revision, revision);
