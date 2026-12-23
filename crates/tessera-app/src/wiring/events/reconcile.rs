@@ -548,7 +548,13 @@ impl App {
             // orders wait for the next observed tick.
             return self.run_effects().map_err(EffectFailure::into_app_error);
         }
-        let arranged = if let Some(cause) = self.frames.take_owed() {
+        // A backend that reads the button can hold a window that is gone; a resize clears the
+        // origin, so its neighbours follow the pointer.
+        let moving = self.drag_origin.as_ref().is_some_and(|origin| {
+            self.state.window(origin.window).is_some()
+                && self.backend.held_windows().contains(&origin.window)
+        });
+        let arranged = if let Some(cause) = self.frames.take_owed_after_drop(moving, now) {
             // A failed flush leaves the relayout unpaid.
             let paid = self.retile_all_at(cause, now);
             if paid.is_err() {
