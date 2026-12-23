@@ -466,3 +466,18 @@ fn sheet_focus_is_scoped_to_the_open_tree() {
     }
     assert_eq!(focus_in_tree(&sheet, Some(&root.child("undo"))), None);
 }
+
+#[test]
+fn checked_levels_and_cards_remain_exclusive_choices() {
+    let root = NodeId::root(Surface::Preferences);
+    for kind in [NodeKind::Chip, NodeKind::Radio] {
+        let choice = TreeNode::new(root.child("choice"), kind)
+            .with_state(NodeState::Checked(true));
+        for _ in 0..2 {
+            assert_eq!(exclusive_choice(&choice, true), Some(true));
+        }
+    }
+    let ordinary = TreeNode::new(root.child("filter"), NodeKind::Chip)
+        .with_state(NodeState::Checked(true));
+    assert_eq!(exclusive_choice(&ordinary, false), None);
+}
