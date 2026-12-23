@@ -905,3 +905,47 @@ fn restoring_the_old_setting_leaves_no_save_to_retry() {
     saved(&mut notices, &tiling(true));
     assert_eq!(notices.on_event(&action(), Edit::Press), None);
 }
+
+#[test]
+fn a_background_save_clears_all_in_force_failures_without_another_edit() {
+    use tessera_ui::preferences::PreferencesModel;
+
+    for changes in [vec![hud()], vec![hud(), panes()]] {
+        let mut notices = state();
+        let mut blocked = PreferencesModel::new(&Localizer::with_locale("en"));
+        blocked.debug.last_write_failure = Some("disk full".into());
+        for change in changes {
+            fail(&mut notices, &change, not_saved("disk full"));
+        }
+        notices.follow(&blocked, &blocked);
+        assert!(notices.band().is_some());
+
+        let mut written = blocked.clone();
+        written.debug.last_write_failure = None;
+        notices.follow(&blocked, &written);
+        assert!(notices.band().is_none());
+        assert_eq!(notices.on_event(&action(), Edit::Press), None);
+    }
+}
+
+#[test]
+fn a_background_save_leaves_a_refused_control_and_its_retry() {
+    use tessera_ui::preferences::PreferencesModel;
+
+    let mut notices = state();
+    fail(
+        &mut notices,
+        &panes(),
+        ChangeFailure::Rejected("Too many.".into()),
+    );
+    fail(&mut notices, &hud(), not_saved("disk full"));
+    let written = PreferencesModel::new(&Localizer::with_locale("en"));
+    let mut blocked = written.clone();
+    blocked.debug.last_write_failure = Some("disk full".into());
+    notices.follow(&blocked, &written);
+    assert_eq!(band_lines(&notices), ["ui-preference-pending"]);
+    assert_eq!(
+        notices.on_event(&action(), Edit::Press),
+        Some(NoticesRequest::Resend(vec![panes()]))
+    );
+}
