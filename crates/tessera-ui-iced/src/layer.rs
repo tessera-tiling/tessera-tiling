@@ -186,7 +186,7 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
         match queued {
             Queued::Guide(panel) => {
                 if let Some((panel, area)) = panel.map(|placed| *placed) {
-                    let canvas = crate::shell::guide::guide_tree(&panel);
+                    let canvas = panel.scene(&[]);
                     let tree = crate::a11y::guide(
                         &panel.title,
                         &canvas,

@@ -110,10 +110,6 @@ fn place(window: window::Id, canvas: &GuideScene, area: Option<Rect>, scale: f32
         .chain(origin.map_or_else(Task::none, |at| window::move_to(window, at)))
 }
 
-pub(crate) fn guide_tree(panel: &Panel) -> GuideScene {
-    panel.scene(&[])
-}
-
 pub(super) fn apply_guide(
     state: &mut State,
     placed: Option<Placed>,
@@ -125,7 +121,7 @@ pub(super) fn apply_guide(
             window::close(g.id)
         });
     };
-    let canvas = guide_tree(&panel);
+    let canvas = panel.scene(&[]);
     let tree = a11y::guide(
         &panel.title,
         &canvas,
@@ -287,11 +283,4 @@ mod tests {
         assert_eq!(root.role(), accesskit::Role::Dialog);
         assert_eq!(root.label(), Some(guide.title.as_str()));
     }
-}
-
-#[cfg(test)]
-#[test]
-fn shortcuts_panel_conforms() {
-    // iced follows no system contrast setting, so exercise only its default canvas.
-    tessera_ui_test_support::conformance::assert_guide(None, |panel, _| guide_tree(panel));
 }

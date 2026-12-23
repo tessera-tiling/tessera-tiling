@@ -20,7 +20,7 @@
 
 pub mod hud;
 mod panel;
-pub use panel::guide_tree;
+
 pub mod peers;
 pub mod platform;
 pub mod preferences;

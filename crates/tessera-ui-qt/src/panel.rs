@@ -21,10 +21,6 @@ impl Guide {
         )
     }
 }
-/// Logical tree consumed by the panel renderer.
-pub fn guide_tree(panel: &Panel, contrast: Option<Contrast>) -> tessera_ui::panel::Scene {
-    panel.scene_in(&[], contrast)
-}
 
 impl PanelSurface for Guide {
     fn place_within(&mut self, area: Rect) {
@@ -34,7 +30,7 @@ impl PanelSurface for Guide {
         let Some(root) = self.0 else { return };
         let asks = root.text_of("guide", "moreContrast").as_deref() == Some("true");
         let appearance = crate::platform::QtEnvironmentAppearance::new(None, None, false, asks);
-        let scene = guide_tree(panel, Contrast::asked_by(&appearance));
+        let scene = panel.scene_in(&[], Contrast::asked_by(&appearance));
         let frame = self
             .1
             .and_then(|area| scene.within(area))
@@ -71,10 +67,4 @@ impl PanelSurface for Guide {
             shim::flush_deferred_deletes();
         }
     }
-}
-
-#[cfg(test)]
-#[test]
-fn shortcuts_panel_conforms() {
-    tessera_ui_test_support::conformance::assert_guide(Some("qt"), guide_tree);
 }

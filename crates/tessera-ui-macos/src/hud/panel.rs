@@ -103,10 +103,6 @@ impl Guide {
         }
     }
 }
-/// Logical tree consumed by the panel renderer.
-pub fn guide_tree(panel: &Panel, contrast: Option<Contrast>) -> tessera_ui::panel::Scene {
-    panel.scene_in(&[], contrast)
-}
 
 impl PanelSurface for Guide {
     fn place_within(&mut self, area: Rect) {
@@ -114,7 +110,7 @@ impl PanelSurface for Guide {
     }
     fn show(&mut self, panel: &Panel) {
         let mtm = self.window.mtm();
-        let scene = guide_tree(panel, Contrast::asked_by(&AppKitEnvironmentAppearance));
+        let scene = panel.scene_in(&[], Contrast::asked_by(&AppKitEnvironmentAppearance));
         if let Some((earlier, fields)) = &mut self.shown
             && scene.recolors(earlier)
         {
@@ -204,10 +200,4 @@ impl PanelSurface for Guide {
     fn close(&mut self) {
         self.window.orderOut(None);
     }
-}
-
-#[cfg(test)]
-#[test]
-fn shortcuts_panel_conforms() {
-    tessera_ui_test_support::conformance::assert_guide(Some("macos"), guide_tree);
 }

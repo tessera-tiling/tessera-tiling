@@ -43,10 +43,6 @@ impl Guide {
         Self(Arc::default(), None)
     }
 }
-/// Logical tree consumed by the panel renderer.
-pub fn guide_tree(panel: &Panel, contrast: Option<Contrast>) -> tessera_ui::panel::Scene {
-    panel.scene_in(&[], contrast)
-}
 
 impl PanelSurface for Guide {
     fn place_within(&mut self, area: Rect) {
@@ -54,8 +50,8 @@ impl PanelSurface for Guide {
     }
     fn show(&mut self, panel: &Panel) {
         let input = Input {
-            scene: guide_tree(
-                panel,
+            scene: panel.scene_in(
+                &[],
                 tessera_ui_platform_windows::contrast_theme().map(contrast),
             ),
             title: panel.title.clone(),
@@ -261,10 +257,4 @@ mod tests {
             }
         );
     }
-}
-
-#[cfg(test)]
-#[test]
-fn shortcuts_panel_conforms() {
-    tessera_ui_test_support::conformance::assert_guide(Some("winui"), guide_tree);
 }

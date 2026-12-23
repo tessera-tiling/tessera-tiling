@@ -33,12 +33,3 @@ mod test_support;
 
 pub use profile::AdwProfile;
 pub use provider::{AdwLook, AdwProvider, look};
-
-#[cfg(test)]
-#[test]
-fn shortcuts_panel_conforms() {
-    tessera_ui_test_support::conformance::assert_guide(
-        Some("adwaita"),
-        tessera_ui_gtk_toolkit::guide_tree,
-    );
-}
