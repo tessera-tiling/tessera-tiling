@@ -24,8 +24,6 @@ use super::window_sessions_pane::WindowSessionChange;
 pub enum WindowSessionsEffect {
     /// Bring the peers to the rebuilt tree.
     Realize,
-    /// Show this section.
-
     /// Send this change through the window's `OnChange`; its answer comes back through
     /// [`WindowSessionsPageState::change_answered`].
     Change(PreferencesChange),

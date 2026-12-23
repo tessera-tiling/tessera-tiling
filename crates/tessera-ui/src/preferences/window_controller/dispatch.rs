@@ -192,6 +192,7 @@ impl WindowController {
             }
             WindowInput::ModelChanged => {
                 self.follow_session();
+                let required = self.shell.shown().descriptor().requires;
                 if self.open && self.resolve_current() {
                     if !self.questions.is_empty() {
                         self.questions.clear();
@@ -200,9 +201,15 @@ impl WindowController {
                     }
                     self.dismiss_dialog();
                     self.show_resolved(host);
-                    host.apply(WindowCommand::Announce(TextRef::new(
-                        tessera_i18n::ids::UI_PRO_ENDED,
-                    )));
+                    if self
+                        .seen
+                        .as_ref()
+                        .is_some_and(|model| !model.features.shows(required))
+                    {
+                        host.apply(WindowCommand::Announce(TextRef::new(
+                            tessera_i18n::ids::UI_PRO_ENDED,
+                        )));
+                    }
                     host.apply(WindowCommand::Render);
                 } else if self.open {
                     for page in &mut self.left {

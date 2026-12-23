@@ -114,7 +114,7 @@ fn group(id: NodeId, gap: Spacing) -> TreeNode {
     })
 }
 
-/// Why a control is off: the session has no Pro licence.
+/// The active profile and any pending change.
 fn status(page: &NodeId, profiles: &ProfilesPaneModel) -> TreeNode {
     let row = status_row(page);
     let copy = row.child("copy");

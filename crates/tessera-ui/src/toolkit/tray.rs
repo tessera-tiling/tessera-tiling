@@ -199,14 +199,13 @@ fn help_menu(menu: &NodeId) -> TreeNode {
         ))
 }
 
-/// The tree of the status menu `model` describes, in the order the menu has always had: the
 /// Parent of all tray entries.
 #[must_use]
 pub fn tray_menu_id() -> NodeId {
     NodeId::root(Surface::Tray).child("menu")
 }
 
-/// state, what organizes windows, then what opens a window, then the way out.
+/// The status menu lists state, organization controls, windows and exit in that order.
 pub fn tray_menu(model: &TrayMenuModel) -> Tree {
     let id = tray_menu_id();
     // Organizing off unchecks "Arrange windows" and leaves nothing to reorganize; the other

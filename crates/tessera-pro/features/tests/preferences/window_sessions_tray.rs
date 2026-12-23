@@ -25,6 +25,17 @@ use tessera_ui::tray::TrayAction;
 use tessera_ui_test_support::assert_eq;
 
 #[test]
+fn no_saved_session_leaves_the_submenu_entry_inert() {
+    let (dir, app, _) = session_with_gimp_missing("");
+    std::fs::remove_file(dir.path().join("sessions/work.json")).unwrap();
+    let model = tessera_app::wiring::tray_model(&app);
+    let entry = &model.entries[0];
+    assert!(entry.id.to_string().ends_with("/restore-session"));
+    assert!(entry.children.is_empty());
+    assert!(!entry.enabled);
+}
+
+#[test]
 fn tray_sessions_follow_the_grant_without_deleting_saved_data() {
     use tessera_app::wiring::tray_model;
     let (_dir, mut app, _) = session_with_gimp_missing("");

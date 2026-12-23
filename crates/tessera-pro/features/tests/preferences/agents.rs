@@ -161,9 +161,6 @@ fn the_mode_and_the_scope_follow_the_switch_and_the_strip_says_what_it_does() {
     }
 }
 
-/// Without Pro the switch shows what the user allowed: a stored "on" can be withdrawn, a
-/// stored "off" cannot be turned on and says why.
-
 /// The MCP switch of the page and whether it shows on.
 fn mcp_switch(tree: &Tree) -> (NodeId, bool) {
     tree.nodes()

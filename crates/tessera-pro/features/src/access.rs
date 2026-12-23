@@ -177,7 +177,7 @@ impl FeatureAccess {
         serde::Deserialize::deserialize(state).unwrap_or_else(|_| Self::unknown_platform())
     }
 
-    /// The access of `feature`.
+    /// The features available to this session.
     pub fn granted(&self) -> tessera_ui::extension::FeatureSet {
         ProFeature::ALL
             .iter()
@@ -187,6 +187,7 @@ impl FeatureAccess {
             .collect()
     }
 
+    /// The access of `feature`.
     pub fn access(&self, feature: ProFeature) -> Access {
         match self.offer {
             ProOffer::UnknownPlatform => Access::Unsupported,
