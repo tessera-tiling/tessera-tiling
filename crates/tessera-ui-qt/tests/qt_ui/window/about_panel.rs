@@ -65,6 +65,16 @@ fn open_sized(width: u32, edit: impl FnOnce(&mut PreferencesModel) + 'static) ->
     let (root, snapshot, state) = (window.root, window.held, window.state);
     bridge::announce(bridge::Announcement::Refresh);
     support::settle();
+    // The page moves once more when its last cards have their size.
+    let mut last = None;
+    for _ in 0..20 {
+        let now = root.item_rect("diag-help-title");
+        if now.is_some() && now == last {
+            break;
+        }
+        last = now;
+        support::settle();
+    }
     Panel {
         root,
         snapshot,

@@ -122,7 +122,7 @@ Item {
 
     objectName: kind === "row" || kind === "status" ? "settings-item-" + anchor : (kind === "spacing" ? "settings-item-spacing" : "")
     Layout.fillWidth: true
-    implicitHeight: kind === "heading" ? (chosen ? Translation.values.measureGroupTitleBand : 0) : (slotLoader.item ? slotLoader.item.implicitHeight : 0)
+    implicitHeight: kind === "heading" ? (chosen ? Math.ceil(Ui.groupTitleLine + Translation.spacingTitleBelow) : 0) : (slotLoader.item ? slotLoader.item.implicitHeight : 0)
     visible: chosen !== null
 
     // Escape on a control: sent to the page with no node. The page drops its latest draft; an
