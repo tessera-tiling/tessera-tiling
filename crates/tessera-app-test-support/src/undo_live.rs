@@ -94,6 +94,18 @@ fn saved_gap(file: &Path) -> Option<u32> {
         .ok()
 }
 
+/// Whether no window lies on another, as tiled windows do not. The frame that Windows reports is
+/// some pixels wider than the window the user sees.
+fn apart(frames: &[Rect]) -> bool {
+    const BORDER: u32 = 16;
+    frames.iter().enumerate().all(|(at, one)| {
+        frames[at + 1..].iter().all(|other| {
+            one.intersection(*other)
+                .is_none_or(|shared| shared.width() <= BORDER || shared.height() <= BORDER)
+        })
+    })
+}
+
 impl<P: GapPage, F: Fn() -> Option<Vec<Rect>>> Scenario<P, F> {
     fn enter(&mut self, step: Step) {
         self.step = step;
@@ -122,7 +134,7 @@ impl<P: GapPage, F: Fn() -> Option<Vec<Rect>>> Scenario<P, F> {
         self.last = now;
         match self.step {
             Step::Tiled => {
-                if self.holds(GAP) && self.page.set_gap(WIDER) {
+                if self.holds(GAP) && apart(&self.last) && self.page.set_gap(WIDER) {
                     self.before = self.last.clone();
                     self.enter(Step::Changed);
                 }
@@ -370,7 +382,15 @@ pub fn x11_windows() -> Result<impl Fn() -> Option<Vec<Rect>> + 'static, String>
 
 #[cfg(test)]
 mod tests {
-    use super::saved_gap;
+    use super::{Rect, apart, saved_gap};
+
+    #[test]
+    fn tiled_windows_do_not_lie_on_each_other() {
+        let at = |x, y| Rect::new(x, y, 320, 268).unwrap();
+        assert!(!apart(&[at(800, 379), at(840, 400)]));
+        assert!(apart(&[at(0, 0), at(306, 0)]));
+        assert!(apart(&[at(0, 0), at(328, 0)]));
+    }
 
     #[test]
     fn the_saved_gap_is_the_one_of_the_file() {

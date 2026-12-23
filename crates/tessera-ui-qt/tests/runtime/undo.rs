@@ -4,6 +4,7 @@
 
 use std::rc::Rc;
 
+use tessera_app_test_support::harness::kwin_live::reload_kwin_script;
 use tessera_app_test_support::undo_live::{
     Desk, GapPage, undo_moves_the_windows_back, x11_windows,
 };
@@ -58,6 +59,7 @@ impl GapPage for QtPage {
 
 crate::support::qt_tests! {
     fn kde_undo_of_the_gap_moves_the_windows_back() {
+        reload_kwin_script();
         let frames = x11_windows().expect("two XWayland windows");
         let runtime = Rc::new(
             QtRuntime::new("en", SchemeChoice::System)
