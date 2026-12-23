@@ -20,7 +20,7 @@ use tessera_ui::toolkit::event::EventSink;
 use tessera_ui::toolkit::factory::ResolvedNode;
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::layout::{
-    Anchor, Axis, SharedExtent, SizeRule, TranslationTable, shared_peers,
+    Anchor, Axis, SharedExtent, SizeRule, TranslationTable, child_form, shared_peers,
 };
 use tessera_ui::toolkit::names::Measure;
 use tessera_ui::toolkit::profile::{Profile, RoleSite};
@@ -146,7 +146,8 @@ impl AppKitFactory {
         for (id, peers) in shared_peers(tree, false) {
             // Each group is made once, from its first part.
             if peers.first().is_none_or(|first| {
-                first.id != id || first.layout.shared_extent != Some(SharedExtent::Height)
+                first.id != id
+                    || child_form(&first.layout, false).shared_extent != Some(SharedExtent::Height)
             }) {
                 continue;
             }
