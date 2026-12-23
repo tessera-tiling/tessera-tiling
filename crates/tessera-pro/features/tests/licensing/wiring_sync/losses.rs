@@ -967,19 +967,12 @@ fn a_change_whose_save_failed_stays(
                 "not as root"
             );
         }
-        let not_saved = laptop
-            .app
-            .localizer()
-            .text(tessera_i18n::ids::ERROR_APP_CONFIG_SAVE_OPEN);
         let mut notices = 0;
         for input in [Input::Command(change.clone()), Input::Tick, Input::Tick] {
             let handled = laptop.app.handle(input);
             handled.result.unwrap();
-            notices += handled
-                .feedback
-                .iter()
-                .filter(|n| n.text == not_saved)
-                .count();
+            // Its text depends on the kind of the change, and tessera-app checks it.
+            notices += handled.feedback.iter().filter(|n| n.unasked).count();
             laptop.clock.advance(Duration::from_secs(60));
         }
         assert_eq!(notices, usize::from(fails));
