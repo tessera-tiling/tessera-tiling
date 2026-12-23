@@ -49,17 +49,16 @@ def click(node):
 
 
 def toggle_box(window, node):
-    """Press the box once. The caller reads its state again and repeats."""
+    """Do one step to press the box. The caller reads its state again and repeats."""
     actions = node.get_action_iface()
     if actions and actions.get_n_actions():
         click(node)
         return
-    # GTK offers no action on a check box: press it with the space key, as a person does.
-    states = node.get_state_set()
-    if not states.contains(Atspi.StateType.FOCUSED):
-        assert node.get_component_iface().grab_focus(), node.get_name()
-    elif window.get_state_set().contains(Atspi.StateType.ACTIVE):
-        assert Atspi.generate_keyboard_event(0x20, "", Atspi.KeySynthType.SYM)
+    # GTK 4 gives a check box no action and refuses grab_focus: use Tab and Space, as a person does.
+    if window.get_state_set().contains(Atspi.StateType.ACTIVE):
+        focused = node.get_state_set().contains(Atspi.StateType.FOCUSED)
+        key = 0x20 if focused else 0xff09
+        assert Atspi.generate_keyboard_event(key, "", Atspi.KeySynthType.SYM)
 
 
 def belongs_to_controller(candidate):
