@@ -355,7 +355,7 @@ impl SavedSession {
 
 /// Whether a saved session holds `window`, and so whether a restore may take it for an entry: not
 /// one of Tessera itself, not transient, and with an application identity.
-pub pub fn capturable(window: &Window) -> bool {
+pub fn capturable(window: &Window) -> bool {
     !window.observed.own_process.is_known_true()
         && !window.is_transient()
         && !window.observed.identity.class.is_empty()
