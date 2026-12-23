@@ -38,11 +38,17 @@ impl Recovery {
     /// Gives `window` what an earlier run knew of it: the choice of the user, and the frame it had
     /// before that run arranged it. The answer is its size before that run tiled it.
     pub(super) fn claim(&mut self, window: &mut Window) -> Option<(u32, u32)> {
-        let i = matching_frame(
-            &window.observed.identity.class,
-            window.observed.frame?,
-            self.waiting.iter().map(|e| (e.class.as_str(), e.last)),
-        )?;
+        let class = &window.observed.identity.class;
+        let frame = window.observed.frame?;
+        // During a swap, another window's old frame can be this window's destination.
+        let find = |place: fn(&Entry) -> Rect| {
+            matching_frame(
+                class,
+                frame,
+                self.waiting.iter().map(|e| (e.class.as_str(), place(e))),
+            )
+        };
+        let i = find(|e| e.last).or_else(|| find(|e| e.before_order.unwrap_or(e.last)))?;
         let entry = self.waiting.remove(i);
         if let Some(floating) = entry.user_float {
             window.model.set_user_float(floating);
@@ -55,13 +61,13 @@ impl Recovery {
         self.write(state, now, force, &HashMap::new());
     }
 
-    /// `left` is where a window stands, or goes, when that is newer than the last observation.
+    /// `left` pairs the preferred frame with the observation before a pending move.
     fn write(
         &mut self,
         state: &Session,
         now: Instant,
         force: bool,
-        left: &HashMap<WindowId, Rect>,
+        left: &HashMap<WindowId, (Rect, Option<Rect>)>,
     ) {
         let Some(path) = &self.path else { return };
         // A window on another Space may first appear hours after launch.
@@ -82,9 +88,14 @@ impl Recovery {
                 if class.is_empty() {
                     return None;
                 }
+                let (last, before_order) = match left.get(&w.id()) {
+                    Some(&frames) => frames,
+                    None => (w.observed.frame?, None),
+                };
                 Some(Entry {
                     first: w.model.initial?,
-                    last: left.get(&w.id()).copied().or(w.observed.frame)?,
+                    last,
+                    before_order,
                     class: class.to_string(),
                     user_float: w.model.user_float(),
                     own_size: state.frozen_natural_size(w.id()),
@@ -131,7 +142,7 @@ impl Recovery {
 impl App {
     /// Writes the record for a run that follows at once and finds the windows by their frames. The
     /// windows are read once more, because the last moves may not have been observed yet. Nothing
-    /// is waited for: a window that has not moved yet is recorded where it was sent.
+    /// is waited for: a window that has not moved yet is recorded both where it stands and where it was sent.
     pub(super) fn record_for_relaunch(&mut self) {
         let now = self.clock.now();
         let snapshot = self.backend.snapshot().ok();
@@ -156,8 +167,12 @@ impl App {
                     .as_ref()
                     .and_then(|snapshot| snapshot.window(id))
                     .map(|info| info.frame);
-                let moved = shown.filter(|frame| window.observed.frame != Some(*frame));
-                Some((id, moved.or(sent.get(&id).copied()).or(shown)?))
+                let observed = window.observed.frame;
+                if let Some(moved) = shown.filter(|frame| observed != Some(*frame)) {
+                    return Some((id, (moved, None)));
+                }
+                let target = *sent.get(&id)?;
+                Some((id, (target, observed.filter(|&old| old != target))))
             })
             .collect();
         self.recovery.write(&self.state, now, true, &left);
@@ -336,6 +351,7 @@ mod tests {
         Entry {
             class: "Editor".into(),
             last: frame,
+            before_order: None,
             first: tessera_core::observed::InitialFrame {
                 frame,
                 extents: None,
