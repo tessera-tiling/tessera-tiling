@@ -230,6 +230,44 @@ fn ui_color(kind: windows::UI::ViewManagement::UIColorType) -> Option<[u8; 3]> {
     Some([color.R, color.G, color.B])
 }
 
+/// The colours of the contrast theme that is on; `None` while none is, and off Windows.
+#[must_use]
+pub fn contrast_theme() -> Option<tessera_ui_tables::windows::ContrastTheme> {
+    #[cfg(windows)]
+    if query_system_high_contrast() {
+        use windows::Win32::Graphics::Gdi::{
+            COLOR_GRAYTEXT, COLOR_HIGHLIGHT, COLOR_HIGHLIGHTTEXT, COLOR_WINDOW, COLOR_WINDOWTEXT,
+            GetSysColor,
+        };
+        // SAFETY: `GetSysColor` takes an index and gives a value; it touches no memory of ours.
+        let color = |index| unsafe { GetSysColor(index) };
+        return Some(tessera_ui_tables::windows::ContrastTheme {
+            window: color(COLOR_WINDOW),
+            window_text: color(COLOR_WINDOWTEXT),
+            highlight: color(COLOR_HIGHLIGHT),
+            highlight_text: color(COLOR_HIGHLIGHTTEXT),
+            gray_text: color(COLOR_GRAYTEXT),
+        });
+    }
+    None
+}
+
+thread_local! {
+    /// The wake of the source this thread follows, for the window procedure of its runtime.
+    static FOLLOWER: std::cell::RefCell<Option<tessera_ui::WakeTrigger>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Windows told the runtime window that the system colours changed: who follows the appearance
+/// reads them again, after the message.
+pub(crate) fn system_colors_changed() {
+    FOLLOWER.with_borrow(|follower| {
+        if let Some(trigger) = follower {
+            trigger.trigger();
+        }
+    });
+}
+
 /// Where the UI-thread wake finds the core's change callback.
 type ChangedSlot = std::rc::Rc<std::cell::RefCell<Option<std::rc::Rc<dyn Fn()>>>>;
 
@@ -290,6 +328,7 @@ impl tessera_ui::system_appearance::SystemAppearanceSource for WindowsSystemAppe
         changed: std::rc::Rc<dyn Fn()>,
     ) -> tessera_ui::system_appearance::AppearanceWatch {
         *self.changed.borrow_mut() = Some(changed);
+        FOLLOWER.set(Some(self.trigger.clone()));
         #[cfg(windows)]
         {
             let trigger = self.trigger.clone();

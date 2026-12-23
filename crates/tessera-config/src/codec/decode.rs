@@ -5,7 +5,6 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use serde::Serialize;
-use tessera_core::layout::LayoutId;
 use tessera_core::rules::WindowRule;
 use tessera_settings::FloatingBundle;
 
@@ -174,13 +173,14 @@ pub(crate) fn apply_layouts(
     let mut layouts = Vec::with_capacity(keys.len());
     let mut unknown = Vec::new();
 
-    let mut retired = false;
-
     for key in keys {
         match stored_layout(&key) {
             Some(layout) => {
-                retired |= LayoutId::from_key(&key) != Some(layout);
-                layouts.push(layout);
+                // The cycle holds each layout once. A file can name one twice: by hand, or by a
+                // retired key of a layout it already lists. The first occurrence keeps its place.
+                if !layouts.contains(&layout) {
+                    layouts.push(layout);
+                }
             }
             None => {
                 diagnostics.push(ConfigDiagnostic::new(
@@ -191,17 +191,6 @@ pub(crate) fn apply_layouts(
                 unknown.push(key);
             }
         }
-    }
-
-    if retired {
-        // A retired key reads as a layout the cycle may already list; the
-        // first occurrence keeps its place.
-        let mut seen = Vec::with_capacity(layouts.len());
-        layouts.retain(|layout| {
-            let first = !seen.contains(layout);
-            seen.push(*layout);
-            first
-        });
     }
 
     config.layouts = layouts;

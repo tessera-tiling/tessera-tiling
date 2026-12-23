@@ -276,3 +276,47 @@ async fn a_mutation_stopped_for_lack_of_pro_is_rejected_with_the_reason() {
         json!({"outcome": "rejected", "code": "unavailable", "detail": "Pro ended"}),
     );
 }
+
+#[tokio::test]
+async fn unsupported_answer_matches_the_published_schema() {
+    use tessera_control::{Response, StateView};
+    use tessera_core::mcp::Outcome;
+    let port = FakePort::replying(Response::Mutation(
+        Outcome::Unsupported {
+            facet: "window_sticky".into(),
+        },
+        StateView::new(&tessera_core::Session::default()),
+    ));
+    let mut wire = start(TesseraServer::new(port, Policy::control()));
+    wire.handshake().await;
+    let reply = wire
+        .call(
+            1,
+            "tools/call",
+            json!({"name":"set_window_sticky","arguments":{"window":1,"sticky":true}}),
+        )
+        .await;
+    let body = &reply["result"]["structuredContent"];
+    assert_eq!(body["facet"], "window_sticky");
+    assert_eq!(
+        body["detail"],
+        "This system does not let Tessera show a window on every workspace."
+    );
+    let schema = (tool("set_window_sticky").unwrap().output_schema)();
+    let variant = schema["oneOf"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|v| v["properties"]["outcome"]["const"] == "unsupported")
+        .unwrap();
+    let keys = |value: &Value| {
+        value
+            .as_object()
+            .unwrap()
+            .keys()
+            .cloned()
+            .collect::<BTreeSet<_>>()
+    };
+    assert_eq!(keys(body), keys(&variant["properties"]));
+    assert_eq!(variant["properties"]["detail"]["type"], "string");
+}

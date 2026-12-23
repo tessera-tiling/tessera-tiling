@@ -15,17 +15,22 @@ pub(super) fn on_wayland() -> bool {
 /// or colour of its own.
 pub fn load(url: &str, drawn: &DrawnValues) -> Option<Root> {
     let root = shim::load(url)?;
-    for (property, value) in card_numbers(drawn) {
-        set_card_number(root, property, value);
-    }
+    dress(root, drawn);
     // Whether the window stays above the others is the core's value for the HUD surface.
     let above =
         tessera_ui::toolkit::id::Surface::Hud.stacking() == tessera_ui::stacking::Stacking::Above;
     root.set_text(OBJECT_NAME, "above", &above.to_string());
+    Some(root)
+}
+
+/// Gives the card of `root` the measures and colours of `drawn`.
+pub(super) fn dress(root: Root, drawn: &DrawnValues) {
+    for (property, value) in card_numbers(drawn) {
+        set_card_number(root, property, value);
+    }
     for (property, color) in card_colors(drawn) {
         root.set_text(CARD_OBJECT_NAME, property, &qml_color(color));
     }
-    Some(root)
 }
 
 /// Loads the window the session needs: the layer-shell overlay on Wayland, else (or when the

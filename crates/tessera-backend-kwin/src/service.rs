@@ -169,12 +169,26 @@ impl KWinService {
         Self { shared }
     }
 
+    /// Encodes the answer to a session call; a quit waits for the refusal of one.
+    fn answer(&self, reply: &KWinReply) -> String {
+        let mut state = self.shared.state();
+        if state.leaving && matches!(reply, KWinReply::Refused { .. }) {
+            state.dismissed = true;
+            self.shared.heard.notify_all();
+        }
+        drop(state);
+        encode(reply)
+    }
+
     fn open_session(&self, peer: Option<String>, answer: OwnerAnswer, frame: &str) -> KWinReply {
         let Some(peer) = peer else {
             return refused(UNAUTHORIZED_PEER);
         };
         let authorization = self.shared.authorize(&answer, &peer);
         let mut state = self.shared.state();
+        if state.leaving {
+            return refused("quitting");
+        }
         // A live session belongs to its opener until it goes silent past the liveness window:
         let live = state.last_seen.is_none_or(|seen| {
             self.shared.clock.now().saturating_duration_since(seen) <= self.shared.timeouts.liveness
@@ -211,6 +225,7 @@ impl KWinService {
             // unproven; any other bus peer is refused without touching the status.
             if from_owner {
                 state.last_refused_hello = Some(HelloRefusal::Unverified(full_reason.clone()));
+                self.shared.wake();
             }
             return refused(full_reason);
         }
@@ -224,6 +239,7 @@ impl KWinService {
                 self.shared
                     .notify_hello_refusal(&peer, HelloRefusal::Incompatible(reason.clone()));
                 state.last_refused_hello = Some(HelloRefusal::Incompatible(reason.clone()));
+                self.shared.wake();
                 return refused(reason);
             }
         };
@@ -238,6 +254,7 @@ impl KWinService {
             self.shared
                 .notify_hello_refusal(&peer, HelloRefusal::Incompatible(detail.clone()));
             state.last_refused_hello = Some(HelloRefusal::Incompatible(detail.clone()));
+            self.shared.wake();
             return refused(format!("incompatible peer: {detail}"));
         }
         close_session(&mut state);
@@ -605,6 +622,11 @@ mod lifecycle_and_poison_tests {
                 }
             );
         });
+        shared.state().leaving = true;
+        assert!(matches!(
+            service.open_session(owner.clone(), answer(2), &hello),
+            KWinReply::Refused { .. }
+        ));
     }
 }
 
@@ -741,6 +763,10 @@ mod hello_sink_refusal_tests {
         let reply =
             service.open_session(Some(":1.kwin".to_owned()), owned_by(":1.kwin", 0), &frame);
         assert!(matches!(reply, KWinReply::Refused { .. }));
+        use rustix::event::{PollFd, PollFlags, Timespec, poll};
+        let fd = shared.wake_fd().unwrap();
+        let mut fds = [PollFd::new(&fd, PollFlags::IN)];
+        assert_eq!(poll(&mut fds, Some(&Timespec::default())).unwrap(), 1);
         let seen = seen.lock().unwrap_or_else(PoisonError::into_inner);
         assert!(
             matches!(

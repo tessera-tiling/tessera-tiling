@@ -534,9 +534,7 @@ mod integration_tests {
         };
         for result in [
             failure.clone(),
-            Ok(IntegrationOutcome::Installed {
-                enable_failure: Some("read only".into()),
-            }),
+            Ok(IntegrationOutcome::NotEnabled("read only".into())),
         ] {
             *state.borrow_mut() = IntegrationState::Installed;
             page.session_changed();

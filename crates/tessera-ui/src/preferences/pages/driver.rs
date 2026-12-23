@@ -159,9 +159,8 @@ pub trait PreferencesPage {
         Vec::new()
     }
 
-    /// The reader dropped the item at place `from` of the page's reorderable list onto place
-    /// `to`: an area rule on the Rules page, a cycle card on the Layouts page; any other page
-    /// ignores the drop. A refusal comes back as
+    /// Moves the item at place `from` to place `to`: an area rule on the Rules page, a layout of
+    /// the cycle on the Layouts page; any other page ignores it. A refusal comes back as
     /// [`PageEffect::ShowError`]; what the move says and where the focus goes are read through
     /// [`PreferencesPage::announcement`] and [`PreferencesPage::focus_return`].
     fn move_item(&mut self, _from: usize, _to: usize) -> Vec<PageEffect> {
@@ -174,8 +173,9 @@ pub trait PreferencesPage {
         None
     }
 
-    /// The cycle move a drop of the row `node` onto the row `onto` asks for, as `(from, to)`.
-    /// Only the Layouts page has one.
+    /// The move a drop of the row `node` onto the row `onto` asks for, as `(from, to)` for
+    /// [`PreferencesPage::move_item`]: the places of two layouts or of two area rules, never of
+    /// two rows.
     fn drop_onto(&self, _node: &NodeId, _onto: &NodeId) -> Option<(usize, usize)> {
         None
     }
@@ -229,7 +229,7 @@ pub trait PreferencesPage {
         Vec::new()
     }
 
-    /// The sheet the page keeps over itself (the rule editor), realized with the page under
+    /// The sheet the page keeps over itself, realized with the page under
     /// the window; `None` while it is closed.
     fn dialog(&self) -> Option<&Tree> {
         None
@@ -253,6 +253,15 @@ pub trait PreferencesPage {
     fn follows(&self) -> Follow {
         Follow::Nothing
     }
+}
+
+/// The window question takes precedence over the current page's sheet.
+/// Providers with separate layers can read the page layer on its own.
+pub fn active_sheet<'a>(
+    question: Option<&'a Tree>,
+    page: Option<&'a dyn PreferencesPage>,
+) -> Option<&'a Tree> {
+    question.or_else(|| page.and_then(PreferencesPage::dialog))
 }
 
 /// Runs the effects of a page against a session that answers inside

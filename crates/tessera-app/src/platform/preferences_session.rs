@@ -712,9 +712,7 @@ mod tests {
         fn apply(&self, confirmed: Confirmed) -> Result<IntegrationOutcome, IntegrationError> {
             self.next();
             Ok(match confirmed.action() {
-                IntegrationAction::Install => IntegrationOutcome::Installed {
-                    enable_failure: None,
-                },
+                IntegrationAction::Install => IntegrationOutcome::NextLogin,
                 IntegrationAction::Remove => IntegrationOutcome::Removed {
                     cleanup_failures: Vec::new(),
                 },

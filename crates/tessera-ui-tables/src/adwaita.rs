@@ -8,7 +8,7 @@
 //! at least 180 px). A name no libadwaita widget carries takes the value of the GNOME HIG the
 //! stylesheet follows.
 
-use super::gtk::{DARK_CLASS, GnomeHig};
+use super::gtk::{DARK_CLASS, GnomeHig, emphasis_colors};
 use tessera_ui::provider::Design;
 use tessera_ui::toolkit::component::{Level, Look};
 use tessera_ui::toolkit::design_values::DesignValues;
@@ -115,7 +115,7 @@ impl Libadwaita {
         let card = self.color(Color::Card);
         format!(
             "\
-window.tessera-adw {{ background-color: {window}; color: {text}; }}
+{emphasis}window.tessera-adw {{ background-color: {window}; color: {text}; }}
 window.tessera-adw .tessera-sidebar, window.tessera-adw headerbar.tessera-sidebar-header {{ background-color: {sidebar}; }}
 window.tessera-adw .tessera-sidebar {{ min-width: {sidebar_width}px; }}
 window.tessera-adw .tessera-sidebar .navigation-sidebar row {{ min-height: {nav_row_height}px; font-size: {nav_font_size}px; }}
@@ -140,6 +140,7 @@ window.tessera-adw row .title,
 window.tessera-adw label.tessera-form-title {{ font-size: {body_size}%; font-weight: {title_weight}; }}
 window.tessera-adw .tessera-banner > box > label:first-child {{ font-size: {body_size}%; }}
 ",
+            emphasis = emphasis_colors(),
             nav_font_size = drawn.nav_font_size,
             group_heading_font_size = drawn.group_heading_font_size,
             group_heading_line_height = drawn.group_heading_line_height,
@@ -158,12 +159,9 @@ window.tessera-adw .tessera-banner > box > label:first-child {{ font-size: {body
         match name {
             Color::WindowBackground => "@window_bg_color".to_owned(),
             Color::Text => "@window_fg_color".to_owned(),
-            Color::SecondaryText
-            | Color::Separator
-            | Color::Outline
-            | Color::Inset
-            | Color::Hover
-            | Color::DisabledText => {
+            Color::SecondaryText | Color::Separator => GnomeHig.color(name),
+            Color::Outline => "@tessera_outline".to_owned(),
+            Color::Inset | Color::Hover | Color::DisabledText => {
                 let percent = name.emphasis_percent().unwrap_or(100);
                 format!("alpha(@window_fg_color, 0.{percent:02})")
             }
@@ -276,7 +274,7 @@ impl Libadwaita {
             .replace("%SIDEBAR_INSET%", &px(Measure::SidebarInset))
             .replace("%NUMBER_WIDTH%", &px(Measure::NumberBoxWidth))
             .replace("%SLIDER_WIDTH%", &px(Measure::SliderWidth))
-            .replace("%BANNER_BAR%", &px(Measure::BannerBar));
+            .replace("%BANNER_BAR%", &px(Measure::HealthBar));
         for (name, value) in NATIVE_LENGTHS {
             css = css.replace(&format!("%{name}%"), value);
         }
@@ -382,14 +380,8 @@ mod tests {
                 "{role:?} must stay theme-bound without hex literals: {css}"
             );
         }
-        assert_eq!(
-            Libadwaita.color(Color::Outline),
-            "alpha(@window_fg_color, 0.12)"
-        );
-        assert_eq!(
-            Libadwaita.color(Color::Separator),
-            "alpha(@window_fg_color, 0.15)"
-        );
+        assert_eq!(Libadwaita.color(Color::Outline), "@tessera_outline");
+        assert_eq!(Libadwaita.color(Color::Separator), "@tessera_separator");
         assert_ne!(
             Libadwaita.color(Color::Outline),
             Libadwaita.color(Color::Separator)

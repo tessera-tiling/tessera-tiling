@@ -192,6 +192,7 @@ fn output_facts_live_every_output_reports_its_physical_size_or_why_not() {
     admit_live_peer();
     crate::platform::serve_integrations(&crate::ProcessLanguage::default())
         .expect("the session integrations");
+    crate::platform::wait_for_integrations();
     let session = crate::platform::backend_registry()
         .expect("a backend for this session")
         .select(None)
@@ -224,6 +225,7 @@ fn layout_suggestions_live_offers_row_for_a_portrait_output_and_applies_nothing(
     admit_live_peer();
     crate::platform::serve_integrations(&crate::ProcessLanguage::default())
         .expect("the session integrations");
+    crate::platform::wait_for_integrations();
     let registry = crate::platform::backend_registry().expect("a backend for this session");
     let (app, _) =
         crate::wiring::App::load_with_registry(dir.path().join("tessera.yml"), "en", &registry)

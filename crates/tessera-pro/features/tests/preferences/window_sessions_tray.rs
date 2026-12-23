@@ -4,7 +4,7 @@
 use std::rc::Rc;
 
 use tessera_app::Extensions;
-use tessera_app::wiring::{App, Input, StartupEnv, SystemClock, preferences_model};
+use tessera_app::wiring::{App, Input, StartupEnv, SystemClock, preferences_model, tray_model};
 use tessera_app_test_support::ISOLATED_FACTORY;
 use tessera_app_test_support::extension::FakeLicense;
 use tessera_app_test_support::launcher::FakeLauncher;
@@ -15,12 +15,13 @@ use tessera_core::saved_session::{
     AppKey, LaunchHandle, SavedSession, SessionEntry, SessionName, SlotPlacement,
 };
 use tessera_pro::access::{FeatureAccess, ProFeature};
-use tessera_pro::preferences::window_sessions::SECTION;
+use tessera_pro::preferences::window_sessions::{self, SECTION};
 use tessera_pro::preferences::window_sessions_pane::WindowSessionChange;
 use tessera_pro::preferences::window_sessions_tray::WindowSessionsTray;
 use tessera_ui::PreferencesChange;
 use tessera_ui::extension::{FeatureGate, contributed_change};
 use tessera_ui::toolkit::component::{TextRef, Tree, TreeNode};
+use tessera_ui::toolkit::id::{NodeId, Surface};
 use tessera_ui::toolkit::tray::tray_menu_with;
 use tessera_ui::tray::{TrayAction, TrayMenuModel};
 use tessera_ui_test_support::assert_eq;
@@ -154,6 +155,82 @@ fn session_with_gimp_missing(config: &str) -> (tempfile::TempDir, App, Rc<FakeLa
     )
     .expect("fake backend session");
     (dir, app, launcher)
+}
+
+/// Two session files can hold the same name: the user copied one. The menu lists both, each by the
+/// name of its file.
+#[test]
+fn the_menu_lists_a_copied_session_file_by_its_own_name() {
+    let (dir, app, _) = session_with_gimp_missing("");
+    let sessions = dir.path().join("sessions");
+    std::fs::copy(sessions.join("work.json"), sessions.join("copy.json")).unwrap();
+
+    let tree = menu(&tray_model(&app));
+
+    let listed: Vec<_> = restore_submenu(&tree)
+        .expect("the restore session submenu")
+        .children
+        .iter()
+        .map(|entry| entry.action.clone())
+        .collect();
+    assert_eq!(
+        listed,
+        ["copy", "work"].map(|name| Some(TrayAction::RestoreSession(name.into())))
+    );
+}
+
+/// A file manager names a copy "work (copy).json", which no session can be called. The page says so
+/// once, for all such files together, and lists the other sessions.
+#[test]
+fn the_page_names_the_session_files_it_cannot_list() {
+    let (dir, app, _) = session_with_gimp_missing("");
+    let sessions = dir.path().join("sessions");
+    let notes = |app: &App| -> Vec<String> {
+        let content = NodeId::root(Surface::Preferences).child("content");
+        let page = window_sessions::page(&content, &preferences_model(app), &Default::default());
+        Tree::new(page)
+            .expect("every id is used once")
+            .nodes()
+            .filter_map(|node| node.text.as_ref().map(|text| format!("{text:?}")))
+            .filter(|text| text.contains(".json"))
+            .collect()
+    };
+    assert_eq!(notes(&app), Vec::<String>::new());
+
+    for copy in ["work copy.json", "work (copy).json"] {
+        std::fs::copy(sessions.join("work.json"), sessions.join(copy)).unwrap();
+    }
+
+    let shown = notes(&app);
+    assert_eq!(shown.len(), 1, "{shown:?}");
+    assert!(
+        shown[0].contains("work (copy).json, work copy.json"),
+        "{shown:?}"
+    );
+    assert_eq!(
+        window_sessions::state(&preferences_model(&app))
+            .sessions
+            .len(),
+        1
+    );
+}
+
+/// A settings file edited by hand can name one layout twice; the menu lists it once.
+#[test]
+fn the_menu_lists_a_layout_named_twice_in_the_settings_once() {
+    let (_dir, app, _) = session_with_gimp_missing("  - grid\n  - tall\n");
+
+    let tree = menu(&tray_model(&app));
+
+    let layouts: Vec<_> = tree
+        .nodes()
+        .filter_map(|node| match node.action {
+            Some(TrayAction::SelectLayout(layout)) => Some(layout),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(layouts, [LayoutId::Tall, LayoutId::Grid]);
+    preferences_model(&app);
 }
 
 /// "Launch missing applications" is a saved setting, on by default, that the tray follows.

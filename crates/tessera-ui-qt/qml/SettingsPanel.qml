@@ -241,7 +241,7 @@ QQC2.ScrollView {
 
     // The item whose object name is `name`, `null` when the page has none.
     function find(item, name) {
-        if (item.objectName === name && item.visible)
+        if ((item.objectName === name || item.nodeId === name) && item.visible)
             return item;
         for (const child of item.children) {
             const found = root.find(child, name);
@@ -328,6 +328,18 @@ QQC2.ScrollView {
             root.model = next;
             root.show(root.flatten(next.tree));
             consent.visible = next.dialog !== null;
+            if (next.editor && !next.dialog) {
+                if (!editor.visible)
+                    editor.open();
+            } else {
+                editor.close();
+            }
+            if (next.focus)
+                Qt.callLater(() => {
+                    const target = next.editor ? (root.find(editor.header, next.focus) ?? root.find(editor.contentItem, next.focus)) : root.find(body, next.focus);
+                    if (target)
+                        target.forceActiveFocus();
+                });
         }
     }
 
@@ -454,6 +466,71 @@ QQC2.ScrollView {
         question: root.model.dialog
         actionPrefix: "integration-consent"
         onAnswered: name => root.answer(name)
+    }
+
+    OverlaySheet {
+        id: editor
+        node: root.model.editor ?? null
+        focus: true
+        onPressed: id => settings.press(id)
+        // Escape can replace a confirmation with its editor.
+        onClosed: {
+            if (root.model.editor && !root.model.dialog)
+                Qt.callLater(() => { if (editor.node && !root.model.dialog) editor.open(); });
+        }
+
+        readonly property var fields: node ? node.children.filter(child => child.kind !== "Button") : []
+        Repeater {
+            // Updating a draft keeps the field and its caret.
+            model: editor.fields.length
+            delegate: ColumnLayout {
+                required property int index
+                readonly property var part: editor.fields[index] ?? null
+                Layout.fillWidth: true
+                QQC2.Label {
+                    visible: parent.part?.kind === "TextField"
+                    text: Ui.text(parent.part)
+                }
+                TreeNodeView {
+                    node: parent.part
+                    controller: settings
+                }
+                Item {
+                    readonly property var picture: parent.part?.preview
+                    visible: parent.part?.kind === "Preview" && !!picture?.frames
+                    implicitWidth: picture?.width ?? 0
+                    implicitHeight: picture?.height ?? 0
+                    Accessible.name: parent.part?.accessibleName ?? ""
+                    Repeater {
+                        model: parent.picture?.frames ? JSON.parse(parent.picture.frames) : []
+                        Rectangle {
+                            required property var modelData
+                            x: modelData.x
+                            y: modelData.y
+                            width: modelData.w
+                            height: modelData.h
+                            color: modelData.main ? Kirigami.Theme.highlightColor : Kirigami.Theme.backgroundColor
+                            border.color: Kirigami.Theme.textColor
+                        }
+                    }
+                }
+                QQC2.Button {
+                    visible: parent.part?.kind === "Fold"
+                    text: Ui.text(parent.part)
+                    checked: parent.part?.checked === true
+                    enabled: parent.part?.enabled ?? false
+                    onClicked: settings.press(parent.part.id)
+                }
+                Repeater {
+                    model: parent.part?.kind === "Fold" && parent.part.checked ? parent.part.children : []
+                    TreeNodeView {
+                        required property var modelData
+                        node: modelData
+                        controller: settings
+                    }
+                }
+            }
+        }
     }
 
     // The reader pressed the button `name` of the open question; with none open it is a stray call.

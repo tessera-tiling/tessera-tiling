@@ -3,7 +3,7 @@
 //! desktop. The node-addressed handlers (`toggle_fold`, `on_event`) are in the About
 //! page builder (`preferences/pages/about.rs`), which owns the ids of the page.
 
-use crate::integration::{IntegrationAction, IntegrationFlow, IntegrationJob, IntegrationResult};
+use crate::integration::{IntegrationAction, IntegrationJob, IntegrationResult, IntegrationState};
 use crate::preferences::{
     HiddenControlRow, PreferencesModel, debug_summary, diagnostic_snapshot_state, hidden_controls,
 };
@@ -130,9 +130,7 @@ impl AboutField {
 pub struct AboutState {
     model: PreferencesModel,
     localizer: Rc<Localizer>,
-    feedback: IntegrationFeedback,
-    /// The consent question of the integration, while it is open.
-    flow: IntegrationFlow,
+    pub(crate) change: IntegrationChange,
     /// The folds of the page: whether each shows its body. The value is the core's, and it
     /// survives the rebuild of the tree.
     pub(crate) folds: FoldState,
@@ -144,8 +142,7 @@ impl AboutState {
         Self {
             model,
             localizer,
-            feedback: IntegrationFeedback::Idle,
-            flow: IntegrationFlow::default(),
+            change: Default::default(),
             folds: FoldState::default(),
             license_failure: None,
         }
@@ -172,7 +169,7 @@ impl AboutState {
     /// The session reports again: the state follows it, and the change that runs keeps
     /// running.
     pub fn session_changed(&mut self, model: PreferencesModel) {
-        self.feedback.follow(&model);
+        self.change.feedback.follow(&model);
         self.model = model;
     }
 
@@ -185,11 +182,11 @@ impl AboutState {
     /// consent question ([`SettingsRequest::Consent`]). `None` while a change runs, when the
     /// session reports no integration, or when the flow refuses `action` in its state.
     pub(crate) fn ask_consent(&mut self, action: IntegrationAction) -> Option<SettingsRequest> {
-        if matches!(self.feedback, IntegrationFeedback::Running) {
+        if self.change.running() {
             return None;
         }
         let status = self.model.debug.integration.as_ref()?.status().clone();
-        self.flow.request(action, &status.state).ok()?;
+        self.change.flow.request(action, &status.state).ok()?;
         Some(SettingsRequest::Consent { action, status })
     }
 
@@ -197,11 +194,11 @@ impl AboutState {
     /// The job runs the change off the thread; the page reads it until it ends.
     pub fn consent_answered(&mut self, yes: bool) -> Option<IntegrationJob> {
         if !yes {
-            self.flow.cancel();
+            self.change.flow.cancel();
             return None;
         }
-        let confirmed = self.flow.confirm()?;
-        self.feedback = IntegrationFeedback::Running;
+        let confirmed = self.change.flow.confirm()?;
+        self.change.start();
         let handle = self.model.debug.integration.as_ref()?;
         Some(handle.spawn(confirmed))
     }
@@ -209,25 +206,23 @@ impl AboutState {
     /// What the integration group's strip reports: the state the session last reported, and
     /// whether a change runs.
     pub fn integration(&self) -> IntegrationStrip {
-        self.feedback.strip(&self.model, &self.localizer)
+        self.change.feedback.strip(&self.model, &self.localizer)
     }
 
     /// An integration change started: the group of the page stops offering its buttons.
     pub fn integration_started(&mut self) {
-        self.feedback = IntegrationFeedback::Running;
+        self.change.start();
     }
 
     /// The running integration change ended with `result`: the group says how it ended and
     /// offers its buttons again.
     pub fn integration_finished(&mut self, action: IntegrationAction, result: &IntegrationResult) {
-        self.feedback = IntegrationFeedback::Finished(action, result.clone());
-        self.feedback.follow(&self.model);
-        self.flow.finish();
+        self.change.finish(action, result);
     }
 
     /// Whether an integration change runs.
     pub const fn integration_running(&self) -> bool {
-        matches!(self.feedback, IntegrationFeedback::Running)
+        self.change.running()
     }
 
     /// The capabilities this system does not offer, one row each with the reason the
@@ -346,5 +341,26 @@ impl AboutState {
             }
         }
         lines.join("\n")
+    }
+}
+
+/// The same pending change and last result back both presentations.
+#[derive(Default)]
+pub(crate) struct IntegrationChange {
+    pub(crate) feedback: IntegrationFeedback,
+    pub(crate) original: Option<IntegrationState>,
+    pub(crate) flow: crate::IntegrationFlow,
+}
+
+impl IntegrationChange {
+    pub(crate) fn start(&mut self) {
+        self.feedback = IntegrationFeedback::Running;
+    }
+    pub(crate) const fn running(&self) -> bool {
+        matches!(self.feedback, IntegrationFeedback::Running)
+    }
+    pub(crate) fn finish(&mut self, action: IntegrationAction, result: &crate::IntegrationResult) {
+        self.flow.finish();
+        self.feedback = IntegrationFeedback::Finished(action, result.clone());
     }
 }

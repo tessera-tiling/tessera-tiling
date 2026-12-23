@@ -17,10 +17,10 @@ fn dark_pill_rules_are_well_formed_selectors() {
 fn a_muted_tag_is_stronger_in_the_light_scheme() {
     let css = pill_rules(&DrawnValues::DEFAULT);
     for (class, ink) in [
-        (".tessera-pill-muted", "alpha(@window_fg_color, 0.8)"),
+        (".tessera-pill-muted", "@tessera_small_muted"),
         (
             ".tessera-dark .tessera-pill-muted",
-            "alpha(@window_fg_color, 0.66)",
+            "@tessera_secondary_text",
         ),
     ] {
         let rule = css

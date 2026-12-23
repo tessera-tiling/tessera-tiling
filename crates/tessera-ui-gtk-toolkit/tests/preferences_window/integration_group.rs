@@ -311,7 +311,7 @@ fn confirming_runs_the_change_says_how_it_went_and_reads_the_state_again() {
                 .any(|t| t.contains(&en("ui-integration-state-installed"))),
             "the state line was read again: {texts:?}"
         );
-        assert!(opened.button(ANCHOR_INSTALL).is_none());
+        assert!(opened.button(ANCHOR_INSTALL).is_some());
         assert!(opened.button(ANCHOR_REMOVE).is_some());
         opened.window.close();
     });
@@ -348,6 +348,37 @@ fn a_failed_change_shows_the_localized_error_and_keeps_the_state() {
             opened.button(ANCHOR_REMOVE).is_some(),
             "retry stays offered"
         );
+        opened.window.close();
+    });
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn integration_band_asks_before_applying_once() {
+    gtk4::test_synced(|| {
+        let fake = Fake::new(IntegrationState::Absent);
+        let opened = open_with("band", Some(fake.clone()), false);
+        for yes in [false, true] {
+            let button = find_named(opened.window.upcast_ref(), ANCHOR_INSTALL)
+                .and_then(|widget| widget.downcast::<gtk4::Button>().ok())
+                .unwrap();
+            assert!(button.is_mapped());
+            button.emit_clicked();
+            settle();
+            assert_eq!(fake.applied(), 0);
+            let label = if yes {
+                "ui-integration-confirm-install"
+            } else {
+                "ui-integration-cancel"
+            };
+            dialog_button(&opened.window, &en(label)).emit_clicked();
+            settle();
+            assert!(dialog(&opened.window).is_none());
+            if !yes {
+                assert_eq!(fake.applied(), 0);
+            }
+        }
+        settle_until("the confirmed install", || fake.applied() == 1);
         opened.window.close();
     });
 }

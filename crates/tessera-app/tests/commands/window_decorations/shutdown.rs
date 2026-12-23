@@ -269,6 +269,35 @@ fn put_windows_back_restores_title_bars_and_arranges_again() {
     assert!(fx.session.state().policy.tiling_enabled);
 }
 
+/// The title bar of the first window does not come back. The command says so, and both windows
+/// still go to their first place, the other one with its title bar.
+#[test]
+fn put_windows_back_serves_the_other_windows_when_one_title_bar_fails() {
+    let mut fx = fixture(HIDE_TILED);
+    for _ in 0..4 {
+        fx.tick();
+    }
+    fx.decor.fail_restore.lock().unwrap().insert(id(1));
+
+    let error = fx
+        .session
+        .handle(Input::Tray(TrayAction::RestoreWindowPositions))
+        .result
+        .unwrap_err();
+
+    assert_eq!(error.message_id(), message_ids::DECORATIONS_RESTORE);
+    fx.tick();
+    assert!(fx.decor.is_hidden(id(1)) && !fx.decor.is_hidden(id(2)));
+    let first = inventory();
+    let second = first.window(id(2)).unwrap();
+    assert_eq!(fx.window(id(2)).frame, second.frame);
+    assert_eq!(
+        fx.window(id(1)).client,
+        first.window(id(1)).unwrap().client,
+        "without a title bar the content is where it was"
+    );
+}
+
 #[test]
 fn a_stale_session_gives_the_decorations_back_at_shutdown() {
     let mut fx = fixture(HIDE_TILED);
@@ -297,4 +326,31 @@ fn a_session_that_stays_stale_at_shutdown_names_the_decorations() {
         .expect_err("the windows stay bare");
 
     assert_eq!(error.message_id(), message_ids::DECORATIONS_RESTORE);
+}
+
+#[test]
+fn broken_configuration_leaves_windows_in_place_and_allows_put_back() {
+    let mut fx = fixture("window-max-count: ]");
+    for _ in 0..4 {
+        fx.tick();
+    }
+    for n in [1, 2] {
+        assert_eq!(
+            fx.window(id(n)).frame,
+            inventory().window(id(n)).unwrap().frame
+        );
+    }
+    let reply = fx
+        .session
+        .handle(Input::Tray(TrayAction::RestoreWindowPositions));
+    reply.result.unwrap();
+    assert_eq!(reply.feedback.len(), 1);
+    assert!(reply.feedback[0].actions.is_none());
+    assert!(!fx.session.state().policy.tiling_enabled);
+    assert!(
+        fx.session
+            .handle(Input::Tray(TrayAction::ArrangeAgain))
+            .result
+            .is_err()
+    );
 }

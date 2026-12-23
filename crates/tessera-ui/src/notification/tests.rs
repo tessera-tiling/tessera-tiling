@@ -12,6 +12,7 @@ type Seen = (String, Option<String>, String, Option<LayoutId>);
 
 /// The one fake strategy: records every delivery and either takes it or fails.
 struct FakeStrategy {
+    access: super::NotificationAccess,
     delivers: bool,
     seen: RefCell<Vec<Seen>>,
 }
@@ -19,6 +20,7 @@ struct FakeStrategy {
 impl FakeStrategy {
     fn new(delivers: bool) -> Rc<Self> {
         Rc::new(Self {
+            access: super::NotificationAccess::Granted,
             delivers,
             seen: RefCell::default(),
         })
@@ -34,6 +36,9 @@ impl FakeStrategy {
 }
 
 impl NotificationStrategy for FakeStrategy {
+    fn access(&self) -> super::NotificationAccess {
+        self.access
+    }
     fn try_deliver(&self, _: &str, notice: &HudNotice) -> Result<(), NotificationError> {
         self.seen.borrow_mut().push((
             notice.title.clone().unwrap_or_else(|| notice.text.clone()),
@@ -240,5 +245,26 @@ fn each_delivery_failure_maps_to_its_own_catalog_message() {
         let (en_text, pt_text) = (failure.text(&en), failure.text(&pt));
         assert!(!en_text.is_empty() && !pt_text.is_empty());
         assert_ne!(en_text, pt_text, "{failure:?} must be localized");
+    }
+}
+
+#[test]
+fn welcome_press_uses_only_an_authorized_channel() {
+    for message in [
+        crate::hud::HudMessage::TilingLeftOff,
+        crate::hud::HudMessage::FirstArrangement { key: "Alt+Shift+/" },
+    ] {
+        use super::NotificationAccess::*;
+        let l = Localizer::with_locale("en");
+        for (access, expected) in [(NotDetermined, (0, 1)), (Granted, (1, 0))] {
+            let mut system = FakeStrategy::new(true);
+            Rc::get_mut(&mut system).unwrap().access = access;
+            let hud = FakeStrategy::new(true);
+            let notice = HudNotice::new(message, &l);
+            Notifier::with_strategies(NotificationStyle::System, system.clone(), hud.clone())
+                .try_notify_content("Tessera", &notice, &l)
+                .unwrap();
+            assert_eq!((system.calls(), hud.calls()), expected);
+        }
     }
 }

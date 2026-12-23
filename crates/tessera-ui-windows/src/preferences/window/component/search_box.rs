@@ -34,7 +34,7 @@ impl PreferencesWindow {
         };
         let keycap = DrawnValues::for_design(Design::Windows).sidebar_keycap;
         let dark = WindowsEnvironmentAppearance::default().color_scheme() == ColorScheme::Dark;
-        let ink = Win32Translation::color(
+        let ink = crate::peers::tree::ink(
             ColorSpec::role(tessera_ui::toolkit::names::Color::SecondaryText),
             dark,
         );
@@ -55,7 +55,7 @@ impl PreferencesWindow {
                     .text(shortcut)
                     .font_size(14.0 * f64::from(keycap.text_percent) / 100.0)
                     .font_weight(FontWeight::new(keycap.weight.css()).unwrap_or(FontWeight::NORMAL))
-                    .foreground(Color::rgb(ink as u8, (ink >> 8) as u8, (ink >> 16) as u8)),
+                    .foreground(ink),
             );
         children.push(KeyedView::new("shortcut", capsule));
         Grid::new().keyed_children(children).into()

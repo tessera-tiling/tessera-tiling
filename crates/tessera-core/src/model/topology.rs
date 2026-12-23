@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use super::{LayoutMemory, OutputKey, TilingScope};
+use super::{LayoutMemory, OutputKey, TilingScope, WorkspaceId, renumber::renumbered};
 
 /// Canonical, order-independent key for a set of connected [`OutputKey`]s.
 #[derive(
@@ -36,7 +36,11 @@ impl TopologyKey {
 #[derive(Clone, Debug, PartialEq)]
 pub struct TopologyProfile {
     pub layout_memory: LayoutMemory,
-    pub main_pane_ratio: f64,
+    /// The workspace `main_pane_ratio` belongs to. `None` with [`LayoutMemory::Global`], and in
+    /// the settings of a version that did not save it.
+    pub workspace: Option<WorkspaceId>,
+    /// `None` once its workspace is removed.
+    pub main_pane_ratio: Option<f64>,
     pub gap: u32,
     pub scope: TilingScope,
 }
@@ -74,6 +78,22 @@ impl TopologyProfileStore {
     /// Iterates over all stored `(TopologyKey, TopologyProfile)` pairs.
     pub fn iter(&self) -> impl Iterator<Item = (&TopologyKey, &TopologyProfile)> {
         self.profiles.iter()
+    }
+
+    /// Follows the workspaces whose number changed. Returns whether a profile changed.
+    pub fn renumber_workspaces(&mut self, moved: &BTreeMap<WorkspaceId, WorkspaceId>) -> bool {
+        let mut changed = false;
+        for profile in self.profiles.values_mut() {
+            let Some(old) = profile.workspace else {
+                continue;
+            };
+            profile.workspace = renumbered(moved, old);
+            changed |= profile.workspace != Some(old);
+            if profile.workspace.is_none() {
+                profile.main_pane_ratio = None;
+            }
+        }
+        changed
     }
 
     /// Saves `active_profile` under `previous` and returns the stored profile for `current`, if any.
@@ -126,13 +146,15 @@ mod tests {
 
         let laptop_profile = TopologyProfile {
             layout_memory: LayoutMemory::PerWorkspace,
-            main_pane_ratio: 0.55,
+            workspace: Some(WorkspaceId::new(1)),
+            main_pane_ratio: Some(0.55),
             gap: 8,
             scope: TilingScope::AllOutputs,
         };
         let docked_profile = TopologyProfile {
             layout_memory: LayoutMemory::Global,
-            main_pane_ratio: 0.65,
+            workspace: None,
+            main_pane_ratio: Some(0.65),
             gap: 16,
             scope: TilingScope::AllOutputs,
         };
@@ -141,6 +163,41 @@ mod tests {
         let restored = store.on_outputs_changed(&laptop, &docked, laptop_profile.clone());
         assert_eq!(restored, Some(docked_profile));
         assert_eq!(store.get(&laptop), Some(&laptop_profile));
+    }
+
+    #[test]
+    fn a_profile_follows_the_number_of_its_workspace_and_forgets_a_removed_one() {
+        let key = TopologyKey::from_outputs([OutputKey::new("eDP-1")]);
+        let on = |workspace| TopologyProfile {
+            layout_memory: LayoutMemory::PerWorkspace,
+            workspace: Some(WorkspaceId::new(workspace)),
+            main_pane_ratio: Some(0.7),
+            gap: 8,
+            scope: TilingScope::AllOutputs,
+        };
+        // Workspace 0 was removed: 1 and 2 are 0 and 1 now.
+        let moved =
+            [(1, 0), (2, 1)].map(|(old, new)| (WorkspaceId::new(old), WorkspaceId::new(new)));
+        for (old, new) in [(0, None), (1, Some(0)), (2, Some(1))] {
+            let mut store = TopologyProfileStore::default();
+            store.save(key.clone(), on(old));
+            assert!(store.renumber_workspaces(&BTreeMap::from(moved)));
+            let profile = store.get(&key).unwrap();
+            assert_eq!(
+                (profile.workspace, profile.main_pane_ratio),
+                (new.map(WorkspaceId::new), new.map(|_| 0.7)),
+                "workspace {old}"
+            );
+        }
+        // A size saved without its workspace still waits for one.
+        let mut store = TopologyProfileStore::default();
+        let old = TopologyProfile {
+            workspace: None,
+            ..on(0)
+        };
+        store.save(key.clone(), old.clone());
+        assert!(!store.renumber_workspaces(&BTreeMap::from(moved)));
+        assert_eq!(store.get(&key), Some(&old));
     }
 }
 
