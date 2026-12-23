@@ -380,7 +380,7 @@ impl tessera_ui::panel::PanelSurface for GuidePeer {
 pub fn assert_notice_press(
     surface: &dyn tessera_ui::HudSurface,
     frames: impl Fn(),
-    press: impl Fn(),
+    press: impl Fn(&str),
     shown: impl Fn() -> bool,
 ) {
     use tessera_ui::{
@@ -405,7 +405,7 @@ pub fn assert_notice_press(
     assert!(target.enabled());
     frames();
     assert!(shown(), "the card is on the screen");
-    press();
+    press("Open");
     frames();
     assert_eq!(rx.try_recv(), Ok(TrayAction::OpenPreferences));
     assert!(!shown(), "the pressed card stays away");
@@ -425,13 +425,29 @@ pub fn assert_notice_press(
     surface.show(&progress.tree());
     frames();
     assert!(shown());
-    press();
+    press("Cancel");
     frames();
     assert_eq!(
         rx.try_recv(),
         Ok(TrayAction::SessionCard(CardEvent::Cancel))
     );
     assert!(!shown());
+    let partial = Card {
+        lines: vec!["Editor unavailable".into()],
+        action: Some("Try again".into()),
+        close: Some("Close".into()),
+        ..progress
+    };
+    for (label, event) in [("Try again", CardEvent::Retry), ("Close", CardEvent::Close)] {
+        surface.show(&partial.tree());
+        frames();
+        assert!(shown());
+        press(label);
+        frames();
+        assert_eq!(rx.try_recv(), Ok(TrayAction::SessionCard(event)));
+        assert!(rx.try_recv().is_err());
+        assert!(!shown());
+    }
     surface.show(&Hud::tree(&action));
     let stale = input.current();
     surface.show(&Hud::tree(&plain));

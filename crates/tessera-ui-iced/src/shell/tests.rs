@@ -219,15 +219,23 @@ fn notice_press() {
         || {
             let _ = update(&mut state.borrow_mut(), Message::Tick, shared);
         },
-        || {
-            let (window, press) = {
+        |label| {
+            let (window, press, index) = {
                 let state = state.borrow();
                 let slot = state.slots.values().next().expect("the card has a slot");
-                (slot.window.expect("a window"), slot.view.press.clone())
+                (
+                    slot.window.expect("a window"),
+                    slot.view.press.clone(),
+                    slot.view
+                        .labels
+                        .iter()
+                        .position(|text| text == label)
+                        .expect("button"),
+                )
             };
             let _ = update(
                 &mut state.borrow_mut(),
-                Message::Press(window, press, false),
+                Message::Press(window, press, index),
                 shared,
             );
         },

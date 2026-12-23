@@ -198,7 +198,7 @@ mod values {
         tessera_ui_test_support::conformance::assert_notice_press(
             &hud.hud,
             support::settle,
-            || assert!(LiveHud::window().invoke("press")),
+            |label| assert!(LiveHud::window().invoke_text("clickButton",label,0)),
             || LiveHud::window().text_of("hud", "visible").as_deref() == Some("true"),
         );
         support::track(Some(LiveHud::window()));
