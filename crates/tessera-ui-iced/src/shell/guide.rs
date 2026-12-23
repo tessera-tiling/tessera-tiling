@@ -243,13 +243,29 @@ mod tests {
             (root.role(), root.label()),
             (Role::Dialog, Some("Shortcuts"))
         );
-        let names: Vec<_> = tree.nodes[1..]
+        let lines: Vec<_> = root
+            .children()
             .iter()
-            .filter_map(|(_, n)| n.label())
+            .map(|child| {
+                let (_, node) = tree
+                    .nodes
+                    .iter()
+                    .find(|(id, _)| id == child)
+                    .expect("the dialog points to a line in this tree");
+                (node.role(), node.label())
+            })
             .collect();
-        for cell in g.canvas.cells.iter().filter(|c| !c.name.is_empty()) {
-            assert!(names.contains(&cell.name.as_str()), "{}", cell.name);
-        }
+        let expected: Vec<_> = g
+            .canvas
+            .cells
+            .iter()
+            .filter(|cell| !cell.name.is_empty())
+            .map(|cell| {
+                let role = if cell.edit { Role::Button } else { Role::Label };
+                (role, Some(cell.name.as_str()))
+            })
+            .collect();
+        assert_eq!(lines, expected, "each named line in reading order");
         let pressed: Vec<_> = tree
             .nodes
             .iter()
