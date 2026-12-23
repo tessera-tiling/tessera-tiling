@@ -67,3 +67,49 @@ fn only_the_frontmost_apps_focused_window_is_active() {
     assert_eq!(focused.len(), 1, "exactly one active window");
     assert_eq!(focused[0].pid, Some(front), "the frontmost app owns it");
 }
+
+#[test]
+#[ignore = "requires a signed Accessibility session and a disposable window"]
+fn explicit_focus_restores_a_minimized_window() {
+    use std::sync::Arc;
+    use tessera_backend::facets::WindowFocusRequest;
+    use tessera_backend_macos::MacOsAxSession;
+
+    let client = Arc::new(SystemAxClient::new());
+    assert!(client.is_process_trusted());
+    let mut own = OwnWindows::default();
+    let pid = own.open(&["tessera-focus-restore"]);
+    let deadline = Instant::now() + Duration::from_secs(25);
+    let id = loop {
+        if let Some(window) = client
+            .windows()
+            .expect("inventory")
+            .iter()
+            .find(|w| w.pid == Some(pid) && w.focused)
+        {
+            break window.window_id;
+        }
+        assert!(Instant::now() < deadline, "test window never became active");
+        sleep(Duration::from_millis(200));
+    };
+    let session = MacOsAxSession::new(client.clone());
+    client
+        .set_minimized(id, true)
+        .expect("minimize test window");
+    while !client.window(id).expect("test window").minimized {
+        assert!(Instant::now() < deadline, "test window never minimized");
+        sleep(Duration::from_millis(200));
+    }
+    let outcome = session.focus(id).expect("request focus");
+    loop {
+        let window = client.window(id).expect("test window");
+        if !window.minimized && window.focused && front_pid() == Some(pid) {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "focus did not settle: {outcome:?}"
+        );
+        sleep(Duration::from_millis(200));
+    }
+}
