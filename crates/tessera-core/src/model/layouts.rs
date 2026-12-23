@@ -27,26 +27,24 @@ impl Session {
     }
 
     /// Gives every entry back to the user, when a profile ends or before its layouts are read
-    /// again.
-    pub fn end_profile_layouts(&mut self) {
-        for entry in self.layouts.values_mut() {
-            *entry = entry.user().clone();
-            entry.picked_over_profile = false;
+    /// again. Returns the entries that the user chose over the profile, for
+    /// [`Self::keep_over_profile`].
+    pub fn end_profile_layouts(&mut self) -> Vec<LayoutSlot> {
+        let mut chosen = Vec::new();
+        for (slot, entry) in &mut self.layouts {
+            if entry.is_over_profile() {
+                chosen.push(*slot);
+            }
+            entry.end_profile();
         }
+        chosen
     }
 
-    /// A file reload reprojects the profile, but does not end the user's picks.
-    pub fn restore_profile_picks(
-        &mut self,
-        before: &std::collections::BTreeMap<LayoutSlot, SlotLayout>,
-    ) {
-        for (slot, entry) in before {
-            if entry.picked_over_profile
-                && let Some(projected) = self.layouts.get_mut(slot)
-            {
-                // The file supplies the selection and options. Only the precedence survives.
-                *projected = projected.user().clone();
-                projected.picked_over_profile = true;
+    /// Keeps the layout of the active profile away from `chosen` until the profile switches.
+    pub fn keep_over_profile(&mut self, chosen: &[LayoutSlot]) {
+        for slot in chosen {
+            if let Some(entry) = self.layouts.get_mut(slot) {
+                entry.keep_over_profile();
             }
         }
     }

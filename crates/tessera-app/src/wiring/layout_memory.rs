@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 
 use super::config_apply::initial_layout;
 use super::*;
+use crate::runtime::hud_controller::report;
 use crate::wiring::frame_conciliation::trace::RelayoutCause;
 use tessera_config::WorkspaceLayoutEntry;
 use tessera_core::LayoutMemory;
@@ -271,16 +272,19 @@ impl App {
                 .layouts()
                 .iter()
                 .find(|(slot, _)| (slot.workspace, slot.output) == (workspace, Some(*output)));
-            // Under the layout of a profile the entry of the file stays as it is.
             if include(*output)
-                && let Some((_, entry)) = shown
-                && !entry.shows_profile_layout()
+                && let Some((_, shown)) = shown
             {
-                let entry = stored_entry(entry);
-                changed |= self.store.layout_changed(
-                    |config| config.set_output_layout_entry(&key.key, entry),
-                    &self.localizer,
-                );
+                let entry = stored_entry(shown.user());
+                changed |= if shown.shows_profile_layout() {
+                    self.store
+                        .covered_layout_changed(&key.key, entry, &self.localizer)
+                } else {
+                    self.store.layout_changed(
+                        |config| config.set_output_layout_entry(&key.key, entry),
+                        &self.localizer,
+                    )
+                };
             }
         }
         if changed {
@@ -306,6 +310,10 @@ impl App {
             .collect();
         self.apply_control_commands(snapshot.commands(&self.state), None)?;
         snapshot.restore_hidden(&mut self.state);
+        // The profile can be another one than at the action.
+        if let Err(error) = self.show_profile_layouts() {
+            report(&self.localizer, &error);
+        }
         if self.state.policy.arrangement == ArrangementMode::Shared {
             self.persist_monitor_entries(|output| {
                 snapshot

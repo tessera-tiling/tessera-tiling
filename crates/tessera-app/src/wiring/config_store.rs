@@ -260,24 +260,11 @@ impl ConfigStore {
         self.config.layouts.first().copied()
     }
 
-    /// The layout that the active profile still gives to each monitor, by its key: the user has
-    /// chosen no other one since the last switch.
-    pub(super) fn profile_layouts(&self) -> Vec<(String, LayoutId)> {
-        let Some(overlay) = self.overlay() else {
-            return Vec::new();
-        };
-        let profiled = self
-            .beneath()
-            .with_profile(&overlay)
-            .output_layout_entries();
-        let current = self.config.output_layout_entries();
-        profiled
-            .into_iter()
-            .filter(|(key, entry)| {
-                overlay.output_layouts.contains_key(key) && current.get(key) == Some(entry)
-            })
-            .map(|(key, entry)| (key, entry.layout))
-            .collect()
+    /// The layout that the active profile gives to each monitor, by its key.
+    pub(super) fn profile_layouts(&self) -> BTreeMap<String, LayoutId> {
+        self.overlay()
+            .map(|overlay| AppConfig::default().with_profile(&overlay).output_layouts())
+            .unwrap_or_default()
     }
     /// The active profile.
     pub(super) fn profile(&self) -> Option<&ProfileName> {

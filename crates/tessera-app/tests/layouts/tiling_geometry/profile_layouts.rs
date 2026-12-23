@@ -4,15 +4,18 @@
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use super::common::*;
 use rstest::rstest;
+use tessera_app::control::{ControlJob, PendingOps};
 use tessera_app_test_support::{FakeContextProfiles, FakeWallClock, assert_eq};
 use tessera_backend::{BackendEvent, Snapshot};
+use tessera_control::{AgentRequest, CONFIRM_DEADLINE, Request, Response};
 use tessera_core::WorkspaceId;
 use tessera_core::commands::{Command, REMEMBERED_LAYOUT_SAVE_DELAY};
 use tessera_core::layout::LayoutId;
+use tessera_core::model::SlotLayout;
 use tessera_core::profiles::{Fact, LocalMinute, LocalTime, Weekday};
 use tessera_ui::{PreferencesChange, uniform_margins};
 
@@ -31,6 +34,8 @@ impl Evening {
             "profiles:\n  - name: evening\n    when:\n      time: {{ days: [mon], from: \"18:00\", to: \"23:00\" }}\n    set: {set}\n"
         );
         let mut f = fixture_with(&format!("{config}{profile}"), Some(snapshot()));
+        // The licence of a session that was opened again gives Pro when it is read, as a reload does.
+        f.session = reopen(&f.config, &f.shared);
         // The desktop places every window as Tessera asks, so no window seems to refuse its size.
         *f.shared.apply_frames.lock().unwrap() = true;
         let timer = f.manual_clock();
@@ -57,6 +62,36 @@ impl Evening {
     fn shown(&self, output: &str) -> LayoutId {
         let output = output_id(&self.f.session, output);
         self.f.session.state().effective(Some(output)).layout()
+    }
+
+    /// The entry of `output` on the workspace shown.
+    fn entry(&self, output: &str) -> SlotLayout {
+        let output = output_id(&self.f.session, output);
+        self.f.session.state().effective(Some(output))
+    }
+
+    /// Sends `request` as an agent does and returns how it ended.
+    fn agent(&mut self, ops: &mut PendingOps, request: AgentRequest) -> Response {
+        let (reply, mut answer) = tokio::sync::oneshot::channel();
+        let job = ControlJob {
+            number: None,
+            request: Request::Agent(request),
+            deadline: CONFIRM_DEADLINE,
+            reply,
+        };
+        ops.submit(&mut self.f.session, &|_| true, job, Instant::now());
+        self.f.tick();
+        ops.evaluate(&self.f.session, Instant::now() + CONFIRM_DEADLINE);
+        answer.try_recv().expect("the limit settles the request")
+    }
+
+    fn agent_picks(&mut self, ops: &mut PendingOps, output: &str, layout: LayoutId) {
+        let command = Command::OnOutput {
+            output: output_id(&self.f.session, output),
+            command: Box::new(Command::SelectLayout(layout)),
+        };
+        let tool = "agent";
+        self.agent(ops, AgentRequest::Mutate { tool, command });
     }
 
     fn pick(&mut self, output: &str, layout: LayoutId) {
@@ -273,4 +308,137 @@ fn a_choice_whose_save_failed_outlives_a_profile(#[case] save_works_under_the_pr
     if !save_works_under_the_profile {
         save_again(&mut evening);
     }
+}
+
+/// The choice wins until the profile switches, whatever is read again before that.
+#[rstest]
+#[case::a_new_monitor(true)]
+#[case::an_edited_file(false)]
+fn a_choice_over_a_profile_stays_until_the_next_switch(#[case] monitor: bool) {
+    let config = format!("{INDEPENDENT}tessera-output-layouts:\n  port-a: wide\n");
+    let mut evening = Evening::new(&config, "{ output-layouts: { A: column } }");
+    evening.at(19);
+    evening.go_to(1);
+    evening.go_to(0);
+    evening.pick("A", LayoutId::Row);
+    assert_eq!(evening.in_file(0, "port-a"), BTreeSet::from(["row"]));
+
+    if monitor {
+        let mut three = snapshot();
+        let mut third = three.outputs[1].clone();
+        third.output = tessera_backend::OutputId::new(77);
+        third.name = "C".into();
+        third.frame = Some(rect(2000, 0, 1000, 800));
+        three.outputs.push(third);
+        three.screen = rect(0, 0, 3000, 800);
+        evening.monitors(three);
+        assert_eq!(evening.f.session.state().tiled_outputs().len(), 3);
+    } else {
+        evening.f.handle(Input::Reload).unwrap();
+        evening.f.tick();
+    }
+    assert_eq!(evening.shown("A"), LayoutId::Row);
+    evening.go_to(1);
+    assert_eq!(evening.shown("A"), LayoutId::Column);
+    evening.go_to(0);
+    assert_eq!(evening.shown("A"), LayoutId::Row);
+
+    evening.at(23);
+    evening.at(19);
+    assert_eq!(evening.shown("A"), LayoutId::Column);
+    evening.at(23);
+    assert_eq!(evening.shown("A"), LayoutId::Row);
+}
+
+#[test]
+fn an_undo_under_a_profile_gives_the_file_the_layout_of_the_user() {
+    let config = format!(
+        "{INDEPENDENT}per-workspace-layouts: false\ntessera-output-layouts:\n  port-a: wide\n"
+    );
+    let mut evening = Evening::new(&config, "{ output-layouts: { A: column } }");
+    let mut ops = PendingOps::default();
+    evening.at(19);
+    evening.agent_picks(&mut ops, "A", LayoutId::Grid);
+    assert_eq!(evening.in_file(0, "port-a"), BTreeSet::from(["grid"]));
+
+    evening.agent(&mut ops, AgentRequest::RestoreLastArrangement);
+    assert_eq!(evening.shown("A"), LayoutId::Column);
+    assert_eq!(evening.in_file(0, "port-a"), BTreeSet::from(["wide"]));
+    evening.at(23);
+    assert_eq!(evening.shown("A"), LayoutId::Wide);
+    evening.restart();
+    assert_eq!(evening.shown("A"), LayoutId::Wide);
+}
+
+/// The undo gives back the layout of the user, also when a profile began or ended in between.
+#[rstest]
+#[case::the_profile_ended(19, 23, LayoutId::Wide)]
+#[case::the_profile_began(12, 19, LayoutId::Column)]
+fn an_undo_across_a_switch_restores_only_the_user(
+    #[case] action: u8,
+    #[case] undo: u8,
+    #[case] shown: LayoutId,
+) {
+    let config = format!("{INDEPENDENT}tessera-output-layouts:\n  port-a: wide\n");
+    let mut evening = Evening::new(&config, "{ output-layouts: { A: column } }");
+    let mut ops = PendingOps::default();
+    evening.at(action);
+    evening.agent_picks(&mut ops, "A", LayoutId::Grid);
+    evening.at(undo);
+
+    let answer = evening.agent(&mut ops, AgentRequest::RestoreLastArrangement);
+    assert!(matches!(answer, Response::Mutation(..)), "{answer:?}");
+    assert_eq!(evening.shown("A"), shown);
+    assert_eq!(evening.entry("A").user().layout(), LayoutId::Wide);
+    assert_eq!(evening.in_file(0, "port-a"), BTreeSet::from(["wide"]));
+}
+
+/// "Restore layouts" gives the user the same as without a profile, and the profile stays on top.
+#[test]
+fn the_reset_reaches_the_user_beneath_a_profile() {
+    let config = format!("{INDEPENDENT}tessera-output-layouts:\n  port-a: wide\n");
+    let after = |hour| {
+        let mut evening = Evening::new(&config, "{ output-layouts: { A: column } }");
+        let output = output_id(&evening.f.session, "A");
+        let ratio = Command::OnOutput {
+            output,
+            command: Box::new(Command::SetMainPaneRatio(0.7)),
+        };
+        evening.f.handle(Input::Command(ratio)).unwrap();
+        evening.at(hour);
+        let reset = Input::Preferences(PreferencesChange::ResetLayouts);
+        evening.f.handle(reset).unwrap();
+        (evening.shown("A"), evening.entry("A").user().clone())
+    };
+    let (without, user) = after(12);
+    assert_eq!(after(19), (LayoutId::Column, user.clone()));
+    assert_eq!(without, user.layout());
+}
+
+#[test]
+fn the_main_pane_of_a_set_of_monitors_goes_to_the_user() {
+    let mut evening = Evening::new(
+        "layouts: [tall, wide]\nper-workspace-layouts: false\n",
+        "{ layouts: [wide] }",
+    );
+    let mut alone = snapshot();
+    alone.outputs.retain(|output| output.output != SCREEN_B);
+    for window in &mut alone.windows {
+        window.output = Some(SCREEN_A);
+    }
+    let ratio = |evening: &mut Evening, ratio| {
+        let command = Command::SetMainPaneRatio(ratio);
+        evening.f.handle(Input::Command(command)).unwrap();
+    };
+    ratio(&mut evening, 0.6);
+    evening.monitors(alone.clone());
+    ratio(&mut evening, 0.7);
+    evening.monitors(snapshot());
+    evening.at(19);
+
+    evening.monitors(alone);
+    let entry = evening.f.session.state().effective(None);
+    assert_eq!(entry.layout(), LayoutId::Wide);
+    assert_eq!(entry.options.main_pane_ratio, 0.5);
+    assert_eq!(entry.user().options.main_pane_ratio, 0.7);
 }

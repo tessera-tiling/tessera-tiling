@@ -76,8 +76,9 @@ pub struct SlotLayout {
     pub options: LayoutOptions,
     /// The entry of the user while a profile shows its layout.
     beneath: Option<Box<SlotLayout>>,
-    /// An explicit choice displaced this profile's pin. Ends at the next switch.
-    pub(super) picked_over_profile: bool,
+    /// The user chose this entry over the layout of a profile: that one stays away until the
+    /// profile switches.
+    over_profile: bool,
 }
 
 impl SlotLayout {
@@ -94,17 +95,16 @@ impl SlotLayout {
             selection,
             options,
             beneath: None,
-            picked_over_profile: false,
+            over_profile: false,
         }
     }
 
     /// This entry with the layout of a profile shown over what the user has. One that already
-    /// shows it stays as it is.
+    /// shows it, or that the user chose over the profile, stays as it is.
     #[must_use]
     pub fn with_profile_layout(self, layout: LayoutId) -> Self {
-        if self.picked_over_profile
-            || (self.beneath.is_some() && self.selection == Selection::BuiltIn(layout))
-        {
+        let shown = self.beneath.is_some() && self.selection == Selection::BuiltIn(layout);
+        if shown || self.over_profile {
             return self;
         }
         let user = self.without_profile_layout();
@@ -132,12 +132,42 @@ impl SlotLayout {
         self.beneath.as_deref().unwrap_or(self)
     }
 
-    /// Restore the saved options without changing a profile displayed over them.
-    pub(crate) fn restore_user_options(&mut self, options: LayoutOptions) {
-        match &mut self.beneath {
-            Some(user) => user.options = options,
-            None => self.options = options,
+    /// As [`Self::user`], to change it.
+    pub fn user_mut(&mut self) -> &mut Self {
+        match self.beneath {
+            Some(ref mut user) => user,
+            None => self,
         }
+    }
+
+    /// This entry with the values of `user` as the ones of the user. What the profile does here
+    /// stays: it shows its layout, or the user chose over it.
+    #[must_use]
+    pub fn with_user(mut self, user: Self) -> Self {
+        let own = self.user_mut();
+        let over_profile = own.over_profile;
+        *own = Self {
+            over_profile,
+            ..user
+        };
+        self
+    }
+
+    /// Whether the user chose this entry over the layout of the active profile.
+    pub fn is_over_profile(&self) -> bool {
+        self.over_profile
+    }
+
+    /// Ends the layout of a profile here because the user chose, until the profile switches.
+    pub(super) fn keep_over_profile(&mut self) {
+        *self = self.user().clone();
+        self.over_profile = true;
+    }
+
+    /// Gives the entry back to the user when the profile switches.
+    pub(super) fn end_profile(&mut self) {
+        *self = self.user().clone();
+        self.over_profile = false;
     }
 
     /// Whether a profile shows its layout here.
@@ -170,25 +200,12 @@ impl SlotLayout {
         })
     }
 
-    /// Whether the user displaced the current profile on this slot.
-    pub fn picked_over_profile(&self) -> bool {
-        self.picked_over_profile
-    }
-
-    /// An explicit script pick has the same lifetime as an explicit built-in pick.
-    pub fn pick_custom(&mut self, key: String) {
-        let picked = self.shows_profile_layout() || self.picked_over_profile;
-        self.choose(LayoutChoice::Custom(key));
-        self.picked_over_profile = picked;
-    }
-
     /// Selects a script over the built-in layout of the user or returns to it.
     pub(super) fn choose(&mut self, choice: LayoutChoice) {
         if self.choice() == choice {
             return;
         }
-        *self = self.user().clone();
-        self.picked_over_profile = false;
+        self.take_from_profile();
         let fallback = self.layout();
         match choice {
             LayoutChoice::Native => self.pick(fallback),
@@ -198,11 +215,14 @@ impl SlotLayout {
 
     /// A built-in pick ends any custom layout and the layout of a profile.
     pub fn pick(&mut self, layout: LayoutId) {
-        if let Some(user) = self.beneath.take() {
-            *self = *user;
-            self.picked_over_profile = true;
-        }
+        self.take_from_profile();
         self.selection = Selection::BuiltIn(layout);
+    }
+
+    fn take_from_profile(&mut self) {
+        if self.shows_profile_layout() {
+            self.keep_over_profile();
+        }
     }
 
     /// Leaves the script `key` for its built-in layout, shown or beneath the layout of a profile.

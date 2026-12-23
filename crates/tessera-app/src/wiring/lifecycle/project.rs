@@ -28,16 +28,14 @@ impl App {
                 Vec::new()
             }
             ProjectionCause::Reload | ProjectionCause::ProfileSwitch => {
-                let diagnostics = self.project_configuration()?;
-                if cause == ProjectionCause::Reload && self.store.overlay().is_some() {
-                    self.state.restore_profile_picks(&layouts_before);
-                }
-                diagnostics
+                self.project_configuration()?
             }
             ProjectionCause::ResetLayouts => {
                 self.state.reconcile_rules(&self.store.rule_set());
+                self.state.end_profile_layouts();
                 self.clear_custom_layout(None);
                 self.project_config()?;
+                self.show_profile_layouts()?;
                 Vec::new()
             }
             ProjectionCause::PreferenceChange => {
@@ -134,13 +132,12 @@ impl App {
     ) -> Result<Vec<ConfigDiagnostic>, AppError> {
         self.state.reconcile_rules(&self.store.rule_set());
         // Every step below reads or writes what the user has; the profile comes on top at the end.
-        // A pick is restored from the file. Replaying its old script here would override
-        // an edit on reload or displace the next profile's shared layout on a switch.
+        // A script picked over the profile comes back from the file, with an edit of the file.
         let picked = self
             .state
             .effective(self.state.command_output())
-            .picked_over_profile();
-        self.state.end_profile_layouts();
+            .is_over_profile();
+        let chosen = self.state.end_profile_layouts();
         let diagnostics = self.warn_unsupported_selectors();
         let was_global = self.state.policy.layout_memory == LayoutMemory::Global;
         self.sync_layout_memory()?;
@@ -187,6 +184,9 @@ impl App {
                 .set_layout_choice(output, tessera_core::model::LayoutChoice::Custom(key));
             self.persist_output_layouts();
             self.persist_workspace_layouts();
+        }
+        if self.store.overlay().is_some() {
+            self.state.keep_over_profile(&chosen);
         }
         self.show_profile_layouts()?;
         if self
