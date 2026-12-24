@@ -231,6 +231,14 @@ pub fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Val
             .iter()
             .filter_map(|child| {
                 let mut json = node_json(factory, child)?;
+                // FormControl renders muted text beside the copy through its Note label.
+                // The Info nodes inside the copy keep their normal text delegates.
+                if node.look == Look::FormRow
+                    && child.kind == Kind::Info
+                    && child.look == Look::Tag(TagTone::Muted)
+                {
+                    json["kind"] = "Note".into();
+                }
                 // Where the child sits in the card or list that holds it: only, first, middle
                 // or last, empty for a child no card holds.
                 json["position"] =

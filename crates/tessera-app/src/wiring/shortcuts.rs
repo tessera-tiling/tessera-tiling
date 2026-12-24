@@ -23,6 +23,16 @@ use tessera_ui::hud::HudNotice;
 const LOG_SHORTCUTS_ACTION_UNSUPPORTED: &str = "log-warning-shortcuts-action-unsupported";
 const OPEN_SYSTEM_SETTINGS: &str = "ui-permission-open-settings";
 
+/// A partial result, including a timeout, cannot rule out installed grabs.
+pub(super) fn may_hold_keys<T>(result: &OperationResult<T>) -> bool {
+    matches!(
+        result,
+        OperationResult::Applied { .. }
+            | OperationResult::PendingConfirmation { .. }
+            | OperationResult::Partial { .. }
+    )
+}
+
 impl App {
     /// Registers the configured shortcut bindings with the backend.
     ///
@@ -48,10 +58,11 @@ impl App {
             .backend
             .hotkey_register()
             .map_err(AppError::backend_operation)?;
-        match facet
+        let result = facet
             .register(&bindings)
-            .map_err(AppError::backend_operation)?
-        {
+            .map_err(AppError::backend_operation)?;
+        self.shortcuts.release_due |= may_hold_keys(&result);
+        match result {
             // The conflict inventory is read on the backend's worker thread:
             // the registration is confirmed by the next tick, which reports
             // the collisions then.
@@ -74,13 +85,16 @@ impl App {
 
     /// Unregisters shortcut bindings from the backend so keys are released on shutdown.
     pub(super) fn unregister_shortcuts(&mut self) -> Result<(), AppError> {
+        if !self.shortcuts.release_due {
+            return Ok(());
+        }
         let facet = self
             .backend
             .hotkey_unregister()
             .map_err(AppError::backend_operation)?;
         let result = facet.unregister().map_err(AppError::backend_operation)?;
         applied_shortcut_result("unregister", result)?;
-        // The grabs are released: nothing is registered any more.
+        self.shortcuts.release_due = false;
         self.shortcuts.registration = None;
         Ok(())
     }

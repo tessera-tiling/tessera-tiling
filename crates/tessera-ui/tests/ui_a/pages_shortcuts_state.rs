@@ -275,7 +275,9 @@ fn a_bare_key_says_a_modifier_is_needed_and_keeps_recording() {
 
     assert_eq!(
         node(state.tree(), &note).text,
-        Some(TextRef::new(tessera_i18n::ids::UI_SHORTCUT_NEEDS_MODIFIER))
+        Some(tessera_ui::preferences::pages::recorder::modifier_hint(
+            Default::default()
+        ))
     );
     assert!(
         node(state.tree(), &recorder).recording,

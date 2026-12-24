@@ -6,6 +6,7 @@
 #include <QtCore/QFile>
 #include <QtCore/QEvent>
 #include <QtCore/QStandardPaths>
+#include "scheme_folder.h"
 #include <QtCore/QMetaObject>
 #include <QtCore/QObject>
 #include <QtCore/QSocketNotifier>
@@ -580,7 +581,8 @@ static void publish_window_roles(const QPalette &palette) {
     } else {
         // One file per set of roles: KSharedConfig keeps a file it opened by its name, so a
         // refreshed accent gets a fresh file instead of the cached one.
-        const QString path = QDir::temp().filePath(
+        // The folder is open to this user only and goes at the end of the program.
+        const QString path = scheme_folder().filePath(
             QStringLiteral("tessera-scheme-%1-%2-%3-%4-%5.colors")
                 .arg(face.name().mid(1), ink.name().mid(1), highlight.name().mid(1),
                      highlightedText.name().mid(1), palette.color(QPalette::Link).name().mid(1)));
