@@ -227,10 +227,8 @@ pub(crate) fn accent_button(theme: &Theme, status: button::Status) -> button::St
     let [r, g, b, _] = theme.extended_palette().primary.base.color.into_rgba8();
     let ([r, g, b], [red, green, blue]) = tessera_ui::accent::accent_fill([r, g, b]);
     let mut style = button::primary(theme, status);
-    if status != button::Status::Disabled {
-        style.background = Some(Rgb::from_rgb8(r, g, b).into());
-        style.text_color = Rgb::from_rgb8(red, green, blue);
-    }
+    style.background = Some(Rgb::from_rgb8(r, g, b).into());
+    style.text_color = Rgb::from_rgb8(red, green, blue);
     style
 }
 
