@@ -204,6 +204,81 @@ fn hud_window_is_frameless_on_top_and_see_through() {
     assert_eq!(settings.size, size);
 }
 
+/// The Windows accessibility adapter ends the program when its window was ever visible, so the
+/// card opens hidden, and nothing that runs before the adapter is attached may show it.
+#[test]
+fn a_card_shows_only_after_its_accessibility_adapter_is_attached() {
+    use tessera_ui::hud::{Hud, HudNotice};
+    let settings = card_window::hud_window_settings(iced::Point::ORIGIN, size(300.0, 120.0));
+    assert!(!settings.visible, "the card opens hidden");
+
+    let (runtime, hud) = hud_of_the_shell(Duration::from_secs(8));
+    hud.show(&Hud::tree(&HudNotice::from("Work".to_owned())));
+    let mut state = State::default();
+    let _ = update(&mut state, Message::Tick, &runtime.shared);
+    let window = state.slots.values().next().and_then(|slot| slot.window);
+    let window = window.expect("the card opens a window");
+    for early in [
+        Message::Tick,
+        Message::Resized(window, size(300.0, 120.0)),
+        Message::Opened(window),
+        Message::Tick,
+    ] {
+        let step = format!("{early:?}");
+        let _ = update(&mut state, early, &runtime.shared);
+        assert!(!state.may_dress() && !state.dressed, "{step}");
+    }
+    let _ = update(&mut state, Message::Attached(window), &runtime.shared);
+    assert!(state.may_dress(), "the card may show now");
+}
+
+/// The library runs what a task has ready in the same turn as the update. On Windows an exit in
+/// that turn waits for a further message, which never comes while no window is open.
+#[test]
+fn the_request_to_quit_waits_for_a_turn_of_its_own() {
+    use iced::futures::{FutureExt, StreamExt, executor::block_on};
+    let (runtime, _hud) = hud_of_the_shell(Duration::from_secs(8));
+    runtime.shared.request_quit();
+    let task = update(&mut State::default(), Message::Tick, &runtime.shared);
+    let mut actions = iced_runtime::task::into_stream(task).expect("a task");
+    assert!(
+        actions.next().now_or_never().is_none(),
+        "nothing is ready in the turn of the update"
+    );
+    assert!(matches!(
+        block_on(actions.next()),
+        Some(iced_runtime::Action::Exit)
+    ));
+}
+/// The dress finds the cards by their title, so it waits for the last one that opens.
+#[test]
+fn two_cards_of_one_turn_show_together() {
+    use tessera_ui::HudHost;
+    use tessera_ui::hud::{Hud, HudNotice};
+    let (runtime, first) = hud_of_the_shell(Duration::from_secs(8));
+    let second = runtime.create_hud(
+        Duration::from_secs(8),
+        Arc::new(tessera_i18n::Localizer::with_locale("en")),
+        tessera_ui::toolkit::drawn::DrawnValues::DEFAULT,
+    );
+    second.place_within(Rect::new(0, 0, 1024, 768).expect("a work area"));
+    for hud in [&first, &second] {
+        hud.show(&Hud::tree(&HudNotice::from("Work".to_owned())));
+    }
+    let mut state = State::default();
+    let _ = update(&mut state, Message::Tick, &runtime.shared);
+    let windows: Vec<_> = state
+        .slots
+        .values()
+        .filter_map(|slot| slot.window)
+        .collect();
+    assert_eq!(windows.len(), 2, "each card opens a window");
+    let _ = update(&mut state, Message::Attached(windows[0]), &runtime.shared);
+    assert!(!state.may_dress(), "the other card is not ready");
+    let _ = update(&mut state, Message::Attached(windows[1]), &runtime.shared);
+    assert!(state.may_dress(), "both cards may show now");
+}
+
 #[test]
 fn undo_is_local_to_any_focused_entry_even_when_empty() {
     assert!(matches!(undo_target(&[false, true]), Message::Sink));
@@ -288,6 +363,20 @@ fn check_notice_press(screen_reader: bool) {
     );
 }
 
+/// The part of the card whose `count` children stand one below the other. A picture beside them
+/// puts them one level deeper.
+fn stacked(
+    layout: iced::advanced::layout::Layout<'_>,
+    count: usize,
+) -> Option<iced::advanced::layout::Layout<'_>> {
+    let places: Vec<_> = layout.children().map(|part| part.bounds()).collect();
+    let below = |pair: &[iced::Rectangle]| pair[0].x == pair[1].x && pair[0].y < pair[1].y;
+    if places.len() == count && places.windows(2).all(below) {
+        return Some(layout);
+    }
+    layout.children().find_map(|part| stacked(part, count))
+}
+
 fn click_card(state: &State, label: &str, button: bool) -> Vec<Message> {
     use iced::advanced::{
         Shell, clipboard,
@@ -314,8 +403,7 @@ fn click_card(state: &State, label: &str, button: bool) -> Vec<Message> {
             .layout(&mut tree, &renderer, &layout::Limits::new(Size::ZERO, size));
     let layout = Layout::new(&node);
     let frame = layout.bounds();
-    let lines = layout.child(0);
-    assert_eq!(lines.children().len(), 1 + slot.view.labels.len());
+    let lines = stacked(layout, 1 + slot.view.labels.len()).expect("the text and the buttons");
     let at = if !button {
         assert_eq!(label, slot.view.title);
         lines.child(0).child(0).bounds().center()

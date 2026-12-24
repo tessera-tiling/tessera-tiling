@@ -55,8 +55,8 @@ pub type EscapeHook = Rc<dyn Fn() -> Escape>;
 
 pub(crate) use chip::key_fill;
 pub(crate) use chip::nav_badge;
-pub(crate) use controls::user_accent_color;
 pub use controls::{accent_color, system_accent_rgb};
+pub(crate) use controls::{accent_rgb, user_accent_color};
 pub use factory::AppKitFactory;
 /// The colour a [`tessera_ui::toolkit::names::ColorSpec`] draws.
 pub use helpers::spec_color;
@@ -64,6 +64,7 @@ pub(crate) use helpers::{dynamic_spec_color, give_way, system_color};
 pub use native::PeerRecord;
 pub use peer::AppKitPeer;
 /// The icon the factory draws for the application's own mark.
+pub(crate) use picture::tessera_icon;
 pub use picture::tessera_icon_for_native_test;
 /// The focus primitive on the answer path, for tests.
 pub use query::focus_in_for_test;

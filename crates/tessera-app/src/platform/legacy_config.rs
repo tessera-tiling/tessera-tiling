@@ -100,7 +100,7 @@ pub fn present_fatal(text: &str, language: &ProcessLanguage) {
 }
 
 /// Moves the configuration a previous version kept in the XDG folder to the native one
-/// (macOS), once, replacing what the native folder already has. A move that fails is an
+/// (macOS), once, deleting nothing the native folder already has. A move that fails is an
 /// error: starting on defaults would hide the user's configuration. With a configuration
 /// file in both folders the native one stays and a warning names both.
 pub fn migrate_legacy_config() -> Result<(), AppError> {

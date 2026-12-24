@@ -73,6 +73,31 @@ fn the_keys_the_desktop_reports_as_held_light_their_band() {
     );
 }
 
+/// The accent can change while the panel is open, in the system or in Tessera.
+#[test]
+fn an_open_panel_follows_the_accent_that_its_toolkit_paints_with() {
+    let (orange, green) = ([255, 149, 0], [52, 199, 89]);
+    let peer = GuidePeer::default();
+    let mut controller = Controller::default();
+    let model = panel("en");
+    let mut accent = || {
+        controller.update(
+            true,
+            || Some(Box::new(peer.clone()) as Box<dyn PanelSurface>),
+            || model.clone(),
+        );
+        peer.panels.borrow().last().unwrap().accent
+    };
+    assert_eq!(accent(), model.accent, "no toolkit names an accent yet");
+    for wanted in [orange, green] {
+        tessera_ui::accent::report_system_accent(wanted);
+        assert_eq!(accent(), wanted);
+    }
+    let scenes = peer.scenes.borrow();
+    assert_eq!(scenes.len(), 3);
+    assert!(scenes[2].recolors(&scenes[1]), "the widgets stay");
+}
+
 /// "The panel stays inside the area": centred, with room on each side.
 #[test]
 fn the_panel_stands_inside_the_work_area() {

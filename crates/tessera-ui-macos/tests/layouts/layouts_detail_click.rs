@@ -132,6 +132,21 @@ mod native {
         window.makeFirstResponder(None);
         common::spin();
         count("typed, then the box left", 2);
+        type_in(&window, &names.count, "4");
+        arrow(0.75);
+        count("typed, then the upper arrow", 5);
+        type_in(&window, &names.count, "3");
+        arrow(0.25);
+        count("typed, then the lower arrow", 2);
+        type_in(&window, &names.count, "x");
+        arrow(0.75);
+        assert_eq!(
+            held.model().main_pane_count,
+            2,
+            "a text is not stepped from"
+        );
+        type_in(&window, &names.count, "2");
+        press_return(&window);
 
         let slider: Retained<NSSlider> = named(&window, &names.size);
         let before = held.model().main_pane_ratio_percent;

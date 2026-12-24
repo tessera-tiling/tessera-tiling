@@ -99,9 +99,17 @@ impl FrameConciliation {
         }
     }
 
+    /// Pausing cancels even the limit orders deferred by a pointer drag. A window that was
+    /// minimized keeps its mark: the limit does not minimize it again after the pause.
+    pub(in crate::wiring) fn withdraw_window_limit(&mut self) {
+        self.window_limit_iconified
+            .retain(|&window| !self.conciliator.withdraw(window, Order::Iconify));
+    }
+
     /// Orders the iconify for the scratchpad window directly so repeated
     /// hide/show cycles are not deduplicated by `window_limit_iconified`.
     pub(in crate::wiring) fn minimize_scratchpad(&mut self, window: WindowId) {
+        self.window_limit_iconified.retain(|&id| id != window);
         self.conciliator.order(window, StateOrder::Iconify);
     }
 

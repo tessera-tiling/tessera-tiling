@@ -37,6 +37,12 @@ pub use widgets::*;
 pub struct DrawnValues {
     /// Placement of sheets and attached questions relative to their owner.
     pub sheet_anchor: super::layout::Anchor,
+    /// Shade painted over the owner of an embedded sheet.
+    pub sheet_backdrop: PreviewColor,
+    /// Opacity of the shade in percent.
+    pub sheet_backdrop_percent: u8,
+    /// Surface of a detail card in the dark scheme.
+    pub dark_detail_fill: ColorSpec,
     /// The HUD card.
     pub hud: HudCard,
     /// The option diagram.

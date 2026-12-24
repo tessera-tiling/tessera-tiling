@@ -764,7 +764,7 @@ fn concurrent_failures_show_each_line_and_action_once() {
     let mut seen = std::collections::BTreeSet::new();
     for (band, actions) in shown
         .iter()
-        .zip([&["action"][..], &["action", "retry"], &["action"]])
+        .zip([&["action", "retry"][..], &["action"], &["action"]])
     {
         let [copy, buttons @ ..] = band.children.as_slice() else {
             panic!("missing notice content")
@@ -796,7 +796,7 @@ fn the_retry_of_a_failed_save_is_off_while_the_file_is_broken() {
     let keys: Vec<_> = shown.iter().map(|band| band.id.key("banner")).collect();
     assert_eq!(
         keys,
-        [Some("stopped"), Some("configuration"), Some("save-failed")]
+        [Some("configuration"), Some("stopped"), Some("save-failed")]
     );
     let on = |band: usize| {
         shown[band].children[1..]

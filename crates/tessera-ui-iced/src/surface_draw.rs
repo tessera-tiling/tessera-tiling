@@ -9,8 +9,8 @@
 //! styling (cards, sidebar fills) comes when a session shows it is needed.
 
 use iced::widget::{
-    button, canvas, column, container, mouse_area, pick_list, pin, row, slider, stack, text,
-    text_input, toggler,
+    button, canvas, column, container, mouse_area, pick_list, pin, row, stack, text, text_input,
+    toggler,
 };
 use iced::{Color as Rgb, Element, Length, Theme};
 
@@ -35,10 +35,11 @@ mod notice;
 use notice::notice_ink;
 mod parts;
 pub(crate) use parts::words;
-use parts::{keycap, title_bar};
+use parts::{keycap, number_slider, title_bar};
 mod plan;
 pub(crate) use plan::{glyph, plan};
 mod row_drag;
+mod semantics;
 pub(crate) use row_drag::{Drag, Report, RowDrag, drop_line};
 
 /// What one node draws as.
@@ -59,6 +60,8 @@ pub(crate) enum Widget {
         value: u32,
         low: u32,
         high: u32,
+        step: u32,
+        spoken: Option<String>,
     },
     Choice {
         options: Vec<String>,
@@ -150,29 +153,6 @@ pub(crate) fn set_order(items: &mut [Item], tree: &tessera_ui::toolkit::componen
         .collect();
     for item in items {
         item.semantics.order = order.get(&item.id).copied();
-    }
-}
-
-impl Semantics {
-    /// The semantics the core resolved for `node`.
-    pub(crate) fn of(node: &ResolvedNode) -> Self {
-        use tessera_ui::toolkit::component::{NodeKind, NodeState};
-        let checked = match &node.state {
-            NodeState::Checked(value) => Some(*value),
-            _ => None,
-        };
-        let name = node.accessible_name.as_ref().or(node.text.as_ref());
-        Self {
-            order: None,
-            expanded: checked.filter(|_| node.kind == NodeKind::Fold),
-            selected: checked.filter(|_| node.kind == NodeKind::Chip),
-            // A separator is decorative: no assistive technology lists it.
-            role: (node.kind != NodeKind::Separator).then_some(node.role),
-            name: name.cloned().unwrap_or_default(),
-            value: (!node.recording && !node.keycaps.is_empty()).then(|| node.keycaps.join("+")),
-            description: node.description.clone(),
-            live: node.live,
-        }
     }
 }
 
@@ -354,18 +334,13 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
         Widget::Switch(checked) => toggler(*checked)
             .on_toggle_maybe(on.then_some(move |value| Msg(id.clone(), IcedInput::Toggle(value))))
             .into(),
-        Widget::Slider { value, low, high } => {
-            let (low, high) = (*low as f32, (*high).max(*low) as f32);
-            row![
-                slider(low..=high, *value as f32, move |value| {
-                    Msg(id.clone(), IcedInput::Number(value.round() as u32))
-                }),
-                words(value.to_string()).size(BODY),
-            ]
-            .spacing(8)
-            .align_y(iced::Alignment::Center)
-            .into()
-        }
+        Widget::Slider {
+            value,
+            low,
+            high,
+            step,
+            ..
+        } => number_slider(id, *value, *low..=*high, *step),
         Widget::Choice { options, selected } => {
             let at = options.clone();
             let mut list = pick_list(

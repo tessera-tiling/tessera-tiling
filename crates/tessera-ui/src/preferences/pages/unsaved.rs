@@ -52,7 +52,7 @@ impl Unsaved {
                 number.draft = Some(text.clone());
             }
             (Edit::Text(text), state) => *state = NodeState::Text(text.clone()),
-            (Edit::Number(_) | Edit::Press, _) => {}
+            (Edit::Number(_) | Edit::Step { .. } | Edit::Press, _) => {}
         }
     }
 }

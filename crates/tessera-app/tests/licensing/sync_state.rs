@@ -89,3 +89,21 @@ fn the_platform_gives_fresh_random_bits() {
     let hex: String = first.iter().map(|byte| format!("{byte:02x}")).collect();
     assert!(is_machine_id(&hex));
 }
+
+/// A folder in the place of the file cannot be read as one, on every system and also by root.
+#[test]
+fn a_failed_read_makes_no_new_machine_id() {
+    let dir = tempfile::tempdir().unwrap();
+    let sync = SyncState::open(dir.path()).unwrap();
+    let path = dir.path().join("machine-id");
+    std::fs::create_dir(&path).unwrap();
+    let mut asked = false;
+
+    let result = sync.machine_id(|| {
+        asked = true;
+        Ok([2; 16])
+    });
+
+    assert!(!asked && path.is_dir());
+    assert!(matches!(result, Err(SyncStateError::Io { path: at, .. }) if at == path));
+}

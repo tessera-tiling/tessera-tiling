@@ -63,15 +63,16 @@ fn create_in(root: &Path, prefix: &str) -> io::Result<Folder> {
     Ok(Folder { path, lock })
 }
 
-/// Removes the folders of `prefix` in `root` whose lock nobody holds. One without a lock is not
-/// from here, or its process is making it now. The directory may be shared: a link, or a folder
-/// of another user than the one of `own`, stays.
+/// Removes the folders of `prefix` in `root` whose lock nobody holds. One with a name that
+/// [`create_in`] does not give, or without a lock, is not from here, or its process is making it
+/// now. The directory may be shared: a link, or a folder of another user than the one of `own`,
+/// stays.
 fn remove_left(root: &Path, prefix: &str, own: &fs::Metadata) {
     let Ok(entries) = fs::read_dir(root) else {
         return;
     };
     for entry in entries.flatten() {
-        if entry.file_name().to_string_lossy().starts_with(prefix)
+        if is_given_name(&entry.file_name().to_string_lossy(), prefix)
             && let path = entry.path()
             && fs::symlink_metadata(&path)
                 .is_ok_and(|found| found.is_dir() && same_owner(&found, own))
@@ -80,6 +81,14 @@ fn remove_left(root: &Path, prefix: &str, own: &fs::Metadata) {
             let _ = remove(&path);
         }
     }
+}
+
+/// Whether `name` is `prefix`, the number of a process, a dash and a number.
+fn is_given_name(name: &str, prefix: &str) -> bool {
+    let number = |part: &str| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit());
+    name.strip_prefix(prefix)
+        .and_then(|rest| rest.split_once('-'))
+        .is_some_and(|(process, turn)| number(process) && number(turn))
 }
 
 #[cfg(unix)]
@@ -153,7 +162,17 @@ mod tests {
             fs::create_dir(root.path().join(name)).expect("a folder");
         }
         fs::write(root.path().join("another-1").join(LOCK), "").expect("a lock");
+        let similar = ["notes", "1", "1-", "-1", "1-0-notes", "+1-0"];
+        for name in similar {
+            let folder = root.path().join(format!("{PREFIX}{name}"));
+            fs::create_dir(&folder).expect("a folder with a similar name");
+            fs::write(folder.join(LOCK), "").expect("a file with the name of the lock");
+        }
         create_in(root.path(), PREFIX).expect("a folder");
+        for name in similar {
+            let folder = root.path().join(format!("{PREFIX}{name}"));
+            assert!(folder.join(LOCK).exists(), "{name}");
+        }
         assert!(root.path().join("tessera-test-old").exists());
         assert!(root.path().join("another-1").exists());
     }
@@ -168,7 +187,7 @@ mod tests {
         for name in [LOCK, "document"] {
             fs::write(elsewhere.path().join(name), "").expect("a file");
         }
-        std::os::unix::fs::symlink(elsewhere.path(), root.path().join("tessera-test-link"))
+        std::os::unix::fs::symlink(elsewhere.path(), root.path().join("tessera-test-1-0"))
             .expect("a link");
         create_in(root.path(), PREFIX).expect("a folder");
         assert!(elsewhere.path().join("document").exists());
@@ -187,7 +206,7 @@ mod tests {
     fn stale_folders_are_cleaned_only_for_their_owner() {
         use std::os::unix::fs::MetadataExt as _;
         let root = tempfile::tempdir().unwrap();
-        let left = root.path().join("tessera-test-left");
+        let left = root.path().join("tessera-test-1-0");
         fs::create_dir(&left).unwrap();
         fs::write(left.join(LOCK), "").unwrap();
         let owner = fs::metadata(root.path()).unwrap();

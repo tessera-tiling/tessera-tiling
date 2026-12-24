@@ -386,15 +386,15 @@ fn broken_configuration_and_stopped_on_every_page() {
                     "{section:?}"
                 );
                 if stopped {
-                    let first = bands[0];
-                    assert_eq!(first.id.key("banner"), Some("stopped"));
+                    let band = bands.last().unwrap();
+                    assert_eq!(band.id.key("banner"), Some("stopped"));
                     assert_eq!(
-                        notices.on_event(&first.children[1].id, Edit::Press),
+                        notices.on_event(&band.children[1].id, Edit::Press),
                         Some(NoticesRequest::Resend(vec![Change::Relaunch]))
                     );
                 }
                 if !title.is_empty() {
-                    let band = bands.last().unwrap();
+                    let band = bands[0];
                     let lines = &band.children[0].children;
                     assert_eq!(lines[0].text.as_ref().unwrap().resolve(&l), title);
                     assert!(

@@ -44,7 +44,20 @@ fn cell(canvas: &gtk::Fixed, w: &gtk::Widget) -> Value {
     } else {
         w.clone()
     };
-    let text = if !edit && content.is::<gtk::Box>() {
+    let icon = content.downcast_ref::<gtk::Image>();
+    let drawing = icon.is_some() || content.is::<gtk::DrawingArea>();
+    let text = if let Some(icon) = icon {
+        assert_eq!(
+            icon.icon_name().as_deref(),
+            Some(tessera_ui::WINDOW_ICON_NAME)
+        );
+        assert!(
+            gtk::IconTheme::for_display(&icon.display()).has_icon(tessera_ui::WINDOW_ICON_NAME)
+        );
+        String::new()
+    } else if content.is::<gtk::DrawingArea>() {
+        String::new()
+    } else if !edit && content.is::<gtk::Box>() {
         assert!(content.first_child().is_none(), "a fill has no children");
         String::new()
     } else {
@@ -69,9 +82,14 @@ fn cell(canvas: &gtk::Fixed, w: &gtk::Widget) -> Value {
     }
     let name =
         super::accessible_property_text(w, gtk::AccessibleProperty::Label).expect("cell name");
-    json!({"x":x.round() as i32,"y":y.round() as i32,"width":w.width(),"height":w.height(),
+    let mut cell = json!({"x":x.round() as i32,"y":y.round() as i32,"width":w.width(),"height":w.height(),
         "text":text,"name":name,"edit":edit,"size":size,"ink":rgb(content.color()),
-        "fill":surface.fill,"radius":surface.radius,"line":surface.line})
+        "fill":surface.fill,"radius":surface.radius,"line":surface.line,"drawing":drawing});
+    if drawing {
+        let cell = cell.as_object_mut().unwrap();
+        cell.retain(|field, _| field != "size" && field != "ink");
+    }
+    cell
 }
 
 fn window() -> gtk::Window {
@@ -132,23 +150,35 @@ pub fn check(runtime: GtkRuntimeAdapter, provider: &str) {
         let high = mode == "contrast";
         set_provider_high_contrast(high);
         let mut guide = runtime.create_panel().unwrap();
-        let mut panel = fixture();
+        let mut panel = fixture(mode);
         guide.show(&panel);
         let first = window();
         let (idle, _) = observe(&first);
         let key = keys(&first);
         let chord = panel.bands[0].chord;
-        let mut flags = M::empty();
-        flags.set(M::CONTROL_MASK, chord.ctrl);
-        flags.set(M::SHIFT_MASK, chord.shift);
-        flags.set(M::ALT_MASK, chord.alt);
-        flags.set(M::SUPER_MASK, chord.meta);
-        key.emit_by_name::<bool>("modifiers", &[&flags]);
+        let chord_keys: Vec<_> = [
+            (chord.ctrl, gdk::Key::Control_L, M::CONTROL_MASK),
+            (chord.alt, gdk::Key::Alt_L, M::ALT_MASK),
+            (chord.shift, gdk::Key::Shift_L, M::SHIFT_MASK),
+            (chord.meta, gdk::Key::Super_L, M::SUPER_MASK),
+        ]
+        .into_iter()
+        .filter_map(|(held, name, mask)| held.then_some((name, mask)))
+        .collect();
+        // GDK gives each event the modifiers from just before it.
+        let mut before = M::empty();
+        for (name, mask) in &chord_keys {
+            key.emit_by_name::<bool>("key-pressed", &[name, &0u32, &before]);
+            before |= *mask;
+        }
         let held = guide.event().unwrap();
         panel.held = chord;
         guide.show(&panel);
         let (lit, _) = observe(&first);
-        key.emit_by_name::<bool>("modifiers", &[&M::empty()]);
+        for (name, mask) in &chord_keys {
+            key.emit_by_name::<()>("key-released", &[name, &0u32, &before]);
+            before -= *mask;
+        }
         let released = guide.event().unwrap();
         panel.held = Default::default();
         guide.show(&panel);

@@ -13,7 +13,7 @@ fn write(path: &Path, contents: &str) {
 }
 
 #[test]
-fn the_legacy_folder_moves_whole_and_replaces_what_the_new_one_has() {
+fn the_legacy_folder_moves_whole_and_deletes_nothing_the_new_one_has() {
     let root = tempdir();
     let (legacy, native) = (
         root.path().join("old/tessera"),
@@ -23,7 +23,9 @@ fn the_legacy_folder_moves_whole_and_replaces_what_the_new_one_has() {
     write(&legacy.join("layouts/a.js"), "// a");
     write(&legacy.join("instance.lock"), "7");
     write(&native.join("instance.lock"), "42");
-    write(&native.join("layouts/stale.js"), "// stale");
+    write(&native.join("layouts/a.js"), "// native a");
+    write(&native.join("layouts/a.js.before-move"), "// older");
+    write(&native.join("layouts/only-here.js"), "// only here");
 
     let moved = migrate_config_dir(&legacy, &native).unwrap();
     assert_eq!(
@@ -42,14 +44,19 @@ fn the_legacy_folder_moves_whole_and_replaces_what_the_new_one_has() {
         std::fs::read_to_string(native.join("layouts/a.js")).unwrap(),
         "// a"
     );
-    assert!(
-        !native.join("layouts/stale.js").exists(),
-        "a replaced folder is replaced whole"
-    );
-    assert_eq!(
-        std::fs::read_to_string(native.join("instance.lock")).unwrap(),
-        "7"
-    );
+    for (kept, text) in [
+        ("layouts/only-here.js", "// only here"),
+        ("layouts/a.js.before-move", "// older"),
+        ("layouts/a.js.before-move-2", "// native a"),
+        ("instance.lock", "7"),
+        ("instance.lock.before-move", "42"),
+    ] {
+        assert_eq!(
+            std::fs::read_to_string(native.join(kept)).unwrap_or_default(),
+            text,
+            "{kept}"
+        );
+    }
     assert!(!legacy.exists(), "the emptied legacy folder is removed");
 
     assert_eq!(
@@ -880,6 +887,11 @@ fn folders_on_different_volumes_are_linked_not_renamed() {
         std::fs::read_to_string(native.join("layouts/a.js")).unwrap(),
         "// a"
     );
+    assert_eq!(
+        std::fs::read_to_string(native.join("layouts/stale.js")).unwrap_or_default(),
+        "// stale",
+        "a file only in the native folder stays"
+    );
     assert!(
         legacy.join("layouts/a.js").is_file(),
         "the legacy folder stays whole"
@@ -921,6 +933,8 @@ fn two_racing_migrations_lose_nothing_and_both_succeed() {
             ("tessera.yml", "config"),
             ("layouts/a.js", "// a"),
             ("instance.lock", "7"),
+            ("layouts/stale.js", "// stale"),
+            ("instance.lock.before-move", "42"),
         ] {
             assert_eq!(
                 std::fs::read_to_string(native.join(file)).unwrap_or_default(),
