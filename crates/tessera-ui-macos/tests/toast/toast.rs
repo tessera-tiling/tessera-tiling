@@ -198,6 +198,83 @@ mod native {
         )
     }
 
+    /// The contrast that `child` paints on the ground of its frame, read from the pixels of `pill`.
+    fn painted_contrast(pill: &NSView, child: &NSView) -> f64 {
+        let bounds = pill.bounds();
+        let bitmap = pill
+            .bitmapImageRepForCachingDisplayInRect(bounds)
+            .expect("a bitmap for the pill");
+        pill.cacheDisplayInRect_toBitmapImageRep(bounds, &bitmap);
+        let scale = bitmap.pixelsWide() as f64 / bounds.size.width;
+        let frame = pill.convertRect_fromView(child.bounds(), Some(child));
+        let top = if pill.isFlipped() {
+            frame.origin.y
+        } else {
+            bounds.size.height - frame.origin.y - frame.size.height
+        };
+        let pixel = |x: f64, y: f64| {
+            let color = bitmap
+                .colorAtX_y((x * scale) as isize, (y * scale) as isize)
+                .expect("a pixel of the pill");
+            rgba(&color).0.map(f64::from)
+        };
+        // The middle of the top edge is clear of the text.
+        let ground = pixel(frame.origin.x + frame.size.width / 2.0, top + 1.0);
+        let mut best = 1.0_f64;
+        for y in 0..(frame.size.height * scale) as usize {
+            for x in 0..(frame.size.width * scale) as usize {
+                let ink = pixel(frame.origin.x + x as f64 / scale, top + y as f64 / scale);
+                best = best.max(tessera_ui::wcag::contrast_ratio(ink, ground));
+            }
+        }
+        best
+    }
+
+    /// The text of the toast and the word on its button are legible as painted, in the light and
+    /// in the dark appearance and on the fill of a failure (WCAG AA for text, 4.5:1).
+    fn the_toast_and_its_undo_are_legible_in_both_appearances() {
+        let app = NSApplication::sharedApplication(MainThreadMarker::new().expect("main thread"));
+        let words = Localizer::with_locale("en");
+        let original = app.appearance();
+        // SAFETY: the appearance name statics are valid on macOS.
+        let themes = unsafe { [NSAppearanceNameAqua, NSAppearanceNameDarkAqua] };
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            for theme in themes {
+                app.setAppearance(NSAppearance::appearanceNamed(theme).as_deref());
+                for (section, refused, text) in [
+                    (SectionId::Spacing, false, "ui-toast-undo"),
+                    (SectionId::Application, true, "ui-feedback-not-saved-toast"),
+                ] {
+                    let adapter = session(Rc::new(Cell::new(refused)));
+                    let window = present(&adapter, section);
+                    flip(&window);
+                    let content = window.contentView().expect("the window has content");
+                    let text = words.text(text);
+                    let shown = if refused {
+                        label(&content, &text)
+                    } else {
+                        button(&content, &text)
+                    }
+                    .unwrap_or_else(|| panic!("no {text:?} in the toast"));
+                    let pill = pill_of(&shown);
+                    for child in pill.subviews() {
+                        let ratio = painted_contrast(&pill, &child);
+                        println!("{theme} {section:?} {child:?}: {ratio:.2}:1");
+                        assert!(
+                            ratio >= tessera_ui::wcag::AA_NORMAL_TEXT_RATIO,
+                            "{theme} {section:?}: {child:?} has {ratio:.2}:1"
+                        );
+                    }
+                    window.close();
+                }
+            }
+        }));
+        app.setAppearance(original.as_deref());
+        if let Err(payload) = result {
+            std::panic::resume_unwind(payload);
+        }
+    }
+
     /// A saved edit floats a pill no wider than the core's cap, filled and shadowed as the
     /// drawn values say; the reader hears it and the focus stays where it was.
     fn the_saved_toast_has_the_drawn_form_and_is_heard_without_taking_focus() {
@@ -695,7 +772,7 @@ mod native {
         let mtm = MainThreadMarker::new().expect("runner must own the main thread");
         NSApplication::sharedApplication(mtm)
             .setActivationPolicy(NSApplicationActivationPolicy::Accessory);
-        let cases: [(&str, fn()); 7] = [
+        let cases: [(&str, fn()); 8] = [
             (
                 "a_retry_says_what_it_did_even_when_the_band_reads_the_same",
                 a_retry_says_what_it_did_even_when_the_band_reads_the_same,
@@ -707,6 +784,10 @@ mod native {
             (
                 "the_appearance_page_floats_the_saved_toast",
                 the_appearance_page_floats_the_saved_toast,
+            ),
+            (
+                "the_toast_and_its_undo_are_legible_in_both_appearances",
+                the_toast_and_its_undo_are_legible_in_both_appearances,
             ),
             (
                 "the_undo_toast_keeps_the_focus_and_tab_reaches_undo",
