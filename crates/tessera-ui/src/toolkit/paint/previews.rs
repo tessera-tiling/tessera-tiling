@@ -207,6 +207,9 @@ pub fn paint_level_sign(
     place: RectF,
     resolve: &dyn Fn(ColorSpec) -> HudColor,
 ) {
+    let Some(color) = card.sign_color(level, resolve).map(Rgba::from_hud) else {
+        return;
+    };
     // The artwork is on a grid of 24 units.
     let unit = place.width / 24.0;
     let at = |x: f64, y: f64| PointF {
@@ -221,7 +224,6 @@ pub fn paint_level_sign(
     };
     let (top, bottom, dot) = match level {
         Level::Warning => {
-            let color = Rgba::from_hud(resolve(card.warning));
             let edge = [
                 at(12.0, 4.0),
                 at(22.0, 21.0),
@@ -234,7 +236,6 @@ pub fn paint_level_sign(
             (9.5, 14.0, 18.3)
         }
         Level::Failure => {
-            let color = Rgba::from_hud(resolve(card.failure));
             painter.fill_rounded_rect(disc(12.0, 12.0, 11.0), 11.0 * unit, color);
             (6.5, 12.8, 17.2)
         }
