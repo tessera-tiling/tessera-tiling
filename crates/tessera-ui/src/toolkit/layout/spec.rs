@@ -111,7 +111,8 @@ pub struct LayoutSpec {
     /// The card, or the list or group that stands in a card of its own ([`Look::Carded`]),
     /// stands flush in its column, with no margin outside its frame (the `.list`
     /// has none), though a card of the tree keeps the margin of [`CardValues::margin`]
-    /// otherwise. Under the title of a group it stands [`Spacing::Heading`] away.
+    /// otherwise. Under the title of a group it stands [`Spacing::Heading`] away. A button of
+    /// [`Look::Borderless`] keeps no native padding, so its text lines up with its siblings.
     pub flush: bool,
     /// The node scrolls as a whole when its content exceeds its room: vertically for a page or
     /// list, and horizontally for a table whose columns are wider than its room. The core says
@@ -488,15 +489,6 @@ pub enum Inset {
         top: u32,
     },
     Start(Spacing),
-}
-
-impl Inset {
-    /// Explicitly remove native padding where text must align with its sibling.
-    pub const ZERO: Self = Self::Drawn {
-        inline: 0,
-        block: 0,
-        top: 0,
-    };
 }
 
 /// What a toolkit with a native container needs to build one for a node.

@@ -169,7 +169,7 @@ pub fn fake_page(
     text: &str,
     refusal: Option<&str>,
 ) -> TreeNode {
-    use tessera_ui::toolkit::layout::{Inset, LayoutSpec};
+    use tessera_ui::toolkit::layout::LayoutSpec;
     let id = fake_page_id(content);
     let panel = TreeNode::new(fake_panel_id(&id), NodeKind::Group)
         .with_child(
@@ -209,7 +209,7 @@ pub fn fake_page(
             TreeNode::new(fake_submit_id(&id), NodeKind::Button)
                 .with_look(tessera_ui::toolkit::component::Look::Borderless)
                 .with_layout(LayoutSpec {
-                    pad: Some(Inset::ZERO),
+                    flush: true,
                     ..LayoutSpec::of(NodeKind::Button)
                 })
                 .with_text(TextRef::verbatim(FAKE_SUBMIT))
