@@ -5,10 +5,12 @@ use std::fmt;
 
 use crate::registry::BackendError;
 
+mod form;
 mod plan;
 mod query;
 mod registration;
 
+pub use form::{LayoutKey, ShortcutForm};
 pub use plan::{
     GrabPlan, IndexedCollision, PlannedEntry, PlannedGrab, PlannedRegistration, ProtocolKeymap,
     plan_grabs, plan_shortcut_registration,

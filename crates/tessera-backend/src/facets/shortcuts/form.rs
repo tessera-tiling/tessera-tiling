@@ -1,0 +1,148 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The form a chord is registered in: what the platform compares when keys are pressed.
+
+use tessera_core::actions::keys;
+
+use super::{KeyChord, Modifiers};
+
+/// What one key types in the keyboard layout in use: a character, or the name of a dead key
+/// (`dead_diaeresis`). Empty when it types neither.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct LayoutKey {
+    pub plain: String,
+    pub shifted: String,
+}
+
+/// What a platform compares with a registered shortcut when keys are pressed.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum ShortcutForm<'a> {
+    /// The key and every modifier held.
+    #[default]
+    Key,
+    /// What the keys type in this layout. Shift counts only with a letter: for any other key it
+    /// is already in the character.
+    Typed(&'a [LayoutKey]),
+}
+
+impl ShortcutForm<'_> {
+    /// The chord to register so that the keys of `chord` trigger it. A chord without Shift, with
+    /// a key that types no character or with a character the layout does not have stays as it is.
+    #[must_use]
+    pub fn chord(self, chord: &KeyChord) -> KeyChord {
+        self.typed(chord).unwrap_or_else(|| chord.clone())
+    }
+
+    fn typed(self, chord: &KeyChord) -> Option<KeyChord> {
+        let Self::Typed(layout) = self else {
+            return None;
+        };
+        if !chord.modifiers.shift {
+            return None;
+        }
+        let character = keys::character_of(&chord.key)?.to_string();
+        let key = layout
+            .iter()
+            .find(|key| key.plain == character)
+            .or_else(|| layout.iter().find(|key| key.shifted == character))?;
+        if key.shifted.is_empty() || key.shifted == key.plain {
+            return None;
+        }
+        let mut characters = key.shifted.chars();
+        let letter =
+            characters.next().is_some_and(char::is_alphabetic) && characters.next().is_none();
+        Some(KeyChord {
+            key: key.shifted.to_lowercase(),
+            modifiers: Modifiers {
+                shift: letter,
+                ..chord.modifiers
+            },
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The keys of a layout, each as what it types without and with Shift.
+    fn layout(keys: &[(&str, &str)]) -> Vec<LayoutKey> {
+        keys.iter()
+            .map(|(plain, shifted)| LayoutKey {
+                plain: (*plain).to_owned(),
+                shifted: (*shifted).to_owned(),
+            })
+            .collect()
+    }
+
+    fn registered(layout: &[LayoutKey], key: &str, shift: bool) -> (String, bool) {
+        let modifiers = Modifiers {
+            alt: true,
+            shift,
+            ..Modifiers::NONE
+        };
+        let chord = ShortcutForm::Typed(layout).chord(&KeyChord {
+            key: key.to_owned(),
+            modifiers,
+        });
+        assert!(chord.modifiers.alt, "the other modifiers stay");
+        (chord.key, chord.modifiers.shift)
+    }
+
+    #[test]
+    fn a_sign_with_shift_is_registered_as_the_character_the_keys_type() {
+        let us = layout(&[("j", "J"), ("1", "!"), ("/", "?"), (",", "<")]);
+        let abnt2 = layout(&[("j", "J"), ("6", "dead_diaeresis"), ("/", "?"), ("ç", "Ç")]);
+        let german = layout(&[("3", "§"), ("7", "/"), ("ß", "?"), (",", ";")]);
+        let french = layout(&[("&", "1"), ("é", "2"), (":", "/"), (",", "?")]);
+        for (name, layout, key, expected) in [
+            ("us", &us, "1", "!"),
+            ("us", &us, "/", "?"),
+            ("us", &us, "slash", "?"),
+            ("us", &us, "comma", "<"),
+            ("abnt2", &abnt2, "/", "?"),
+            ("abnt2", &abnt2, "6", "dead_diaeresis"),
+            ("german", &german, "/", "/"),
+            ("german", &german, "3", "§"),
+            ("german", &german, ",", ";"),
+            ("french", &french, "1", "1"),
+            ("french", &french, "2", "2"),
+            ("french", &french, "/", "/"),
+        ] {
+            assert_eq!(
+                registered(layout, key, true),
+                (expected.to_owned(), false),
+                "{name} {key}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_letter_keeps_shift_and_every_other_chord_stays_as_it_is() {
+        let layout = layout(&[("j", "J"), ("/", "?"), ("*", "*"), ("#", "")]);
+        assert_eq!(registered(&layout, "J", true), ("j".to_owned(), true));
+        for (key, shift) in [
+            ("/", false),
+            ("space", true),
+            ("Return", true),
+            ("f5", true),
+            ("=", true),
+            ("*", true),
+            ("#", true),
+        ] {
+            assert_eq!(registered(&layout, key, shift), (key.to_owned(), shift));
+        }
+    }
+
+    #[test]
+    fn a_platform_that_compares_keys_registers_every_chord_as_it_is() {
+        let chord = KeyChord {
+            key: "/".to_owned(),
+            modifiers: Modifiers {
+                alt: true,
+                shift: true,
+                ..Modifiers::NONE
+            },
+        };
+        assert_eq!(ShortcutForm::Key.chord(&chord), chord);
+    }
+}

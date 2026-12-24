@@ -169,6 +169,9 @@ impl CompositorBridgeClient for KwinBridgeClient {
             }
         }
 
+        if std::mem::take(&mut self.ipc.shared.state().layout_changed) {
+            out.push(BackendEvent::KeyboardLayoutChanged);
+        }
         out.extend(self.ipc.drain_pick_events());
         Ok(out)
     }

@@ -67,6 +67,11 @@ impl KWinWaylandAdapter {
         self.client.serve(builder)
     }
 
+    /// See [`KWinIpcClient::follow_layout`].
+    pub fn follow_layout(&self, bus: zbus::Connection) {
+        self.client.follow_layout(bus);
+    }
+
     /// See [`KWinIpcClient::wake_script`].
     pub fn wake_script(
         &self,

@@ -274,6 +274,21 @@ pub fn accelerator_key(name: &str) -> Option<String> {
         .then(|| format!("F{index}"))
 }
 
+/// The character a key types, in lower case; `None` for a key named by word or number (`Return`,
+/// `space`, `F5`). Takes any spelling of the key.
+#[must_use]
+pub fn character_of(key: &str) -> Option<char> {
+    if let Some(entry) = find(key) {
+        return entry.kind.key().character();
+    }
+    let mut characters = key.trim().chars();
+    let character = characters.next()?;
+    characters
+        .next()
+        .is_none()
+        .then(|| character.to_lowercase().next().unwrap_or(character))
+}
+
 /// Whether the key types a character, so a chord of only Shift over it would fire
 /// while the reader types. Takes any spelling of the key.
 #[must_use]
@@ -427,6 +442,23 @@ mod tests {
         }
         for key in ["Return", "tab", "Page_Up", "left", "F5"] {
             assert!(!types_text(key), "{key}");
+        }
+    }
+
+    #[test]
+    fn a_key_has_the_character_it_types_whatever_its_spelling() {
+        for (key, want) in [
+            ("slash", Some('/')),
+            ("/", Some('/')),
+            ("J", Some('j')),
+            ("7", Some('7')),
+            ("Ç", Some('ç')),
+            ("space", None),
+            ("Return", None),
+            ("F5", None),
+            ("", None),
+        ] {
+            assert_eq!(character_of(key), want, "{key:?}");
         }
     }
 

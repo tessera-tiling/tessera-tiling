@@ -5914,6 +5914,8 @@ dependencies = [
  "tessera-core",
  "thiserror 2.0.21",
  "tracing",
+ "wayland-client",
+ "xkbcommon",
  "zbus 6.8.0",
 ]
 

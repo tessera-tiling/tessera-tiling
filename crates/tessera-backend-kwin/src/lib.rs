@@ -48,6 +48,7 @@ pub mod error;
 pub mod fake_script;
 mod hotkeys;
 mod inspection;
+mod keymap;
 pub use inspection::WINDOW_MANAGER_NAME;
 pub mod install;
 pub mod integrity;
