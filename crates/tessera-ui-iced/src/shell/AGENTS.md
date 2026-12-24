@@ -9,6 +9,7 @@ Parts of the daemon loop (`../shell.rs`).
 ## Key Files
 | File | Description |
 |---|---|
+| `view.rs` | What each window of the daemon shows, and its theme. |
 | `shared.rs` | `Shared`: command queue, reported events and timer and wake scheduler. |
 | `drag.rs` | A cycle row dragged in a pane window: grab, carry, drop or cancel. |
 | `tests.rs` | Tests of pane windows, dialogs, theme and the HUD window settings. |
