@@ -30,7 +30,7 @@ GitHub configuration of the repository: CI and release workflows, composite acti
 - Do not add tests for workflows, scripts or packaging; the repository's test rules exclude them.
 
 ### Testing Requirements
-`.github/actionlint.yaml` configures actionlint, and the `lint` job in `workflows/ci.yml` ("deny, typos, actionlint") runs it. Run `actionlint` from the repository root after editing a workflow.
+`.github/actionlint.yaml` configures actionlint, and the `lint` job in `workflows/release.yml` ("deny, typos, actionlint") runs it. Run `actionlint` from the repository root after editing a workflow.
 
 ## Manual Notes
 

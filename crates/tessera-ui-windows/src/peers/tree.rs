@@ -6,7 +6,7 @@
 
 use crate::WinUiTranslation;
 use crate::preferences::paint::{self, MonitorPaint, PlacedMonitor};
-use crate::preferences::svg::{badge_label, diagram_svg, miniature_svg, preview_svg};
+use crate::preferences::svg::{BadgeLabel, badge_label, diagram_svg, miniature_svg, preview_svg};
 use crate::preferences::window::{Message, PreferencesWindow, dragged, order_arrow};
 use std::cell::Cell;
 use std::rc::Rc;

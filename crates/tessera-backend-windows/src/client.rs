@@ -11,6 +11,9 @@ use crate::types::{
     Win32WindowRecord, WinEvent,
 };
 
+/// A known absent GUID means pinned. An unread GUID leaves the desktop walk incomplete.
+pub type WindowDesktop = (Hwnd, Observed<Option<DesktopGuid>>);
+
 /// Abstract seam over Win32 User32, DWM, and IVirtualDesktopManager APIs.
 pub trait Win32Client: Send + Sync {
     /// Enumerate all top-level windows (`EnumWindows`).
@@ -24,7 +27,7 @@ pub trait Win32Client: Send + Sync {
     /// The virtual desktop of every top-level window the system lists as an application window,
     /// the ones another desktop cloaked included (`enum_windows` leaves those out); pinned
     /// windows name none.
-    fn window_desktops(&self) -> Result<Vec<(Hwnd, Option<DesktopGuid>)>, Win32CallError>;
+    fn window_desktops(&self) -> Result<Vec<WindowDesktop>, Win32CallError>;
 
     /// The virtual desktop of one window: `Known(None)` when pinned, unread when the system
     /// cannot say.

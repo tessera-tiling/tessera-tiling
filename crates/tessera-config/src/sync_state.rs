@@ -134,15 +134,22 @@ impl SyncState {
     /// `machine-id`. A file that holds no id is replaced.
     ///
     /// # Errors
-    /// [`SyncStateError::Io`] when `random` fails or the file cannot be written.
+    /// [`SyncStateError::Io`] when `random` fails or the file cannot be read or written.
     pub fn machine_id(
         &self,
         random: impl FnOnce() -> std::io::Result<[u8; 16]>,
     ) -> Result<String, SyncStateError> {
-        if let Ok(id) = std::fs::read_to_string(self.machine_id_file())
-            && is_machine_id(id.trim())
-        {
-            return Ok(id.trim().to_owned());
+        let path = self.machine_id_file();
+        match std::fs::read(&path) {
+            Ok(bytes) => {
+                if let Ok(id) = std::str::from_utf8(&bytes)
+                    && is_machine_id(id.trim())
+                {
+                    return Ok(id.trim().to_owned());
+                }
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(io_error(&path)(error)),
         }
         let id = self.new_machine_id(random)?;
         self.save_machine_id(&id)?;

@@ -20,6 +20,7 @@ Scripts that build and package Tessera on a Linux host: native packages for the 
 | `install-appimagetool.sh` | Installs the pinned `appimagetool` and checks its sha256 |
 | `install-flatpak-sdk.sh` | Installs the GNOME Flatpak runtime and SDK from Flathub |
 | `install-portable-tools.sh` | Installs the apt packages that portable packaging needs |
+| `test-install.sh` | Installs the built packages alone, with GTK, with Qt and with both, and checks what the program reports; for a throwaway system only |
 | `stamp-version.sh` | Release step: writes `RELEASE_VERSION` into the Cargo files and distribution metadata |
 
 ## For AI Agents

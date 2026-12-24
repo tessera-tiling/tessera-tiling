@@ -59,6 +59,8 @@ pub(super) struct RecorderIvars {
     keycaps: RefCell<Vec<String>>,
     /// What the caps say while the shortcut is off.
     off_text: RefCell<Option<String>>,
+    /// What the button says in a row that shows the keys beside it.
+    action: RefCell<Option<String>>,
     /// What VoiceOver reads for the caps: the command and its combination.
     spoken: RefCell<Option<String>>,
     /// What the caps say while it records: the text of the node.
@@ -219,6 +221,7 @@ impl Recorder {
             caps: caps.clone(),
             keycaps: RefCell::default(),
             off_text: RefCell::default(),
+            action: RefCell::default(),
             spoken: RefCell::default(),
             prompt: RefCell::default(),
             chip: RefCell::new(chip),

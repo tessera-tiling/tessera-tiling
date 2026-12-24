@@ -351,3 +351,26 @@ fn a_window_limit_order_leaves_with_its_window_and_a_new_window_with_its_id_is_o
         "the new window gets its own order: {sent:?}"
     );
 }
+
+#[test]
+fn pausing_withdraws_a_held_window_limit_minimize() {
+    use tessera_app::wiring::Input;
+    use tessera_core::Command;
+    let mut inventory = snapshot();
+    inventory.windows = (1..=5)
+        .map(|id| window(id, SCREEN_A, rect(0, 0, 500, 800)))
+        .collect();
+    let mut fx = fixture_with(
+        "tiling-enabled: false\nlayouts: [tall]\nwindow-max-count: 3\n",
+        Some(inventory),
+    );
+    fx.shared.held.lock().unwrap().insert(WindowId::new(2));
+    fx.handle(Input::Command(Command::ToggleTiling)).unwrap();
+    let sent = fx.shared.take();
+    assert_eq!(count(&sent, "minimize:3"), 1);
+    assert_eq!(count(&sent, "minimize:2"), 0);
+    fx.handle(Input::Command(Command::ToggleTiling)).unwrap();
+    fx.shared.held.lock().unwrap().clear();
+    assert_eq!(count(&fx.tick(), "minimize:2"), 0);
+    assert!(!fx.session.state().policy.tiling_enabled);
+}

@@ -975,36 +975,3 @@ fn rename_keeps_a_valid_session_edited_during_shortcut_registration() {
     assert!(!tessera_config::session_path(dir.path(), &name("work")).exists());
     assert_eq!(fx.session.config().session_shortcuts(), original);
 }
-
-#[test]
-fn rename_keeps_a_valid_session_edited_during_shortcut_registration() {
-    let config = format!("{CONFIG}session-shortcuts: {{ desk: '<Control><Alt>F9' }}\n");
-    let mut fx = fixture_with(&config, Some(snapshot()));
-    fx.session.with_feature_access(pro());
-    let dir = tempfile::tempdir().unwrap();
-    fx.session
-        .save_window_session(dir.path(), name("desk"), false, 0)
-        .unwrap();
-    let original = fx.session.config().session_shortcuts();
-    let desk = tessera_config::session_path(dir.path(), &name("desk"));
-    let mut edited = std::fs::read(&desk).unwrap();
-    edited.push(b'\n');
-    let expected = edited.clone();
-    let source = desk.clone();
-    let mut armed = true;
-    *fx.shared.on_shortcut_register.lock().unwrap() = Some(Box::new(move || {
-        if std::mem::take(&mut armed) {
-            std::fs::write(&source, &edited).unwrap();
-        }
-    }));
-    assert_eq!(
-        refused(
-            fx.session
-                .rename_window_session(dir.path(), &name("desk"), &name("work"))
-        ),
-        message_ids::ERROR_SESSION_WRITE
-    );
-    assert_eq!(std::fs::read(desk).unwrap(), expected);
-    assert!(!tessera_config::session_path(dir.path(), &name("work")).exists());
-    assert_eq!(fx.session.config().session_shortcuts(), original);
-}

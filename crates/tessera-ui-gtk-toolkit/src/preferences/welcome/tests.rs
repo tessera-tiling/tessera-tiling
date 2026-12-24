@@ -63,18 +63,12 @@ fn press_during_refresh(change_login: bool) {
         .and_downcast::<gtk4::CheckButton>()
         .expect("login box");
     assert!(!check.is_active());
-    let activated = Rc::new(Cell::new(None));
-    let seen = activated.clone();
-    later
-        .downcast_ref::<gtk4::Button>()
-        .expect("Not now button")
-        .connect_activate(move |_| seen.set(Some(Instant::now())));
-    tessera_ui_linux_test_support::gtk::press_keys(&window, &["Return"]);
-    pump_until("Return activates Not now", || activated.get().is_some());
+    // What Return does while it is held down. Its release would end the press before the refresh.
+    assert!(later.activate());
     assert!(answers.borrow().is_empty());
     login.set(change_login);
-    assert!(activated.get().unwrap().elapsed() < Duration::from_millis(250));
     assert!(host.show(&services, &look, false));
+    assert!(answers.borrow().is_empty());
     let start = Instant::now();
     pump_until("GTK activation timeout", || {
         start.elapsed() >= Duration::from_millis(500)
