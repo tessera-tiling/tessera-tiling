@@ -36,7 +36,9 @@ pub mod session_internals {
         changes_outputs, read_cached_monitors, read_cached_rotations,
     };
     pub use crate::contracts::picker::ActivePick;
-    pub use crate::hotkeys::{ShortcutInventory, ShortcutWorker, XfconfQueryInventory};
+    pub use crate::hotkeys::{
+        ShortcutInventory, ShortcutWorker, XfconfQueryInventory, read_with_deadline,
+    };
     pub use crate::session::drain::EventDrain;
     pub use crate::session::driver::SETTLE_DEADLINE;
     pub use crate::session::{SessionInner, Xfwm4Session};
