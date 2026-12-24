@@ -108,9 +108,19 @@ pub(crate) fn render_focused(
 }
 
 pub(crate) fn focus_in_tree(root: &TreeNode, requested: Option<&NodeId>) -> Option<NodeId> {
-    requested
-        .filter(|id| crate::preferences::window::contains_node(root, id))
-        .cloned()
+    let node = crate::preferences::window::find_node(root, requested?)?;
+    // A rule row is a panel. Give its Edit button the native focus instead.
+    if node.look == Look::RuleRow {
+        return node
+            .nodes()
+            .find(|child| {
+                child.kind == NodeKind::Button
+                    && child.symbol == Some(Symbol::Edit)
+                    && child.enabled
+            })
+            .map(|edit| edit.id.clone());
+    }
+    Some(node.id.clone())
 }
 
 /// Draws `node` and everything under it with UI Automation IDs and spoken names exposed on

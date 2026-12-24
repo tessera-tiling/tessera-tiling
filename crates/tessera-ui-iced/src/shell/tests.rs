@@ -460,6 +460,11 @@ fn reader_and_tab_publish_the_same_pane_focus_without_repainting() {
     assert!(shared.take_events().is_empty());
     state.panes.show(1, None, size(800., 600.), false, items);
     assert_eq!(state.panes.scenes[&1].tree().focus, read());
+    // The closed sheet returns focus to the page control named by the core.
+    shared.send_pane(PaneCommand::Focus(1, first.clone()));
+    let _ = update(&mut state, Message::Sink, &shared);
+    assert_eq!(read(), a11y::node_id(&first));
+    request(&mut state, &second);
     state
         .panes
         .show(2, Some(1), size(400., 300.), false, vec![]);

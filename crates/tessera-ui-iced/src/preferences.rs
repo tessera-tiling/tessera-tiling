@@ -357,6 +357,8 @@ impl Host {
 
     /// Answers what the call that just ended asked, and shows the rule editor's sheet.
     fn settle(&mut self) {
+        let returning = self.sheet_shown;
+        let mut target = None;
         loop {
             let Some(input) = self.inbox.borrow_mut().pop_front() else {
                 break;
@@ -364,10 +366,19 @@ impl Host {
             let mut commands: Vec<WindowCommand> = Vec::new();
             self.controller.handle(input, &mut commands);
             for command in commands {
+                if returning && let WindowCommand::Focus(id) = &command {
+                    target = Some(id.clone());
+                }
                 self.apply(command);
             }
         }
         self.sync_sheet();
+        // The refreshed page must be painted and the modal pane closed first.
+        if !self.sheet_shown
+            && let Some(id) = target
+        {
+            (self.services.focus)(id);
+        }
     }
 
     /// The confirmed integration change runs on a worker thread; `tick` reads it.

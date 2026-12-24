@@ -191,10 +191,7 @@ fn contributed_page_sheet() {
     tessera_ui_test_support::test_support::extension::assert_page_sheet(|page| {
         let tree = active_sheet(None, Some(page))?.clone();
         #[cfg(windows)]
-        assert!(super::component::contains_node(
-            tree.root(),
-            &tree.root().id.child("close")
-        ));
+        assert!(super::component::find_node(tree.root(), &tree.root().id.child("close")).is_some());
         Some(tree.root().clone())
     });
 }
