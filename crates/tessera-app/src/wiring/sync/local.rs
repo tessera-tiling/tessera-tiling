@@ -124,7 +124,9 @@ impl App {
         &self,
         name: &str,
         text: Option<&str>,
+        here: &LocalFiles,
     ) -> Result<Option<PathBuf>, SyncError> {
+        let expected = here.text(name);
         let Some((dir, name)) = self.synced_place(name) else {
             return Ok(None);
         };
@@ -134,8 +136,11 @@ impl App {
             return Ok(text.map(|_| file));
         }
         match text {
-            Some(text) => write_in(&dir, name, names, text.as_bytes())?,
-            None => remove_in(&dir, name, names)?,
+            Some(text) => finish_write(stage_write(&file, text.as_bytes())?, &file, expected)?,
+            None => {
+                unchanged(&file, expected)?;
+                remove_in(&dir, name, names)?;
+            }
         }
         Ok(None)
     }
@@ -157,8 +162,9 @@ impl App {
         base: &mut Base,
         name: String,
         text: String,
+        here: &LocalFiles,
     ) -> Result<(), SyncError> {
-        if self.put_synced_file(&name, Some(&text))?.is_some() {
+        if self.put_synced_file(&name, Some(&text), here)?.is_some() {
             base.displaced.insert(name.clone());
         } else {
             base.displaced.remove(&name);
@@ -344,12 +350,12 @@ impl App {
                 {
                     continue;
                 }
-                self.keep_file(&mut base, name, text)?;
+                self.keep_file(&mut base, name, text, &local)?;
                 restored.insert(dir.display().to_string());
             } else if before.contains(&name)
                 && let Some(path) = self.synced_path(&name).filter(|path| !is_there(path))
             {
-                self.keep_file(&mut base, name, text)?;
+                self.keep_file(&mut base, name, text, &local)?;
                 restored.insert(path.display().to_string());
             }
         }
@@ -535,11 +541,57 @@ fn read_text(file: &Path, cap: u64) -> std::io::Result<String> {
     Ok(text)
 }
 
+fn finish_write(
+    temp: tempfile::NamedTempFile,
+    file: &Path,
+    expected: Option<&str>,
+) -> Result<(), SyncError> {
+    let check = || unchanged(file, expected);
+    tessera_config::replace_checked(temp, file, &check, |error| file_error(file)(error))
+}
+
+/// Refuses when `file` no longer holds the `expected` text, or is there and none was expected.
+fn unchanged(file: &Path, expected: Option<&str>) -> Result<(), SyncError> {
+    let same = match expected {
+        Some(text) => read_text(file, FILE_CAP).is_ok_and(|now| now == text),
+        None => !is_there(file),
+    };
+    if same {
+        return Ok(());
+    }
+    Err(ConfigError::ChangedDuringSave {
+        path: file.to_owned(),
+    }
+    .into())
+}
+
 #[cfg(test)]
 mod tests {
     use tessera_app_test_support::assert_eq;
 
     use super::*;
+
+    #[test]
+    fn a_save_after_the_temporary_file_is_written_keeps_the_new_bytes() {
+        use std::io::Write;
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("grid.js");
+        std::fs::write(&file, "listed").unwrap();
+        let listed = std::fs::read_to_string(&file).unwrap();
+        let mut temp = tempfile::NamedTempFile::new_in(dir.path()).unwrap();
+        temp.write_all(b"remote").unwrap();
+        temp.as_file().sync_all().unwrap();
+        std::fs::write(&file, "edited").unwrap();
+        let result = finish_write(temp, &file, Some(&listed));
+        assert!(
+            matches!(result, Err(SyncError::Config(ConfigError::ChangedDuringSave { ref path })) if path == &file),
+            "{result:?}"
+        );
+        assert_eq!(std::fs::read(&file).unwrap(), b"edited");
+        assert!(unchanged(&file, Some(&listed)).is_err());
+        assert!(unchanged(&file, None).is_err());
+        assert!(unchanged(&file, Some("edited")).is_ok());
+    }
 
     #[test]
     fn recorded_entries_stay_beside_the_ones_added_since_the_loss() {

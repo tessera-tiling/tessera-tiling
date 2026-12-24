@@ -341,7 +341,7 @@ impl App {
                 saved_since.insert(name.clone());
                 continue;
             }
-            self.put_synced_file(name, None)?;
+            self.put_synced_file(name, None, &here)?;
             base.files.remove(name);
             base.displaced.remove(name);
         }
@@ -351,7 +351,7 @@ impl App {
                 continue;
             }
             if let Some(RawValue::String(text)) = text {
-                self.keep_file(&mut base, name, text)?;
+                self.keep_file(&mut base, name, text, &here)?;
             }
         }
         let link = self.sync.link.as_ref().ok_or(SyncError::Off)?;
