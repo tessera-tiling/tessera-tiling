@@ -161,24 +161,7 @@ impl KwinScript {
         control: &dyn Control,
         rename: impl FnMut(NamedTempFile, &Path) -> io::Result<()>,
     ) -> io::Result<InstallReport> {
-        let main_js = installed_main_js(&self.data_home);
-        let dir = self.dir();
-        // Writing through a linked folder would replace the person's own files behind it.
-        if let Some(link) = package_folders(&main_js, &dir).find(|folder| folder.is_symlink()) {
-            return Err(io::Error::other(format!(
-                "{} is a symbolic link",
-                link.display()
-            )));
-        }
-        let metadata = dir.join("metadata.json");
-        fs::create_dir_all(
-            main_js
-                .parent()
-                .ok_or_else(|| io::Error::other("missing parent"))?,
-        )?;
-        // Keep both recovery copies until the pair verifies. Activation failures
-        // leave the verified files installed so the user can retry activation.
-        replace_pair(&metadata, &main_js, rename, stage)?;
+        install_files_with_publish(&self.data_home, rename)?;
         let enabled = control.unload().and_then(|()| {
             let written = control.enable();
             // Also after a failed write: a script that was on before runs again.
@@ -200,6 +183,34 @@ impl KwinScript {
         remove_files(&self.data_home)?;
         Ok(RemoveReport { cleanup_failures })
     }
+}
+
+pub(crate) fn install_files(data_home: &Path) -> io::Result<()> {
+    install_files_with_publish(data_home, publish)
+}
+
+fn install_files_with_publish(
+    data_home: &Path,
+    rename: impl FnMut(NamedTempFile, &Path) -> io::Result<()>,
+) -> io::Result<()> {
+    let main_js = installed_main_js(data_home);
+    let dir = script_dir(data_home);
+    // Writing through a linked folder would replace the person's own files behind it.
+    if let Some(link) = package_folders(&main_js, &dir).find(|folder| folder.is_symlink()) {
+        return Err(io::Error::other(format!(
+            "{} is a symbolic link",
+            link.display()
+        )));
+    }
+    let metadata = dir.join("metadata.json");
+    fs::create_dir_all(
+        main_js
+            .parent()
+            .ok_or_else(|| io::Error::other("missing parent"))?,
+    )?;
+    // Keep both recovery copies until the pair verifies. Activation failures
+    // leave the verified files installed so the user can retry activation.
+    replace_pair(&metadata, &main_js, rename, stage)
 }
 
 /// Deletes the two files Tessera wrote, and each directory of the package when nothing else is in

@@ -15,7 +15,7 @@ use tessera_backend::package::{
 use crate::error::KWinIpcError;
 use crate::integrity::{ScriptInstall, inspect_installed, installed_main_js};
 use crate::origin::PeerOrigin;
-use crate::package::{MAIN_SCRIPT, main_js, metadata_json};
+use crate::package::main_js;
 use crate::protocol::SCRIPT_PLUGIN_ID;
 
 /// Adapter bridging [`PeerOrigin`] to [`PeerAttestor`].
@@ -76,17 +76,7 @@ impl CompositorPackage for KwinCompositorPackage {
     }
 
     fn install(&self, data_home: &Path) -> Result<PackageInstallOutcome, PackageError> {
-        let root = self.location(data_home);
-        let code_dir = root.join("contents").join(
-            Path::new(MAIN_SCRIPT)
-                .parent()
-                .unwrap_or_else(|| Path::new("code")),
-        );
-        std::fs::create_dir_all(&code_dir).map_err(|e| PackageError::Files(e.to_string()))?;
-        std::fs::write(root.join("metadata.json"), metadata_json())
-            .map_err(|e| PackageError::Files(e.to_string()))?;
-        std::fs::write(installed_main_js(data_home), main_js())
-            .map_err(|e| PackageError::Files(e.to_string()))?;
+        crate::install::install_files(data_home).map_err(|e| PackageError::Files(e.to_string()))?;
         Ok(PackageInstallOutcome {
             enable_failure: None,
         })
