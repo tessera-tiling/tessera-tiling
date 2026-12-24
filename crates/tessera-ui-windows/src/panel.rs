@@ -361,7 +361,9 @@ mod tests {
                 ComponentHost, ObjectType, PropertyId, PropertyValue, RecordingAdapter, RelationId,
             },
         };
-        let scene = tessera_ui_test_support::conformance::guide::fixture().scene(&[]);
+        let panel = tessera_ui_test_support::conformance::guide::fixture();
+        let scene = panel.scene(&[]);
+        let names = panel.bands.iter().map(|b| b.cards.len()).sum::<usize>();
         let caps = scene
             .cells
             .iter()
@@ -370,9 +372,10 @@ mod tests {
         assert!(caps > 0);
         let input = Input {
             scene,
-            title: String::new(),
+            title: panel.title,
             result: Arc::default(),
             area: None,
+            before: 0,
         };
         let host = ComponentHost::mount(
             RecordingAdapter::new(),
@@ -390,6 +393,20 @@ mod tests {
             .find(|&id| graph.kind(id) == Some(ObjectType::Button))
             .unwrap();
         assert!(aligned(button, PropertyId::HorizontalAlignment, "Stretch"));
+        assert!(aligned(button, PropertyId::VerticalAlignment, "Stretch"));
+        assert!(aligned(
+            button,
+            PropertyId::VerticalContentAlignment,
+            "Center"
+        ));
+        let semibold = graph.objects().filter(|&id| {
+            graph.kind(id) == Some(ObjectType::TextBlock)
+                && graph.properties(id).unwrap_or_default().iter().any(|p| {
+                    p.id == PropertyId::FontWeight && matches!(&p.value,
+                        PropertyValue::FontWeight(weight) if *weight == windows_reactor::FontWeight::SEMI_BOLD)
+                })
+        }).count();
+        assert_eq!(semibold, caps + names + 1);
         let label = graph.child(button, RelationId::Content).unwrap();
         assert!(aligned(label, PropertyId::TextAlignment, "Center"));
         let centered = graph
