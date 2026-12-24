@@ -142,25 +142,28 @@ impl Case {
         };
         // Release even when the held frames timed out, so the failure includes all phases.
         pointer.release_at(x + delta, y);
-        let mut after = Vec::new();
-        let settled = wait_until_within(FRAME_DEADLINE, || {
-            let previous = std::mem::replace(&mut after, read(false));
-            match self {
-                Self::Disabled => pair_matches(&after, split, split),
-                Self::LeftWindow | Self::RightWindow => {
-                    previous == after && pair_matches(&after, target, target)
-                }
-                Self::OpenWindow => {
-                    let mut columns = after.clone();
-                    columns.sort_by_key(|r| r.x());
-                    previous == after
-                        && columns.len() == 3
-                        && columns
-                            .windows(2)
-                            .all(|pair| edge(pair[0]).abs_diff(pair[1].x()) <= 2)
-                }
-            }
+        let mut previous = Vec::new();
+        // An early match can precede a late retile. Observe through the full second.
+        wait_until_within(Duration::from_secs(1), || {
+            previous = read(false);
+            false
         });
+        let after = read(false);
+        let settled = match self {
+            Self::Disabled => pair_matches(&after, split, split),
+            Self::LeftWindow | Self::RightWindow => {
+                previous == after && pair_matches(&after, target, target)
+            }
+            Self::OpenWindow => {
+                let mut columns = after.clone();
+                columns.sort_by_key(|r| r.x());
+                previous == after
+                    && columns.len() == 3
+                    && columns
+                        .windows(2)
+                        .all(|pair| edge(pair[0]).abs_diff(pair[1].x()) <= 2)
+            }
+        };
         assert!(
             reached && preserved && settled,
             "expected held borders {target}, {neighbour}; before {cells:?}, during {during:?}, opened {opened:?}, after {after:?}"
