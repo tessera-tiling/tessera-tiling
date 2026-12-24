@@ -162,7 +162,15 @@ impl KwinScript {
         rename: impl FnMut(NamedTempFile, &Path) -> io::Result<()>,
     ) -> io::Result<InstallReport> {
         let main_js = installed_main_js(&self.data_home);
-        let metadata = self.dir().join("metadata.json");
+        let dir = self.dir();
+        // Writing through a linked folder would replace the person's own files behind it.
+        if let Some(link) = package_folders(&main_js, &dir).find(|folder| folder.is_symlink()) {
+            return Err(io::Error::other(format!(
+                "{} is a symbolic link",
+                link.display()
+            )));
+        }
+        let metadata = dir.join("metadata.json");
         fs::create_dir_all(
             main_js
                 .parent()
@@ -373,11 +381,34 @@ mod tests {
             let copy = own.path().join("copy");
             std::fs::rename(&link, &copy).unwrap();
             std::os::unix::fs::symlink(&copy, &link).unwrap();
-            script.remove_using(&control).expect("removes");
+            let removed = script.remove_using(&control);
             let kept = installed_main_js(home.path());
             let kept = copy.join(kept.strip_prefix(&link).unwrap());
             assert_eq!(std::fs::read(kept).unwrap(), package::main_js(), "{linked}");
+            removed.expect("removes");
             assert!(!script.location().exists(), "{linked}");
+        }
+    }
+
+    #[test]
+    fn installing_the_script_keeps_the_files_behind_a_linked_folder() {
+        for depth in 1..=3 {
+            let home = tempfile::tempdir().unwrap();
+            let own = tempfile::tempdir().unwrap();
+            let main_js = installed_main_js(home.path());
+            let link = main_js.ancestors().nth(depth).unwrap();
+            let kept = own.path().join(main_js.strip_prefix(link).unwrap());
+            std::fs::create_dir_all(kept.parent().unwrap()).unwrap();
+            std::fs::write(&kept, b"mine").unwrap();
+            std::fs::create_dir_all(link.parent().unwrap()).unwrap();
+            std::os::unix::fs::symlink(own.path(), link).unwrap();
+            let installed = KwinScript::new(home.path().to_owned())
+                .install_using(&control_tests::Fake::default());
+            assert_eq!(std::fs::read(&kept).unwrap(), b"mine", "{link:?}");
+            assert_eq!(std::fs::read_dir(own.path()).unwrap().count(), 1);
+            assert!(link.is_symlink());
+            let error = installed.expect_err("a linked folder is refused");
+            assert!(error.to_string().contains(link.to_str().unwrap()));
         }
     }
 
