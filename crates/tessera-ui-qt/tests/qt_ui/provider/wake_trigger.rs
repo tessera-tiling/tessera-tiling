@@ -83,8 +83,8 @@ crate::support::qt_tests! {
         let line = |label: &str| serde_json::json!({"label": label, "keys": ["Alt", "Shift", "K"], "spoken": label});
         let payload = serde_json::json!({
             "margin": "page", "gap": "related", "buttonGap": "related",
-            "title": "Welcome", "intro": "Intro", "five": "Five", "rows": [line("One"), line("Two")],
-            "all": line("All"), "cap": drawn["keycap"], "card": drawn["card"], "later": "Later", "main": "Main", "enabled": true,
+            "title": "Welcome to Tessera", "intro": "Intro", "five": "Shortcuts", "rows": [line("Focus next window"), line("Swap with main window")],
+            "all": line("All shortcuts"), "cap": drawn["keycap"], "card": drawn["card"], "later": "Later", "main": "Main", "enabled": true,
         });
         assert!(page.set_text("welcome", "payload", &payload.to_string()));
         assert!(page.invoke("present"));
@@ -113,6 +113,7 @@ crate::support::qt_tests! {
                 assert_eq!(page.text_of(&cap, "text").as_deref(), Some(key), "{cap}");
             }
         }
+        support::fixtures::keep_both_schemes(page, "welcome");
         page.invoke("deleteLater");
         shim::flush_deferred_deletes();
     }
