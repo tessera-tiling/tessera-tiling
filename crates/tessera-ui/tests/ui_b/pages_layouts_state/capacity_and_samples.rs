@@ -110,6 +110,60 @@ fn the_sample_windows_stepper_keeps_its_count_on_the_card_shown_and_asks_the_ses
 }
 
 #[test]
+fn a_step_of_the_main_windows_starts_from_the_number_in_the_box() {
+    let count = detail()
+        .child("main-area")
+        .keyed("row", "session.main-pane-count");
+    let step = |by, typed: &str| {
+        let session = Session::new();
+        let mut state = session.state();
+        let NodeState::Number(number) = node(&state, &count).expect("the count").state.clone()
+        else {
+            panic!("the count is a number");
+        };
+        assert_eq!((number.value, number.low), (1, 1));
+        state.on_event(
+            &count,
+            Edit::Step {
+                by,
+                typed: typed.to_owned(),
+            },
+        );
+        let reason = refusal(&state, &page().child("error"));
+        (session.sent(), reason.is_some(), number.high)
+    };
+    let asks = |count| {
+        step(1, "1")
+            .0
+            .into_iter()
+            .map(|change| match change {
+                PreferencesChange::OnOutput { output, .. } => PreferencesChange::OnOutput {
+                    output,
+                    change: Box::new(PreferencesChange::SetMainPaneCount(count)),
+                },
+                _ => PreferencesChange::SetMainPaneCount(count),
+            })
+            .collect::<Vec<_>>()
+    };
+    let high = step(1, "1").2;
+
+    assert_eq!(step(1, "1"), (asks(2), false, high));
+    assert_eq!(step(1, " 3 "), (asks(4), false, high), "typed, then plus");
+    assert_eq!(step(-1, "3"), (asks(2), false, high), "typed, then minus");
+    assert_eq!(
+        step(1, &high.to_string()),
+        (asks(high), false, high),
+        "plus ends at the highest number"
+    );
+    assert_eq!(step(2, "1"), (asks(3), false, high), "a held button");
+    assert_eq!(step(-1, "1"), (Vec::new(), false, high), "the lowest");
+    assert_eq!(step(-1, "2"), (Vec::new(), false, high), "back to 1");
+    for typed in ["", "x", "0", &(high + 1).to_string()] {
+        assert_eq!(step(1, typed), (Vec::new(), true, high), "{typed:?}");
+    }
+}
+
+#[test]
 fn the_sample_count_changes_the_preview_and_saves_nothing() {
     let session = Session::new();
     let mut state = session.state();

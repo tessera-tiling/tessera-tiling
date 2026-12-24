@@ -43,6 +43,13 @@ pub enum Edit {
     Choice(usize),
     Number(u32),
     Text(String),
+    /// The user stepped a number `by` so many steps, down when negative, while its box reads
+    /// `typed`, confirmed or not. [`stepped`](crate::toolkit::input::stepped) says what it
+    /// comes to.
+    Step {
+        by: i32,
+        typed: String,
+    },
     /// The user acted on a node that carries no value: a button, a chip, a card, a tab.
     Press,
 }

@@ -37,7 +37,7 @@ use crate::preferences::{
 };
 use crate::toolkit::component::{Look, NodeState, TextArg, TextRef, Tree};
 use crate::toolkit::id::NodeId;
-use crate::toolkit::input::{CopyRequest, control_change};
+use crate::toolkit::input::{CopyRequest, control_change, stepped};
 use crate::toolkit::profile::Profile;
 use crate::view_model::PreferencesDraft;
 use crate::view_model::pages::layouts::use_place;
@@ -211,11 +211,10 @@ impl<P: Profile> LayoutsPageState<P> {
         self.focus_return = None;
         self.dialog = None;
         self.copy = None;
-        let offered = self.tree.get(node).is_some_and(|node| node.enabled);
-        let asked = if offered {
-            self.dispatch(node, input)
-        } else {
-            Vec::new()
+        let offered = self.tree.get(node).filter(|target| target.enabled);
+        let asked = match offered.map(|target| stepped(target, input)) {
+            Some(input) => self.dispatch(node, input),
+            None => Vec::new(),
         };
         self.session_changed();
         let mut effects = vec![PageEffect::Realize];
