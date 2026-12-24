@@ -102,9 +102,24 @@ impl NativePlatform for Native {
     }
 }
 
-fn claim_controller(name: &str, _image: Option<&std::path::Path>) -> Result<bool, AppError> {
-    tessera_ui_platform_windows::claim_single_instance(name)
-        .map_err(|error| AppError::with_detail(crate::message_ids::LIFECYCLE, error.to_string()))
+fn claim_controller(name: &str, image: Option<&std::path::Path>) -> Result<bool, AppError> {
+    use windows::Win32::System::Recovery::{
+        RESTART_NO_CRASH, RESTART_NO_HANG, RESTART_NO_REBOOT, RegisterApplicationRestart,
+    };
+    use windows::core::w;
+
+    let claimed = tessera_ui_platform_windows::claim_single_instance(name)
+        .map_err(|error| AppError::with_detail(crate::message_ids::LIFECYCLE, error.to_string()))?;
+    // Restart Manager always launches this same image. Never register a console or a duplicate.
+    if claimed && image.is_some_and(|path| super::relaunch_target(path.to_owned()) == path) {
+        let flags = RESTART_NO_CRASH | RESTART_NO_HANG | RESTART_NO_REBOOT;
+        // SAFETY: the argument is a static NUL-terminated wide string without the executable.
+        #[allow(unsafe_code)]
+        if let Err(error) = unsafe { RegisterApplicationRestart(w!("--autostart"), flags) } {
+            tracing::warn!(%error, "could not register for restart after an update");
+        }
+    }
+    Ok(claimed)
 }
 
 /// Polls of [`RESTART_POLL`] a relaunching instance gets to exit before it is terminated.
