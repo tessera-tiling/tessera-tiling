@@ -60,6 +60,8 @@ pub(crate) struct HudShow {
     thumbnail: Option<String>,
     /// The icon of Tessera: on the corner of the thumbnail, or beside the text without one.
     mark: Option<&'static [u8]>,
+    /// Whether the icon beside the text stands at its top.
+    mark_at_top: bool,
     /// The sign of a warning or a failure, drawn as an SVG image before the title, and how far it
     /// stands below the top of the title: in the middle of its first line.
     sign: Option<(Level, String, f64)>,
@@ -156,8 +158,7 @@ pub(crate) fn plan_show(
     let lead = sign.as_ref().map_or_else(String::new, |_| sign_room(&card));
     let sign = sign.map(|(level, picture)| {
         let line = text_size(&lead, card.title_font_size, title_weight.into(), room).1;
-        let above = (f64::from(line) - f64::from(card.sign)) / 2.0;
-        (level, picture, above.max(0.0))
+        (level, picture, card.sign_top(f64::from(line)))
     });
     let (title_w, title_h) = block(
         &format!("{lead}{title}"),
@@ -193,6 +194,7 @@ pub(crate) fn plan_show(
         detail,
         thumbnail,
         mark: crate::app_icon::frame_for(device(mark).unsigned_abs()),
+        mark_at_top: card.mark_at_top(title_h + detail_h + button_height),
         sign,
         lead,
         text_width,
@@ -643,7 +645,15 @@ impl Component for HudWindow {
                     .keyed_children(picture),
             ));
         } else if let Some(frame) = show.mark {
-            row.push(KeyedView::new("mark", mark_image(frame, card.mark)));
+            let place = if show.mark_at_top {
+                VerticalAlignment::Top
+            } else {
+                VerticalAlignment::Center
+            };
+            row.push(KeyedView::new(
+                "mark",
+                mark_image(frame, card.mark).vertical_alignment(place),
+            ));
         }
         row.push(KeyedView::new(
             "lines",
@@ -668,7 +678,6 @@ impl Component for HudWindow {
             .content(
                 StackPanel::new()
                     .orientation(Orientation::Horizontal)
-                    // The mark stands at the top of the text, or the text beside its middle.
                     .vertical_alignment(VerticalAlignment::Center)
                     .spacing(f64::from(card.spacing))
                     .keyed_children(row),
