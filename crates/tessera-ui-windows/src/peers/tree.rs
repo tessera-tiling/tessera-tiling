@@ -547,26 +547,6 @@ pub(crate) fn text_on_windows(
     }
 }
 
-fn level_segment(text: String, checked: bool) -> Border {
-    let drawn = DrawnValues::for_design(Design::Windows);
-    crate::preferences::WinUiThemePalette::level_label(text, checked)
-        .padding(Thickness::xy(
-            f64::from(drawn.chip.padding_inline),
-            f64::from(drawn.chip.padding_block),
-        ))
-        .corner_radius(f64::from(drawn.control_radius))
-}
-
-fn verdict_frame(level: Level, dark: bool) -> Border {
-    let rules = DrawnValues::for_design(Design::Windows).rules;
-    Border::new()
-        .background(rgb(verdict_fill(level, dark)))
-        .padding(Thickness::xy(
-            f64::from(rules.verdict_padding_inline),
-            f64::from(rules.verdict_padding_block),
-        ))
-}
-
 fn wrapped_cell(view: View, align: Align, span: Span) -> View {
     Border::new()
         .vertical_alignment(cross_vertical(align, span))

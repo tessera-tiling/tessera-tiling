@@ -203,6 +203,28 @@ pub(super) fn weight(weight: Weight) -> FontWeight {
     FontWeight::new(weight.css()).unwrap_or(FontWeight::NORMAL)
 }
 
+/// One pressed or free segment of a permission level.
+pub(super) fn level_segment(text: String, checked: bool) -> Border {
+    let drawn = DrawnValues::for_design(Design::Windows);
+    crate::preferences::WinUiThemePalette::level_label(text, checked)
+        .padding(Thickness::xy(
+            f64::from(drawn.chip.padding_inline),
+            f64::from(drawn.chip.padding_block),
+        ))
+        .corner_radius(f64::from(drawn.control_radius))
+}
+
+/// The filled frame of a verdict on a rule.
+pub(super) fn verdict_frame(level: Level, dark: bool) -> Border {
+    let rules = DrawnValues::for_design(Design::Windows).rules;
+    Border::new()
+        .background(rgb(verdict_fill(level, dark)))
+        .padding(Thickness::xy(
+            f64::from(rules.verdict_padding_inline),
+            f64::from(rules.verdict_padding_block),
+        ))
+}
+
 /// The picture a Preview or Diagram node declares, painted by the core's plan as an SVG image;
 /// the label of its badge is a text block over it, because an SVG image source draws no text.
 pub(super) fn verdict_fill(level: Level, dark: bool) -> u32 {
