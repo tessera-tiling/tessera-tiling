@@ -88,7 +88,7 @@ impl AppKitFactory {
         if node.look != Look::Boxed {
             return Retained::into_super(view);
         }
-        let card = widgets::card(self.mtm, &node.drawn);
+        let card = self.list_card(node);
         widgets::pad_content(&card, &view, 0.0, 0.0);
         card
     }

@@ -198,7 +198,7 @@ pub(super) fn pill_rules(drawn: &DrawnValues) -> String {
         css += &ink(&line("tessera-pill-effect"), &brand, &soft, &brand);
         css += &ink(&line("tessera-pill-code"), &separator, &field, &text);
         css += &ink(&line("tessera-pill-command"), &separator, &field, &text);
-        css += &format!(".{scope}tessera-info-success {{ color: {brand}; }}\n");
+        css += &format!(".{scope}tessera-info-accent {{ color: {brand}; }}\n");
     }
     css
 }

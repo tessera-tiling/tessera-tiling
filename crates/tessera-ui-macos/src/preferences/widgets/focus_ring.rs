@@ -17,23 +17,15 @@ use objc2_app_kit::{
 };
 use objc2_foundation::NSString;
 use objc2_quartz_core::{CALayer, CATransaction};
-use tessera_ui::toolkit::names::Color;
+use tessera_ui::toolkit::focus_ring::{self, InBox, Ringed};
 
 /// The name of the ring layer, which the conformance test finds it by.
 const RING_LAYER: &str = "tessera-focus-ring";
-/// The stroke, in points; Increase Contrast widens it.
-const STROKE: f64 = 2.0;
-const STROKE_INCREASED_CONTRAST: f64 = 3.0;
-/// How far the stroke sits outside the control's ring mask. A row of a list has none: the box of
-/// the list cuts what lies outside a row, and the next row covers it.
-const OUTSET: f64 = 2.0;
-/// The corner of a ring around a control that rounds nothing itself.
-const FALLBACK_RADIUS: f64 = 6.0;
 
 thread_local! {
     /// The one ring layer: the keyboard focus is in one control at a time.
     static RING: RefCell<Option<Retained<CALayer>>> = const { RefCell::new(None) };
-    /// Whether the last input of the person was a key: a row of a list has a ring only then.
+    /// Whether the last input of the person was a key.
     static BY_KEY: Cell<bool> = const { Cell::new(false) };
 }
 
@@ -69,6 +61,33 @@ fn focused_control(responder: &NSResponder) -> Option<Retained<NSView>> {
     Some(view.retain())
 }
 
+/// Where `row` stands in the round box that cuts it; `None` when no box over it does.
+fn place_in_box(row: &NSView) -> Option<InBox> {
+    // SAFETY: plain getters of views of the window, on the main thread.
+    let mut up = unsafe { row.superview() };
+    while let Some(view) = up {
+        if let Some(layer) = view.layer()
+            && layer.masksToBounds()
+            && layer.cornerRadius() > 0.0
+        {
+            let (all, frame) = (
+                view.bounds(),
+                row.convertRect_toView(row.bounds(), Some(&view)),
+            );
+            let below = frame.origin.y - all.origin.y;
+            let above = all.size.height - below - frame.size.height;
+            return Some(InBox {
+                radius: layer.cornerRadius(),
+                beside: frame.origin.x - all.origin.x,
+                to_end: below.abs().min(above.abs()),
+            });
+        }
+        // SAFETY: as above.
+        up = unsafe { view.superview() };
+    }
+    None
+}
+
 /// Moves the ring to the control `responder` is, or removes it when the focus is on none.
 /// Called by the window after every `makeFirstResponder:`. Main thread only.
 pub(super) fn update(window: &NSWindow, responder: Option<&NSResponder>) {
@@ -85,11 +104,15 @@ pub(super) fn update(window: &NSWindow, responder: Option<&NSResponder>) {
     if control.downcast_ref::<NSTableView>().is_some() {
         return;
     }
-    let row = crate::peers::is_list_row(&control);
-    if row && !BY_KEY.get() {
+    let ringed = if crate::peers::is_list_row(&control) {
+        Ringed::ListRow
+    } else {
+        Ringed::Control
+    };
+    if !ringed.shows(BY_KEY.get()) {
         return;
     }
-    let outset = if row { 0.0 } else { OUTSET };
+    let outset = ringed.outset();
     control.setWantsLayer(true);
     // The ring sits outside the control: a bezel that clips to its bounds would hide it.
     control.setClipsToBounds(false);
@@ -97,8 +120,7 @@ pub(super) fn update(window: &NSWindow, responder: Option<&NSResponder>) {
         return;
     };
     let dark = crate::thumbnail::is_dark(&window.effectiveAppearance());
-    let [red, green, blue] = Color::Focus.srgb(dark);
-    let stroke_color = crate::thumbnail::srgb([red, green, blue], 1.0);
+    let stroke_color = crate::thumbnail::srgb(focus_ring::color(dark), 1.0);
     let wide = NSWorkspace::sharedWorkspace().accessibilityDisplayShouldIncreaseContrast();
     // A control that declares no ring mask (most do not) is ringed around its whole bounds.
     let declared = control.focusRingMaskBounds();
@@ -114,12 +136,11 @@ pub(super) fn update(window: &NSWindow, responder: Option<&NSResponder>) {
             mask.size.height + 2.0 * outset,
         ),
     );
-    let own_radius = host.cornerRadius();
-    let radius = if own_radius > 0.0 {
-        own_radius + outset
-    } else {
-        FALLBACK_RADIUS.min(frame.size.height / 2.0)
-    };
+    let radius = ringed.corner(
+        host.cornerRadius(),
+        frame.size.height,
+        place_in_box(&control),
+    );
     // No implicit animation: the ring is there the frame the focus is.
     CATransaction::begin();
     CATransaction::setDisableActions(true);
@@ -133,11 +154,7 @@ pub(super) fn update(window: &NSWindow, responder: Option<&NSResponder>) {
     });
     ring.setFrame(frame);
     ring.setCornerRadius(radius);
-    ring.setBorderWidth(if wide {
-        STROKE_INCREASED_CONTRAST
-    } else {
-        STROKE
-    });
+    ring.setBorderWidth(focus_ring::width(wide));
     ring.setBorderColor(Some(&stroke_color.CGColor()));
     host.addSublayer(&ring);
     // The parts of a row stand under the ring that runs inside it.

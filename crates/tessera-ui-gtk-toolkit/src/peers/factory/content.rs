@@ -253,8 +253,8 @@ impl GtkFactory {
             label.set_hexpand(true);
             label.set_halign(gtk4::Align::End);
         }
-        if node.level == Level::Success {
-            label.add_css_class("tessera-info-success");
+        if child(node).ink == Some(Color::Accent) {
+            label.add_css_class("tessera-info-accent");
         }
         if let Some(class) = pill_class(node.look) {
             label.add_css_class(class);
