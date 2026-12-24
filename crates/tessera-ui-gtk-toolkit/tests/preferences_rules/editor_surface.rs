@@ -123,7 +123,7 @@ fn hiding_before_the_first_frame_allows_the_same_window_to_reopen_the_editor() {
         new.emit_clicked();
         let editor = || support::find_named_or_in_dialogs(window.upcast_ref(), "rules.editor");
         assert!(editor().is_some());
-        window.hide();
+        window.set_visible(false);
         window.present();
         assert!(
             support::wait_until(
