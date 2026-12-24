@@ -177,7 +177,7 @@ impl Cell {
     }
 }
 
-fn cap_width(key: &str) -> i32 {
+pub(super) fn cap_width(key: &str) -> i32 {
     (key.chars().count() as i32 * 9 + 16).max(28)
 }
 

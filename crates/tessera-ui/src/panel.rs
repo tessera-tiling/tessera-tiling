@@ -200,7 +200,7 @@ impl Panel {
                 if let Some(label) = line_label(&line.commands, l) {
                     line.label = label;
                 }
-                if line.keys.len() > 2 {
+                if hides_middle(&line.keys) {
                     line.keys = vec![
                         line.keys[0].clone(),
                         "…".into(),
@@ -247,6 +247,14 @@ const COLUMNS: [&[(&str, &str)]; 3] = [
         ("throw-space", "ui-panel-line-area-number"),
     ],
 ];
+
+/// Whether "…" stands for the keys between the first and the last one: a person completes a run of
+/// digits, but not W, E, Y. Keys that need more room than five letters are shortened too.
+fn hides_middle(keys: &[String]) -> bool {
+    let room: i32 = keys.iter().map(|key| scene::cap_width(key)).sum();
+    keys.len() > 3 && "1234567890".contains(&keys.concat())
+        || keys.len() > 2 && room > 5 * scene::cap_width("W")
+}
 
 fn line_label(commands: &[String], l: &Localizer) -> Option<String> {
     let (first, last) = (commands.first()?, commands.last()?);
