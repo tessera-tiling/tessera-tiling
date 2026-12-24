@@ -214,6 +214,19 @@ pub fn legible_text(ink: [u8; 3], fills: &[[u8; 3]], scheme: ColorScheme) -> [u8
     legible(ink, fills, scheme, AA_NORMAL_TEXT_RATIO)
 }
 
+/// `accent` as the ink of small text in `dark` or light: it reads on every surface that text in the
+/// accent stands on, a chosen row included ([`legible_text`]).
+#[must_use]
+pub fn accent_text(accent: [u8; 3], dark: bool) -> [u8; 3] {
+    let scheme = if dark {
+        ColorScheme::Dark
+    } else {
+        ColorScheme::Light
+    };
+    let palette = AccentPalette::new(&crate::toolkit::names::DefaultThemePalette, accent);
+    legible_text(accent, &palette.grounds(scheme), scheme)
+}
+
 /// `color` moved toward the text extreme of `scheme` (black on light, white on dark), in the
 /// fewest 5% steps that give it `ratio` against every surface; unchanged when it already has it.
 fn legible(color: [u8; 3], surfaces: &[[u8; 3]], scheme: ColorScheme, ratio: f64) -> [u8; 3] {
@@ -272,25 +285,30 @@ impl AccentPaint {
     }
 
     // A custom theme may put a dark panel in a light window or vice versa.
-    fn on_ground(self, ratio: f64) -> [u8; 3] {
-        let ink = legible(self.accent, &[self.ground], self.scheme, ratio);
-        if contrast_ratio(f(ink), f(self.ground)) >= ratio {
+    fn on(self, grounds: &[[u8; 3]], ratio: f64) -> [u8; 3] {
+        let ink = legible(self.accent, grounds, self.scheme, ratio);
+        if grounds
+            .iter()
+            .all(|ground| contrast_ratio(f(ink), f(*ground)) >= ratio)
+        {
             ink
         } else {
             on_accent(self.ground)
         }
     }
 
-    /// Small coloured text on the reported surface.
+    /// Small coloured text on the reported surface and on a chosen row of it: the rule of
+    /// [`accent_text`] for a surface that the library knows.
     #[must_use]
     pub fn text(self) -> [u8; 3] {
-        self.on_ground(AA_NORMAL_TEXT_RATIO)
+        let row = self.over(self.accent, SELECTED_WASH_PERCENT);
+        self.on(&[self.ground, row], AA_NORMAL_TEXT_RATIO)
     }
 
     /// A mark without a label, including the edge of a selection.
     #[must_use]
     pub fn mark(self) -> [u8; 3] {
-        self.on_ground(ACCENT_MIN_CONTRAST)
+        self.on(&[self.ground], ACCENT_MIN_CONTRAST)
     }
 
     /// Soft tag fill and its label on the resulting tint.
@@ -431,12 +449,15 @@ impl<'a> AccentPalette<'a> {
         .action(true)
     }
 
+    /// The surfaces of `scheme` that the accent is drawn on.
+    fn grounds(&self, scheme: ColorScheme) -> [[u8; 3]; 4] {
+        let [window, card, field] = [Color::WindowBackground, Color::Card, Color::Field]
+            .map(|role| self.surface(role, scheme));
+        [window, card, field, self.selected_row(scheme)]
+    }
+
     fn accent_for(&self, scheme: ColorScheme) -> [u8; 3] {
-        let mut surfaces = [Color::WindowBackground, Color::Card, Color::Field]
-            .map(|role| self.surface(role, scheme))
-            .to_vec();
-        surfaces.push(self.selected_row(scheme));
-        legible_accent(self.accent, &surfaces, scheme)
+        legible_accent(self.accent, &self.grounds(scheme), scheme)
     }
 }
 

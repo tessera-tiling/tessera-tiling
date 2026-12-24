@@ -75,7 +75,7 @@ pub fn system_accent_rgb() -> Option<[u8; 3]> {
 
 /// [`accent_color`] for a named scheme, as sRGB bytes: the accent the core holds in force, else the
 /// platform accent painted as the core paints one.
-pub(super) fn accent_rgb(dark: bool) -> [u8; 3] {
+pub(crate) fn accent_rgb(dark: bool) -> [u8; 3] {
     tessera_ui::accent::accent_in_force(dark)
         .or_else(|| system_accent_rgb().map(|rgb| tessera_ui::accent::painted_accent(rgb, dark)))
         .unwrap_or_else(|| tessera_ui::toolkit::names::Color::Accent.srgb(dark))
@@ -424,7 +424,6 @@ mod accent_paint {
         for dark in [false, true] {
             let card = tessera_ui::toolkit::names::Color::Card.srgb(dark);
             tessera_ui_test_support::conformance::assert_accent_paint(dark, card, |paint| {
-                assert_eq!(super::super::text::label_rgb(dark, card), paint.text());
                 assert_eq!(
                     super::super::number::track_rgb(dark, card),
                     Some(paint.mark())

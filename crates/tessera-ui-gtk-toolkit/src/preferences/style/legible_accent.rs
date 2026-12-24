@@ -43,7 +43,7 @@ pub(super) fn label_rules(w: &str, accent: [u8; 3], paint: AccentPaint) -> Strin
 {w} button.suggested-action:enabled label {{ color: {ink}; }}
 {w} .tessera-pill-effect, {w} .tessera-tag-brand {{ background-color: {tint}; color: {tag}; border-color: {edge}; }}
 {w} .tessera-pill-brand, {w} .tessera-pill-here, {w} .tessera-area-brand {{ color: {text}; border-color: {edge}; }}
-{w} .tessera-brand-small, {w} button.tessera-add-row, {w} button.tessera-add-row label, {w} button.tessera-add-row image,
+{w} .tessera-brand-small, {w} .tessera-info-accent, {w} button.tessera-add-row, {w} button.tessera-add-row label, {w} button.tessera-add-row image,
 {w} button.link, {w} button.link label {{ color: {text}; }}
 "
     )

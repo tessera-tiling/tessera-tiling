@@ -41,14 +41,21 @@ impl<C: Win32Client + 'static> WindowsUser32Session<C> {
 
         // Every desktop with a window, the cloaked ones of the other desktops included; when the
         // system cannot say, no desktop is dropped.
-        let desktops = self.client.window_desktops().ok();
+        let desktops = self
+            .client
+            .window_desktops()
+            .ok()
+            .filter(|rows| rows.iter().all(|(_, desktop)| desktop.known().is_some()));
         let mut elsewhere = desktops.as_ref().map(|rows| {
             rows.iter()
                 .map(|(h, _)| h.to_window_id())
                 .collect::<Vec<_>>()
         });
         let live = desktops.map(|other| {
-            let mut live: HashSet<DesktopGuid> = other.into_iter().filter_map(|(_, d)| d).collect();
+            let mut live: HashSet<DesktopGuid> = other
+                .into_iter()
+                .filter_map(|(_, d)| d.known().copied().flatten())
+                .collect();
             live.extend(
                 windows_raw
                     .iter()

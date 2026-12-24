@@ -264,6 +264,8 @@ fn accent_grid_and_system_colours_keep_labels_and_marks_legible() {
                     assert!(contrast_ratio(f(paint.text()), f(surface)) >= 4.5);
                     let (tint, ink) = paint.tag();
                     assert!(contrast_ratio(f(ink), f(tint)) >= 4.5);
+                    // The tint of a tag is also the ground of a chosen row.
+                    assert!(contrast_ratio(f(paint.text()), f(tint)) >= 4.5);
                     assert!(contrast_ratio(f(edge), f(surface)) >= 3.);
                     assert!(contrast_ratio(f(text), f(surface)) >= 4.5);
                 }

@@ -17,7 +17,7 @@ use objc2_foundation::{
     NSAttributedString, NSDictionary, NSInteger, NSMutableAttributedString, NSNumber, NSRect,
     NSSize, NSString,
 };
-use tessera_ui::toolkit::component::{HeadingLevel, Level, Look, NodeKind, TagTone};
+use tessera_ui::toolkit::component::{HeadingLevel, Look, NodeKind, TagTone};
 use tessera_ui::toolkit::drawn::TagValues;
 use tessera_ui::toolkit::factory::ResolvedNode;
 use tessera_ui::toolkit::layout::{Align, SizeRule, TranslationTable, Weight};
@@ -202,14 +202,6 @@ fn system(color: Color) -> objc2::rc::Retained<objc2_app_kit::NSColor> {
     })
 }
 
-pub(super) fn label_rgb(dark: bool, card: [u8; 3]) -> [u8; 3] {
-    super::controls::accent_paint(dark, card).text()
-}
-
-pub(super) fn accent_label() -> objc2::rc::Retained<objc2_app_kit::NSColor> {
-    declared_color(|dark| label_rgb(dark, super::controls::card_rgb(dark)))
-}
-
 /// The ink of a muted tag and of the key of the search (`--muted`): at their size the secondary
 /// label of the system reads too faint on a light card.
 pub(crate) fn tag_ink() -> objc2::rc::Retained<objc2_app_kit::NSColor> {
@@ -264,7 +256,7 @@ fn pill_look(node: &ResolvedNode) -> Option<PillLook<'_>> {
             values: &drawn.areas.tag,
             fill: None,
             outline: accent(),
-            ink: accent_label(),
+            ink: super::helpers::text_color(Color::Accent),
             role,
         },
         // The mark of the card the user is on: the accent's outline and ink on the card.
@@ -272,7 +264,7 @@ fn pill_look(node: &ResolvedNode) -> Option<PillLook<'_>> {
             values: &drawn.areas.here,
             fill: None,
             outline: accent(),
-            ink: accent_label(),
+            ink: super::helpers::text_color(Color::Accent),
             role,
         },
         // A key cap is drawn as the recorder draws its caps (`keycap_peer`), not as a pill.
@@ -516,22 +508,6 @@ impl AppKitFactory {
             return peer;
         }
         let peer = self.label_of(node, NodeKind::Info);
-        // A fact that is true now (where a layout is in use) is drawn in the accent's ink.
-        if node.level == Level::Success
-            && let Some(label) = peer
-                .native
-                .view()
-                .and_then(|view| view.downcast_ref::<NSTextField>())
-        {
-            label.setTextColor(Some(&accent_label()));
-            // The shown text carries the colour it was set in; set it again in the accent's.
-            // Text and empty from the node the core delivered (no control readback).
-            let text = node
-                .text
-                .as_deref()
-                .map_or_else(NSString::new, NSString::from_str);
-            show_text(label, &text);
-        }
         // A text that only pictures what its row says (an arrow, the place of a rule beside
         // its handle) is no element of its own.
         if node.decorative

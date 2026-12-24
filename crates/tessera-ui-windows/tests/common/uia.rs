@@ -146,43 +146,56 @@ unsafe extern "system" fn collect_visible_window(hwnd: HWND, param: LPARAM) -> B
     }
 }
 
-/// Makes `window` the foreground window and answers whether it became one. Windows lets only the
-/// process that owns the foreground take it, so this thread joins the input queue of the window
-/// in front for the call, as the click of a user does.
+/// Makes `window` the foreground window and answers whether it became one. Windows refuses that to
+/// a process without the last user input, so a window that is not in front first gets a tap of Alt,
+/// which counts as such input, and a refused try is repeated.
 pub fn bring_to_foreground(window: HWND) -> bool {
-    use windows::Win32::System::Threading::GetCurrentThreadId;
+    use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+    // SAFETY: reads the foreground window.
+    let in_front = || (unsafe { GetForegroundWindow() } == window).then_some(());
+    (0..5).any(|_| {
+        if in_front().is_none() {
+            raise(window);
+        }
+        wait_until(Duration::from_secs(1), in_front).is_some()
+    })
+}
+
+/// One try to put `window` in front. This thread joins the input queue of the window in front for
+/// the call.
+fn raise(window: HWND) {
+    use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VK_MENU,
+    };
     use windows::Win32::UI::WindowsAndMessaging::{
         BringWindowToTop, GetForegroundWindow, SetForegroundWindow,
     };
-    // SAFETY: plain thread and window queries; the input queues are attached only for the call
-    // and detached before return.
+    let alt = [Default::default(), KEYEVENTF_KEYUP].map(|flags| INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: VK_MENU,
+                dwFlags: flags,
+                ..Default::default()
+            },
+        },
+    });
+    // SAFETY: the events live through the call; the rest are plain thread and window calls. The
+    // input queues are attached only for the raise and detached before return.
     unsafe {
-        let front = GetForegroundWindow();
-        let front_thread = GetWindowThreadProcessId(front, None);
+        SendInput(&alt, size_of::<INPUT>() as i32);
+        let front_thread = GetWindowThreadProcessId(GetForegroundWindow(), None);
         let this_thread = GetCurrentThreadId();
         let attached = front_thread != 0
             && front_thread != this_thread
-            && windows::Win32::System::Threading::AttachThreadInput(
-                this_thread,
-                front_thread,
-                true,
-            )
-            .as_bool();
+            && AttachThreadInput(this_thread, front_thread, true).as_bool();
         let _ = BringWindowToTop(window);
         let _ = SetForegroundWindow(window);
         if attached {
-            let _ = windows::Win32::System::Threading::AttachThreadInput(
-                this_thread,
-                front_thread,
-                false,
-            );
+            let _ = AttachThreadInput(this_thread, front_thread, false);
         }
     }
-    wait_until(Duration::from_secs(5), || {
-        // SAFETY: reads the foreground window.
-        (unsafe { GetForegroundWindow() } == window).then_some(())
-    })
-    .is_some()
 }
 
 std::thread_local! {

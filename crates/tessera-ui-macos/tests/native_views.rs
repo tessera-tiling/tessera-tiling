@@ -123,6 +123,9 @@ mod layouts_cycle_row_cjk;
 mod layouts_cycle_row_columns;
 
 #[cfg(target_os = "macos")]
+#[path = "layouts/layouts_detail_click.rs"]
+mod layouts_detail_click;
+#[cfg(target_os = "macos")]
 #[path = "layouts/layouts_detail_press.rs"]
 mod layouts_detail_press;
 
@@ -493,6 +496,7 @@ fn main() -> std::process::ExitCode {
             ("layouts_cycle_row_cjk", layouts_cycle_row_cjk::run),
             ("layouts_cycle_row_columns", layouts_cycle_row_columns::run),
             ("layouts_detail_press", layouts_detail_press::run),
+            ("layouts_detail_click", layouts_detail_click::run),
             ("layouts_frames_solve", layouts_frames_solve::run),
             ("layouts_matrix_popups", layouts_matrix_popups::run),
             ("menu_accelerator", menu_accelerator::run),

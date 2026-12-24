@@ -16,7 +16,7 @@ impl AppKitPeer {
                 _ => None,
             };
             if let Some(label) = label {
-                label.setTextColor(Some(&super::super::helpers::system_color(color)));
+                label.setTextColor(Some(&super::super::helpers::text_color(color)));
             }
         }
         if let Some(lines) = child(node).lines {

@@ -10,15 +10,15 @@
 mod native {
     use std::rc::Rc;
 
-    use objc2::MainThreadMarker;
     use objc2::rc::Retained;
+    use objc2::{MainThreadMarker, Message};
     use objc2_app_kit::{
         NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua, NSAppearanceNameDarkAqua,
-        NSColor, NSEvent, NSEventModifierFlags, NSEventType, NSView, NSWindow,
+        NSBox, NSColor, NSColorSpace, NSEvent, NSEventModifierFlags, NSEventType,
+        NSForegroundColorAttributeName, NSTextField, NSView, NSWindow,
     };
     use objc2_foundation::{NSPoint, NSString};
     use tessera_ui::preferences::navigation::SectionId;
-    use tessera_ui::toolkit::names::Color;
 
     use crate::common::{channels, mac_model, settle, window_over};
 
@@ -53,7 +53,9 @@ mod native {
         content.cacheDisplayInRect_toBitmapImageRep(all, &bitmap);
         #[allow(clippy::cast_precision_loss)]
         let scale = bitmap.pixelsWide() as f64 / all.size.width;
-        let [r, g, b] = Color::Focus.srgb(dark).map(|c| f64::from(c) / 255.0);
+        let [r, g, b] = tessera_ui::accent::legible_user_accent(dark)
+            .expect("the test chose an accent")
+            .map(|c| f64::from(c) / 255.0);
         let wanted = channels(
             &NSColor::colorWithSRGBRed_green_blue_alpha(r, g, b, 1.0)
                 .colorUsingColorSpace(&bitmap.colorSpace())
@@ -91,6 +93,83 @@ mod native {
                 .iter()
                 .all(|at| drawn(left + inset, top + at * height)),
         ]
+    }
+
+    /// The box around `row`: the first card over it.
+    fn box_of(row: &NSView) -> Retained<NSBox> {
+        let mut up = Some(row.retain());
+        while let Some(view) = up {
+            if let Some(card) = view.downcast_ref::<NSBox>() {
+                return card.retain();
+            }
+            // SAFETY: a plain getter of a view of the window, on the main thread.
+            up = unsafe { view.superview() };
+        }
+        panic!("the rows of the cycle stand in a box");
+    }
+
+    /// The colour the window draws `from_left` and `from_top` points inside the corner of `view`
+    /// at the upper left.
+    fn near_corner(window: &NSWindow, view: &NSView, from_left: f64, from_top: f64) -> [i32; 3] {
+        let content = window.contentView().expect("content");
+        let all = content.bounds();
+        let bitmap = content
+            .bitmapImageRepForCachingDisplayInRect(all)
+            .expect("a bitmap of the window");
+        content.cacheDisplayInRect_toBitmapImageRep(all, &bitmap);
+        #[allow(clippy::cast_precision_loss)]
+        let scale = bitmap.pixelsWide() as f64 / all.size.width;
+        let frame = view.convertRect_toView(view.bounds(), Some(&content));
+        let top = if content.isFlipped() {
+            frame.origin.y
+        } else {
+            all.size.height - frame.origin.y - frame.size.height
+        };
+        #[allow(clippy::cast_possible_truncation)]
+        let (x, y) = (
+            ((frame.origin.x + from_left) * scale) as isize,
+            ((top + from_top) * scale) as isize,
+        );
+        channels(&bitmap.colorAtX_y(x, y).expect("a pixel of the window"))
+    }
+
+    /// The corner of the ring that `row` wears.
+    fn ring_radius(row: &NSView) -> f64 {
+        // SAFETY: the layers of a view of the window, read on the main thread.
+        unsafe { row.layer().expect("a layer").sublayers() }
+            .expect("the ring is a layer of the row")
+            .iter()
+            .find(|layer| {
+                layer
+                    .name()
+                    .is_some_and(|name| name.to_string() == "tessera-focus-ring")
+            })
+            .expect("the row wears the ring")
+            .cornerRadius()
+    }
+
+    /// The colour of the text under `view` that starts with `words`.
+    fn ink_of(view: &NSView, words: &str) -> Option<[i32; 3]> {
+        if let Some(label) = view.downcast_ref::<NSTextField>()
+            && label.stringValue().to_string().starts_with(words)
+        {
+            let shown = label.attributedStringValue();
+            // SAFETY: the text is not empty, and the key is a constant of AppKit.
+            let color = unsafe {
+                shown.attribute_atIndex_effectiveRange(
+                    NSForegroundColorAttributeName,
+                    0,
+                    std::ptr::null_mut(),
+                )
+            };
+            let color = color?.downcast::<NSColor>().ok()?;
+            return color
+                .colorUsingColorSpace(&NSColorSpace::sRGBColorSpace())
+                .map(|color| channels(&color));
+        }
+        view.subviews()
+            .iter()
+            .find_map(|child| ink_of(&child, words))
     }
 
     /// Presses the key X, which acts on no row.
@@ -137,6 +216,8 @@ mod native {
 
     pub fn main() {
         let mtm = MainThreadMarker::new().expect("runner must own the main thread");
+        // An accent that is not the blue of the system: the ring takes the chosen one.
+        tessera_ui::plugin::notify_accent(Some([0xc2, 0x41, 0x0c]));
         let localizer = tessera_i18n::Localizer::with_locale("en");
         let (_adapter, window) = window_over(
             Rc::new(move || mac_model(&localizer)),
@@ -186,6 +267,48 @@ mod native {
                     sides(&window, row, dark, 1.0),
                     [true; 4],
                     "row {at}, dark {dark}: top, right, bottom and left of the ring after a key"
+                );
+                let card = box_of(row);
+                assert!(card.cornerRadius() > 6.0, "the box is round");
+                // The first row is chosen here: its fill stays inside the round corner.
+                if at == 0 {
+                    assert_eq!(
+                        near_corner(&window, &card, 1.0, 1.0),
+                        near_corner(&window, &card, -3.0, -3.0),
+                        "dark {dark}: the corner of the box shows the page"
+                    );
+                }
+                let frame = row.convertRect_toView(row.bounds(), Some(&card));
+                let parallel = card.cornerRadius() - frame.origin.x;
+                assert_eq!(
+                    ring_radius(row),
+                    if at == 0 { parallel } else { 6.0 },
+                    "row {at}, dark {dark}: the corner of the ring"
+                );
+            }
+        }
+        // The texts in the accent follow a change of it, as the ring does.
+        tessera_ui::plugin::notify_accent(Some([0x2e, 0x7d, 0x32]));
+        settle(&window);
+        let card = box_of(&rows(&window)[0]);
+        for (dark, look) in [
+            // SAFETY: the extern statics are AppKit appearance names, valid for the process.
+            (false, unsafe { NSAppearanceNameAqua }),
+            // SAFETY: as above.
+            (true, unsafe { NSAppearanceNameDarkAqua }),
+        ] {
+            let look = NSAppearance::appearanceNamed(look).expect("a system appearance");
+            let wanted = tessera_ui::accent::legible_user_accent(dark)
+                .map(|accent| tessera_ui::accent::accent_text(accent, dark).map(i32::from));
+            for text in ["Active in", "Add layout"] {
+                let found = std::cell::Cell::new(None);
+                look.performAsCurrentDrawingAppearance(&block2::RcBlock::new(|| {
+                    found.set(ink_of(&card, text));
+                }));
+                assert_eq!(
+                    found.get(),
+                    wanted,
+                    "{text}, dark {dark}: the accent chosen last"
                 );
             }
         }
