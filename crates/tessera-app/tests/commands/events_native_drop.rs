@@ -223,6 +223,7 @@ fn a_flush_refreshes_the_frames_before_handling_the_drop() {
 fn a_window_that_opens_during_a_drag_is_arranged_when_the_drop_settles() {
     let (_dir, mut session, rig, clock) = rig!(true);
     rig.inventory_in_ticks.store(true, Ordering::SeqCst);
+    rig.moves_windows.store(true, Ordering::SeqCst);
     let push = |event| rig.script.events.lock().unwrap().push(event);
     let orders = || std::mem::take(&mut *rig.requests.lock().unwrap());
     orders(); // The session start placed A and B.
@@ -233,7 +234,8 @@ fn a_window_that_opens_during_a_drag_is_arranged_when_the_drop_settles() {
         frame: left(),
     });
     tick(&mut session);
-    let opened = Rect::new(20, 20, 300, 300).unwrap();
+    // Larger than a window that floats because it is small.
+    let opened = Rect::new(20, 20, 600, 600).unwrap();
     rig.script
         .windows
         .lock()
@@ -258,9 +260,26 @@ fn a_window_that_opens_during_a_drag_is_arranged_when_the_drop_settles() {
     let state = session.state();
     let output = state.ordered_outputs()[0];
     assert_eq!(state.area_members(state.workspace, output), [B, A, C]);
-    let mut sent = orders();
-    sent.sort_unstable();
-    assert_eq!(sent, [A, B, C], "one order for each window");
+    // A window can wait until another one has left its place.
+    for _ in 0..8 {
+        clock.advance(Duration::from_millis(50));
+        tick(&mut session);
+    }
+    orders();
+    tick(&mut session);
+    assert_eq!(orders(), [], "the windows are at rest");
+    let windows = rig.script.windows.lock().unwrap();
+    let frame = |id: WindowId| windows.iter().find(|info| info.window == id).unwrap().frame;
+    let rect = |x, y, width, height| Rect::new(x, y, width, height).unwrap();
+    assert_eq!(
+        [B, A, C].map(frame),
+        [
+            rect(0, 0, 512, 768),
+            rect(512, 0, 512, 384),
+            rect(512, 384, 512, 384)
+        ],
+        "each window has a place of its own"
+    );
 }
 
 /// A drop of `A` at the point finds `B` (frame 500x700 at (500, 0)) as its target or not: a

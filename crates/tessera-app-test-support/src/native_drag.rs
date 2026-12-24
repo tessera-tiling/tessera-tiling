@@ -10,10 +10,12 @@
 use std::collections::HashSet;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::time::Instant;
 
 use tessera_backend::{
     BackendError, BackendEvent, BackendFactory, BackendTick, FrameExtents, GeometryOutcome,
-    GeometryRequest, OperationResult, ScreenSpace, SessionDriver, Snapshot, WindowInfo,
+    GeometryRequest, GeometryStatus, OperationResult, ScreenSpace, SessionDriver, Snapshot,
+    WindowInfo,
 };
 use tessera_core::WorkspaceId;
 use tessera_core::geometry::Rect;
@@ -34,6 +36,8 @@ pub struct Rig {
     pub fail_snapshot: AtomicBool,
     /// Makes each tick carry the inventory.
     pub inventory_in_ticks: AtomicBool,
+    /// Makes each requested frame the window's frame; without it no window ever moves.
+    pub moves_windows: AtomicBool,
     /// The windows geometry was requested for, in order.
     pub requests: Mutex<Vec<WindowId>>,
 }
@@ -48,6 +52,7 @@ impl Rig {
             snapshots: AtomicUsize::new(0),
             fail_snapshot: AtomicBool::new(false),
             inventory_in_ticks: AtomicBool::new(false),
+            moves_windows: AtomicBool::new(false),
             requests: Mutex::new(Vec::new()),
         }
     }
@@ -153,6 +158,16 @@ impl GeometryRequest for RigDriver {
         target: Rect,
     ) -> Result<OperationResult<GeometryOutcome>, BackendError> {
         self.rig.requests.lock().unwrap().push(window);
+        if self.rig.moves_windows.load(Ordering::SeqCst) {
+            let mut windows = self.rig.script.windows.lock().unwrap();
+            for info in windows.iter_mut().filter(|info| info.window == window) {
+                (info.frame, info.client) = (target, target);
+            }
+            return Ok(OperationResult::Applied {
+                observed: GeometryOutcome::new(window, target, target, GeometryStatus::Applied),
+                at: Instant::now(),
+            });
+        }
         self.inner
             .geometry_request()
             .expect("the isolated fake moves windows")
