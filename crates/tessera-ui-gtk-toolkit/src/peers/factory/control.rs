@@ -40,7 +40,7 @@ impl GtkFactory {
         // No bezel, with a text as with a glyph alone (`.btn.ghost`).
         if node.look == Look::Borderless {
             built.root.add_css_class("flat");
-            if node.layout.flush {
+            if container(node).flush {
                 built.root.add_css_class("tessera-flush-button");
             }
         }

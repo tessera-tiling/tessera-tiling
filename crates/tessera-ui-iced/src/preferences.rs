@@ -251,6 +251,7 @@ impl Host {
                         .as_ref()
                         .unwrap_or(text)
                         .resolve(&localizer),
+                    value: None,
                     description: None,
                     live: toast.live,
                 },
@@ -276,6 +277,7 @@ impl Host {
                         selected: None,
                         role: Some(action.role),
                         name: label.clone(),
+                        value: None,
                         description: None,
                         live: action.live,
                     },

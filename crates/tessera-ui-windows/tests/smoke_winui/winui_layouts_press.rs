@@ -8,9 +8,9 @@ use tessera_app_test_support::control_walk::layout_card::LayoutCard;
 
 use tessera_core::layout::LayoutId;
 use tessera_i18n::Localizer;
-use tessera_ui::preferences::OpenWindows;
 use tessera_ui::preferences::navigation::{SectionId, preferences_page_action};
 use tessera_ui::preferences::pages::layouts::RATIO_PRESETS;
+use tessera_ui::preferences::{OpenWindows, PreferencesModel};
 use tessera_ui::{ActionBus, PreferencesHost};
 use tessera_ui_windows::{Win32RuntimeAdapter, platform};
 

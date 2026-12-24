@@ -80,7 +80,7 @@ impl PanelSurface for Guide {
                 &[],
                 tessera_ui_platform_windows::contrast_theme().map(contrast),
             ),
-            card_names: card_names(&panel),
+            card_names: card_names(panel),
             title: panel.title.clone(),
             result: self.0.clone(),
             area: self.1,

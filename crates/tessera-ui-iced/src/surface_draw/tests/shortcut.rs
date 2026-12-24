@@ -15,7 +15,14 @@ fn saved_session_draws_and_names_the_combination() {
     let items = plan(&store, Surface::Preferences);
     let item = items.iter().find(|item| item.id == id).expect("recorder");
     assert_eq!(item.widget, Widget::Button("Ctrl+Alt+J".to_owned()));
-    assert_eq!(item.semantics.name, "Change, Work, shortcut Ctrl+Alt+J");
+    assert_eq!(item.semantics.name, "Change");
+    let update = crate::a11y::tree(&items, "", false, None);
+    let (_, spoken) = update
+        .nodes
+        .iter()
+        .find(|(_, node)| node.label() == Some("Change"))
+        .expect("the recorder is announced");
+    assert_eq!(spoken.value(), Some("Ctrl+Alt+J"));
 
     let en = Localizer::with_locale("en");
     let button = TreeNode::new(id, NodeKind::Button).with_text(TextRef::verbatim("Ctrl+Alt+J"));

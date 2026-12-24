@@ -68,7 +68,10 @@ impl Painter<'_, '_> {
         {
             let mut tags = says.clone();
             tags.children = tags.children.split_off(first);
-            tags.layout.wrap = true;
+            tags.layout = LayoutSpec {
+                wrap: true,
+                ..says.layout
+            };
             parts = &parts[..first];
             Some(self.group(&tags))
         } else {
