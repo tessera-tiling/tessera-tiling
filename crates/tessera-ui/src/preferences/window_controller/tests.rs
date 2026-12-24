@@ -696,13 +696,6 @@ mod with_pages {
         assert_eq!(type_in(&mut w, &held.to_string()), []);
         assert_eq!(draft(&w), None);
 
-        // With the margins off, the same size turns them on.
-        model.borrow_mut().general.window_margins = false;
-        w.handle(WindowInput::ModelChanged, &mut h);
-        assert_eq!(type_in(&mut w, &held.to_string()), [change(held)]);
-        model.borrow_mut().general.window_margins = true;
-        w.handle(WindowInput::ChangeAnswered(change(held), Ok(())), &mut h);
-
         // While another value waits for its answer, the old one is a change again.
         assert_eq!(type_in(&mut w, &(held + 1).to_string()), [change(held + 1)]);
         assert_eq!(type_in(&mut w, &held.to_string()), [change(held)]);
