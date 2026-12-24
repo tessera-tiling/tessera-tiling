@@ -23,10 +23,9 @@ pub(super) fn shown_key(answer: &str) -> Option<&str> {
     is_stamp(stamp).then_some(key)
 }
 
-impl crate::SyncConflict {
+impl ConflictRecord {
     /// The resolve argument for the two values displayed together.
-    #[must_use]
-    pub fn answer_key(&self) -> String {
+    pub(super) fn answer_key(&self) -> String {
         answer_key(&self.key, self.local.as_ref(), self.remote.as_ref())
     }
 }
@@ -39,7 +38,7 @@ impl App {
         }
         self.sync_conflicts()
             .iter()
-            .map(|record| answer_key(&record.key, record.local.as_ref(), record.remote.as_ref()))
+            .map(ConflictRecord::answer_key)
             .find(|key| key.starts_with(answer))
             .ok_or_else(|| {
                 let path = self.store.path().to_owned();
@@ -69,7 +68,7 @@ impl App {
             "waiting": waiting,
             "conflicts": self.sync_conflicts().iter().filter_map(|record| {
                 let mut shown = to_json(record)?;
-                shown["answer_key"] = answer_key(&record.key, record.local.as_ref(), record.remote.as_ref()).into();
+                shown["answer_key"] = record.answer_key().into();
                 Some(shown)
             }).collect::<Vec<_>>(),
             "restored": link.map(|link| link.recorded().restored),

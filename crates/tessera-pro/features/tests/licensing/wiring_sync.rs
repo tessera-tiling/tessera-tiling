@@ -99,7 +99,8 @@ impl Machine {
             .iter()
             .find(|conflict| conflict.key == name)
             .unwrap()
-            .answer_key()
+            .answer_key
+            .clone()
     }
 
     fn page_error(&self) -> Option<String> {

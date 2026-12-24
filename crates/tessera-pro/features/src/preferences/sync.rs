@@ -141,7 +141,7 @@ pub fn conflict_of(page: &NodeId, sync: &SyncPaneModel, node: &NodeId) -> Option
         [false, true]
             .into_iter()
             .find(|remote| take_id(page, key, *remote) == *node)
-            .map(|remote| (conflict.answer_key(), remote))
+            .map(|remote| (conflict.answer_key.clone(), remote))
     })
 }
 

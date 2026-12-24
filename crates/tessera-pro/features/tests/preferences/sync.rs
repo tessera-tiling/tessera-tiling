@@ -51,6 +51,7 @@ pub(super) fn pro_with_conflict() -> SyncPaneModel {
             label: "desktop".into(),
             local: Some(8.into()),
             remote: Some(12.into()),
+            answer_key: "8-12".into(),
         }],
         restored: Vec::new(),
         last_error: None,
@@ -225,14 +226,14 @@ fn the_buttons_ask_for_their_sync_changes() {
         (
             sync::take_id(&id, "gaps.inner", false),
             change(SyncChange::Resolve {
-                key: pro_with_conflict().conflicts[0].answer_key(),
+                key: pro_with_conflict().conflicts[0].answer_key.clone(),
                 take_remote: false,
             }),
         ),
         (
             sync::take_id(&id, "gaps.inner", true),
             change(SyncChange::Resolve {
-                key: pro_with_conflict().conflicts[0].answer_key(),
+                key: pro_with_conflict().conflicts[0].answer_key.clone(),
                 take_remote: true,
             }),
         ),
@@ -268,6 +269,7 @@ fn an_answered_conflict_is_read_again_also_after_a_refusal() {
                 }
             };
             data.conflicts[0].local = Some("saved later".into());
+            data.conflicts[0].answer_key = "later-12".into();
             *session.borrow_mut() = model(data);
             let sent = press(&mut page);
             assert_eq!(
@@ -432,7 +434,7 @@ fn the_page_shows_no_control_character_of_a_script() {
     sync.conflicts[0].key = key.into();
     sync.conflicts[0].remote = Some("one\n\u{202e}two".into());
     sync.last_error = Some(format!("unread: {key}"));
-    let answer = sync.conflicts[0].answer_key();
+    let answer = sync.conflicts[0].answer_key.clone();
     let mut page = state(sync);
     let tree = page.tree().clone();
     let localizer = Localizer::with_locale("en");
