@@ -71,8 +71,9 @@ fn dress(interactive: bool) -> bool {
         | WS_EX_TOOLWINDOW.0 as usize;
     // SAFETY: same `hwnd` as above; style bits and placement flags are plain integers.
     unsafe {
-        // The window opened framed and active: hide it, make it a bare popup, and show it again
-        // without activation so the foreground goes back to the window the user was in.
+        // The window opens hidden and framed. Make it a bare popup and show it without
+        // activation, so the foreground stays with the window the user is in. A window dressed
+        // again is hidden while its frame changes.
         let _ = ShowWindow(hwnd, SW_HIDE);
         let frame =
             WS_CAPTION.0 | WS_THICKFRAME.0 | WS_SYSMENU.0 | WS_MINIMIZEBOX.0 | WS_MAXIMIZEBOX.0;

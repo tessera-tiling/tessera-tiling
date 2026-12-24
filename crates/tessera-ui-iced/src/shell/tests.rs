@@ -204,6 +204,34 @@ fn hud_window_is_frameless_on_top_and_see_through() {
     assert_eq!(settings.size, size);
 }
 
+/// The Windows accessibility adapter ends the program when its window was ever visible, so the
+/// card opens hidden, and nothing that runs before the adapter is attached may show it.
+#[test]
+fn a_card_shows_only_after_its_accessibility_adapter_is_attached() {
+    use tessera_ui::hud::{Hud, HudNotice};
+    let settings = card_window::hud_window_settings(iced::Point::ORIGIN, size(300.0, 120.0));
+    assert!(!settings.visible, "the card opens hidden");
+
+    let (runtime, hud) = hud_of_the_shell(Duration::from_secs(8));
+    hud.show(&Hud::tree(&HudNotice::from("Work".to_owned())));
+    let mut state = State::default();
+    let _ = update(&mut state, Message::Tick, &runtime.shared);
+    let window = state.slots.values().next().and_then(|slot| slot.window);
+    let window = window.expect("the card opens a window");
+    for early in [
+        Message::Tick,
+        Message::Resized(window, size(300.0, 120.0)),
+        Message::Opened(window),
+        Message::Tick,
+    ] {
+        let step = format!("{early:?}");
+        let _ = update(&mut state, early, &runtime.shared);
+        assert!(!state.may_dress() && !state.dressed, "{step}");
+    }
+    let _ = update(&mut state, Message::Attached(window), &runtime.shared);
+    assert!(state.may_dress(), "the card may show now");
+}
+
 #[test]
 fn undo_is_local_to_any_focused_entry_even_when_empty() {
     assert!(matches!(undo_target(&[false, true]), Message::Sink));

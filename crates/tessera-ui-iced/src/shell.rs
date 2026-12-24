@@ -20,7 +20,6 @@ use tessera_ui::toolkit::component::Miniature;
 
 use crate::a11y;
 use crate::hud_draw;
-use crate::platform;
 use crate::surface_draw::{self, Drag, Item, Msg, Report, RowDrag};
 use tessera_ui::toolkit::id::NodeId;
 
@@ -117,6 +116,8 @@ enum Message {
     Blur(window::Id),
     Tick,
     Opened(window::Id),
+    /// The accessibility adapter of a card's window is attached.
+    Attached(window::Id),
     Sink,
     Hover(NodeId, bool),
     Control(window::Id, Msg),
@@ -155,6 +156,8 @@ struct Slot {
     view: HudView,
     area: Option<Rect>,
     window: Option<window::Id>,
+    /// The accessibility adapter is attached, so the window may show.
+    attached: bool,
     shown: Instant,
     deadline: Option<Instant>,
 }
@@ -168,6 +171,18 @@ struct State {
     /// The newest HUD window got its platform dress; a window the system had not named yet
     /// when it opened is dressed on a later tick.
     dressed: bool,
+}
+
+impl State {
+    /// Whether the HUD window may be dressed: the platform finds it by its title, so every card
+    /// that has a window must be ready to show.
+    fn may_dress(&self) -> bool {
+        !self.windows.is_empty()
+            && self
+                .slots
+                .values()
+                .all(|slot| slot.window.is_none() || slot.attached)
+    }
 }
 
 /// The painted windows: one per caller key, so a repaint never leaks a second window.
@@ -431,9 +446,7 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
             state.panes.resized(window, size);
         } else {
             // A resize can drop what the dress set, so it is applied again.
-            state.dressed = platform::dress_hud_window(
-                state.slots.values().any(|slot| slot.view.press.enabled()),
-            );
+            card_window::dress(state);
         }
         return Task::none();
     }
@@ -462,32 +475,26 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
         shared.events.lock().expect("events").push_back(event);
         return Task::none();
     }
+    if let Message::Attached(window) = message {
+        return card_window::show_attached(state, window);
+    }
     if let Message::Opened(window) = message {
         if let Some(slot) = state
             .windows
             .get(&window)
             .and_then(|id| state.slots.get(id))
         {
-            state.dressed = platform::dress_hud_window(slot.view.press.enabled());
             a11y::adapter::expect(window, slot.view.accessibility(card_window::own_rect(slot)));
             let shared = Arc::clone(shared);
             return window::run(window, move |handle| {
                 a11y::adapter::attach(handle, window, shared)
             })
-            .map(|()| Message::Sink);
-        }
-        // Only the HUD is dressed see-through and click-through; a painted window keeps its
-        // frame and its focus.
-        if !state.panes.windows.contains_key(&window) {
-            state.dressed = platform::dress_hud_window(
-                state.slots.values().any(|slot| slot.view.press.enabled()),
-            );
+            .map(move |()| Message::Attached(window));
         }
         return Task::none();
     }
-    if !state.dressed && !state.windows.is_empty() {
-        state.dressed =
-            platform::dress_hud_window(state.slots.values().any(|slot| slot.view.press.enabled()));
+    if !state.dressed {
+        card_window::dress(state);
     }
     let mut tasks = Vec::new();
     let mut batch = shared.take_queue();
