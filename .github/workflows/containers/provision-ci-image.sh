@@ -3,7 +3,9 @@
 # Provisions a CI distribution image: the build packages plus, for LIBADWAITA=present, the
 # libadwaita runtime the adwaita provider dlopen()s. The Containerfiles run it, and so does
 # the release build matrix, on the stock base image.
-# Usage: provision-ci-image.sh <debian|fedora|arch> <present|absent>
+# Usage: provision-ci-image.sh <debian|fedora|arch> <present|absent|installation>
+# `installation`: no build packages, only what packages/linux/test-install.sh runs, from the same
+# dated package sources.
 set -euo pipefail
 distro=$1 libadwaita=$2
 root=$(cd "$(dirname "$0")/../../.." && pwd)
@@ -27,6 +29,17 @@ elif [ "$distro" = arch ]; then
     printf '%s\n' 'Server = https://archive.archlinux.org/repos/2026/11/04/$repo/os/$arch' >/etc/pacman.d/mirrorlist
     pacman -Syyuu --noconfirm
     export TESSERA_PKG_SYNC=0
+fi
+if [ "$libadwaita" = installation ]; then
+    case "$distro" in
+    debian)
+        apt-get update
+        DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends binutils dbus-daemon jq xauth xvfb
+        ;;
+    fedora) dnf install -y --setopt=install_weak_deps=False binutils dbus-daemon jq xorg-x11-server-Xvfb xorg-x11-xauth ;;
+    arch) pacman -S --noconfirm --needed binutils dbus jq xorg-server-xvfb xorg-xauth ;;
+    esac
+    exit 0
 fi
 bash "$root/.github/actions/install-distro-packages/install.sh" "$distro"
 case "$distro" in

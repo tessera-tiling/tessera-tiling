@@ -1,23 +1,32 @@
-name: Release
+name: Checks and release
 
-# Compute one release version from the branch history and build its exact commit.
-#   verify   -> the built binaries report the version.
-#   publish  -> the only job with write access: semantic-release prepends the notes to
-#               CHANGELOG.md, commits it on top of the built SHA as
-#               `chore(release): <version> [skip ci]`, tags that commit and publishes the release
-#               and the assets. The commit changes only CHANGELOG.md, so the assets match the tag.
+# The one workflow of a commit. Each stage needs the one before:
+#   1. commits, lint, version, images: quick checks and what the later stages read.
+#   2. tests, and beside them the builds of the release files.
+#   3. verify-binary-version and installation: the built files run and install.
+#   4. publish: only on a release branch, and only when `green` is green, which needs every job of
+#      the stages 1 to 3. The only job with write access: semantic-release prepends the notes to
+#      CHANGELOG.md, commits it on top of the built SHA as `chore(release): <version> [skip ci]`,
+#      tags that commit and publishes the release and the assets. The commit changes only
+#      CHANGELOG.md, so the assets match the tag.
+#
+# No job of the stages 1 to 3 may have an `if`: a skipped job skips every job after it.
 #
 # Channels: `beta` (1.0.0-beta.N), `rc` (-rc.N) or `main` (stable); promote by merging
-# beta -> rc -> main. `alpha` is still accepted, but no such branch exists.
+# beta -> rc -> main. A pull request from one of them shows the checks of the push of its commit, so
+# only pull requests to `beta` start a run of their own. They end before `publish`.
 #
-# Runs on every push to a release branch; `[skip ci]` keeps the release commit from starting
-# another run. A manual run with `dry_run` builds, signs and checks every asset and publishes
-# nothing: no CHANGELOG.md commit, no tag, no release, no dispatch. Secrets sit in the `release`
-# environment.
+# `[skip ci]` keeps the release commit from starting another run. A manual run with `dry_run` builds,
+# signs and checks every asset and publishes nothing: no CHANGELOG.md commit, no tag, no release, no
+# dispatch. Secrets sit in the `release` environment.
+#
+# Concurrency stands on each job, because a group of the workflow would also cancel `publish`.
 
 on:
+  pull_request:
+    branches: [beta]
   push:
-    branches: [main, rc, beta, alpha]
+    branches: [main, rc, beta]
   workflow_dispatch:
     inputs:
       dry_run:
@@ -28,20 +37,124 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: release-${{ github.ref_name }}
-  cancel-in-progress: false
-
 env:
   CARGO_TERM_COLOR: always
   # The SPDX id of the official build. crates/tessera-pro/packaging.env names its licence file.
   TESSERA_LICENSE_SPDX: LicenseRef-Tessera-EULA
 
 jobs:
+  # Squash merges make the title of a pull request the commit that semantic-release reads.
+  commits:
+    name: Conventional title and commits
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    concurrency:
+      group: commits-${{ github.event_name }}-${{ github.ref }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      # The action asks GitHub for the title, so after a new title it is enough to run this job again.
+      - name: Title of the pull request
+        if: github.event_name == 'pull_request'
+        uses: amannn/action-semantic-pull-request@c5e23b7e584519ee15caa684cf60d056aa9f035f # v6.1.3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          types: |
+            feat
+            fix
+            perf
+            refactor
+            docs
+            test
+            chore
+            ci
+            build
+            style
+
+      - name: Check out the workspace with its history
+        if: github.event_name == 'push'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Subjects of the pushed commits
+        if: github.event_name == 'push'
+        env:
+          BEFORE: ${{ github.event.before }}
+          # What a promotion brings was checked on the branch that it comes from.
+          RELEASED_REFS: ${{ github.ref_name == 'main' && 'origin/rc origin/beta' || github.ref_name == 'rc' && 'origin/beta' || '' }}
+        run: .github/scripts/commit-subjects.sh "$BEFORE" "$GITHUB_SHA"
+
+  # A red check hides no later one: the later steps run with `!cancelled()`, and the job still ends red.
+  lint:
+    name: deny, typos, actionlint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency:
+      group: lint-${{ github.event_name }}-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - name: Check out the workspace
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # cargo-deny as in mise.toml, cargo-about as in third-party-licenses.sh.
+      - name: Install cargo-deny and cargo-about
+        uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
+        with:
+          tool: cargo-deny@0.20.2,cargo-about@0.9.3
+
+      # The union graph, then every target a package builds: an unlisted or missing license in any
+      # target-specific crate fails here, not only in the union graph.
+      - name: cargo deny
+        run: |
+          status=0
+          cargo deny --all-features check || status=1
+          for target in {x86_64,aarch64}-{unknown-linux-gnu,pc-windows-msvc,apple-darwin}; do
+            echo "licenses, $target"
+            cargo deny --all-features --target "$target" check licenses || status=1
+          done
+          exit "$status"
+
+      - name: Third-party notices are current
+        if: ${{ !cancelled() }}
+        run: .github/scripts/third-party-licenses.sh --check
+
+      - name: Licence of each source file
+        if: ${{ !cancelled() }}
+        run: python3 .github/scripts/spdx-headers.py --check
+
+      - name: typos
+        if: ${{ !cancelled() }}
+        uses: crate-ci/typos@53821664afd79bb88fcdd22fdc2f49d8d3f6cac9 # v1
+
+      - name: actionlint
+        if: ${{ !cancelled() }}
+        uses: raven-actions/actionlint@3d39aea434753780c3b3d4a1a31c854b4dbf49d7 # v2.2.0
+        with:
+          # Only top-level YAML files are workflows; the packaging manifests are not.
+          files: .github/workflows/*.yml, .github/workflows/*.yaml
+
+      - name: Windows package script
+        if: ${{ !cancelled() }}
+        run: python3 .github/workflows/packages/windows/test_package.py
+
+      - name: Stages of this workflow
+        if: ${{ !cancelled() }}
+        run: python3 .github/scripts/test_stages.py
+
   version:
     name: Determine next version
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    concurrency:
+      group: version-${{ github.event_name }}-${{ github.ref }}
+      cancel-in-progress: true
     environment: release
     outputs:
       published: ${{ steps.next.outputs.published }}
@@ -113,31 +226,44 @@ jobs:
         if: steps.next.outputs.published == 'true'
         shell: bash
         run: bash .github/scripts/third-party-licenses.sh --check
+
+  # The digest-pinned base images, read from the `FROM` line Dependabot updates.
   images:
     name: Base images
-    needs: version
-    if: needs.version.outputs.published == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    environment: release
+    concurrency:
+      group: images-${{ github.event_name }}-${{ github.ref }}
+      cancel-in-progress: true
     outputs:
       images: ${{ steps.images.outputs.images }}
     steps:
-      - name: Check out the commit to release
+      - name: Check out the workspace
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.version.outputs.sha }}
           persist-credentials: false
 
       - name: Read the base images
         id: images
         run: bash .github/workflows/packages/release/base-images.sh
 
+  tests:
+    name: Tests
+    needs: [commits, lint, version, images]
+    concurrency:
+      group: tests-${{ github.event_name }}-${{ github.ref }}
+      cancel-in-progress: true
+    uses: ./.github/workflows/ci.yml # zizmor: ignore[self-repository]
+    with:
+      images: ${{ needs.images.outputs.images }}
+
   build:
     name: Build (${{ matrix.distro.name }}, ${{ matrix.distro.arch }})
-    needs: [version, images]
-    if: needs.version.outputs.published == 'true'
+    needs: [commits, lint, version, images]
     runs-on: ${{ matrix.distro.runner }}
+    concurrency:
+      group: build-${{ github.event_name }}-${{ github.ref }}-${{ strategy.job-index }}
+      cancel-in-progress: true
     timeout-minutes: 60
     environment: release
     container:
@@ -277,9 +403,11 @@ jobs:
 
   build-macos:
     name: Build (macos-universal)
-    needs: version
-    if: needs.version.outputs.published == 'true'
+    needs: [commits, lint, version, images]
     runs-on: xcode-27
+    concurrency:
+      group: build-macos-${{ github.event_name }}-${{ github.ref }}
+      cancel-in-progress: true
     timeout-minutes: 60
     environment: release
     env:
@@ -375,9 +503,11 @@ jobs:
 
   build-windows:
     name: Build (windows-${{ matrix.arch }})
-    needs: version
-    if: needs.version.outputs.published == 'true'
+    needs: [commits, lint, version, images]
     runs-on: ${{ matrix.runner }}
+    concurrency:
+      group: build-windows-${{ github.event_name }}-${{ github.ref }}-${{ strategy.job-index }}
+      cancel-in-progress: true
     timeout-minutes: 60
     environment: release
     defaults:
@@ -450,13 +580,66 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  # The release has no Arch package (the AUR recipe takes the portable tarball). This one is only for
+  # the installation test: `publish` does not download it.
+  build-arch:
+    name: Build (archlinux, x86_64)
+    needs: [commits, lint, version, images]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    concurrency:
+      group: build-arch-${{ github.event_name }}-${{ github.ref }}
+      cancel-in-progress: true
+    container:
+      image: ${{ fromJSON(needs.images.outputs.images)['archlinux'] }} # zizmor: ignore[unpinned-images]
+    env:
+      RELEASE_VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - name: Install git for the checkout
+        run: pacman -Syu --noconfirm --needed git
+
+      - name: Check out the workspace
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The container runs as root while the checkout may be owned by another uid; package.sh runs
+      # git, which refuses such a directory (exit 128).
+      - name: Trust the workspace for git
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Provision the base image
+        run: .github/workflows/containers/provision-ci-image.sh arch absent
+
+      - name: Set up Rust (pinned toolchain)
+        uses: ./.github/actions/setup-rust # zizmor: ignore[self-repository]
+        with:
+          components: ""
+          cache: "false"
+
+      - name: Synchronize Cargo.toml to the authoritative version
+        run: bash .github/workflows/packages/linux/stamp-version.sh
+
+      - name: Build the packages
+        run: .github/workflows/packages/linux/package.sh dist
+
+      - name: Upload the packages for the installation test
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: arch-packages
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 1
+
   # Runs the artifact binaries with a read-only token: a compromised build cannot reach the
   # write credential from here, nor can this job publish.
   verify-binary-version:
     name: Verify the built binaries report the release version (${{ matrix.arch }})
     needs: [version, build, build-macos, build-windows]
-    if: needs.version.outputs.published == 'true'
     runs-on: ${{ matrix.runner }}
+    concurrency:
+      group: verify-binary-version-${{ github.event_name }}-${{ github.ref }}-${{ strategy.job-index }}
+      cancel-in-progress: true
     timeout-minutes: 15
     environment: release
     strategy:
@@ -494,10 +677,38 @@ jobs:
         shell: bash
         run: bash .github/workflows/packages/release/assert-binary-versions.sh
 
+  installation:
+    name: Installation
+    needs: [version, images, build, build-arch, build-windows]
+    concurrency:
+      group: installation-${{ github.event_name }}-${{ github.ref }}
+      cancel-in-progress: true
+    uses: ./.github/workflows/installation.yml # zizmor: ignore[self-repository]
+    with:
+      images: ${{ needs.images.outputs.images }}
+      version: ${{ needs.version.outputs.version }}
+
+  # One name for "every check is green". A check shows on GitHub only when its stage starts, so
+  # dependabot-automerge.yml waits for this one.
+  green:
+    name: All stages are green
+    needs: [commits, lint, version, images, tests, build, build-arch, build-macos, build-windows, verify-binary-version, installation]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    concurrency:
+      group: green-${{ github.event_name }}-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - run: echo "Every job before this one is green."
+
   publish:
     name: Publish the release
-    needs: [version, build, build-macos, build-windows, verify-binary-version]
-    if: needs.version.outputs.published == 'true'
+    needs: [version, green]
+    if: github.event_name != 'pull_request' && needs.version.outputs.published == 'true'
+    # Never cancelled. A second one waits.
+    concurrency:
+      group: publish-${{ github.ref }}${{ inputs.dry_run && '-dry-run' || '' }}
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     environment: release
