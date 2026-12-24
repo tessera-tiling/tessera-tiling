@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use tessera_backend_test_support::pointer;
 use tessera_core::geometry::Rect;
 use x11rb::connection::Connection;
+use x11rb::protocol::xproto::ConnectionExt as _;
 
 use crate::common;
 use crate::kwin_drag_retile_live::{reload_kwin_script, xwayland_display};
@@ -61,6 +62,17 @@ fn multi_output_layout_command_acts_on_the_pointer_output() {
         .iter()
         .map(|title| common::x11_session::map_titled_window(&display, title).expect("window"))
         .collect();
+    let no_log = std::path::Path::new("");
+    // KWin takes the output of the window that became active last or the one the pointer moved to,
+    // whichever came later: an activation after the move sends the next windows to the right again.
+    settle(
+        "the second window on the right to be active",
+        no_log,
+        || {
+            let focus = conn.get_input_focus().ok()?.reply().ok()?.focus;
+            (focus == windows[1].id()).then_some(())
+        },
+    );
     pointer.move_to(200, 300);
     windows.extend(
         ["mo-1a", "mo-1b"]
@@ -74,6 +86,11 @@ fn multi_output_layout_command_acts_on_the_pointer_output() {
             .collect::<Option<Vec<Rect>>>()?;
         Some((frames[2..].to_vec(), frames[..2].to_vec()))
     };
+    settle("two windows on each output", no_log, || {
+        let (first, second) = read()?;
+        let right = |frame: &Rect| frame.x() >= width / 2;
+        (!first.iter().any(right) && second.iter().all(right)).then_some(())
+    });
     reload_kwin_script();
     let dir = tempfile::tempdir().unwrap();
     let config = dir.path().join("config/tessera");
