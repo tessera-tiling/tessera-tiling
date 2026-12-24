@@ -189,6 +189,13 @@ crate::support::qt_tests! {
             english("ui-button-about-copy")
         );
         assert_eq!(panel.text("about-copy", "text"), english("ui-button-about-copy"));
+        let literal = english("ui-button-about-copy").replace('&', "&&");
+        let dump = panel.root.tree_dump().expect("the identity card");
+        assert!(dump.lines().any(|line| {
+            let mut fields = line.split('\t');
+            fields.nth(1).is_some_and(|kind| kind.contains("MnemonicLabel"))
+                && fields.nth(5) == Some(literal.as_str())
+        }), "the native mnemonic label must paint a literal ampersand");
 
         // The environment: a fact the session reported is its own text, one it did not says so.
         for (fact, shown) in [

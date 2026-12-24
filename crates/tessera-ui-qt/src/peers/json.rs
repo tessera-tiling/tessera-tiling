@@ -481,3 +481,24 @@ fn symbol_word(symbol: Symbol) -> String {
         other => format!("{other:?}").to_lowercase(),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tessera_ui::toolkit::layout::Inset;
+
+    #[test]
+    fn only_explicitly_flush_borderless_buttons_drop_style_padding() {
+        let inset = |inline| {
+            Some(Inset::Drawn {
+                inline,
+                block: 0,
+                top: 0,
+            })
+        };
+        assert!(flush_button(Look::Borderless, inset(0)));
+        assert!(!flush_button(Look::Borderless, None));
+        assert!(!flush_button(Look::Borderless, inset(1)));
+        assert!(!flush_button(Look::Plain, inset(0)));
+    }
+}
