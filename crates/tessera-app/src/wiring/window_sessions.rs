@@ -483,6 +483,9 @@ impl App {
                     Err(RestoreOutcome::Unmanaged)
                 } else if !restore.launch || restore.saved.may_be_desktop_part(&app) {
                     Err(RestoreOutcome::NotRunning)
+                } else if has_window {
+                    restore.run.already_running(&app, elapsed);
+                    continue;
                 } else if let Err(error) = &unmanaged {
                     // It may be a part of the desktop that already runs: never start it unseen.
                     Err(RestoreOutcome::Failed {

@@ -19,9 +19,12 @@ pub const RESTORE_TIMEOUT: Duration = Duration::from_secs(60);
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum Progress {
-    /// No window yet; `launched` is when its application was launched, if it was.
-    Waiting {
-        launched: Option<Duration>,
+    /// No window yet. The application has not been checked.
+    Waiting,
+    /// The application is running or has just been started.
+    AwaitingWindow {
+        since: Duration,
+        launched: bool,
     },
     Placing {
         window: WindowId,
@@ -42,7 +45,7 @@ pub struct RestoreRun {
 
 impl RestoreRun {
     pub fn new(entries: Vec<SessionEntry>) -> Self {
-        let progress = vec![Progress::Waiting { launched: None }; entries.len()];
+        let progress = vec![Progress::Waiting; entries.len()];
         Self {
             entries,
             progress,
@@ -83,7 +86,12 @@ impl RestoreRun {
             .cloned()
             .collect();
         let waiting: Vec<usize> = (0..self.entries.len())
-            .filter(|&index| matches!(self.progress[index], Progress::Waiting { .. }))
+            .filter(|&index| {
+                matches!(
+                    self.progress[index],
+                    Progress::Waiting | Progress::AwaitingWindow { .. }
+                )
+            })
             .collect();
         let entries: Vec<SessionEntry> = waiting
             .iter()
@@ -91,13 +99,15 @@ impl RestoreRun {
             .collect();
         let mut claims = Vec::new();
         for (index, window) in waiting.into_iter().zip(match_windows(&entries, &free)) {
-            let (Some(window), Progress::Waiting { launched }) = (window, &self.progress[index])
-            else {
+            let Some(window) = window else {
                 continue;
             };
             self.progress[index] = Progress::Placing {
                 window,
-                launched: launched.is_some(),
+                launched: matches!(
+                    self.progress[index],
+                    Progress::AwaitingWindow { launched: true, .. }
+                ),
             };
             if let Some(current) = free.iter().find(|current| current.id == window) {
                 update_owner(self.claimed.entry(window).or_default(), current);
@@ -107,12 +117,11 @@ impl RestoreRun {
         claims
     }
 
-    /// The applications of the waiting entries that were neither launched nor
-    /// refused, each once, in file order.
+    /// Applications still to check, each once, in file order.
     pub fn unmatched_apps(&self) -> Vec<AppKey> {
         let mut apps: Vec<AppKey> = Vec::new();
         for (entry, progress) in self.entries.iter().zip(&self.progress) {
-            if progress == &(Progress::Waiting { launched: None }) && !apps.contains(&entry.app) {
+            if progress == &Progress::Waiting && !apps.contains(&entry.app) {
                 apps.push(entry.app.clone());
             }
         }
@@ -121,7 +130,24 @@ impl RestoreRun {
 
     /// `app` was launched `at` the given time since the start.
     pub fn launched(&mut self, app: &AppKey, at: Duration) {
-        self.update_waiting(app, &Progress::Waiting { launched: Some(at) });
+        self.update_waiting(
+            app,
+            &Progress::AwaitingWindow {
+                since: at,
+                launched: true,
+            },
+        );
+    }
+
+    /// Wait for another window without attributing it to a launch.
+    pub fn already_running(&mut self, app: &AppKey, at: Duration) {
+        self.update_waiting(
+            app,
+            &Progress::AwaitingWindow {
+                since: at,
+                launched: false,
+            },
+        );
     }
 
     /// `app` could not be launched: its waiting entries end with `outcome`.
@@ -131,7 +157,7 @@ impl RestoreRun {
 
     fn update_waiting(&mut self, app: &AppKey, to: &Progress) {
         for (entry, progress) in self.entries.iter().zip(self.progress.iter_mut()) {
-            if entry.app == *app && *progress == (Progress::Waiting { launched: None }) {
+            if entry.app == *app && *progress == Progress::Waiting {
                 *progress = to.clone();
             }
         }
@@ -167,15 +193,13 @@ impl RestoreRun {
     }
 
     /// Ends what waited too long `at` the given time since the start: an
-    /// application's entries [`APP_WINDOW_TIMEOUT`] after its launch, every
+    /// application's entries [`APP_WINDOW_TIMEOUT`] after opening or finding the application, every
     /// unfinished entry at [`RESTORE_TIMEOUT`].
     pub fn expire(&mut self, at: Duration) {
         for progress in &mut self.progress {
             let expired = match progress {
                 Progress::Done(_) => false,
-                Progress::Waiting {
-                    launched: Some(launched),
-                } if at >= *launched + APP_WINDOW_TIMEOUT => true,
+                Progress::AwaitingWindow { since, .. } if at >= *since + APP_WINDOW_TIMEOUT => true,
                 _ => at >= RESTORE_TIMEOUT,
             };
             if expired {
@@ -200,9 +224,9 @@ impl RestoreRun {
             .iter()
             .filter_map(|progress| match progress {
                 Progress::Done(_) => None,
-                Progress::Waiting {
-                    launched: Some(launched),
-                } => Some((*launched + APP_WINDOW_TIMEOUT).min(RESTORE_TIMEOUT)),
+                Progress::AwaitingWindow { since, .. } => {
+                    Some((*since + APP_WINDOW_TIMEOUT).min(RESTORE_TIMEOUT))
+                }
                 _ => Some(RESTORE_TIMEOUT),
             })
             .min()
@@ -223,7 +247,7 @@ impl RestoreRun {
             .or_else(|| {
                 self.progress
                     .iter()
-                    .position(|p| matches!(p, Progress::Waiting { .. }))
+                    .position(|p| matches!(p, Progress::Waiting | Progress::AwaitingWindow { .. }))
                     .map(|i| (i, false))
             });
         (placed, self.entries.len(), next)
