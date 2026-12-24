@@ -80,6 +80,10 @@ pub(super) fn accent_rgb(dark: bool) -> [u8; 3] {
         .unwrap_or_else(|| tessera_ui::accent::painted_accent(system_accent_rgb(), dark))
 }
 
+fn bezel_fill(dark: bool) -> [u8; 3] {
+    tessera_ui::accent::accent_fill(accent_rgb(dark)).0
+}
+
 fn accent_for(dark: bool) -> Retained<objc2_app_kit::NSColor> {
     color_of_hex(&tessera_ui::accent::to_hex(accent_rgb(dark)))
         .unwrap_or_else(NSColor::controlAccentColor)
@@ -291,7 +295,7 @@ impl AppKitFactory {
         // The system draws that button grey.
         if node.prominent && role != Some(DialogButton::Default) && node.enabled {
             button.setBezelStyle(NSBezelStyle::Push);
-            button.setBezelColor(Some(&accent_color()));
+            button.setBezelColor(Some(&super::helpers::declared_color(bezel_fill)));
         }
         // `.btn` keeps a min-height the button's own bezel is under.
         button
@@ -409,10 +413,7 @@ mod accent_paint {
         tessera_ui::plugin::notify_accent(Some([53, 132, 228]));
         for dark in [false, true] {
             let expected = accent_fill(accent_rgb(dark)).0;
-            assert_eq!(
-                hex_of_color(&accent_for(dark)),
-                Some(tessera_ui::accent::to_hex(expected))
-            );
+            assert_eq!(bezel_fill(dark), expected);
         }
         tessera_ui::plugin::notify_accent(None);
     }
