@@ -236,7 +236,10 @@ impl SyncCli<'_> {
     fn value(&self, value: &Value) -> String {
         match value {
             Value::Null => self.line(ids::CLI_SYNC_ABSENT, []),
-            other => shown_value(other),
+            other => match shown_value(other) {
+                (text, true) => format!("{text} ({})", self.line(ids::UI_SYNC_REMOVED, [])),
+                (text, false) => text,
+            },
         }
     }
 

@@ -148,8 +148,30 @@ pub fn finish(results: &[bool]) {
     assert!(failed == 0, "{failed} case(s) failed");
 }
 
-/// The shared check of the press on a notice card, with a mouse event AppKit delivers to the panel
-/// of `hud`. The caller placed the card on a screen.
+/// Deliver both events directly to the hit view without entering the application event queue.
+fn press_notice_title(panel: &NSWindow, content: &NSView, label: &str) {
+    use objc2_app_kit::{NSEvent, NSEventModifierFlags, NSEventType};
+
+    let title = find_text(content, label).expect("notice title");
+    let middle = title.bounds().mid();
+    // hitTest takes a point in the superview, while the events use window coordinates.
+    // SAFETY: the visible panel owns its content view and frame on the main thread.
+    let frame = unsafe { content.superview() }.expect("panel frame");
+    let hit = content
+        .hitTest(title.convertPoint_toView(middle, Some(&frame)))
+        .expect("a view under the notice title");
+    let location = title.convertPoint_toView(middle, None);
+    let event = |kind, pressure| {
+        NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure(
+            kind, location, NSEventModifierFlags::empty(), 0.0, panel.windowNumber(), None, 0, 1, pressure,
+        )
+        .expect("notice mouse event")
+    };
+    hit.mouseDown(&event(NSEventType::LeftMouseDown, 1.0));
+    hit.mouseUp(&event(NSEventType::LeftMouseUp, 0.0));
+}
+
+/// Exercise the title and buttons of the caller's on-screen notice card.
 pub fn assert_notice_press(mtm: MainThreadMarker, hud: &dyn tessera_ui::HudSurface) {
     use objc2_app_kit::NSPanel;
     use tessera_ui::toolkit::layout::TranslationTable;
@@ -161,19 +183,32 @@ pub fn assert_notice_press(mtm: MainThreadMarker, hud: &dyn tessera_ui::HudSurfa
             .into_iter()
             .find(|window| window.downcast_ref::<NSPanel>().is_some())
     };
-    let press = |label: &str| {
+    let press = |label: &str, is_button: bool| {
         let panel = panel().expect("card");
         assert!(!panel.isKeyWindow());
         assert!(!panel.canBecomeKeyWindow());
-        let button =
-            titled(&panel.contentView().expect("card contents"), label).expect("native button");
         assert!(!panel.ignoresMouseEvents());
+        let content = panel.contentView().expect("card contents");
+        if !is_button {
+            press_notice_title(&panel, &content, label);
+            return;
+        }
+        let button = titled(&content, label).expect("native button");
         // The panel is never key, so a click in it is always a first click.
         assert!(
             button.acceptsFirstMouse(None),
             "AppKit gives the click on {label:?} to nobody"
         );
-        let size = button.frame().size;
+        let rect = button.convertRect_toView(button.bounds(), Some(&content));
+        let card = content.bounds();
+        assert!(
+            rect.min().x >= card.min().x
+                && rect.min().y >= card.min().y
+                && rect.max().x <= card.max().x
+                && rect.max().y <= card.max().y,
+            "button {label:?} at {rect:?} extends outside the card {card:?}"
+        );
+        let size = rect.size;
         assert!(
             size.width >= least && size.height >= least,
             "the button {label:?} is smaller than a target may be: {size:?}"
@@ -181,7 +216,7 @@ pub fn assert_notice_press(mtm: MainThreadMarker, hud: &dyn tessera_ui::HudSurfa
         // SAFETY: only the test panel's own button is invoked on the main thread.
         unsafe { button.performClick(None) };
     };
-    tessera_ui_test_support::conformance::assert_notice_press(
+    tessera_ui_test_support::conformance::assert_notice_press_with_title(
         hud,
         || spin_for(0.3),
         press,

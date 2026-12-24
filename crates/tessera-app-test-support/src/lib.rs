@@ -7,6 +7,7 @@ pub mod custom_layouts;
 pub mod extension;
 pub mod harness;
 pub mod launcher;
+pub mod live_client;
 pub mod mcp_listener;
 pub mod native_drag;
 pub mod network_source;

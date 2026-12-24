@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+use tessera_ui::preferences::navigation::{navigation_result_count, navigation_result_label};
+use tessera_ui_qt::platform::shim::{self, Politeness};
+
 use crate::support;
-use crate::support::fixtures::{KEY_DOWN, KEY_ESCAPE, KEY_RETURN, KEY_SPACE, KEY_UP, Probe};
+use crate::support::fixtures::{
+    KEY_DOWN, KEY_ESCAPE, KEY_RETURN, KEY_SPACE, KEY_UP, OpenWindow, Probe,
+};
 
 use super::navigation_common::open;
 
@@ -257,6 +262,89 @@ crate::support::qt_tests! {
             open.number("preferences", "compactPageInset") > 0.0,
             "the narrow page pads its sides"
         );
+    }
+
+    /// A change of spelling with the same count must not repeat the status.
+    fn search_speaks_the_count_and_no_matches_once() {
+        let open = open();
+        let app = open.app();
+        let count = app.search("margin").len();
+        assert!(count > 0);
+        let words = app.localizer();
+        let edit = |query: &str| {
+            shim::record_announcements(true);
+            let changed = open.root.set_text("search", "text", query);
+            support::settle();
+            let heard = shim::take_announcements();
+            shim::record_announcements(false);
+            assert!(changed);
+            heard
+        };
+        assert_eq!(
+            edit("margin"),
+            vec![(Politeness::Polite, navigation_result_count(&words, count))]
+        );
+        assert!(edit("Margin").is_empty());
+        assert_eq!(
+            edit("zzzzqqqq"),
+            vec![(Politeness::Polite, words.text("ui-nav-search-no-results"))]
+        );
+        assert!(edit("zzzzqqqqx").is_empty());
+        assert!(edit("").is_empty());
+    }
+
+    /// Only moving to a different answer speaks its name and localized page.
+    fn search_speaks_each_answer_chosen_with_the_arrows() {
+        let open = open();
+        let app = open.app();
+        let hits = app.search("shortcut");
+        assert!(hits.len() >= 2);
+        assert!(open.root.set_text("search", "text", "shortcut"));
+        support::settle();
+        for (key, index) in [(KEY_DOWN, 0), (KEY_DOWN, 1), (KEY_UP, 0)] {
+            shim::record_announcements(true);
+            let pressed = open.root.press_key("search", key, 0, "");
+            support::settle();
+            let heard = shim::take_announcements();
+            shim::record_announcements(false);
+            assert!(pressed);
+            let hit = &hits[index];
+            let page = navigation_result_label(&app.localizer(), hit.section);
+            assert_eq!(heard, vec![(Politeness::Polite, format!("{}. {page}", hit.label))]);
+        }
+    }
+
+    fn search_return_focuses_the_visible_control_in_settings_and_rules() {
+        // The gap size takes the focus only while the gaps are on.
+        let open = OpenWindow::builder()
+            .edit(|model| model.general.window_margins = true)
+            .open();
+        assert!(open.root.set_text("preferences", "height", "420"));
+        for (query, anchor, control, view) in [
+            ("margin", "tiling.outer-margins", "settings-row-tiling.outer-margins", "settings-scroller"),
+            ("gap size", "tiling.gap", "settings-row-tiling.gap-field", "settings-scroller"),
+            ("float small windows", "window-rules.small-windows", "rules-small-windows-switch", "rules-view"),
+        ] {
+            assert!(open.root.emit("search", "forceActiveFocus"));
+            assert!(open.root.set_text("search", "text", query));
+            support::settle();
+            let index = open.app().search(query).iter().position(|hit| hit.anchor == anchor)
+                .unwrap_or_else(|| panic!("missing result for {anchor}"));
+            for _ in 0..=index {
+                assert!(open.root.press_key("search", KEY_DOWN, 0, ""));
+            }
+            open.root.press_key("search", KEY_RETURN, 0, "");
+            support::settle();
+            assert_eq!(open.text("search-popup", "visible"), "false");
+            assert_eq!(open.text(control, "activeFocus"), "true", "{anchor}");
+            // A page that has just opened finishes its layout first.
+            let place = |name: &str| open.root.item_rect(name).expect("a drawn item");
+            let shown = support::until(|| {
+                let ([_, y, _, height], [_, top, _, room]) = (place(control), place(view));
+                y >= top && y + height <= top + room
+            });
+            assert!(shown, "{anchor}: {:?} in {:?}", place(control), place(view));
+        }
     }
 
     /// The search field sits at the top of the sidebar, before its sections, with no label of its

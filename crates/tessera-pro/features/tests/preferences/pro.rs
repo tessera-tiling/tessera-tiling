@@ -88,20 +88,28 @@ fn the_status_line_names_the_licence_holder_or_the_free_reason() {
 #[test]
 fn the_page_lists_all_six_pro_features() {
     let tree = tree_of(&free());
-    for message in [
+    let texts: Vec<_> = tree.nodes().filter_map(|n| n.text.as_ref()).collect();
+    let places = [
         ids::UI_PRO_FEATURE_CUSTOM_LAYOUTS,
         ids::UI_PRO_FEATURE_MCP,
         ids::UI_PRO_FEATURE_PRESETS,
-        ids::UI_SYNC_HEADING,
         ids::UI_PRO_FEATURE_CONTEXT_PROFILES,
         ids::UI_PRO_FEATURE_WINDOW_SESSIONS,
-    ] {
-        assert!(
-            tree.nodes()
-                .any(|n| n.text.as_ref() == Some(&TextRef::new(message))),
-            "the feature list names {message:?}"
-        );
-    }
+        ids::UI_PRO_FEATURE_WINDOW_SESSIONS_DETAIL,
+        ids::UI_TAB_SYNC,
+        ids::UI_PRO_FEATURE_SYNC_DETAIL,
+    ]
+    .map(|message| {
+        let text = TextRef::new(message);
+        texts
+            .iter()
+            .position(|shown| **shown == text)
+            .unwrap_or_else(|| panic!("the feature list names {message:?}"))
+    });
+    assert!(
+        places.is_sorted(),
+        "the order of the approved screen: {places:?}"
+    );
 }
 
 /// The feature titles and the Profiles tab read as the prototype names them, so the parity gate
@@ -115,6 +123,15 @@ fn the_feature_titles_match_the_prototype_in_english() {
         (ids::UI_PRO_FEATURE_MCP, "MCP automation"),
         (ids::UI_PRO_FEATURE_PRESETS, "Saved layout presets"),
         (ids::UI_TAB_PROFILES, "Context profiles"),
+        (ids::UI_TAB_SYNC, "Sync"),
+        (
+            ids::UI_PRO_FEATURE_SYNC_DETAIL,
+            "Use the same settings on all your computers, through a folder of yours.",
+        ),
+        (
+            ids::UI_PRO_FEATURE_WINDOW_SESSIONS_DETAIL,
+            "Save what is open and where each window is, and open it all again later.",
+        ),
     ] {
         assert_eq!(message.text(&localizer), title);
     }

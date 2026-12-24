@@ -91,36 +91,8 @@ pub(in crate::peers) fn configure_stack(
     }
     // The children that share the row out ask for it as they are applied.
     stack.setDistribution(NSStackViewDistribution::GravityAreas);
-    // A card's room is the `DrawnValues::card` padding its view pins the stack at, not the hint's.
-    // Each edge as (left, top, right, bottom); a start inset stands on the leading edge of the
-    // stack's own layout direction only.
-    let (left, top, right, bottom) = match hint.pad.filter(|_| node.kind != NodeKind::Card) {
-        None => (0, 0, 0, 0),
-        Some(Inset::Space(name)) => {
-            let by = table.spacing(name);
-            // The page keeps the prototype's block padding above its groups, not the wider
-            // side space (`pad`): the first group stands on the prototype line.
-            let top = if node.kind == NodeKind::Page {
-                table.shell_frame(ShellFrame::PageBlock)
-            } else {
-                by
-            };
-            (by, top, by, by)
-        }
-        Some(Inset::Metric(name)) => {
-            let by = table.metric(name);
-            (by, by, by, by)
-        }
-        Some(Inset::Drawn { inline, block, top }) => (inline, block + top, inline, block),
-        Some(Inset::Start(name)) => {
-            let by = table.spacing(name);
-            if stack.userInterfaceLayoutDirection() == NSUserInterfaceLayoutDirection::RightToLeft {
-                (0, 0, by, 0)
-            } else {
-                (by, 0, 0, 0)
-            }
-        }
-    };
+    let rtl = stack.userInterfaceLayoutDirection() == NSUserInterfaceLayoutDirection::RightToLeft;
+    let (left, top, right, bottom) = stack_padding(table, node.kind, hint.pad, rtl);
     // The glyph that leads a column of text takes the start of the stack; the column stands
     // after it, as the core places it. A status card keeps that room for its level too.
     let led_card =
@@ -134,12 +106,11 @@ pub(in crate::peers) fn configure_stack(
     } else {
         0
     };
-    let (left, right) =
-        if stack.userInterfaceLayoutDirection() == NSUserInterfaceLayoutDirection::RightToLeft {
-            (left, right + lead)
-        } else {
-            (left + lead, right)
-        };
+    let (left, right) = if rtl {
+        (left, right + lead)
+    } else {
+        (left + lead, right)
+    };
     // A row centres its children on the middle of its frame, not of the room inside its insets:
     // with more room above than below, that doubles the difference. Such a row keeps its
     // children at the top of the room instead.
@@ -171,3 +142,41 @@ pub(in crate::peers) fn configure_stack(
     }
     hint.align == Align::Stretch
 }
+
+fn stack_padding(
+    table: &AppKitTable,
+    kind: NodeKind,
+    pad: Option<Inset>,
+    rtl: bool,
+) -> (u32, u32, u32, u32) {
+    // A card's room is the `DrawnValues::card` padding its view pins the stack at, not the hint's.
+    // Each edge as (left, top, right, bottom); a start inset stands on the leading edge of the
+    // stack's own layout direction only.
+    match pad.filter(|_| kind != NodeKind::Card) {
+        None => (0, 0, 0, 0),
+        Some(Inset::Space(name)) => {
+            let by = table.spacing(name);
+            // The page keeps the prototype's block padding above its groups, not the wider
+            // side space (`pad`): the first group stands on the prototype line.
+            let top = if kind == NodeKind::Page {
+                table.shell_frame(ShellFrame::PageBlock)
+            } else {
+                by
+            };
+            (by, top, by, by)
+        }
+        Some(Inset::Metric(name)) => {
+            let by = table.metric(name);
+            (by, by, by, by)
+        }
+        Some(Inset::Drawn { inline, block, top }) => (inline, block + top, inline, block),
+        Some(Inset::Start(name)) => {
+            let by = table.spacing(name);
+            if rtl { (0, 0, by, 0) } else { (by, 0, 0, 0) }
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "switch_hint.rs"]
+mod switch_hint;

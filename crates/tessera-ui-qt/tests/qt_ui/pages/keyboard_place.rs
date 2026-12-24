@@ -4,7 +4,7 @@
 
 use crate::support;
 use crate::support::fixtures::{
-    KEY_BACKTAB, KEY_DOWN, KEY_RETURN, KEY_SPACE, KEY_TAB, OpenWindow, Probe, QmlProbe,
+    KEY_BACKTAB, KEY_DOWN, KEY_RETURN, KEY_SPACE, KEY_TAB, OpenWindow, Probe, QmlProbe, SHIFT,
 };
 use tessera_ui::SectionId;
 use tessera_ui::preferences::PreferencesChange;
@@ -19,7 +19,50 @@ fn press_with_focus(open: &OpenWindow, control: &str) {
     open.click(control, "press the control with the focus");
 }
 
+/// Leave focus just beyond the page so the return trip starts at its last control.
+fn walk_page(open: &OpenWindow, section: SectionId, key: i32, modifiers: i32) {
+    let mut stops = 0;
+    for _ in 0..128 {
+        open.root.press_key("", key, modifiers, "");
+        support::settle();
+        assert!(open.root.invoke("sampleFocus"));
+        match open.text("preferences", "stopResult").as_str() {
+            "outside" if stops > 0 => {
+                assert!(stops > 1, "{section:?} has only one page stop");
+                return;
+            }
+            "outside" => continue,
+            "inside" => stops += 1,
+            clipped => panic!("{section:?} key {key} at stop {stops}: {clipped}"),
+        }
+    }
+    panic!("{section:?} key {key} never crossed the page ({stops} stops)");
+}
+
 crate::support::qt_tests! {
+    fn tab_keeps_each_page_control_in_view() {
+        let probe = QmlProbe::write_file(
+            "PageFocus.qml",
+            include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/qml/PageFocus.qml")),
+        );
+        for section in [SectionId::Rules, SectionId::About, SectionId::Spacing] {
+            let open = OpenWindow::builder().open_at(&probe.url);
+            assert!(open.root.invoke("present"));
+            support::settle();
+            open.show(section);
+            assert_eq!(open.text("preferences", "height"), "780");
+            assert!(open.root.emit("search", "forceActiveFocus"));
+            support::settle();
+            for (key, modifiers) in [(KEY_TAB, 0), (KEY_BACKTAB, SHIFT)] {
+                assert!(open.root.set_text("preferences", "reachedSwitch", "false"));
+                walk_page(&open, section, key, modifiers);
+                if section == SectionId::Rules {
+                    assert_eq!(open.text("preferences", "reachedSwitch"), "true");
+                }
+            }
+        }
+    }
+
     fn a_fold_keeps_the_focus_when_it_opens_and_closes() {
         let open = OpenWindow::open();
         open.show(SectionId::Spacing);

@@ -370,17 +370,35 @@ fn a_peer_that_closes_mid_frame_is_an_io_error_and_disconnects_the_client() {
     assert!(!client.is_connected());
 }
 
-/// 9. Reconnect binds new epoch and rejects stale-epoch replay
+fn connect_peer(client: &mut GnomeIpcClient) -> UnixStream {
+    let (socket, mut peer) = UnixStream::pair().unwrap();
+    let server = thread::spawn(move || {
+        ack_handshake(&mut peer, None);
+        peer
+    });
+    let verifier = MockPeerVerifier { reported_uid: 1000 };
+    client
+        .connect(UnixTransport::new(socket), &verifier, 1000)
+        .unwrap();
+    server.join().unwrap()
+}
+
 #[test]
 fn reconnect_binds_new_epoch_and_rejects_stale_epoch_replay() {
-    let mut client = GnomeIpcClient::new();
-    let initial_epoch = client.epoch();
+    use std::io::{ErrorKind, Read};
 
-    // Replay on stale epoch is rejected
+    let mut client = GnomeIpcClient::new();
+    let first = connect_peer(&mut client);
+    let initial_epoch = client.epoch();
+    drop(first);
+    client.disconnect();
+    let mut replacement = connect_peer(&mut client);
+    assert!(client.epoch() > initial_epoch);
+
     let stale_err = submitted(&mut client, |t| {
         submit_geometry(
             t,
-            initial_epoch - 1,
+            initial_epoch,
             OperationId::FIRST,
             WindowId::new(1),
             r(0, 0, 100, 100),
@@ -393,39 +411,34 @@ fn reconnect_binds_new_epoch_and_rejects_stale_epoch_replay() {
             command_epoch,
             active_epoch,
         }) => {
-            assert_eq!(command_epoch, initial_epoch - 1);
-            assert_eq!(active_epoch, initial_epoch);
+            assert_eq!(command_epoch, initial_epoch);
+            assert_eq!(active_epoch, client.epoch());
         }
         other => panic!("expected StaleEpoch, got {other:?}"),
     }
+    replacement.set_nonblocking(true).unwrap();
+    assert_eq!(
+        replacement.read(&mut [0]).unwrap_err().kind(),
+        ErrorKind::WouldBlock
+    );
 }
+
 /// Session epochs follow wall time while staying above the previous epoch on reconnect.
 #[test]
 fn session_epoch_advances_past_previous_epoch_and_tracks_wall_clock() {
     let mut client = GnomeIpcClient::new();
-    let verifier = MockPeerVerifier { reported_uid: 1000 };
-
     let clock_before_first_connect = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .expect("system clock is after Unix epoch")
         .as_micros() as u64;
-    let (first_client_sock, mut first_server_sock) = UnixStream::pair().expect("socketpair");
-    let first_server = thread::spawn(move || ack_handshake(&mut first_server_sock, None));
-    client
-        .connect(UnixTransport::new(first_client_sock), &verifier, 1000)
-        .expect("first connect");
+    let first = connect_peer(&mut client);
     let first_epoch = client.epoch();
     assert!(first_epoch >= clock_before_first_connect);
-    first_server.join().unwrap();
+    drop(first);
 
     client.disconnect();
-    let (second_client_sock, mut second_server_sock) = UnixStream::pair().expect("socketpair");
-    let second_server = thread::spawn(move || ack_handshake(&mut second_server_sock, None));
-    client
-        .connect(UnixTransport::new(second_client_sock), &verifier, 1000)
-        .expect("reconnect");
+    let _second = connect_peer(&mut client);
     assert!(client.epoch() > first_epoch);
-    second_server.join().unwrap();
 }
 
 /// The acknowledged session epoch is the one snapshots and moves carry.

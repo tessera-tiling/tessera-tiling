@@ -451,3 +451,55 @@ fn the_xfce_primary_button_paints_the_prototype_fill_unless_disabled() {
         }
     });
 }
+
+/// Read the displayed frame. A new snapshot would repaint the stale strip away.
+#[test]
+#[ignore = "live session: needs the private X11 display"]
+fn the_xfce_spacing_gap_is_clean_after_narrowing() {
+    if !crate::test_env::require_profile(
+        "the_xfce_spacing_gap_is_clean_after_narrowing",
+        &["x11-bare", "x11", "all"],
+    ) {
+        return;
+    }
+    gtk4::test_synced(|| {
+        use crate::support::{capture, origin, spin, test_display};
+        assert_eq!(std::env::var("DISPLAY").unwrap(), test_display());
+        let (_exclusive, open) = open_xfce("xfce.gap", SectionId::Spacing, 1120);
+        let window = &open.window;
+        assert_eq!(window.width(), 1120);
+        assert_eq!(window.scale_factor(), 1);
+        tessera_ui_gtk_toolkit::preferences::hold_width(window, 430);
+        settle_until("the window narrowed", || window.width() == 430);
+        // Let allocation and paint finish without queuing another draw.
+        spin(std::time::Duration::from_millis(500));
+        let page = open.page(SectionId::Spacing);
+        let picture = crate::support::find_widget(&page, &|w| {
+            w.has_css_class("spacing-preview") && w.is_mapped()
+        })
+        .expect("the preview is shown");
+        let surface = window
+            .surface()
+            .and_downcast::<gdk4_x11::X11Surface>()
+            .unwrap();
+        let (x, y) = origin(surface.xid());
+        let (dx, dy) = window.surface_transform();
+        let bounds = picture.compute_bounds(window).unwrap();
+        let left = x + (dx + f64::from(bounds.x())).round() as u32;
+        let bottom = y + (dy + f64::from(bounds.y() + bounds.height())).round() as u32;
+        // Leave the outer corners and scrollbar out. Greybird painted #cecece
+        // throughout the gap on Xfce. Sample the trailing background for other versions.
+        let width = picture.width() as u32 - 16;
+        let gap = capture(left + 8, bottom + 1, width, 8);
+        let background = &gap[gap.len() - 3..];
+        assert!(background.iter().all(|&channel| channel > 153));
+        for (index, pixel) in gap.chunks_exact(3).enumerate() {
+            assert_eq!(pixel, background, "ink in the gap at pixel {index}");
+        }
+
+        // A constant request would place the heading using the previous width
+        // even when the renderer happens to repaint the entire window.
+        let height = |width| picture.measure(gtk4::Orientation::Vertical, width).1;
+        assert!(height(picture.width() / 2) < height(picture.width()));
+    });
+}

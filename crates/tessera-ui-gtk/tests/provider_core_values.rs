@@ -200,7 +200,10 @@ fn the_hud_shows_what_the_core_declares() {
             tessera_ui_linux_test_support::gtk::application("app.tesseratiling.test.gtk_behavior");
         let mut hud = LiveHud::new(&app);
         assert_hud_conforms(&mut hud, &Localizer::with_locale("en"));
-        tessera_ui_linux_test_support::gtk::behavior::assert_notice_press(&hud);
+        tessera_ui_linux_test_support::gtk::behavior::assert_notice_press(
+            &hud,
+            &tessera_ui_tables::gtk::XfceGreybird,
+        );
     });
 }
 

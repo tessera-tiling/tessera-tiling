@@ -493,6 +493,46 @@ fn a_shortcut_whose_save_failed_is_registered() {
     std::fs::remove_dir(&fx.config).unwrap();
 }
 
+/// The shortcut went back, so no later save may try to write it or say that it failed. A window
+/// limit that waits for its save is still written.
+#[rstest::rstest]
+#[case::nothing_else_waits(None)]
+#[case::an_older_change_waits(Some(3))]
+fn a_refused_shortcut_leaves_no_save_open(#[case] window_limit: Option<u32>) {
+    let mut fx = fixture(CONFIG);
+    let clock = fx.manual_clock();
+    block_saves(&fx.config);
+    if let Some(limit) = window_limit {
+        let change = PreferencesChange::SetWindowMaxCount(limit);
+        let error = apply_change(&mut fx.session, change).unwrap_err();
+        assert!(error.is_config_save(), "{error}");
+    }
+    let before = fx.session.config().clone();
+    *fx.shared.faults.fail_shortcut_register_once.lock().unwrap() = true;
+
+    let change = PreferencesChange::SetShortcut {
+        shortcut: UiShortcutAction::FocusMain,
+        accelerator: "<Control><Alt>p".into(),
+    };
+    let refused = apply_change(&mut fx.session, change).unwrap_err();
+
+    assert!(!refused.is_config_save(), "{refused}");
+    assert_eq!(fx.session.config(), &before);
+    clock.advance(Duration::from_secs(60));
+    if window_limit.is_some() {
+        std::fs::remove_dir(&fx.config).unwrap();
+        std::fs::write(&fx.config, CONFIG).unwrap();
+    }
+    let ticked = fx.session.handle(Input::Tick);
+    ticked.result.unwrap();
+    let told: Vec<_> = ticked.feedback.into_iter().map(|told| told.text).collect();
+    assert_eq!(told, Vec::<String>::new());
+    if let Some(limit) = window_limit {
+        let saved = tessera_config::load_config(&fx.config).unwrap().0;
+        assert_eq!(saved.window_max_count, limit);
+    }
+}
+
 #[test]
 fn explicit_disabled_actions_with_whitespace_are_supported() {
     let mut fx = fixture(CONFIG);

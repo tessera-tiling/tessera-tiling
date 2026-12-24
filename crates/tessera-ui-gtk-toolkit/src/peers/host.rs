@@ -180,8 +180,13 @@ impl Host {
                 group.insert_child_after(&entry.widget, after.as_ref());
                 entry.widget.clone()
             } else {
-                self.slots
-                    .put(slot, &entry.widget, after.as_ref(), position)
+                self.slots.put(
+                    slot,
+                    &entry.widget,
+                    after.as_ref(),
+                    position,
+                    self.grid.get().is_some(),
+                )
             };
             entry.placed = Some(placed);
         }

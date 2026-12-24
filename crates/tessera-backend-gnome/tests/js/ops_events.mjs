@@ -6,7 +6,7 @@ import { FakeConnection, tick, installShell } from './fake_gi.mjs';
 
 const gnome = installShell();
 await gnome.load(process.argv[2]);
-const { boot, state, display, manager, monitors, workspaces, makeWindow } = gnome;
+const { gi, boot, state, display, manager, monitors, workspaces, makeWindow } = gnome;
 
 // Events other than frames: every one carries the connection's own epoch and a seq that runs through all kinds.
 const events = conn => conn.frames().filter(f => f.event);
@@ -55,6 +55,35 @@ const events = conn => conn.frames().filter(f => f.event);
     assert.deepEqual(got.map(f => f.payload.seq), [1, 2, 3, 4, 5, 6, 7, 8]);
     assert.ok(got.every(f => f.payload.epoch === h.epoch));
     assert.deepEqual(Object.keys(got.at(-1).payload).sort(), ['epoch', 'seq'], 'outputs_changed carries nothing else');
+    h.ext.disable();
+}
+
+// The card of Tessera: once its id is known it is a splash screen above the others, which Mutter gives no focus, and
+// no window Tessera manages. Any other window keeps its type.
+{
+    const h = await boot();
+    const [card, other] = [makeWindow(8), makeWindow(9)];
+    for (const [w, id] of [[card, 'app.tesseratiling.Tessera.Card'], [other, 'app.tesseratiling.Tessera']]) {
+        w.wmClass = '';
+        w.get_wm_class = () => w.wmClass;
+        w.set_type = type => { w.type = type; };
+        w.make_above = () => { w.above = true; };
+        display.emit('window-created', display, w);
+        w.emit('notify::wm-class');
+        assert.equal(w.type, 0, 'the id is not known yet');
+        w.wmClass = id;
+        w.emit('notify::wm-class');
+        w.emit('position-changed');
+    }
+    assert.deepEqual([card.type, card.above, card.listeners()], [gi.Meta.WindowType.SPLASHSCREEN, true, 0]);
+    assert.deepEqual([other.type, other.above], [0, undefined]);
+    await tick();
+    assert.deepEqual(events(h.conn).map(f => [f.event, f.payload.window_id]), [
+        ['window_appeared', 8],
+        ['window_disappeared', 8],
+        ['window_appeared', 9],
+        ['window_frame_changed', 9],
+    ]);
 }
 
 // request_workspaces reads the Shell's current workspaces and names each time.

@@ -87,3 +87,38 @@ impl WorkingSetSurface {
         shown.card = card;
     }
 }
+
+#[cfg(test)]
+pub(crate) fn assert_card_cancel(app: &mut App) {
+    let adapter = tessera_app_test_support::RecordingAdapter::offering(&Default::default(), vec![]);
+    let application = ApplicationHandle::from_runtime_with_clipboard(adapter);
+    let mut panel = WorkingSetSurface::new(None);
+    panel.follow(&application, app, false);
+    let current = || {
+        panel
+            .visible
+            .as_ref()
+            .unwrap()
+            .surface
+            .input()
+            .unwrap()
+            .current()
+    };
+    let cancel = current();
+    assert!(cancel.activate_button(0));
+    panel.dispatch(app);
+    assert!(!app.restore_in_progress());
+    assert!(!cancel.activate_button(0));
+    panel.follow(&application, app, false);
+    let partial = panel.visible.as_ref().unwrap();
+    assert!(
+        partial
+            .surface
+            .input()
+            .unwrap()
+            .current()
+            .activate_button(1)
+    );
+    panel.dispatch(app);
+    assert!(app.opening_card().is_none());
+}

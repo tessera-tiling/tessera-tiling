@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Drawing the HUD card: its geometry (the two-pass [`fit_card`] the core
 //! defines) and its iced widget tree, thumbnail tiles included.
-//! shortcut: the Qt provider wraps and measures the text exactly; here the
-//! measure is `0.55 × size` per character and `1.25 × size` per line, upgrade
-//! when a card wraps visibly wrong.
 
 use std::time::Duration;
 
@@ -20,11 +17,6 @@ use tessera_ui::toolkit::names::ColorSpec;
 
 use crate::shell::HudView;
 
-/// How wide one character of body text is, as a share of its size.
-const CHAR_ADVANCE: f64 = 0.55;
-/// How tall one line of text is, as a share of its size.
-const LINE_HEIGHT: f64 = 1.25;
-
 /// The measured text block: the widest wrapped line and the stacked height.
 #[derive(Clone, Copy)]
 struct TextMeasure {
@@ -32,23 +24,12 @@ struct TextMeasure {
     height: u32,
 }
 
-fn measure(content: &str, size: u32, room: u32) -> TextMeasure {
-    let size = f64::from(size);
-    let advance = CHAR_ADVANCE * size;
-    let per_line = ((f64::from(room) / advance).floor() as usize).max(1);
-    let mut lines = 0u32;
-    let mut widest = 0f64;
-    for paragraph in content.split('\n') {
-        let chars = paragraph.chars().count().max(1);
-        let paragraph_lines = chars.div_ceil(per_line) as u32;
-        lines += paragraph_lines;
-        widest = widest
-            .min(f64::from(room))
-            .max((chars.min(per_line) as f64 * advance).min(f64::from(room)));
-    }
+/// `content` as the card draws it in a room `room` wide.
+fn measure(content: &str, size: u32, weight: Weight, room: u32) -> TextMeasure {
+    let shaped = crate::preferences::shaped_in(font(weight), content, room as f32, size as f32);
     TextMeasure {
-        width: widest.ceil() as u32,
-        height: (f64::from(lines.max(1)) * LINE_HEIGHT * size).ceil() as u32,
+        width: shaped.width.ceil() as u32,
+        height: shaped.height.ceil() as u32,
     }
 }
 
@@ -57,18 +38,36 @@ pub(crate) fn card_geometry(view: &HudView, work: Rect) -> Option<Rect> {
     let card = &view.card;
     let thumbnail = view.thumbnail.is_some();
     let first = fit_card(card, work, thumbnail, None);
-    let title = measure(&view.title, card.title_font_size, first.text_room);
-    let detail = view
-        .detail
-        .as_deref()
-        .map(|detail| measure(detail, card.detail_font_size, first.text_room));
+    let title = measure(
+        &view.title,
+        card.title_font_size,
+        card.title_font_weight,
+        first.text_room,
+    );
+    let detail = view.detail.as_deref().map(|detail| {
+        measure(
+            detail,
+            card.detail_font_size,
+            card.detail_font_weight,
+            first.text_room,
+        )
+    });
     let width = title.width.max(detail.map_or(0, |detail| detail.width));
     let height = match detail {
         Some(detail) => title.height + card.spacing + detail.height,
         None => title.height,
     };
     let width = view.labels.iter().fold(width, |w, label| {
-        w.max(measure(label, card.title_font_size, first.text_room).width + 32)
+        w.max(
+            measure(
+                label,
+                card.title_font_size,
+                Weight::Regular,
+                first.text_room,
+            )
+            .width
+                + 32,
+        )
     });
     let height = height + view.labels.len() as u32 * (card.spacing + card.title_font_size * 2 + 12);
     fit_card(card, work, thumbnail, Some((width, height))).card
@@ -308,146 +307,4 @@ impl Tiles {
 mod accessibility;
 
 #[cfg(test)]
-mod tests {
-    use tessera_ui::hud::HUD_CARD;
-
-    use super::*;
-
-    #[test]
-    fn progress_keeps_the_cancel_button_when_detail_appears() {
-        use iced::advanced::widget::{Tree, tree};
-        use std::rc::Rc;
-        let mut card = view("Starting", None);
-        card.labels.push("Cancel".into());
-        let render = |card: &HudView| card_element(card, Duration::ZERO, |_| ());
-        let mut widgets = Tree::new(render(&card));
-        let marker = Rc::new(());
-        widgets.children.last_mut().unwrap().state = tree::State::new(Rc::clone(&marker));
-        let before = card.accessibility();
-        card.title = "One of two".into();
-        card.detail = Some("Opening Mail".into());
-        widgets.diff(render(&card));
-        assert_eq!(Rc::strong_count(&marker), 2);
-        let after = card.accessibility();
-        assert_eq!(before.nodes[1], after.nodes[1]);
-        assert_eq!(after.nodes[0].1.children(), &[before.nodes[1].0]);
-    }
-
-    pub(super) fn view(title: &str, detail: Option<&str>) -> HudView {
-        HudView {
-            labels: vec![],
-            speak: true,
-            reduced_motion: false,
-            press: Default::default(),
-            title: title.to_string(),
-            detail: detail.map(str::to_string),
-            thumbnail: None,
-            card: HUD_CARD,
-        }
-    }
-
-    /// The thumbnail leads the card and the lines follow it, in the order of the core's HUD tree.
-    #[test]
-    fn the_thumbnail_stands_before_the_lines() {
-        use iced::advanced::layout::{self, Layout};
-        use iced::advanced::renderer::Headless as _;
-        use iced::advanced::widget::Tree;
-        use tessera_core::layout::LayoutId;
-
-        let renderer = iced::futures::executor::block_on(iced::Renderer::new(
-            crate::surface_draw::FONT,
-            iced::Pixels(16.0),
-            Some("tiny-skia"),
-        ))
-        .expect("tiny-skia lays out without a display");
-        let view = HudView {
-            thumbnail: Some(Miniature {
-                layout: LayoutId::Tall,
-                tiled: Vec::new(),
-                floating: Vec::new(),
-                hidden: 0,
-                picture_aspect: None,
-            }),
-            ..view("Main on left", Some("Work"))
-        };
-        let mut card: Element<'_, ()> = card_element(&view, Duration::from_secs(1), |_| ());
-        let mut tree = Tree::new(&card);
-        let node = card.as_widget_mut().layout(
-            &mut tree,
-            &renderer,
-            &layout::Limits::new(Size::ZERO, Size::new(400.0, 120.0)),
-        );
-        let content = Layout::new(&node)
-            .children()
-            .next()
-            .expect("the card holds its row");
-        let [first, second]: [_; 2] = content
-            .children()
-            .map(|part| part.bounds())
-            .collect::<Vec<_>>()
-            .try_into()
-            .expect("the thumbnail and the lines");
-        assert_eq!(first.width, HUD_CARD.thumbnail_width as f32, "{first:?}");
-        assert!(first.x < second.x, "{first:?} before {second:?}");
-    }
-
-    /// The card fades in frame by frame on the core timeline and then holds fully opaque.
-    #[test]
-    fn the_card_fades_in_on_the_core_timeline() {
-        let frame = Duration::from_millis(16);
-        let mut reference = HudTimeline::new(HUD_CARD, Duration::from_secs(60));
-        reference.trigger();
-        for step in 0..=HUD_CARD.fade_in_ms / 16 + 4 {
-            let shown = f64::from(card_alpha(&view("Layout", None), frame * step));
-            assert!(
-                (shown - reference.opacity()).abs() <= 1.0 / 255.0,
-                "frame {step}: the card shows {shown}, the core timeline {}",
-                reference.opacity()
-            );
-            reference.advance(frame);
-        }
-        assert_eq!(
-            card_alpha(&view("Layout", None), Duration::from_secs(30)),
-            1.0
-        );
-    }
-
-    /// The card sits inside the work area the session hands it, and the core's
-    /// refusal to fit is carried through as `None`.
-    #[test]
-    fn card_geometry_stays_inside_the_work_area() {
-        let work = Rect::new(0, 0, 800, 600).expect("rect");
-        let rect = card_geometry(&view("Layout one", Some("Desk · 2 windows")), work)
-            .expect("the card fits an 800×600 work area");
-        assert!(
-            rect.x() >= 0 && rect.y() >= 0,
-            "the card starts inside the work area"
-        );
-        assert!(
-            i64::from(rect.x()) + i64::from(rect.width()) <= 800
-                && i64::from(rect.y()) + i64::from(rect.height()) <= 600,
-            "the card ends inside the work area"
-        );
-        assert!(
-            card_geometry(
-                &view("Layout one", None),
-                Rect::new(0, 0, 2, 2).expect("rect")
-            )
-            .is_none(),
-            "a 2×2 corner fits no card"
-        );
-    }
-
-    /// The second line makes the card taller than the title alone.
-    #[test]
-    fn card_geometry_grows_for_the_detail_line() {
-        let work = Rect::new(0, 0, 800, 600).expect("rect");
-        let title_only = card_geometry(&view("Layout one", None), work).expect("fits");
-        let with_detail =
-            card_geometry(&view("Layout one", Some("Desk · 2 windows")), work).expect("fits");
-        assert!(
-            with_detail.height() > title_only.height(),
-            "the detail line stacks below the title"
-        );
-    }
-}
+mod tests;

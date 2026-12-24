@@ -21,6 +21,11 @@ impl AdwFactory {
             let mark = |row: &gtk4::Widget| {
                 if let Some(list) = row.parent() {
                     list.add_css_class("tessera-cycle-list");
+                    if let Some(scroller) = list.ancestor(gtk4::ScrolledWindow::static_type())
+                        && scroller.has_css_class("tessera-boxed")
+                    {
+                        scroller.add_css_class("tessera-cycle-scroller");
+                    }
                 }
             };
             mark(&row);

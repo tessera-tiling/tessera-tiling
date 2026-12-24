@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The HUD realizes the stacking its surface declares: on X11 it names its window to the
-//! composition root's `WindowStacking` port before and after an announcement maps it, and the
+//! composition root's `WindowStacking` port once after each map, and the
 //! port is never asked about anything else (the Preferences window declares `Normal`).
 //!
-//! Needs a display with a window manager: the `x11` live session runs `cargo test -p
-//! tessera-ui-gtk --test hud hud_above:: -- --test-threads=1`.
+//! Requires an X11 session with a window manager.
 
 use crate::support;
 use crate::test_env;
@@ -44,15 +43,15 @@ fn the_hud_asks_the_port_to_keep_its_window_above_on_every_map() {
         let first = stacking.calls();
         assert_eq!(
             first.len(),
-            2,
-            "one request on each side of the map: {first:?}"
+            1,
+            "one layer request on the first map: {first:?}"
         );
         assert!(first[0].is_some(), "the request names the X11 window");
 
         // A second announcement withdraws and maps the window again: it asks again.
         hud.show(&Hud::tree(&HudNotice::from("Layout: Wide".to_owned())));
         support::settle_for(60, Duration::from_millis(10));
-        assert_eq!(stacking.calls(), [first[0]; 4]);
+        assert_eq!(stacking.calls(), [first[0]; 2]);
         hud.destroy();
     });
 }

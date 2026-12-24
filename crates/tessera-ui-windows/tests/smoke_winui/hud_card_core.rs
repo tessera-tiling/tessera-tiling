@@ -172,6 +172,7 @@ fn a_long_announcement_wraps_at_the_cores_text_room() {
 #[test]
 #[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
 fn the_card_never_takes_the_focus() {
+    let _live = crate::common::uia::live_window();
     let _alone = DESKTOP
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());

@@ -49,6 +49,7 @@ fn monitor_dpi_snapshot_reports_each_real_monitor() {
 #[test]
 #[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
 fn compact_navigation_selector_can_receive_keyboard_focus() {
+    let _live = crate::common::uia::live_window();
     let adapter = Win32RuntimeAdapter::new();
     let localizer = Localizer::with_locale("en");
     let mut model = PreferencesModel::new(&localizer);

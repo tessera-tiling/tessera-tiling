@@ -10,26 +10,30 @@ use tessera_ui_tables::iced::IcedTable;
 
 use crate::surface_draw;
 
-/// Text height estimate: iced measures in its own pass, the solver needs it before.
-/// shortcut: `0.55 × size` per character and `1.25 × size` per line at 14 px (as the HUD
-/// does); replace with iced's paragraph measure when a page wraps visibly wrong.
 /// The size iced's font gives `content` in a room `width` wide, wrapping at words as the
 /// painter's text does.
 pub(crate) fn shaped(content: &str, width: f32, size: f32, bold: bool) -> iced::Size {
+    let weight = if bold {
+        iced::font::Weight::Bold
+    } else {
+        surface_draw::FONT.weight
+    };
+    let font = iced::Font {
+        weight,
+        ..surface_draw::FONT
+    };
+    shaped_in(font, content, width, size)
+}
+
+/// The same in `font`.
+pub(crate) fn shaped_in(font: iced::Font, content: &str, width: f32, size: f32) -> iced::Size {
     use iced::advanced::text::{Paragraph as _, Text};
     iced_graphics::text::Paragraph::with_text(Text {
         content,
         bounds: iced::Size::new(width, f32::INFINITY),
         size: iced::Pixels(size),
         line_height: iced::widget::text::LineHeight::default(),
-        font: if bold {
-            iced::Font {
-                weight: iced::font::Weight::Bold,
-                ..crate::surface_draw::FONT
-            }
-        } else {
-            crate::surface_draw::FONT
-        },
+        font,
         align_x: iced::widget::text::Alignment::Default,
         align_y: iced::alignment::Vertical::Top,
         shaping: iced::widget::text::Shaping::Advanced,

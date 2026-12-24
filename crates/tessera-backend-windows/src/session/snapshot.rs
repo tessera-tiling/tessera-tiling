@@ -148,20 +148,28 @@ impl<C: Win32Client + 'static> WindowsUser32Session<C> {
             outputs,
         };
 
-        // The inventory is whole again: the app waits for this after an invalidation.
-        // A window that shows again between the two lists is in neither of them, but it is open.
+        // A window that hides or shows again between the two lists can be in neither of them, and
+        // one that a program hides is in none. The system has a rectangle for it until it closes.
+        let mut open = self.open.borrow_mut();
         if let Some(ids) = &mut elsewhere {
-            for &id in self.hidden.borrow().iter() {
-                let window = Hwnd::from_window_id(id);
-                if !ids.contains(&id) && self.client.get_window_rect(window).is_ok() {
+            for &id in open.iter() {
+                if snapshot.window(id).is_none()
+                    && !ids.contains(&id)
+                    && self
+                        .client
+                        .get_window_rect(Hwnd::from_window_id(id))
+                        .is_ok()
+                {
                     ids.push(id);
                 }
             }
         }
         snapshot.set_elsewhere(elsewhere);
         if let Some(ids) = snapshot.elsewhere.known() {
-            self.hidden.replace(ids.clone());
+            *open = ids.iter().copied().collect();
         }
+        open.extend(snapshot.windows.iter().map(|info| info.window));
+        // The inventory is whole again: the app waits for this after an invalidation.
         self.pipeline.snapshot_read();
         Ok(snapshot)
     }

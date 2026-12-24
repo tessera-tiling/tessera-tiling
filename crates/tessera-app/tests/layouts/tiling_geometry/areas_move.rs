@@ -64,6 +64,7 @@ fn a_window_that_no_workspace_can_take_is_refused_with_its_reason() {
     fx.push_event(tessera_backend::BackendEvent::OutputsChanged);
     fx.handle(Input::Tick).unwrap();
     fx.shared.take();
+    let before = fx.session.state().workspace;
     let error = apply_change(
         &mut fx.session,
         PreferencesChange::MoveWindowToArea {
@@ -76,6 +77,7 @@ fn a_window_that_no_workspace_can_take_is_refused_with_its_reason() {
         error.message_id(),
         tessera_i18n::ids::ERROR_APP_COMMAND_MONITOR_WITHOUT_WORKSPACES
     );
+    assert_eq!(fx.session.state().workspace, before);
     let log = fx.shared.take();
     assert!(
         !log.iter()

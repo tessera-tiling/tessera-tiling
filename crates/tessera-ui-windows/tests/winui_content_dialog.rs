@@ -94,6 +94,7 @@ fn sheet_has_focus(window: windows::Win32::Foundation::HWND, title: &str) -> boo
 
 #[test]
 fn the_reset_layouts_question_is_a_content_dialog() {
+    let _live = crate::common::uia::live_window();
     let localizer = Rc::new(Localizer::with_locale("en"));
     let title = localizer.text("ui-reset-layouts-confirm-title");
     let confirm = localizer.text("ui-reset-layouts-confirm");
@@ -174,6 +175,7 @@ fn the_reset_layouts_question_is_a_content_dialog() {
 
 #[test]
 fn the_add_to_cycle_sheet_is_an_in_window_content_dialog() {
+    let _live = crate::common::uia::live_window();
     let localizer = Localizer::with_locale("en");
     let title = localizer.text("ui-layouts-add-title");
     let add = localizer.text("ui-layouts-add-layout");

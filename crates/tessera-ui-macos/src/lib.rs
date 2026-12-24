@@ -20,6 +20,9 @@ pub use hud::AppKitHudSurface;
 #[cfg(target_os = "macos")]
 pub use hud::NativeHud;
 #[cfg(target_os = "macos")]
+#[doc(hidden)]
+pub use hud::panel::panel_for_test;
+#[cfg(target_os = "macos")]
 #[allow(unsafe_code)]
 pub mod peers;
 mod platform;

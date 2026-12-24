@@ -99,6 +99,8 @@ Item {
                     model: Ui.part(cell.node, "level").children
                     QQC2.Button {
                         required property var modelData
+                        // `Ui.redraw` gives the focus back by this name.
+                        objectName: modelData.id
                         text: Ui.text(modelData)
                         checked: modelData.checked === true
                         checkable: true

@@ -8,6 +8,17 @@ impl PreferencesWindow {
     pub(crate) fn shell(&self, context: &mut ViewContext<Self>) -> View {
         let localizer = self.app.localizer();
         let compact = self.app.host().narrow();
+        if tracing::enabled!(tracing::Level::DEBUG) {
+            // Observe the root without dispatching a message that could repaint the window.
+            context.on_color_scheme(|actual: windows_reactor::ColorScheme| {
+                tracing::debug!(
+                    ?actual,
+                    system = ?WindowsEnvironmentAppearance::default().color_scheme(),
+                    contrast = ?theme::contrast(),
+                    "Preferences root theme"
+                );
+            });
+        }
         let secondary = self.secondary;
         context.window_title(if secondary {
             localizer.text(tessera_i18n::ids::UI_WELCOME_TITLE)

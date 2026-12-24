@@ -178,3 +178,26 @@ pub(super) const fn action_alignment(buttons: Option<Align>) -> HorizontalAlignm
         None => HorizontalAlignment::Left,
     }
 }
+
+/// Reserve the intrinsic band even across separate card frames. An automatic
+/// grid row can grow beyond this minimum when WinUI wraps its text.
+pub(super) fn shared_minima(
+    root: &TreeNode,
+    compact: bool,
+) -> std::collections::HashMap<NodeId, u32> {
+    let drawn = DrawnValues::for_design(Design::Windows);
+    let table = WinUiTranslation::default();
+    paint::shared_heights(root, compact, |part| {
+        let minimum = child_hints(part, compact, &table, &drawn)
+            .min_height
+            .unwrap_or_default();
+        let natural = if let Some(frame) = &part.preview {
+            preview_width(part, frame) * frame.aspect
+        } else if part.heading.is_some() {
+            drawn.group_heading_line_height
+        } else {
+            0.0
+        };
+        minimum.max(natural.ceil() as u32)
+    })
+}

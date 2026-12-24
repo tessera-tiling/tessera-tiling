@@ -15,6 +15,10 @@ pub fn home_executables(home: &Path) -> impl Iterator<Item = PathBuf> + '_ {
     HOME_EXECUTABLES.iter().map(|relative| home.join(relative))
 }
 
+/// The application id of the card that names a layout, apart from the windows the user works in:
+/// a shell that decides what gets the keyboard focus knows the card by it.
+pub const CARD_APPLICATION_ID: &str = "app.tesseratiling.Tessera.Card";
+
 /// Whether a window belongs to an XFCE panel plugin, not a user application.
 pub fn is_panel_plugin_window(class: Option<&str>) -> bool {
     matches!(class, Some("Xfce4-panel"))

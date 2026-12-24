@@ -60,6 +60,7 @@ impl AxClient for SystemAxClient {
             observer::Shared {
                 registry: self.registry.clone(),
                 heard: self.heard.clone(),
+                only_app: self.only_app,
                 sink,
             },
             self.inventory_ready.clone(),
@@ -68,6 +69,9 @@ impl AxClient for SystemAxClient {
     }
 
     fn left_button_down(&self) -> bool {
+        if self.only_app.is_some() {
+            return false;
+        }
         CGEventSource::button_state(
             CGEventSourceStateID::CombinedSessionState,
             CGMouseButton::Left,
@@ -75,6 +79,9 @@ impl AxClient for SystemAxClient {
     }
 
     fn any_button_down(&self) -> bool {
+        if self.only_app.is_some() {
+            return false;
+        }
         [
             CGMouseButton::Left,
             CGMouseButton::Right,
@@ -87,6 +94,10 @@ impl AxClient for SystemAxClient {
     }
 
     fn pointer_location(&self) -> Option<(i32, i32)> {
+        #[cfg(feature = "test-doubles")]
+        if self.only_app.is_some() {
+            return lock(&self.probe_target).map(|target| target.point);
+        }
         current_pointer()
     }
 
@@ -110,10 +121,21 @@ impl AxClient for SystemAxClient {
         // Geometry, layer and owner come without the Screen Recording grant (only titles
         // need it). Front to back; layer 0 is the normal window layer, so the menu bar,
         // Dock and overlays are skipped rather than hiding the window under them.
-        let list = CGWindowListCopyWindowInfo(
+        let query = (
             CGWindowListOption::OptionOnScreenOnly | CGWindowListOption::ExcludeDesktopElements,
             0,
-        )?;
+        );
+        #[cfg(feature = "test-doubles")]
+        let query = if self.only_app.is_some() {
+            // Even the inventory worker's warm-up must never enumerate the desktop.
+            let Some(target) = *lock(&self.probe_target) else {
+                return Some(Vec::new());
+            };
+            (CGWindowListOption::OptionIncludingWindow, target.number)
+        } else {
+            query
+        };
+        let list = CGWindowListCopyWindowInfo(query.0, query.1)?;
         // SAFETY: every entry is a dictionary of CFString keys to CFType values.
         let list =
             unsafe { CFRetained::cast_unchecked::<CFArray<CFDictionary<CFString, CFType>>>(list) };
@@ -160,6 +182,9 @@ impl AxClient for SystemAxClient {
     }
 
     fn warp_pointer(&self, x: i32, y: i32) -> Result<(), AxError> {
+        if self.only_app.is_some() {
+            return Err(AxError::ActionUnsupported);
+        }
         let point = CGPoint {
             x: f64::from(x),
             y: f64::from(y),
