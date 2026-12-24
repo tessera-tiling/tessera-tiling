@@ -659,7 +659,7 @@ fn accent_primary_states_keep_an_opaque_pair() {
     tessera_ui::plugin::notify_accent(Some([53, 132, 228]));
     let (fill, _) = primary_colours();
     assert_eq!(
-        accent_fill(),
+        accent_fill(fill),
         ResourceOverrides::new()
             .set("AccentButtonBackgroundPointerOver", fill)
             .set("AccentButtonBackgroundPressed", fill)

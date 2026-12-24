@@ -103,20 +103,12 @@ pub(super) fn focus_underline() -> ResourceOverrides {
     )
 }
 
-/// The pointer-over and pressed fills of a primary button: Fluent's 90% and 80% of the accent
-/// in force, where the stock accent button paints the system accent. The rest fill is the
-/// button's own background, a local value that wins over the style's setter.
-pub(super) fn accent_fill() -> ResourceOverrides {
-    let accent = accent();
+/// Opaque state brushes keep the label readable over either card.
+pub(super) fn accent_fill(fill: Color) -> ResourceOverrides {
     ResourceOverrides::new()
-        .set(
-            "AccentButtonBackgroundPointerOver",
-            Color::argb(0xe6, accent.0, accent.1, accent.2),
-        )
-        .set(
-            "AccentButtonBackgroundPressed",
-            Color::argb(0xcc, accent.0, accent.1, accent.2),
-        )
+        .set("AccentButtonBackgroundPointerOver", fill)
+        .set("AccentButtonBackgroundPressed", fill)
+        .set("AccentButtonBackgroundDisabled", fill)
 }
 
 pub(super) fn rgb(bgr: u32) -> Color {

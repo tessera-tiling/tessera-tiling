@@ -304,7 +304,8 @@ impl Painter<'_, '_> {
             node.look == Look::Borderless && container_hints(node, self.compact, &drawn).flush;
         let button = if accented || radius.is_some() || flush {
             let (button, resources) = if accented {
-                (button.background(primary_colours().0), accent_fill())
+                let fill = primary_colours().0;
+                (button.background(fill), accent_fill(fill))
             } else {
                 (button, ResourceOverrides::new())
             };
