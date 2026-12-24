@@ -36,13 +36,12 @@ impl InputPage for QtPage {
     }
 
     fn ctrl_z(&self) {
-        // Qt::Key_Z with Qt::ControlModifier, routed through the window's focus item.
-        assert!(self.0.preferences_window().is_some_and(|w| w.press_key(
-            "",
-            0x5a,
-            0x0400_0000,
-            "z"
-        )));
+        // Qt::Key_Z with Qt::ControlModifier.
+        assert!(
+            self.0
+                .preferences_window()
+                .is_some_and(|w| w.type_key(0x5a, 0x0400_0000, "z"))
+        );
     }
 }
 
