@@ -212,6 +212,12 @@ fn the_add_to_cycle_sheet_is_an_in_window_content_dialog() {
             "the sheet is a ContentDialog: no `{part}` in {seen:?}"
         );
     }
+    let close = format!("|{}", localizer.text("ui-button-close"));
+    assert!(
+        seen.iter()
+            .any(|part| part.starts_with("Button|") && part.ends_with(&close)),
+        "the sheet has its Close button: {seen:?}"
+    );
     // SAFETY: a plain query of a window handle of this process.
     let enabled = unsafe { IsWindowEnabled(window) };
     assert!(
