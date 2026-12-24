@@ -12,8 +12,8 @@ use windows::Win32::UI::Accessibility::{
     IUIAutomation, IUIAutomationCondition, IUIAutomationElement, IUIAutomationInvokePattern,
     IUIAutomationRangeValuePattern, IUIAutomationScrollPattern, IUIAutomationTogglePattern,
     PropertyConditionFlags, PropertyConditionFlags_MatchSubstring, PropertyConditionFlags_None,
-    ToggleState_On, TreeScope_Children, TreeScope_Descendants, UIA_ButtonControlTypeId,
-    UIA_ControlTypePropertyId, UIA_InvokePatternId, UIA_IsRangeValuePatternAvailablePropertyId,
+    ToggleState_On, TreeScope_Descendants, UIA_ButtonControlTypeId, UIA_ControlTypePropertyId,
+    UIA_InvokePatternId, UIA_IsRangeValuePatternAvailablePropertyId,
     UIA_IsScrollPatternAvailablePropertyId, UIA_IsTogglePatternAvailablePropertyId,
     UIA_MenuItemControlTypeId, UIA_NamePropertyId, UIA_RangeValuePatternId, UIA_ScrollPatternId,
     UIA_ScrollPatternNoScroll, UIA_SelectionItemPatternId, UIA_TogglePatternId,
@@ -464,23 +464,6 @@ pub fn desktop_menu_state(name: &str) -> Option<(String, bool)> {
     })
 }
 
-/// Whether the desktop menu item exactly named `name` is checked on.
-/// `None` when the item is missing or offers no toggle pattern.
-pub fn desktop_menu_toggle(name: &str) -> Option<bool> {
-    // SAFETY: the desktop window is always live.
-    let desktop = unsafe { GetDesktopWindow() };
-    with_uia(desktop, |automation, root| {
-        // SAFETY: plain state query about the live menu item under test.
-        unsafe {
-            Ok(menu_item_named(automation, root, name)?
-                .GetCurrentPattern(UIA_TogglePatternId)?
-                .cast::<IUIAutomationTogglePattern>()?
-                .CurrentToggleState()?
-                == ToggleState_On)
-        }
-    })
-}
-
 /// Expands the open submenu `name` through UI Automation, so its items join the tree.
 pub fn desktop_expand(name: &str) -> bool {
     use windows::Win32::UI::Accessibility::{
@@ -569,28 +552,6 @@ pub fn desktop_menu_chosen(name: &str) -> Option<bool> {
                 .CurrentState()?;
             eprintln!("PROBE chosen {name:?} legacy state {state:#x}");
             Ok(state & 0x10 != 0)
-        }
-    })
-}
-
-/// The accessible names of the direct children of the desktop submenu exactly named
-/// `name`. `None` when the submenu is missing; an empty list when it shows no children.
-pub fn desktop_submenu_children(name: &str) -> Option<Vec<String>> {
-    // SAFETY: the desktop window is always live.
-    let desktop = unsafe { GetDesktopWindow() };
-    with_uia(desktop, |automation, root| {
-        let submenu = menu_item_named(automation, root, name)?;
-        // SAFETY: plain queries over the live UI Automation tree.
-        unsafe {
-            let children =
-                submenu.FindAll(TreeScope_Children, &automation.CreateTrueCondition()?)?;
-            let mut names = Vec::new();
-            for index in 0..children.Length()? {
-                names.push(String::from_utf16_lossy(
-                    &children.GetElement(index)?.CurrentName()?,
-                ));
-            }
-            Ok(names)
         }
     })
 }
