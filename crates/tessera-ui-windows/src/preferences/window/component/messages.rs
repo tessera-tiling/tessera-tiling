@@ -13,6 +13,17 @@ impl PreferencesWindow {
         self.app.post(WindowInput::Edit(node, edit));
     }
 
+    /// What the capture of the recorder `id` reported goes to the core.
+    fn recorder_input(&mut self, id: NodeId, report: Report) {
+        let page = self.app.page_tree();
+        let recording = page.as_ref().and_then(super::recording_recorder);
+        match input_of(id, report, recording.as_ref()) {
+            Some(WindowInput::Edit(node, edit)) => self.edit(node, edit),
+            Some(input) => self.app.post(input),
+            None => {}
+        }
+    }
+
     pub(super) fn handle_message(&mut self, message: Message) {
         match message {
             #[cfg(test)]
@@ -100,9 +111,9 @@ impl PreferencesWindow {
             Message::Order(node, arrow) => {
                 self.app.post(WindowInput::Reorder { node, arrow });
             }
-            Message::RecorderStep(id, edit) => {
-                if let Some(edit) = edit {
-                    self.edit(id, edit);
+            Message::RecorderStep(id, report) => {
+                if let Some(report) = report {
+                    self.recorder_input(id, report);
                 }
             }
             Message::FocusNav => {
@@ -152,10 +163,8 @@ impl PreferencesWindow {
                     return;
                 };
                 let transition = self.recording.borrow_mut().step(&id, &event);
-                if let Some(edit) =
-                    crate::preferences::window::recorder::edit_of(transition, &event)
-                {
-                    self.edit(id, edit);
+                if let Some(report) = report_of(transition, &event) {
+                    self.recorder_input(id, report);
                 }
             }
             Message::Timer(id) => {

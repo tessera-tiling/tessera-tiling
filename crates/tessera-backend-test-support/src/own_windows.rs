@@ -61,11 +61,13 @@ impl OwnWindows {
 
     #[cfg(not(any(target_os = "macos", windows)))]
     pub fn focus_witness(&mut self) -> std::io::Result<u32> {
-        if std::env::var_os("WAYLAND_DISPLAY").is_some() {
-            self.try_start(Command::new("gnome-text-editor").arg("--standalone"))
-        } else {
-            self.try_start(Command::new("xterm").args(["-T", "Focus check"]))
+        // Plasma has no Text Editor of GNOME, but an X display for `xterm`.
+        if std::env::var_os("WAYLAND_DISPLAY").is_some()
+            && let Ok(pid) = self.try_start(Command::new("gnome-text-editor").arg("--standalone"))
+        {
+            return Ok(pid);
         }
+        self.try_start(Command::new("xterm").args(["-T", "Focus check"]))
     }
 
     /// Starts `command` as a child, never through a launcher, so that the process id is this

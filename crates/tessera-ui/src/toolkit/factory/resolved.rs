@@ -178,6 +178,8 @@ pub struct ResolvedNode {
     /// The unit written after the value of a number, resolved by the localizer of the moment;
     /// `None` for every other node and for a number with no unit.
     pub unit: Option<String>,
+    /// What an assistive technology says as the value of a slider with marks.
+    pub value_text: Option<String>,
     /// The key caps of the combination a recorder holds, one title per cap; empty for any
     /// other node and for a recorder with no combination. A library draws them and splits
     /// nothing.
@@ -453,6 +455,7 @@ impl ResolvedNode {
             code: node.code.clone(),
             stepper: node.stepper,
             unit: node.unit.as_ref().map(|unit| unit.resolve(localizer)),
+            value_text: node.value_text.as_ref().map(|text| text.resolve(localizer)),
             keycaps,
             off_text,
             shortcut_prompt: (node.kind == NodeKind::ShortcutRecorder)

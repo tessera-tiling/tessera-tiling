@@ -262,6 +262,13 @@ impl NoticesState {
         });
     }
 
+    /// Whether the band offers to send a change of the same setting as `change` again.
+    pub(crate) fn holds_failure_of(&self, change: &PreferencesChange) -> bool {
+        let failed = self.write_failures.iter().map(|failure| &failure.change);
+        let refused = self.retry.iter().map(|kept| &kept.change);
+        failed.chain(refused).any(|kept| same_target(kept, change))
+    }
+
     /// The setting of `change` has a newer answer than the write that failed.
     fn forget(&mut self, change: &PreferencesChange) {
         self.write_failures

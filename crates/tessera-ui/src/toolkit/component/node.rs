@@ -142,6 +142,9 @@ pub struct TreeNode {
     pub stepper: bool,
     /// The unit written after the value of a number (`%`); `None` when it has none.
     pub unit: Option<TextRef>,
+    /// What an assistive technology says as the value of a slider. `None` leaves the value to
+    /// what the library derives from the control.
+    pub value_text: Option<TextRef>,
 }
 
 impl TreeNode {
@@ -197,6 +200,7 @@ impl TreeNode {
             look: Look::Plain,
             stepper: false,
             unit: None,
+            value_text: None,
             live: None,
             children: Vec::new(),
         }
@@ -478,6 +482,13 @@ impl TreeNode {
     /// The unit written after the value of this number.
     pub fn with_unit(mut self, unit: TextRef) -> Self {
         self.unit = Some(unit);
+        self
+    }
+
+    /// The value of this slider is spoken as `text`.
+    #[must_use]
+    pub fn with_value_text(mut self, text: TextRef) -> Self {
+        self.value_text = Some(text);
         self
     }
 

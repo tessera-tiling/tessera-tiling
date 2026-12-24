@@ -3,8 +3,4 @@
 # Release step "Notarize and staple the .dmg".
 set -euo pipefail
 dmg="dist/tessera-${RELEASE_VERSION}-macos-universal.dmg"
-xcrun notarytool submit "${dmg}" \
-  --apple-id "${MACOS_NOTARY_APPLE_ID}" \
-  --password "${MACOS_NOTARY_PASSWORD}" \
-  --team-id "${MACOS_NOTARY_TEAM_ID}" --wait
-xcrun stapler staple "${dmg}"
+bash "$(dirname "${BASH_SOURCE[0]}")/notarize.sh" "${dmg}" "${dmg}"
