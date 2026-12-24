@@ -52,11 +52,11 @@ mod chrome;
 mod welcome;
 
 mod messages;
-#[cfg(test)]
-mod notice_tests;
 mod notices;
 mod search_box;
 mod shell_chord;
+#[cfg(test)]
+mod tests;
 
 /// Initial inputs passed to [`PreferencesWindow::create`] when first mounting the window.
 #[derive(Clone)]

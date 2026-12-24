@@ -2,7 +2,7 @@
 //! Send edits to the mounted window and listen outside the process for live region events.
 
 use super::*;
-use std::thread::sleep;
+use std::time::Instant;
 use tessera_ui_test_support::conformance::NoticeEvents;
 
 fn post(message: Message) {
@@ -37,11 +37,10 @@ fn refusal(section: SectionId, control: impl Fn(&TreeNode) -> bool, input: &str,
         }),
     )
     .unwrap();
-    for _ in 0..300 {
-        if mounted(false) {
-            break;
-        }
-        sleep(Duration::from_millis(100));
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while !mounted(false) {
+        assert!(Instant::now() < deadline, "the window never mounted");
+        std::thread::yield_now();
     }
     let target = page()
         .nodes()
@@ -49,16 +48,15 @@ fn refusal(section: SectionId, control: impl Fn(&TreeNode) -> bool, input: &str,
         .unwrap()
         .id
         .clone();
+    let mut events = NoticeEvents::listen();
     if section == SectionId::Shortcuts {
         post(Message::RecorderStep(
             target.clone(),
             Some(Edit::Toggle(true)),
         ));
-        // Let the recording prompt finish before listening for the refusal.
-        let _ = page();
-        sleep(Duration::from_millis(800));
+        // The recording prompt is not the refusal.
+        events.wait_for_quiet();
     }
-    let mut events = NoticeEvents::listen();
     for _ in 0..2 {
         let edit = Edit::Text(input.to_owned());
         post(if section == SectionId::Shortcuts {
@@ -72,12 +70,10 @@ fn refusal(section: SectionId, control: impl Fn(&TreeNode) -> bool, input: &str,
             .find(|node| node.id.name() == Some(line) && node.id.key("row") == target.key("row"))
             .expect("the refusal appears under the edited row");
         let words = reason.text.as_ref().unwrap().resolve(&localizer);
-        sleep(Duration::from_millis(800));
-        events.check(Some(&words));
+        events.wait_for_announcement(Some(&words));
         // Reading the page sends a component message and runs the view again.
         let _ = page();
-        sleep(Duration::from_millis(600));
-        events.check(None);
+        events.wait_for_announcement(None);
     }
 }
 
