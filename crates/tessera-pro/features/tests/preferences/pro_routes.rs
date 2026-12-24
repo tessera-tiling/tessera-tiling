@@ -185,6 +185,7 @@ fn the_pro_pages_follow_the_prototype() {
     use tessera_pro::preferences::{pro, profiles, sync, window_sessions};
     let mut model = model(FeatureAccess::offered(ProStatus::Licensed { holder: None }));
     let sync_pane = tessera_pro::preferences::sync_pane::SyncPaneModel {
+        folder: Some("walk-sync".into()),
         ..Default::default()
     };
     tessera_ui::extension::set_page_state(&mut model, sync::SECTION, &sync_pane);
