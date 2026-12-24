@@ -18,7 +18,10 @@ name: Checks and release
 #
 # `[skip ci]` keeps the release commit from starting another run. A manual run with `dry_run` builds,
 # signs and checks every asset and publishes nothing: no CHANGELOG.md commit, no tag, no release, no
-# dispatch. Secrets sit in the `release` environment.
+# dispatch.
+#
+# The secrets belong to the organization, so the `release` environment hides none of them. Outside
+# `publish`, a step that names one needs `if: github.event_name != 'pull_request'`.
 #
 # Concurrency stands on each job, because a group of the workflow would also cancel `publish`.
 
