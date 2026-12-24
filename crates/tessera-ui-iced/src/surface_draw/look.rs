@@ -76,8 +76,14 @@ pub(crate) fn role(color: Color, dark: bool) -> Rgb {
         Color::Outline | Color::Separator => palette.background.strong.color,
         Color::Hover | Color::Inset => palette.background.weak.color,
         Color::Accent | Color::Focus => palette.primary.base.color,
-        Color::OnAccent => palette.primary.base.text,
-        Color::Selection => palette.primary.weak.color,
+        Color::OnAccent | Color::OnSelection | Color::Selection => {
+            let [r, g, b, _] = palette.primary.weak.color.into_rgba8();
+            let [red, green, blue, _] = palette.primary.base.color.into_rgba8();
+            let [r, g, b] =
+                tessera_ui::accent::AccentPaint::new([red, green, blue], dark, [r, g, b])
+                    .tinted_role(color);
+            Rgb::from_rgb8(r, g, b)
+        }
         other => {
             let [red, green, blue] = other.srgb(dark);
             Rgb::from_rgb8(red, green, blue)

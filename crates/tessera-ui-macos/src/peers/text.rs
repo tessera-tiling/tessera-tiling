@@ -256,7 +256,7 @@ fn pill_look(node: &ResolvedNode) -> Option<PillLook<'_>> {
             values: &drawn.areas.tag,
             fill: None,
             outline: accent(),
-            ink: accent(),
+            ink: super::helpers::text_color(Color::Accent),
             role,
         },
         // The mark of the card the user is on: the accent's outline and ink on the card.
@@ -264,7 +264,7 @@ fn pill_look(node: &ResolvedNode) -> Option<PillLook<'_>> {
             values: &drawn.areas.here,
             fill: None,
             outline: accent(),
-            ink: accent(),
+            ink: super::helpers::text_color(Color::Accent),
             role,
         },
         // A key cap is drawn as the recorder draws its caps (`keycap_peer`), not as a pill.

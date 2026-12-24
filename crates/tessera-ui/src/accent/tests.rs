@@ -200,7 +200,7 @@ fn text_in_the_accent_reads_on_a_chosen_row_of_the_cycle() {
                     ((u32::from(card[at]) * (100 - wash) + u32::from(text[at]) * wash + 50) / 100)
                         as u8
                 });
-                let ink = accent_text(accent, dark);
+                let ink = AccentPaint::new(accent, dark, card).text();
                 for ground in [card, chosen] {
                     let ratio = contrast_ratio(f(ink), f(ground));
                     assert!(

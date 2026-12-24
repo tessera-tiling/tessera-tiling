@@ -58,6 +58,12 @@ fn sync_fallback(dark: bool) {
 /// The missing names of plain GTK themes, in the resolved scheme of the preferences window.
 pub fn fallback_theme_colors() -> String {
     let dark = FALLBACK_DARK.get();
+    let paint = tessera_ui::accent::AccentPaint::new(
+        Color::Accent.srgb(dark),
+        dark,
+        Color::Card.srgb(dark),
+    );
+    let (fill, ink) = paint.action(true);
     let hex = |role: Color| {
         let [red, green, blue] = role.srgb(dark);
         format!("#{red:02x}{green:02x}{blue:02x}")
@@ -82,14 +88,14 @@ pub fn fallback_theme_colors() -> String {
         view_bg = hex(Color::Field),
         sidebar_bg = hex(Color::Sidebar),
         card_bg = hex(Color::Card),
-        accent_bg = hex(Color::Accent),
-        accent_fg = hex(Color::OnAccent),
+        accent_bg = tessera_ui::accent::to_hex(fill),
+        accent_fg = tessera_ui::accent::to_hex(ink),
         accent = hex(Color::Focus),
         error = hex(Color::Danger),
         warning = hex(Color::Warning),
         success = hex(Color::Success),
         destructive_fg = hex(Color::OnDanger),
-        on_selection = hex(Color::OnSelection),
+        on_selection = tessera_ui::accent::to_hex(ink),
     )
 }
 
@@ -252,6 +258,14 @@ pub fn system_scheme(
     })
 }
 
+// The theme still exposes its old colours during a settings notification.
+fn refresh_accent_after_theme_change() {
+    gtk4::glib::idle_add_local_once(|| {
+        super::legible_accent::sync();
+        super::user_accent::sync();
+    });
+}
+
 /// Applies the system scheme to the window, falling back to GTK settings and theme appearance.
 pub fn sync_dark(window: &gtk4::Widget, settings: &gtk4::Settings, probe: bool) {
     let theme_named_dark = settings_theme_scheme(settings) == ColorScheme::Dark;
@@ -286,6 +300,7 @@ pub fn sync_dark(window: &gtk4::Widget, settings: &gtk4::Settings, probe: bool) 
     } else {
         window.remove_css_class(DARK_CLASS);
     }
+    refresh_accent_after_theme_change();
 }
 
 /// Tells the window that its provider's scheme is dark or light, for a provider whose scheme
@@ -301,6 +316,7 @@ pub fn set_provider_dark(window: &impl IsA<gtk4::Widget>, dark: bool) {
             window.remove_css_class(class);
         }
     }
+    refresh_accent_after_theme_change();
 }
 /// Whether `widget` belongs to a window whose resolved GTK scheme is dark.
 pub fn is_dark(widget: &impl IsA<gtk4::Widget>) -> bool {
@@ -333,6 +349,7 @@ pub fn install(window: &impl IsA<gtk4::Widget>, drawn: &DrawnValues, choice: Sch
         );
     }
     window.add_css_class(WINDOW_CLASS);
+    super::install_legible_accent(window);
     super::install_user_accent();
     super::contrast::install(&settings);
     let sync = {
