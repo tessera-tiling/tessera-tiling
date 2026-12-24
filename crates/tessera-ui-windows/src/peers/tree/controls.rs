@@ -293,13 +293,15 @@ impl Painter<'_, '_> {
             .automation_help_text(self.help(node));
         // The ink below is chosen against the accent in force, so the fill paints that accent.
         let accented = node.prominent && icon.is_none();
+        let drawn = DrawnValues::for_design(Design::Windows);
         let radius = paint::chip_radius(
             node,
             self.segmented.get(),
-            &DrawnValues::for_design(Design::Windows),
+            &drawn,
             self.table.control_size(ControlSize::Regular),
         );
-        let flush = node.look == Look::Borderless && node.layout.flush;
+        let flush =
+            node.look == Look::Borderless && container_hints(node, self.compact, &drawn).flush;
         let button = if accented || radius.is_some() || flush {
             let (button, resources) = if accented {
                 (button.background(brand_color(accent())), accent_fill())
