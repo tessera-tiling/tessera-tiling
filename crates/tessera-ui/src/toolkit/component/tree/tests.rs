@@ -147,11 +147,14 @@ fn a_text_row_goes_without_taking_its_neighbours() {
 }
 
 #[test]
-fn two_questions_with_the_same_stray_line_both_go() {
+fn two_questions_with_the_same_stray_button_both_go() {
     let root = node(&page(), NodeKind::Page).with_children(["first", "second"].map(|name| {
         let id = page().child(name);
         node(&id, NodeKind::Question)
-            .with_child(stray())
+            .with_child(node(
+                &page().child("elsewhere").child("lost"),
+                NodeKind::Button,
+            ))
             .with_child(node(&id.child("confirm"), NodeKind::Button))
     }));
     assert_eq!(left(root), ["."]);
