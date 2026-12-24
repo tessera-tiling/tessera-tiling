@@ -9,7 +9,7 @@ use tessera_app_test_support::control_walk::layout_card::LayoutCard;
 use tessera_core::layout::LayoutId;
 use tessera_i18n::Localizer;
 use tessera_ui::preferences::navigation::{SectionId, preferences_page_action};
-use tessera_ui::preferences::pages::layouts::RATIO_PRESETS;
+use tessera_ui::preferences::pages::layouts::MAIN_PANE_SIZES;
 use tessera_ui::preferences::{OpenWindows, PreferencesModel};
 use tessera_ui::{ActionBus, PreferencesHost};
 use tessera_ui_windows::{Win32RuntimeAdapter, platform};
@@ -57,18 +57,17 @@ fn every_control_of_the_card_sends_its_change_and_shows_the_answer() {
         until(name, &|| uia::set_named_number(window, name, value));
     };
 
-    for percent in RATIO_PRESETS {
-        let title = format!("{percent}%");
-        until(&title, &|| uia::invoke_named(window, &title));
-        until(&title, &|| {
-            held.model().main_pane_ratio_percent == percent
-                && shows(&names.size, f64::from(percent))
+    // An arrow key adds one to the slider or takes one from it: it goes to the next step that way.
+    for (value, size) in MAIN_PANE_SIZES
+        .map(|size| (f64::from(size), size))
+        .into_iter()
+        .chain([(69.0, 60), (59.0, 50), (51.0, 60), (40.0, 40)])
+    {
+        set(&names.size, value);
+        until(&names.size, &|| {
+            held.model().main_pane_ratio_percent == size && shows(&names.size, f64::from(size))
         });
     }
-    set(&names.size, 40.0);
-    until(&names.size, &|| {
-        held.model().main_pane_ratio_percent == 40 && shows(&names.size, 40.0)
-    });
     set(&names.count, 2.0);
     until(&names.count, &|| {
         held.model().main_pane_count == 2 && shows(&names.count, 2.0)

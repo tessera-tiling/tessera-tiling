@@ -5,7 +5,7 @@ use super::{Bench, Desk, desk::Running};
 use std::{cell::RefCell, rc::Rc};
 use tessera_core::layout::LayoutId;
 use tessera_ui::preferences::edit::{ControlId, Edit};
-use tessera_ui::preferences::pages::layouts::{self, RATIO_PRESETS};
+use tessera_ui::preferences::pages::layouts;
 use tessera_ui::toolkit::component::NodeKind;
 use tessera_ui::toolkit::id::{NodeId, Surface};
 use tessera_ui::{ArrangementChoice, Platform, PreferencesChange, PreferencesModel, SectionId};
@@ -130,8 +130,6 @@ fn check_controls(bench: &mut Bench) -> CardNames {
         layouts::move_id(&page),
         layouts::remove_id(&page),
     ];
-    expected
-        .extend(RATIO_PRESETS.map(|n| knobs.child("ratio-presets").keyed("chip", n.to_string())));
     let tree = bench.tree();
     let step = tree
         .nodes()

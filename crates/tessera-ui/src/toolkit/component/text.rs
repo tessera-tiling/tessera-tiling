@@ -142,6 +142,61 @@ impl NumberState {
         self.value.clamp(self.low, self.high)
     }
 
+    /// The step the slider goes to when a library asks for `asked`. A key adds one or a whole step
+    /// to the value, so it may ask for a place between two steps: it goes to the next step that
+    /// way, 60 from 57 and from 50. A place farther away is a click, and goes to the nearest step.
+    #[must_use]
+    pub fn step_toward(&self, asked: u32) -> u32 {
+        let step = self.step.max(1);
+        let asked = asked.clamp(self.low, self.high);
+        let over = (asked - self.low) % step;
+        let (below, above) = (asked - over, (asked - over + step).min(self.high));
+        if over == 0 {
+            asked
+        } else if asked.abs_diff(self.value) > step {
+            self.nearest_step(asked)
+        } else if asked > self.value {
+            if below > self.value { below } else { above }
+        } else if above < self.value {
+            above
+        } else {
+            below
+        }
+    }
+
+    /// The step nearest to `asked`, the lower one from halfway.
+    #[must_use]
+    pub fn nearest_step(&self, asked: u32) -> u32 {
+        let step = self.step.max(1);
+        let asked = asked.clamp(self.low, self.high);
+        let over = (asked - self.low) % step;
+        let below = asked - over;
+        if over * 2 > step {
+            (below + step).min(self.high)
+        } else {
+            below
+        }
+    }
+
+    /// The value an arrow key asks for: one step from where the knob rests, so the key acts also
+    /// when the value lies past the track.
+    #[must_use]
+    pub fn key_step(&self, backwards: bool) -> u32 {
+        let rests = self.knob_value();
+        let next = if backwards {
+            rests.saturating_sub(self.step)
+        } else {
+            rests.saturating_add(self.step)
+        };
+        next.clamp(self.low, self.high)
+    }
+
+    /// The least value the box beside the knob holds: a stored one can lie before the track.
+    #[must_use]
+    pub fn box_low(&self) -> u32 {
+        self.low.min(self.value)
+    }
+
     /// The text the box beside the knob shows: what the reader typed and the page did not
     /// take, else the value as it is.
     #[must_use]

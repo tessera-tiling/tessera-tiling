@@ -228,6 +228,22 @@ impl GtkFactory {
         });
         knob.add_controller(wheel);
         let knob_line = node.look == Look::KnobLine;
+        // The numbers of a knob line stand under it, each at a mark. GTK does not hold the knob
+        // there, so a drag goes to the nearest one here.
+        if let (true, NodeState::Number(number)) = (knob_line, &node.state) {
+            for step in (number.low..=number.high).step_by(number.step.max(1) as usize) {
+                knob.add_mark(f64::from(step), gtk4::PositionType::Bottom, None);
+            }
+            let number = number.clone();
+            knob.connect_change_value(move |knob, scroll, asked| {
+                if scroll != gtk4::ScrollType::Jump {
+                    return gtk4::glib::Propagation::Proceed;
+                }
+                let step = number.nearest_step(asked.round() as u32);
+                knob.adjustment().set_value(f64::from(step));
+                gtk4::glib::Propagation::Stop
+            });
+        }
         knob.set_valign(if knob_line {
             gtk4::Align::Fill
         } else {

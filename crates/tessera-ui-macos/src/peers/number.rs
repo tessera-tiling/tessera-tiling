@@ -50,6 +50,17 @@ pub(super) fn apply_number(
         slider.setMinValue(f64::from(number.low));
         slider.setMaxValue(f64::from(number.high));
         slider.setAltIncrementValue(f64::from(number.step));
+        // The numbers of a knob line stand under it, each at a tick.
+        if node.look == Look::KnobLine {
+            let steps = (number.high - number.low) / number.step.max(1);
+            slider.setNumberOfTickMarks(steps as isize + 1);
+            // AppKit moves a knob that may only rest at a tick to one, and a saved size between
+            // two would show there: such a knob is free until the reader moves it.
+            let at_a_step = number.step_toward(number.value) == number.knob_value();
+            slider.setAllowsTickMarkValuesOnly(at_a_step);
+        }
+        let said = node.value_text.as_deref().map(NSString::from_str);
+        slider.setAccessibilityValueDescription(said.as_deref());
         slider.setDoubleValue(f64::from(number.value.max(number.low).min(number.high)));
     }
     if let Some(stepper) = stepper {

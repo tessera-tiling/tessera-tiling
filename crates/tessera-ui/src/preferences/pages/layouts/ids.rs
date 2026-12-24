@@ -83,11 +83,6 @@ pub(super) fn knobs_id(page: &NodeId) -> NodeId {
     detail_id(page).child("main-area")
 }
 
-/// The control of the main pane size, in the card of the layout shown.
-pub(in crate::preferences::pages) fn main_pane_size_id(page: &NodeId) -> NodeId {
-    knobs_id(page).keyed("row", ControlId::MainPaneRatio.id())
-}
-
 /// The line of buttons that moves the layout shown and takes it out of the cycle.
 pub(super) fn actions_id(page: &NodeId) -> NodeId {
     detail_id(page).child("actions")

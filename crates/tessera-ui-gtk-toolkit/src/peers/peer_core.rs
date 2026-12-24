@@ -330,6 +330,9 @@ impl Core {
                         scale.update_property(&[gtk4::accessible::Property::Description(
                             &format!("{}\u{2013}{}", number.low, number.high),
                         )]);
+                        if let Some(value) = &node.value_text {
+                            scale.update_property(&[gtk4::accessible::Property::ValueText(value)]);
+                        }
                     }
                 }
             }
