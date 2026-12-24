@@ -123,16 +123,9 @@ fn show_sign(title: &NSTextField, level: Option<Level>, card: &HudCard, mtm: Mai
         Some(Level::Failure) => ("exclamationmark.circle.fill", card.failure),
         _ => return,
     };
-    let unit = |channel: u8| f64::from(channel) / 255.0;
-    let color = NSColor::colorWithSRGBRed_green_blue_alpha(
-        unit(color.red),
-        unit(color.green),
-        unit(color.blue),
-        1.0,
-    );
     let ink = thumbnail::color(card.background.alpha(100));
     let sign = picture(mtm);
-    let palette = NSArray::from_retained_slice(&[ink, color]);
+    let palette = NSArray::from_retained_slice(&[ink, thumbnail::color(color)]);
     sign.setImage(
         crate::preferences::widgets::system_symbol(name)
             .and_then(|image| {

@@ -91,9 +91,9 @@ pub struct HudCard {
     /// Gap from the sign to the first word of the title, in logical pixels.
     pub sign_gap: u32,
     /// Colour of the sign of a warning.
-    pub warning: HudColor,
+    pub warning: ColorSpec,
     /// Colour of the sign of a failure.
-    pub failure: HudColor,
+    pub failure: ColorSpec,
     /// Width of the layout thumbnail in logical pixels; see
     /// [`HudCard::thumbnail_height`].
     pub thumbnail_width: u32,
@@ -213,23 +213,11 @@ pub const HUD_CARD: HudCard = HudCard {
     },
     mark: 32,
     thumbnail_mark: 24,
-    thumbnail_mark_offset: 8,
+    thumbnail_mark_offset: 4,
     sign: 19,
     sign_gap: 7,
-    // `#ffc83d`
-    warning: HudColor {
-        red: 255,
-        green: 200,
-        blue: 61,
-        alpha_percent: 100,
-    },
-    // `#ff6b61`
-    failure: HudColor {
-        red: 255,
-        green: 107,
-        blue: 97,
-        alpha_percent: 100,
-    },
+    warning: ColorSpec::role(Color::Warning),
+    failure: ColorSpec::role(Color::Danger),
     thumbnail_width: 86,
     thumbnail_radius: 6,
     thumbnail_background: ColorSpec::role(Color::OnOverlay).alpha(8),
@@ -275,8 +263,8 @@ mod tests {
             for (name, ink, least) in [
                 ("title", HUD_CARD.text.resolve(true), 4.5),
                 ("detail", HUD_CARD.detail.resolve(true), 4.5),
-                ("warning", HUD_CARD.warning, 3.0),
-                ("failure", HUD_CARD.failure, 3.0),
+                ("warning", HUD_CARD.warning.resolve(true), 3.0),
+                ("failure", HUD_CARD.failure.resolve(true), 3.0),
             ] {
                 let ratio = light(over(ink, ground)) / light(ground);
                 assert!(ratio >= least, "{name}: {ratio:.2}:1");

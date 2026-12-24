@@ -1927,6 +1927,7 @@ hud-problem-held = 別のアプリが同じキーを使っている可能性が�
 hud-spoken = Tessera: { $text }
 hud-spoken-warning = Tessera、警告: { $text }
 hud-spoken-error = Tessera、エラー: { $text }
+hud-notified-error = エラー: { $text }
 hud-problem-settings = 設定ファイルの { $count } 件の設定を使用しませんでした
 hud-problem-first = 最初のウィンドウ配置に失敗しました。
 hud-problem-start = 起動時の通知 { $count } 件

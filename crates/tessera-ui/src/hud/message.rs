@@ -230,8 +230,9 @@ impl HudMessage<'_> {
         }
     }
 
-    /// How bad the news is. A setting Tessera could not use or a window it had to leave out is
-    /// a warning; what Tessera or the system failed to do is a failure.
+    /// How bad the news is. A failure: something Tessera had to do did not happen. A warning: it
+    /// happened in part or in another way, and Tessera goes on. The rest answers a command or
+    /// follows a rule of the user.
     pub const fn level(&self) -> Level {
         match self {
             Self::SizesUnsaved
@@ -243,20 +244,17 @@ impl HudMessage<'_> {
             | Self::PresentationProblems(_)
             | Self::Problems(_)
             | Self::GeometryRejected { .. }
-            | Self::WindowNotPlaced { .. }
             | Self::WindowsUnavailable
             | Self::PermissionRevoked
             | Self::ShortcutNeedsAccessibility { .. } => Level::Failure,
             Self::IgnoredSettings(_)
-            | Self::GeometryAdjusted { .. }
-            | Self::OverflowApplied { .. }
+            | Self::WindowNotPlaced { .. }
             | Self::SizeLimitFloated { .. }
             | Self::WindowsDoNotFit { .. }
             | Self::MinimumSizeDoesNotFit { .. }
             | Self::ReorganizedWaiting { .. }
             | Self::ReorganizedBlocked { .. }
-            | Self::RuleNotSaved
-            | Self::MonitorOutsideScope => Level::Warning,
+            | Self::RuleNotSaved => Level::Warning,
             Self::NewVersion { .. }
             | Self::SeeDiagnostics
             | Self::LayoutChanged(_)
@@ -267,6 +265,9 @@ impl HudMessage<'_> {
             | Self::ArrangementChanged(_)
             | Self::WindowCount(_)
             | Self::McpAgentsChanged(_)
+            | Self::GeometryAdjusted { .. }
+            | Self::OverflowApplied { .. }
+            | Self::MonitorOutsideScope
             | Self::ResizeClamped { .. }
             | Self::Reorganized(_)
             | Self::ReorganizedNothing

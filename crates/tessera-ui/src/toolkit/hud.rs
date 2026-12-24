@@ -54,15 +54,19 @@ pub fn hud(notice: &HudNotice) -> Tree {
     build(notice, true)
 }
 
-/// What a screen reader hears: who speaks, how bad it is, then the announcement.
+/// What a screen reader hears: who speaks, how bad it is, then the announcement. The answer to a
+/// shortcut comes with every press, so it is the announcement alone.
 fn spoken(notice: &HudNotice) -> TextRef {
     let id = match notice.level {
         Level::Warning => "hud-spoken-warning",
         Level::Failure => "hud-spoken-error",
-        Level::Info | Level::Success if notice.text.contains(crate::APP_NAME) => {
-            return notice.refs.summary.clone();
+        Level::Info | Level::Success
+            if (notice.unasked || notice.actions.is_some())
+                && !notice.text.contains(crate::APP_NAME) =>
+        {
+            "hud-spoken"
         }
-        Level::Info | Level::Success => "hud-spoken",
+        Level::Info | Level::Success => return notice.refs.summary.clone(),
     };
     TextRef::new(tessera_i18n::Message::from_bundle(id))
         .arg("text", TextArg::Text(notice.refs.summary.clone()))

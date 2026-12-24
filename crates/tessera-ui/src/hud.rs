@@ -52,6 +52,7 @@ pub const HUD_IDS: &[&str] = &[
     "hud-spoken",
     "hud-spoken-warning",
     "hud-spoken-error",
+    "hud-notified-error",
     "hud-window-title",
     "hud-layout-changed",
     "hud-layout-changed-in",

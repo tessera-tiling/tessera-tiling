@@ -1988,6 +1988,7 @@ hud-problem-held = Outro programa pode já usar as mesmas teclas.
 hud-spoken = Tessera: { $text }
 hud-spoken-warning = Tessera, aviso: { $text }
 hud-spoken-error = Tessera, erro: { $text }
+hud-notified-error = Erro: { $text }
 hud-problem-settings = { $count ->
     [one] Um ajuste do arquivo não foi usado
    *[other] { $count } ajustes do arquivo não foram usados

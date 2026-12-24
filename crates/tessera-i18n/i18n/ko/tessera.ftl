@@ -1927,6 +1927,7 @@ hud-problem-held = 다른 프로그램에서 같은 키를 사용 중일 수 있
 hud-spoken = Tessera: { $text }
 hud-spoken-warning = Tessera, 경고: { $text }
 hud-spoken-error = Tessera, 오류: { $text }
+hud-notified-error = 오류: { $text }
 hud-problem-settings = 설정 파일의 설정 { $count }개를 사용하지 않았습니다
 hud-problem-first = 첫 창 배치에 실패했습니다.
 hud-problem-start = 시작 시 알림 { $count }개

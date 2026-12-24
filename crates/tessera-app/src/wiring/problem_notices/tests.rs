@@ -703,6 +703,9 @@ fn an_unknown_setting_is_told_once_and_not_at_every_start() {
     assert_eq!(start("first: 1\nsecond: 1\n"), [true], "only the new one");
     assert_eq!(start("second: 1\n"), []);
     assert_eq!(start("first: 1\nsecond: 1\n"), [false], "it came back");
+    assert_eq!(start("language: xx\n").len(), 1);
+    assert_eq!(start("\nlanguage: xx\n"), [], "the line is not news");
+    assert_eq!(start("language: yy\n").len(), 1, "another wrong value");
 }
 
 /// The first page and the page about the permission stay free: the notice comes when they are gone.
@@ -720,6 +723,33 @@ fn a_problem_notice_waits_for_the_first_page_to_close() {
     app.welcome_visible = false;
     assert_eq!(app.handle(Input::Tick).feedback, []);
     clock.advance(Duration::from_secs(2));
+    let told = app.handle(Input::Tick).feedback;
+    assert_eq!(told.iter().filter(|notice| notice.unasked).count(), 1);
+}
+
+/// The first page waits for an integration that is missing. A disk that takes no save is told all
+/// the same, whether the user answered from elsewhere or not.
+#[rstest::rstest]
+#[case::answered(true)]
+#[case::not_answered(false)]
+fn a_first_page_that_cannot_open_holds_no_notice_back(#[case] answered: bool) {
+    use tessera_ui::preferences::WelcomePress;
+    let (_home, mut app) = session_with_config("");
+    let clock = FakeClock::new();
+    app.set_clock(Box::new(clock.clone()));
+    app.handle(Input::Start).result.unwrap();
+    app.first_question = true;
+    app.state.validity.invalidate();
+    app.wait_for_welcome_at_login();
+    assert!(app.login_pending);
+    assert!(!app.welcome().unwrap().can_arrange);
+    if answered {
+        let press = PreferencesChange::PressWelcome(WelcomePress::NotNow);
+        app.handle(Input::Preferences(press)).result.unwrap();
+    }
+    app.store.last_write_failure = Some("disk full".into());
+    app.problems.found(clock.now());
+    clock.advance(Duration::from_secs(3));
     let told = app.handle(Input::Tick).feedback;
     assert_eq!(told.iter().filter(|notice| notice.unasked).count(), 1);
 }

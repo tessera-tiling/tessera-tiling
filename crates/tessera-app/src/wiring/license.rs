@@ -136,7 +136,10 @@ impl App {
         self.access = access;
         self.project_custom_layout_access();
         if before != Default::default() && after == Default::default() {
-            self.push_feedback(self.localizer.text(ids::UI_PRO_ENDED));
+            self.push_feedback(
+                tessera_ui::hud::HudNotice::from(self.localizer.text(ids::UI_PRO_ENDED))
+                    .with_level(tessera_ui::toolkit::component::Level::Warning),
+            );
             self.window_sessions.card = false;
         }
         type Transition = fn(&mut App, bool, bool);

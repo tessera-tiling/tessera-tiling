@@ -22,6 +22,7 @@ pub(super) fn apply(
         PreferencesChange::PressWelcome(press) => {
             use tessera_ui::preferences::WelcomePress;
             let Some(welcome) = session.welcome() else {
+                session.welcome_visible = false;
                 return Ok(None);
             };
             let arrange = press == WelcomePress::Arrange;

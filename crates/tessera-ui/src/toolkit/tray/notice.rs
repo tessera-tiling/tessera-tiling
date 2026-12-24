@@ -4,7 +4,7 @@
 use super::layout_name;
 use crate::hud::HudMessage;
 use crate::preferences::overflow_policy_option_id;
-use crate::toolkit::component::{NodeKind, Symbol, TextArg, TextRef, Tree, TreeNode};
+use crate::toolkit::component::{Level, NodeKind, Symbol, TextArg, TextRef, Tree, TreeNode};
 use crate::toolkit::id::{NodeId, Surface};
 use tessera_i18n::Localizer;
 
@@ -131,11 +131,13 @@ pub fn notification(message: HudMessage<'_>) -> Tree {
 /// notifier hands a host that posts it.
 pub fn notification_of(title: &str, notice: impl Into<crate::hud::HudNotice>) -> Tree {
     let notice = notice.into();
-    card(
-        TextRef::verbatim(title),
-        TextRef::verbatim(notice.text),
-        notice.actions,
-    )
+    // The system draws this card without the sign, so the first word says that it is an error.
+    let body = match notice.level {
+        Level::Failure => TextRef::new(tessera_i18n::Message::from_bundle("hud-notified-error"))
+            .arg("text", TextArg::Data(notice.text)),
+        _ => TextRef::verbatim(notice.text),
+    };
+    card(TextRef::verbatim(title), body, notice.actions)
 }
 
 /// Button labels and commands in display order. The body invokes button zero.
