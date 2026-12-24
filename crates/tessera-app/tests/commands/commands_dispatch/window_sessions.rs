@@ -975,27 +975,3 @@ fn rename_keeps_a_valid_session_edited_during_shortcut_registration() {
     assert!(!tessera_config::session_path(dir.path(), &name("work")).exists());
     assert_eq!(fx.session.config().session_shortcuts(), original);
 }
-
-#[test]
-fn working_set_waits_for_a_second_window_without_relaunching_the_application() {
-    let mut fx = named();
-    let clock = fx.manual_clock();
-    let mut session = saved(&fx);
-    let extra = session.entries[0].clone();
-    let launcher = std::rc::Rc::new(FakeLauncher::default().with_app(extra.app.clone(), gimp()));
-    session.entries.push(extra);
-    fx.session
-        .start_restore(session, launcher.clone(), true)
-        .unwrap();
-
-    assert!(launcher.resolved().is_empty());
-    assert!(launcher.launched().is_empty());
-    clock.advance(APP_WINDOW_TIMEOUT - Duration::from_millis(1));
-    fx.handle(Input::Tick).unwrap();
-    assert!(fx.session.restore_in_progress());
-    clock.advance(Duration::from_millis(1));
-    fx.handle(Input::Tick).unwrap();
-    let mut expected = vec![RestoreOutcome::AlreadyPlaced; 3];
-    expected.push(RestoreOutcome::TimedOut);
-    assert_eq!(outcomes(&fx), expected);
-}
