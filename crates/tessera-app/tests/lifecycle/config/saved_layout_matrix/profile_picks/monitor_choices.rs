@@ -147,6 +147,26 @@ fn undo_after_deleting_the_active_profile() {
     assert_eq!(layout(&fx, "A"), Wide);
 }
 
+/// A new name is no switch, so the choice stays until the next profile begins.
+#[rstest]
+fn a_new_name_of_the_active_profile_keeps_the_choice(
+    #[values(false, true)] areas: bool,
+    #[values(false, true)] independent: bool,
+) {
+    let (mut fx, wall) = picked(areas, independent);
+    let revision = fx.session.profile_facts().revision;
+    let rename = tessera_config::ProfileEdit::Save {
+        index: Some(0),
+        fields: serde_json::json!({ "name": "desk" }),
+    };
+    fx.session.save_profiles(&revision, &rename).unwrap();
+    assert_eq!(profile_at(&mut fx, &wall, 19).as_deref(), Some("desk"));
+    assert_eq!(layout(&fx, "A"), Tall);
+
+    assert_eq!(profile_at(&mut fx, &wall, 9).as_deref(), Some("morning"));
+    assert_eq!(layout(&fx, "A"), Column);
+}
+
 #[rstest]
 fn undo_updates_both_names_of_one_twin(#[values(false, true)] end_first: bool) {
     let (mut fx, wall, clock) = under_profile(true);
