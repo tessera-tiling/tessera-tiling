@@ -312,7 +312,9 @@ fn cases() -> Vec<Case> {
         },
         Case {
             name: "the shutdown releases the shortcuts and restores the windows",
-            prepare: no_preparation,
+            prepare: |fx| {
+                fx.session.handle(Input::Start).result.unwrap();
+            },
             input: Input::Shutdown,
             expect: Expect::Applied(
                 |reply| *reply == Reply::Applied,
@@ -321,7 +323,10 @@ fn cases() -> Vec<Case> {
         },
         Case {
             name: "a shutdown that cannot release the shortcuts says so",
-            prepare: |fx| *fx.shared.faults.fail_shortcut_unregister.lock().unwrap() = true,
+            prepare: |fx| {
+                fx.session.handle(Input::Start).result.unwrap();
+                *fx.shared.faults.fail_shortcut_unregister.lock().unwrap() = true;
+            },
             input: Input::Shutdown,
             expect: Expect::Refused(message_ids::OPERATION_REQUEST_FAILED),
         },
