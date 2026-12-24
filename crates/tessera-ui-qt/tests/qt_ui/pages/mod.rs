@@ -12,6 +12,7 @@ mod keyboard_place;
 mod layouts;
 mod prototype_lists;
 mod recorded_row;
+mod row_texts;
 mod sample_rows;
 mod save_toast;
 mod session_value;
@@ -33,6 +34,7 @@ pub fn tests() -> Vec<(&'static str, fn())> {
         shortcuts::TESTS,
         prototype_lists::TESTS,
         recorded_row::TESTS,
+        row_texts::TESTS,
         sample_rows::TESTS,
     ]
     .concat()
