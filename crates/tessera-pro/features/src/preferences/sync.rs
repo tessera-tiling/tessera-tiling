@@ -132,7 +132,7 @@ pub fn close_restored_id(page: &NodeId) -> NodeId {
     page.keyed("banner", "restored").child("action")
 }
 
-/// The conflict key the button `node` settles and whether it takes the remote value, `None` for
+/// The answer key the button `node` settles and whether it takes the remote value, `None` for
 /// any other node.
 #[must_use]
 pub fn conflict_of(page: &NodeId, sync: &SyncPaneModel, node: &NodeId) -> Option<(String, bool)> {
@@ -141,7 +141,7 @@ pub fn conflict_of(page: &NodeId, sync: &SyncPaneModel, node: &NodeId) -> Option
         [false, true]
             .into_iter()
             .find(|remote| take_id(page, key, *remote) == *node)
-            .map(|remote| (key.clone(), remote))
+            .map(|remote| (conflict.answer_key(), remote))
     })
 }
 

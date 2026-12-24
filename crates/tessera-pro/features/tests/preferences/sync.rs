@@ -225,14 +225,14 @@ fn the_buttons_ask_for_their_sync_changes() {
         (
             sync::take_id(&id, "gaps.inner", false),
             change(SyncChange::Resolve {
-                key: "gaps.inner".into(),
+                key: pro_with_conflict().conflicts[0].answer_key(),
                 take_remote: false,
             }),
         ),
         (
             sync::take_id(&id, "gaps.inner", true),
             change(SyncChange::Resolve {
-                key: "gaps.inner".into(),
+                key: pro_with_conflict().conflicts[0].answer_key(),
                 take_remote: true,
             }),
         ),
@@ -391,6 +391,7 @@ fn the_page_shows_no_control_character_of_a_script() {
     sync.conflicts[0].key = key.into();
     sync.conflicts[0].remote = Some("one\n\u{202e}two".into());
     sync.last_error = Some(format!("unread: {key}"));
+    let answer = sync.conflicts[0].answer_key();
     let mut page = state(sync);
     let tree = page.tree().clone();
     let localizer = Localizer::with_locale("en");
@@ -409,7 +410,7 @@ fn the_page_shows_no_control_character_of_a_script() {
         page.handle_event(&sync::take_id(&id, key, true), Edit::Press)
             .expect("a bound control"),
         vec![SyncEffect::Change(change(SyncChange::Resolve {
-            key: key.into(),
+            key: answer,
             take_remote: true,
         }))]
     );

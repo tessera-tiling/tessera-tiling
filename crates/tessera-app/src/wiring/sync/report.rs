@@ -1,6 +1,23 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Read-only folder status.
 use super::*;
+use serde_json::Value;
+
+// Use the same positional encoding for a missing value and its displayed JSON null.
+pub(super) fn answer_key(key: &str, local: Option<&Value>, remote: Option<&Value>) -> String {
+    let pair = serde_json::json!([key, local, remote]);
+    let digest = FileDigest::of(pair.to_string().as_bytes());
+    format!("{}:{key}", digest.sha256)
+}
+
+impl crate::SyncConflict {
+    /// The resolve argument for the two values displayed together.
+    #[must_use]
+    pub fn answer_key(&self) -> String {
+        answer_key(&self.key, self.local.as_ref(), self.remote.as_ref())
+    }
+}
+
 impl App {
     /// What sync is doing, for `ReadSync`.
     pub fn sync_report(&self) -> serde_json::Value {
@@ -22,7 +39,11 @@ impl App {
             "seen": link.map(|link| link.recorded().seen),
             "incomplete": self.sync.incomplete,
             "waiting": waiting,
-            "conflicts": self.sync_conflicts().iter().filter_map(to_json).collect::<Vec<_>>(),
+            "conflicts": self.sync_conflicts().iter().filter_map(|record| {
+                let mut shown = to_json(record)?;
+                shown["answer_key"] = answer_key(&record.key, record.local.as_ref(), record.remote.as_ref()).into();
+                Some(shown)
+            }).collect::<Vec<_>>(),
             "restored": link.map(|link| link.recorded().restored),
             "last_error": self.sync.last_error,
             "last_export": self.sync.last_export,

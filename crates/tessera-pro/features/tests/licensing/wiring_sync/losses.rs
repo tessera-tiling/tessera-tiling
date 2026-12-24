@@ -36,7 +36,7 @@ pub(super) fn resolve(machine: &mut Machine, key: &str, take_remote: bool) {
         .handle(Input::Preferences(contributed_change(
             SECTION,
             &SyncChange::Resolve {
-                key: key.to_owned(),
+                key: machine.answer_key(key),
                 take_remote,
             },
             false,
@@ -413,7 +413,7 @@ fn a_change_does_not_replace_a_file_that_cannot_be_read(
     assert_eq!(laptop.conflicts()[0]["key"], name);
     for take_remote in [true, false] {
         let answer = SyncChange::Resolve {
-            key: name.to_owned(),
+            key: laptop.answer_key(name),
             take_remote,
         };
         let refused = laptop
@@ -564,7 +564,7 @@ fn an_answer_is_refused_once_when_an_editor_changed_the_setting() {
     )
     .unwrap();
     let answer = SyncChange::Resolve {
-        key: "hud-duration-ms".to_owned(),
+        key: laptop.answer_key("hud-duration-ms"),
         take_remote: true,
     };
     let change = contributed_change(SECTION, &answer, false);
@@ -802,12 +802,13 @@ fn an_answer_does_not_replace_a_script_saved_after_the_list(#[case] later: Optio
     laptop.write(name, "export default 'first';");
     rounds(&mut [&mut desk, &mut laptop]);
     assert_eq!(laptop.conflicts()[0]["local"], "export default 'first';");
+    let key = laptop.answer_key(name);
     match later {
         Some(text) => laptop.write(name, text),
         None => std::fs::remove_file(laptop.file(name)).unwrap(),
     }
     let answer = SyncChange::Resolve {
-        key: name.to_owned(),
+        key,
         take_remote: true,
     };
     let change = contributed_change(SECTION, &answer, false);
@@ -1011,7 +1012,7 @@ fn sync_conflict_value_is_checked_before_use(#[case] remote: serde_json::Value) 
     assert_eq!(laptop.conflicts()[0]["local"], mine);
 
     let answer = SyncChange::Resolve {
-        key: name.to_owned(),
+        key: laptop.answer_key(name),
         take_remote: true,
     };
     let change = contributed_change(SECTION, &answer, false);
@@ -1034,7 +1035,7 @@ fn status_key(machine: &mut Machine, key: &str) -> String {
     let status = crate::control_sync::ask(&mut machine.app, Request::Local(LocalRequest::ReadSync));
     let conflict = &status["sync"]["conflicts"][0];
     assert_eq!(conflict["key"], key);
-    conflict["answer_key"].as_str().unwrap_or(key).to_owned()
+    conflict["answer_key"].as_str().unwrap().to_owned()
 }
 
 fn answer_from_status(machine: &mut Machine, key: String) -> serde_json::Value {

@@ -21,10 +21,6 @@ impl App {
                 }
             }
         }
-        *self.sync.listed.borrow_mut() = records
-            .iter()
-            .map(|record| (record.key.clone(), record.local.clone()))
-            .collect();
         records
     }
 

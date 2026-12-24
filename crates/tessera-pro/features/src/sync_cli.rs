@@ -201,7 +201,12 @@ impl SyncCli<'_> {
             let pairs = [
                 (
                     "key",
-                    shown_name(conflict["key"].as_str().unwrap_or_default()),
+                    shown_name(
+                        conflict["answer_key"]
+                            .as_str()
+                            .or_else(|| conflict["key"].as_str())
+                            .unwrap_or_default(),
+                    ),
                 ),
                 ("local", self.value(&conflict["local"])),
                 (

@@ -36,17 +36,20 @@ pub struct SyncPageState {
     parent: NodeId,
     snapshot: Rc<dyn Fn() -> PreferencesModel>,
     tree: Tree,
+    shown: super::sync_pane::SyncPaneModel,
 }
 
 impl SyncPageState {
     /// The page under `parent`, reading the session through `snapshot`.
     #[must_use]
     pub fn new(parent: NodeId, snapshot: Rc<dyn Fn() -> PreferencesModel>) -> Self {
-        let tree = Self::build(&parent, &snapshot());
+        let model = snapshot();
+        let tree = Self::build(&parent, &model);
         Self {
             parent,
             snapshot,
             tree,
+            shown: sync::state(&model),
         }
     }
 
@@ -77,20 +80,20 @@ impl SyncPageState {
             return Some(Vec::new());
         }
         let page = self.page_id();
-        let model = sync::state(&(self.snapshot)());
+
         let change = match input {
             Edit::Press if *node == sync::disable_id(&page) => SyncChange::Disable,
             Edit::Press if *node == sync::choose_id(&page) => {
                 return Some(vec![SyncEffect::ChooseFolder {
                     action: node.clone(),
-                    initial: model.folder.map(PathBuf::from),
+                    initial: self.shown.folder.as_ref().map(PathBuf::from),
                 }]);
             }
             Edit::Press if *node == sync::now_id(&page) || *node == sync::retry_id(&page) => {
                 SyncChange::Now
             }
             Edit::Press if *node == sync::close_restored_id(&page) => SyncChange::CloseRestored,
-            Edit::Press => match sync::conflict_of(&page, &model, node) {
+            Edit::Press => match sync::conflict_of(&page, &self.shown, node) {
                 Some((key, take_remote)) => SyncChange::Resolve { key, take_remote },
                 None => return None,
             },
@@ -101,7 +104,9 @@ impl SyncPageState {
 
     /// Read the confirmed folder and status from the current session.
     pub fn session_changed(&mut self) -> Vec<SyncEffect> {
-        self.tree = Self::build(&self.parent, &(self.snapshot)());
+        let model = (self.snapshot)();
+        self.tree = Self::build(&self.parent, &model);
+        self.shown = sync::state(&model);
         vec![SyncEffect::Realize]
     }
 }
