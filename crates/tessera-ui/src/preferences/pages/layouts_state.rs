@@ -35,7 +35,7 @@ use crate::preferences::{
     ChangeFailure, CycleAsk, CycleEdit, CycleState, LAYOUT_ENTRIES, PreferencesChange,
     PreferencesModel, layout_message,
 };
-use crate::toolkit::component::{Look, NodeState, TextArg, TextRef, Tree};
+use crate::toolkit::component::{TextArg, TextRef, Tree};
 use crate::toolkit::id::NodeId;
 use crate::toolkit::input::{CopyRequest, control_change};
 use crate::toolkit::profile::Profile;
@@ -375,16 +375,9 @@ impl<P: Profile> LayoutsPageState<P> {
         let Some(target) = self.tree.get(node) else {
             return Vec::new();
         };
-        // The slider of a size stops at its steps. A knob that did not move changes nothing.
-        let input = match (&target.state, input) {
-            (NodeState::Number(number), Edit::Number(value)) if target.look == Look::KnobLine => {
-                let step = number.step_toward(value);
-                if value == number.knob_value() || step == number.value {
-                    return vec![PageEffect::RefreshControl(node.clone())];
-                }
-                Edit::Number(step)
-            }
-            (_, input) => input,
+        // A knob that did not move changes nothing.
+        let Some(input) = input.on_the_steps_of(target) else {
+            return vec![PageEffect::RefreshControl(node.clone())];
         };
         match control_change(
             target,
