@@ -121,7 +121,7 @@ crate::support::qt_tests! {
             let root = shim::top_window("guide").unwrap();
             let high = mode == "contrast";
             assert!(root.set_text("guide", "moreContrast", &high.to_string()));
-            let mut panel = fixture();
+            let mut panel = fixture(mode);
             let paint = |guide: &mut dyn tessera_ui::panel::PanelSurface, panel: &Panel| {
                 guide.show(panel);
                 support::settle();

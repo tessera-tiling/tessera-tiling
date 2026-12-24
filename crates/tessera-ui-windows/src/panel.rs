@@ -7,7 +7,8 @@ use std::sync::{
 };
 use std::time::Duration;
 use tessera_core::geometry::Rect;
-use tessera_ui::panel::{Contrast, Panel, PanelEvent, PanelSurface, Scene};
+use tessera_ui::panel::{Contrast, Panel, PanelEvent, PanelSurface, Picture, Scene};
+use tessera_ui_platform_windows::render::{SvgPainter, document};
 use tessera_ui_tables::windows::ContrastTheme;
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::{
@@ -18,11 +19,14 @@ use windows::Win32::UI::{
     WindowsAndMessaging::{GetForegroundWindow, SetForegroundWindow},
 };
 use windows_reactor::{
-    Border, Button, Canvas, Color, Component, ComponentContext, ComponentTimer, ElementRef,
-    FontWeight, HorizontalAlignment, KeyEventInfo, RoutedCallback, ScreenPoint,
-    ScrollBarVisibility, ScrollViewer, TextAlignment, TextBlock, TextWrapping, Thickness,
-    VerticalAlignment, View, ViewContext, WindowVisuals,
+    Border, Button, ButtonStyle, Canvas, Color, Component, ComponentContext, ComponentTimer,
+    ElementRef, EncodedImage, FontWeight, HorizontalAlignment, Image, KeyEventInfo, RoutedCallback,
+    ScreenPoint, ScrollBarVisibility, ScrollViewer, Stretch, TextAlignment, TextBlock,
+    TextWrapping, Thickness, VerticalAlignment, View, ViewContext, WindowVisuals,
 };
+
+use crate::peers::tree::badged;
+use crate::preferences::svg::plan_badge;
 
 #[cfg(test)]
 mod observation;
@@ -181,6 +185,18 @@ fn contrast(theme: ContrastTheme) -> Contrast {
         accent: Some((rgb(theme.highlight), rgb(theme.highlight_text))),
     }
 }
+/// The picture of a layout as an image of `width` by `height`.
+fn drawing(picture: &Picture, width: f64, height: f64) -> View {
+    let mut painter = SvgPainter::default();
+    picture.paint(&mut painter);
+    let svg = document(width, height, painter.body());
+    let image = Image::new()
+        .source_svg(EncodedImage::new(svg.into_bytes()))
+        .width(width)
+        .height(height)
+        .stretch(Stretch::Uniform);
+    badged(image, plan_badge(&picture.plan, &picture.palette))
+}
 fn color([r, g, b]: [u8; 3]) -> Color {
     Color::argb(255, r, g, b)
 }
@@ -278,7 +294,7 @@ impl Component for Window {
             let cap = c.fill.is_some() && !c.text.is_empty();
             let mut text = TextBlock::new()
                 .text(c.text.clone())
-                .text_wrapping(if cap || c.edit {
+                .text_wrapping(if c.centers() {
                     TextWrapping::NoWrap
                 } else {
                     TextWrapping::Wrap
@@ -289,12 +305,26 @@ impl Component for Window {
             if cap || c.name == input.title || input.card_names.contains(&c.name) {
                 text = text.font_weight(FontWeight::SEMI_BOLD);
             }
-            if cap || c.edit {
+            if c.centers() {
                 text = text.text_alignment(TextAlignment::Center);
             }
-            let tile = if c.edit {
+            let tile = if c.icon {
+                // Twice the side, so that the picture stays sharp at 200 %.
+                let picture = tessera_ui_platform_windows::app_icon::frame_for(2 * c.width as u32);
+                let image = Image::new()
+                    .width(c.width.into())
+                    .height(c.height.into())
+                    .stretch(Stretch::Uniform);
+                tile.content(match picture {
+                    Some(frame) => image.source_data(EncodedImage::from_static(frame)),
+                    None => image,
+                })
+            } else if let Some(picture) = &c.picture {
+                tile.content(drawing(picture, c.width.into(), c.height.into()))
+            } else if c.edit {
                 tile.content(
                     Button::new()
+                        .style(ButtonStyle::TextLink)
                         .horizontal_alignment(HorizontalAlignment::Stretch)
                         .vertical_alignment(VerticalAlignment::Stretch)
                         .horizontal_content_alignment(HorizontalAlignment::Center)
@@ -415,7 +445,7 @@ mod tests {
                 ComponentHost, ObjectType, PropertyId, PropertyValue, RecordingAdapter, RelationId,
             },
         };
-        let panel = tessera_ui_test_support::conformance::guide::fixture();
+        let panel = tessera_ui_test_support::conformance::guide::fixture("dark");
         let scene = panel.scene(&[]);
         let names = panel.bands.iter().map(|b| b.cards.len()).sum::<usize>();
         let caps = scene
@@ -424,6 +454,9 @@ mod tests {
             .filter(|c| c.fill.is_some() && !c.text.is_empty() && !c.edit)
             .count();
         assert!(caps > 0);
+        let badged =
+            |c: &&tessera_ui::panel::Cell| c.plan().is_some_and(|plan| plan.badge.is_some());
+        let badges = scene.cells.iter().filter(badged).count();
         let input = Input {
             scene,
             card_names: card_names(&panel),
@@ -471,6 +504,6 @@ mod tests {
                     && aligned(id, PropertyId::TextAlignment, "Center")
             })
             .count();
-        assert_eq!(centered, caps + 1);
+        assert_eq!(centered, caps + badges + 1);
     }
 }

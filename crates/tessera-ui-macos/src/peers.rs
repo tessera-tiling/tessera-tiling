@@ -64,6 +64,7 @@ pub(crate) use helpers::{dynamic_spec_color, give_way, system_color};
 pub use native::PeerRecord;
 pub use peer::AppKitPeer;
 /// The icon the factory draws for the application's own mark.
+pub(crate) use picture::tessera_icon;
 pub use picture::tessera_icon_for_native_test;
 /// The focus primitive on the answer path, for tests.
 pub use query::focus_in_for_test;

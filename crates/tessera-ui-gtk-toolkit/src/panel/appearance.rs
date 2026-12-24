@@ -103,7 +103,7 @@ fn the_guide_distinguishes_actions_and_aligns_their_labels() {
     );
     let change = &widgets[index(&panel.change)];
     assert_eq!(change.accessible_role(), gtk::AccessibleRole::Link);
-    assert_eq!(ink(change), panel.accent);
+    assert_eq!(ink(change), scene.cells[index(&panel.change)].ink);
     assert_eq!(scene.cells[index(&panel.change)].fill, None);
     change.downcast_ref::<gtk::Button>().unwrap().emit_clicked();
     assert!(matches!(guide.event(), Some(PanelEvent::Change)));

@@ -31,13 +31,24 @@ fn label(element: Element) -> Option<Element> {
 fn cell(tile: Element) -> Option<Value> {
     let child = tile.children().into_iter().next()?;
     let edit = child.is_button();
-    let text = label(child)?;
     let (x, y) = tile.position();
     let (width, height) = tile.size();
-    Some(json!({"text":text.text(),"name":tile.name(),"edit":edit,
+    // A picture with a badge is the first child of the grid that holds both.
+    if child.is_picture() || child.children().iter().any(Element::is_picture) {
+        return Some(
+            json!({"text":"","name":tile.name(),"edit":false,"drawing":true,
+            "x":x as i32,"y":y as i32,"width":width as i32,"height":height as i32,
+            "radius":tile.radius() as i32,"fill":tile.fill(),
+            "line":tile.outline().map(|(n,c)|(n as i32,c))}),
+        );
+    }
+    let text = label(child)?;
+    Some(
+        json!({"drawing":false,"text":text.text(),"name":tile.name(),"edit":edit,
         "x":x as i32,"y":y as i32,"width":width as i32,"height":height as i32,
         "radius":tile.radius() as i32,"size":text.font_size() as i32,"ink":text.ink(),
-        "fill":tile.fill(),"line":tile.outline().map(|(n,c)|(n as i32,c))}))
+        "fill":tile.fill(),"line":tile.outline().map(|(n,c)|(n as i32,c))}),
+    )
 }
 
 pub(super) fn on_tick() {
@@ -129,7 +140,7 @@ fn shortcuts_panel_reads_winui_elements() {
     } else {
         "light"
     };
-    let mut panel = fixture();
+    let mut panel = fixture(mode);
     let mut guide = Guide::new();
     guide.show(&panel);
     let idle = observe();
@@ -197,7 +208,7 @@ fn shortcuts_panel_reads_winui_elements() {
 #[test]
 #[ignore = "requires an isolated Windows VM desktop"]
 fn each_opening_takes_the_keyboard_once() {
-    let mut panel = fixture();
+    let mut panel = fixture("dark");
     for opening in 1..=2 {
         let mut guide = Guide::new();
         guide.show(&panel);
