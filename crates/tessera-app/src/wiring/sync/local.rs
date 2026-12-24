@@ -137,7 +137,10 @@ impl App {
         }
         match text {
             Some(text) => finish_write(stage_write(&file, text.as_bytes())?, &file, expected)?,
-            None => remove_in(&dir, name, names)?,
+            None => {
+                unchanged(&file, expected)?;
+                remove_in(&dir, name, names)?;
+            }
         }
         Ok(None)
     }
@@ -543,21 +546,23 @@ fn finish_write(
     file: &Path,
     expected: Option<&str>,
 ) -> Result<(), SyncError> {
-    let check = || {
-        let unchanged = match expected {
-            Some(text) => read_text(file, FILE_CAP).is_ok_and(|now| now == text),
-            None => !is_there(file),
-        };
-        if unchanged {
-            Ok(())
-        } else {
-            Err(ConfigError::ChangedDuringSave {
-                path: file.to_owned(),
-            }
-            .into())
-        }
-    };
+    let check = || unchanged(file, expected);
     tessera_config::replace_checked(temp, file, &check, |error| file_error(file)(error))
+}
+
+/// Refuses when `file` no longer holds the `expected` text, or is there and none was expected.
+fn unchanged(file: &Path, expected: Option<&str>) -> Result<(), SyncError> {
+    let same = match expected {
+        Some(text) => read_text(file, FILE_CAP).is_ok_and(|now| now == text),
+        None => !is_there(file),
+    };
+    if same {
+        return Ok(());
+    }
+    Err(ConfigError::ChangedDuringSave {
+        path: file.to_owned(),
+    }
+    .into())
 }
 
 #[cfg(test)]
@@ -582,7 +587,10 @@ mod tests {
             matches!(result, Err(SyncError::Config(ConfigError::ChangedDuringSave { ref path })) if path == &file),
             "{result:?}"
         );
-        assert_eq!(std::fs::read(file).unwrap(), b"edited");
+        assert_eq!(std::fs::read(&file).unwrap(), b"edited");
+        assert!(unchanged(&file, Some(&listed)).is_err());
+        assert!(unchanged(&file, None).is_err());
+        assert!(unchanged(&file, Some("edited")).is_ok());
     }
 
     #[test]
