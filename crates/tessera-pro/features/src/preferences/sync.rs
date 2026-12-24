@@ -48,7 +48,10 @@ const ANCHORS: &[SearchAnchor] = &[
     SearchAnchor::control("sync.folder", crate::i18n::ids::UI_SYNC_FOLDER, &[]).when_offered(),
     SearchAnchor::control("sync.now", crate::i18n::ids::UI_SYNC_NOW, &[])
         .when_offered()
-        .shown_when(|model| state(model).folder.is_some()),
+        .shown_when(|model| {
+            let sync = state(model);
+            sync.enabled && sync.folder.is_some()
+        }),
     // The conflicts list is drawn only while there is a conflict.
     SearchAnchor::control("sync.conflicts", crate::i18n::ids::UI_SYNC_CONFLICTS, &[])
         .when_offered()
@@ -202,7 +205,7 @@ fn folder(page: &NodeId, sync: &SyncPaneModel) -> TreeNode {
         .with_children(std::iter::once(choose).chain(disable));
     let controls = TreeNode::new(row.child("controls"), NodeKind::Group).with_child(buttons);
     let mut copy = vec![path];
-    if sync.unreachable {
+    if sync.enabled && sync.unreachable {
         copy.push(note(
             row.child("copy").child("missing"),
             TextRef::new(pro_ids::UI_SYNC_OUT_OF_REACH),
@@ -450,7 +453,7 @@ fn conflicts(page: &NodeId, sync: &SyncPaneModel, model: &PreferencesModel) -> O
 pub fn page(content: &NodeId, model: &PreferencesModel) -> TreeNode {
     let id = page_id(content);
     let sync = &state(model);
-    let missing = sync.unreachable.then(|| {
+    let missing = (sync.enabled && sync.unreachable).then(|| {
         banner(
             &id,
             "missing",
@@ -494,7 +497,7 @@ pub fn page(content: &NodeId, model: &PreferencesModel) -> TreeNode {
         )
         .with_children(conflicts(&id, sync, model))
         .with_child(folder(&id, sync))
-        .with_children(sync.folder.is_some().then(|| status(&id, sync)))
+        .with_children((sync.enabled && sync.folder.is_some()).then(|| status(&id, sync)))
         .with_child(lists::lists(&id, model))
         .with_child(privacy);
     let mut page = shell::headed(page, SECTION, model, None);

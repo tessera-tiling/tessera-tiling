@@ -622,7 +622,7 @@ fn turning_off_keeps_the_folder_choice_without_promising_delivery() {
         for absent in [
             "Up to date",
             "What you change goes to the folder when it returns",
-            "Try again",
+            "Look again",
         ] {
             assert!(!text.contains(absent), "{text}");
         }
