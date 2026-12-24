@@ -345,17 +345,30 @@ fn the_open_bases_fold_hint_is_a_lone_part_that_wraps_in_the_page_width() {
 fn a_flow_in_a_column_has_the_room_of_the_column() {
     let drawn = DrawnValues::for_design(Design::Windows);
     let sidebar = Win32Translation.metric(Measure::SidebarWidth);
-    let page = paint::page_room(sidebar + 2 * drawn.page_padding + 796, false, &drawn);
+    let page = paint::page_room(
+        sidebar + 2 * drawn.page_padding + 796,
+        Some(sidebar),
+        &drawn,
+    );
     assert_eq!(page, 796);
+    let wider = paint::page_room(
+        sidebar + 2 * drawn.page_padding + 796,
+        Some(sidebar + 92),
+        &drawn,
+    );
+    assert_eq!(
+        wider, 704,
+        "a sidebar with longer names takes its room from the page"
+    );
     let column = paint::star_room(page, 14, &[None, None]);
     assert_eq!(column, 391);
     assert_eq!(paint::star_room(column, 8, &[Some(64), None]), 319);
     assert_eq!(paint::star_room(60, 8, &[Some(64), None]), 0);
 
-    let narrow = paint::page_room(2 * drawn.page_padding_compact + 400, true, &drawn);
+    let narrow = paint::page_room(2 * drawn.page_padding_compact + 400, None, &drawn);
     assert_eq!(narrow, 400, "the narrow page has no sidebar");
     assert_eq!(
-        paint::page_room(4000, false, &drawn),
+        paint::page_room(4000, Some(sidebar), &drawn),
         Win32Translation.metric(Measure::PageColumnMaxWidth)
     );
 }

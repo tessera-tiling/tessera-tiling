@@ -64,6 +64,7 @@ impl PreferencesWindow {
         let mut page = self.app.page_tree();
         let floating = page.as_mut().map(take_toasts).unwrap_or_default();
         let sections = pages::navigation_entries(&localizer, &model);
+        let pane = (!compact).then(|| sidebar::width(&sections, &localizer, &tree));
         // The core puts the focus on a sidebar row (opening the window, or giving it back after a
         // question): the row of that node takes the keyboard focus once it is realized.
         let nav_focus = self.nav_item.borrow().clone().unwrap_or_default();
@@ -219,7 +220,7 @@ impl PreferencesWindow {
                     Message::ReclaimNav
                 }
             }))
-            .content(self.page(context, page.as_ref(), &localizer, compact));
+            .content(self.page(context, page.as_ref(), &localizer, pane));
 
         let mut children = Vec::new();
         // The bar names the application, as the prototype's does; the window keeps its own title
@@ -284,7 +285,7 @@ impl PreferencesWindow {
             ));
         } else {
             let navigation = NavigationView::new()
-                .open_pane_length(f64::from(sidebar::width(&sections, &localizer, &tree)))
+                .open_pane_length(f64::from(pane.unwrap_or_default()))
                 .pane_display_mode(NavigationViewPaneDisplayMode::Left)
                 .is_settings_visible(false)
                 .is_pane_toggle_button_visible(false)
@@ -471,14 +472,15 @@ impl PreferencesWindow {
         context: &mut ViewContext<Self>,
         tree: Option<&TreeNode>,
         localizer: &Localizer,
-        compact: bool,
+        pane: Option<u32>,
     ) -> View {
+        let compact = pane.is_none();
         let Some(tree) = tree else {
             return StackPanel::new().into();
         };
         let drawn = DrawnValues::for_design(Design::Windows);
         let foot = f64::from(page_foot(tree));
-        let room = crate::preferences::paint::page_room(self.width, compact, &drawn);
+        let room = crate::preferences::paint::page_room(self.width, pane, &drawn);
         let host = self.app.host();
         let focus_button = if let Some(target) = host.focused()
             && contains_node(tree, target)
