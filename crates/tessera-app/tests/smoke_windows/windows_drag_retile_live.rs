@@ -199,7 +199,7 @@ try {
         # RESIZE_SCENARIO
         return
     }
-    $from = @([int](($cellA[0]+$cellA[2])/2),$cellA[1]+15)
+    $from = @([int](($cellA[0]+$cellA[2])/2),($cellA[1]+15))
     $empty = @([int](($cellA[0]*3+$cellA[2])/4),[int](($cellA[1]+$cellA[3])/2))
     $clock = Drag $a $from $empty $cellA
     $deadline = [DateTime]::UtcNow.AddSeconds(5)
