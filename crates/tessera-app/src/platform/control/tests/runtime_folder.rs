@@ -7,6 +7,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::net::UnixListener;
 use std::path::Path;
 
+use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use tessera_app_test_support::harness::capture_logs;
 use tessera_app_test_support::test_env::{is_rerun, rerun_with_env};
 use tessera_control::{LocalRequest, ReadRequest, Request};
@@ -156,12 +157,14 @@ fn every_command_reaches_the_program_through_the_folder_of_the_system() {
         crate::wiring::StartupEnv::hermetic(),
     )
     .expect("the configuration loads");
-    let (waker, _wakes) = crate::platform::wake_channel().expect("a wake channel");
-    let port = ControlPort::start(Ok(waker));
+    let (waker, wakes) = crate::platform::wake_channel().expect("a wake channel");
+    let woken = wakes.reader().unwrap().expect("the end to wait on");
+    let port = ControlPort::start(Ok(waker.clone()));
     assert!(port.thread.is_some(), "the port did not start");
 
-    let commands = std::thread::spawn(|| {
-        [
+    let (replies, answered) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let all = [
             LocalRequest::Reload,
             LocalRequest::RunAction("cycle-layout".to_owned()),
             LocalRequest::ReadLayoutSuggestions,
@@ -174,15 +177,27 @@ fn every_command_reaches_the_program_through_the_folder_of_the_system() {
         .into_iter()
         .chain([Request::Read(ReadRequest::ReadReconciliation)])
         .map(|request| (format!("{request:?}"), send_control_request(request)))
-        .collect::<Vec<_>>()
+        .collect::<Vec<_>>();
+        let _ = replies.send(all);
+        waker.wake();
     });
     let (session, pending) = (RefCell::new(session), RefCell::new(PendingOps::default()));
-    while !commands.is_finished() {
+    let limit = Timespec {
+        tv_sec: 10,
+        tv_nsec: 0,
+    };
+    let all = loop {
         port.run_jobs(&session, &pending);
-        std::thread::sleep(std::time::Duration::from_millis(1));
-    }
+        if let Ok(all) = answered.try_recv() {
+            break all;
+        }
+        let mut ends = [PollFd::new(&woken, PollFlags::IN)];
+        let ready = rustix::io::retry_on_intr(|| poll(&mut ends, Some(&limit))).unwrap();
+        assert_eq!(ready, 1, "nothing woke the program");
+        assert!(wakes.drain(), "the wake channel broke");
+    };
 
-    for (request, reply) in commands.join().expect("the commands") {
+    for (request, reply) in all {
         let reply = reply.unwrap_or_else(|error| panic!("{request}: {error:?}"));
         // Without the paid part these are refused, by the program and in its words.
         let core = ["Reload)", "RunAction", "ReadLayoutSuggestions"];
