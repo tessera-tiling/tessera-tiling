@@ -195,8 +195,8 @@ impl KwinScript {
 }
 
 /// Deletes the two files Tessera wrote, and each directory of the package when nothing else is in
-/// it; an absent one is already removed. A link in the place of the package goes, the files behind
-/// it stay.
+/// it; an absent one is already removed. A link in the place of the package or of a directory in it
+/// goes, the files behind it stay.
 pub(crate) fn remove_files(data_home: &Path) -> io::Result<()> {
     use io::ErrorKind::{DirectoryNotEmpty, NotFound};
     let dir = script_dir(data_home);
@@ -204,17 +204,18 @@ pub(crate) fn remove_files(data_home: &Path) -> io::Result<()> {
         return fs::remove_file(dir);
     }
     let main_js = installed_main_js(data_home);
-    for file in [&dir.join("metadata.json"), &main_js] {
+    // `ancestors` starts inside, so the last link is the outermost one.
+    let script = package_folders(&main_js, &dir)
+        .filter(|folder| folder.is_symlink())
+        .last()
+        .unwrap_or(&main_js);
+    for file in [dir.join("metadata.json").as_path(), script] {
         match fs::remove_file(file) {
             Err(error) if error.kind() != NotFound => return Err(error),
             _ => {}
         }
     }
-    for folder in main_js
-        .ancestors()
-        .skip(1)
-        .take_while(|folder| folder.starts_with(&dir))
-    {
+    for folder in package_folders(&main_js, &dir) {
         match fs::remove_dir(folder) {
             Err(error) if !matches!(error.kind(), NotFound | DirectoryNotEmpty) => {
                 return Err(error);
@@ -223,6 +224,14 @@ pub(crate) fn remove_files(data_home: &Path) -> io::Result<()> {
         }
     }
     Ok(())
+}
+
+/// The directories of the package `dir` that hold `main_js`, the innermost first.
+fn package_folders<'a>(main_js: &'a Path, dir: &Path) -> impl Iterator<Item = &'a Path> {
+    main_js
+        .ancestors()
+        .skip(1)
+        .take_while(move |folder| folder.starts_with(dir))
 }
 
 fn stage(path: &Path, source: &mut dyn Read) -> io::Result<NamedTempFile> {
