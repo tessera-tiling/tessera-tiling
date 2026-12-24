@@ -12,6 +12,7 @@ Rectangle {
     id: message
 
     // Which band of the window this is, in the order of the core.
+    required property real inset
     required property int place
     required property var rows
     required property bool panelOpen
@@ -25,6 +26,8 @@ Rectangle {
 
     objectName: message.name
     Layout.fillWidth: true
+    Layout.leftMargin: inset
+    Layout.rightMargin: inset
     Layout.minimumWidth: 0
     implicitHeight: content.implicitHeight + 2 * (message.metrics?.block ?? 0)
     visible: !message.panelOpen && message.band !== null
@@ -33,7 +36,22 @@ Rectangle {
     border.width: message.metrics?.width ?? 0
     border.color: Qt.alpha(message.tone, message.metrics?.outline ?? 0)
     Accessible.role: Accessible.AlertMessage
-    Accessible.name: message.text
+    Accessible.name: message.speech
+    readonly property string speech: message.band?.beforeDescription ? message.text.replace(/\n/g, " ") : message.text
+    property string announced: ""
+
+    function announceBand() {
+        if (!message.band?.beforeDescription) {
+            announced = "";
+        } else if (visible && speech && speech !== announced) {
+            announced = speech;
+            Accessible.announce(speech, Accessible.Assertive);
+        }
+    }
+
+    onSpeechChanged: Qt.callLater(announceBand)
+    onVisibleChanged: Qt.callLater(announceBand)
+    Component.onCompleted: Qt.callLater(announceBand)
 
     RowLayout {
         id: content
@@ -61,25 +79,23 @@ Rectangle {
                     required property int index
                     readonly property string nodeId: modelData[0]
 
-                    objectName: message.name + "-line-" + index
+                    readonly property bool command: modelData[3]
+                    objectName: message.name + (command ? "-code" : "-line-" + index)
                     text: modelData[1]
-                    color: modelData[2] ? Kirigami.Theme.textColor : Ui.mutedText
+                    color: command || modelData[2] ? Kirigami.Theme.textColor : Ui.mutedText
+                    font.family: command ? Translation.fontFixedWidth.family : Kirigami.Theme.defaultFont.family
                     font.weight: modelData[2] ? Font.DemiBold : Font.Normal
-                    wrapMode: Text.Wrap
+                    wrapMode: command ? Text.WrapAnywhere : Text.Wrap
+                    padding: command ? Translation.values.spacingTight : 0
+                    background: Rectangle {
+                        objectName: parent.command ? message.name + "-code-box" : ""
+                        visible: parent.command
+                        color: Ui.surfaceBackground
+                        radius: Translation.measureControlRadius
+                    }
                     Layout.fillWidth: true
                     Accessible.ignored: true
                 }
-            }
-
-            QQC2.Label {
-                objectName: message.name + "-code"
-                visible: text !== ""
-                text: message.band?.code ?? ""
-                textFormat: Text.PlainText
-                font: Translation.fontFixedWidth
-                wrapMode: Text.WrapAnywhere
-                Layout.fillWidth: true
-                Accessible.name: text
             }
 
             Flow {
@@ -90,6 +106,7 @@ Rectangle {
                     objectName: message.name + "-retry"
                     text: message.first?.label ?? ""
                     visible: text !== ""
+                    highlighted: message.first?.prominent ?? false
                     enabled: message.first?.enabled ?? false
                     onClicked: message.rows.pressBand(message.place, 0)
                 }
@@ -98,6 +115,7 @@ Rectangle {
                     objectName: message.name + "-second"
                     text: message.second?.label ?? ""
                     visible: message.second !== null
+                    highlighted: message.second?.prominent ?? false
                     enabled: message.second?.enabled ?? false
                     onClicked: message.rows.pressBand(message.place, 1)
                 }
