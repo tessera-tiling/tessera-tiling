@@ -190,6 +190,8 @@ pub struct ResolvedNode {
     /// What a reader speaks for a recorder: the command and its combination as one element;
     /// `None` for any other node.
     pub spoken_label: Option<String>,
+    /// The same message with explicit separators for readers of button descriptions.
+    pub(super) spoken_combination: Option<String>,
     /// Whether the row that holds a switch, a number, a pop-up, a colour button or a text field
     /// draws its caption, however its group is framed: the control draws none of its own. `false` for any
     /// other node.
@@ -208,6 +210,60 @@ pub enum Ground {
     /// A surface the library tints (a verdict box, a pill): the text paints no ground of its
     /// own, so the tint shows through.
     Tinted,
+}
+
+/// Text exposed to an accessibility bridge for one control.
+pub struct ReaderText {
+    /// The control's accessible name or caption.
+    pub name: String,
+    /// A binding carried separately by the button, when supported.
+    pub value: Option<String>,
+    /// Help and any binding the reader needs to hear in the description.
+    pub description: Option<String>,
+}
+
+impl ResolvedNode {
+    /// A session action speaks its subject with the binding. Other recorders
+    /// need the binding in the description only when the bridge drops the value.
+    #[must_use]
+    pub fn reader_text(&self, passes_button_value: bool) -> ReaderText {
+        let mut read = ReaderText {
+            name: self
+                .accessible_name
+                .as_ref()
+                .or(self.text.as_ref())
+                .cloned()
+                .unwrap_or_default(),
+            value: None,
+            description: self.description.clone(),
+        };
+        if self.recording || self.keycaps.is_empty() {
+            return read;
+        }
+        let keys = self.keycaps.join(crate::preferences::KEY_JOIN);
+        let line = if let Some(spoken) = &self.spoken_combination {
+            if let Some(caption) = &self.text {
+                read.name.clone_from(caption);
+            }
+            spoken
+        } else if passes_button_value {
+            read.value = Some(keys);
+            return read;
+        } else {
+            &keys
+        };
+        read.description = Some(match self.description.as_deref() {
+            Some(help) if help != keys => {
+                let notes = help
+                    .strip_prefix(keys.as_str())
+                    .and_then(|rest| rest.strip_prefix(' '))
+                    .unwrap_or(help);
+                format!("{notes} {line}")
+            }
+            _ => line.clone(),
+        });
+        read
+    }
 }
 
 impl ResolvedNode {
@@ -258,22 +314,19 @@ impl ResolvedNode {
         let off_text = recorder_text
             .filter(|_| keycaps.is_empty())
             .map(|_| node.shortcut_empty_text(localizer));
-        let spoken_label = node
-            .subject
-            .as_ref()
-            .zip(recorder_text)
-            .map(|(subject, _)| {
+        let spoken = |combination: String| {
+            node.subject.as_ref().map(|subject| {
                 localizer.text_with_pairs(
                     "ui-shortcut-row-spoken",
                     &[
                         ("action", subject.resolve(localizer)),
-                        (
-                            "combination",
-                            off_text.clone().unwrap_or_else(|| keycaps.concat()),
-                        ),
+                        ("combination", combination),
                     ],
                 )
-            });
+            })
+        };
+        let spoken_label = recorder_text
+            .and_then(|_| spoken(off_text.clone().unwrap_or_else(|| keycaps.concat())));
         // A fact that carries a value (a line, or a tag) draws the value; its own text then
         // names it. A note whose state is a raw text (a message the system gave) draws that
         // text and is named by it.
@@ -290,6 +343,12 @@ impl ResolvedNode {
             .map(|name| name.resolve(localizer))
             .or_else(|| value.as_ref().and(text.clone()))
             .or_else(|| value.clone().filter(|_| node.kind == NodeKind::Note));
+        let spoken_combination =
+            if !keycaps.is_empty() && (node.shortcut_action || text == accessible_name) {
+                spoken(keycaps.join(crate::preferences::KEY_JOIN))
+            } else {
+                None
+            };
         ResolvedNode {
             id: node.id.clone(),
             parent,
@@ -399,6 +458,7 @@ impl ResolvedNode {
             shortcut_prompt: (node.kind == NodeKind::ShortcutRecorder)
                 .then(|| node.shortcut_prompt(localizer)),
             spoken_label,
+            spoken_combination,
             row_captions: false,
             ground: Ground::Plain,
         }
