@@ -445,43 +445,72 @@ fn a_title_rule_opens_in_the_editor_and_saving_replaces_it() {
     });
 }
 
+fn window_picker(
+    style: &str,
+    look: Rc<dyn GtkLook>,
+    id: &str,
+) -> (OpenPreferences, gtk4::Button, gtk4::Widget, gtk4::DropDown) {
+    use tessera_ui::preferences::{OpenWindowRow, OpenWindows};
+
+    let open = OpenPreferences::builder(look)
+        .id(id)
+        .open_windows(OpenWindows::Listed(vec![OpenWindowRow {
+            identity: tessera_core::model::ApplicationIdentity::from_wm_class("Firefox"),
+            app_name: None,
+            size: None,
+            app: "Firefox".into(),
+            instance: "firefox".into(),
+            title: Some("Docs".into()),
+            placement: None,
+            workspace: None,
+        }]))
+        .open();
+    let _page = support::show_section(&open.window, SectionId::Rules, style);
+    let (new, form) = open_editor(&open.window);
+    let picker = support::find_widget(&form, &|w| {
+        w.is::<gtk4::DropDown>() && w.has_css_class("tessera-choice-unset") && w.is_sensitive()
+    })
+    .and_downcast::<gtk4::DropDown>()
+    .expect("open-window picker");
+    assert_eq!(picker.model().unwrap().n_items(), 2);
+    assert_eq!(picker.selected(), 0);
+    assert_eq!(application_field(&form).text(), "");
+    (open, new, form, picker)
+}
+
+#[test]
+#[ignore = "requires a GTK display"]
+fn saving_immediately_uses_the_selected_window() {
+    crate::support::synced(|| {
+        for (style, look) in looks() {
+            let (open, _new, form, picker) =
+                window_picker(style, look, &format!("rules.{style}.immediate"));
+            type_into(&application_field(&form), "Other");
+            let save = button_of(&form, &en("ui-rule-editor-save"));
+            assert!(save.is_sensitive());
+            picker.set_selected(1);
+            save.emit_clicked();
+            settle();
+            assert!(
+                matches!(open.changes.borrow().as_slice(),
+                    [PreferencesChange::AddRule { app, .. }] if app == "Firefox"),
+                "{style}: {:?}",
+                open.changes.borrow()
+            );
+        }
+    });
+}
+
 #[test]
 #[ignore = "requires a GTK display"]
 fn a_window_choice_belongs_to_the_form_that_sent_it() {
-    use tessera_ui::preferences::{OpenWindowRow, OpenWindows};
-
     crate::support::synced(|| {
         let styles = looks();
         assert!(styles.iter().any(|(style, _)| *style == "adwaita"));
         for (style, look) in styles {
             for cancel in [false, true] {
-                let open = OpenPreferences::builder(look.clone())
-                    .id(&format!("rules.{style}.probe{cancel}"))
-                    .open_windows(OpenWindows::Listed(vec![OpenWindowRow {
-                        identity: tessera_core::model::ApplicationIdentity::from_wm_class(
-                            "Firefox",
-                        ),
-                        app_name: None,
-                        size: None,
-                        app: "Firefox".into(),
-                        instance: "firefox".into(),
-                        title: Some("Docs".into()),
-                        placement: None,
-                        workspace: None,
-                    }]))
-                    .open();
-                let _page = support::show_section(&open.window, SectionId::Rules, style);
-                let (new, form) = open_editor(&open.window);
-                let picker = support::find_widget(&form, &|w| {
-                    w.is::<gtk4::DropDown>()
-                        && w.has_css_class("tessera-choice-unset")
-                        && w.is_sensitive()
-                })
-                .and_downcast::<gtk4::DropDown>()
-                .expect("open-window picker");
-                assert_eq!(picker.model().unwrap().n_items(), 2);
-                assert_eq!(picker.selected(), 0);
-                assert_eq!(application_field(&form).text(), "");
+                let (open, new, form, picker) =
+                    window_picker(style, look.clone(), &format!("rules.{style}.probe{cancel}"));
                 let close = button_of(&form, &en("ui-rule-editor-cancel"));
                 picker.set_selected(1);
                 if cancel {
