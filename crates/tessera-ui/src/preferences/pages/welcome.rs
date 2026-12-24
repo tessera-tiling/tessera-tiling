@@ -72,6 +72,12 @@ fn build(model: &PreferencesModel) -> Option<TreeNode> {
         row.accessible_name = Some(text);
         Some(row)
     });
+    let shortcuts = TreeNode::new(keys.clone(), Kind::Group).with_children(rows);
+    let heading = if shortcuts.children.len() == 5 {
+        UI_WELCOME_FIVE
+    } else {
+        UI_SECTION_SHORTCUTS
+    };
     let all = key(model, command::SHOW_SHORTCUTS);
     let mut body = TreeNode::new(root.clone(), Kind::SecondarySurface)
         .with_text(TextRef::new(UI_WELCOME_TITLE))
@@ -82,11 +88,7 @@ fn build(model: &PreferencesModel) -> Option<TreeNode> {
         })
         .with_child(local("intro").with_text(TextRef::new(UI_WELCOME_INTRO)))
         .with_child(pictures)
-        .with_child(
-            TreeNode::new(keys.clone(), Kind::Group)
-                .with_text(TextRef::new(UI_WELCOME_FIVE))
-                .with_children(rows),
-        );
+        .with_child(shortcuts.with_text(TextRef::new(heading)));
     if !all.is_empty() {
         body = body.with_child(local("all").with_text(TextRef::verbatim(format!(
             "{}   {all}",

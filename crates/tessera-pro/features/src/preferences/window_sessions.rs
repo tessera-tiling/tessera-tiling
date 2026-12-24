@@ -238,7 +238,7 @@ fn save(
     let save = TreeNode::new(save_id(page), NodeKind::Button)
         .with_text(caption)
         .with_prominent()
-        .with_enabled(count > 0);
+        .with_enabled(count > 0 && !draft.name.trim().is_empty());
     let switch = TreeNode::new(launch_id(page), NodeKind::Switch)
         .with_accessible_name(TextRef::new(ids::UI_WINDOW_SESSIONS_LAUNCH_MISSING))
         .with_described_by([launch_copy.child("help")])
