@@ -576,8 +576,7 @@ Item {
             case "Button": return formButton;
             case "Group": return formGroup;
             case "ShortcutRecorder": return formRecorder;
-            case "Info":
-            case "Note": return formText;
+            case "Info": case "Note": return formText;
             default: return null;
             }
         }
