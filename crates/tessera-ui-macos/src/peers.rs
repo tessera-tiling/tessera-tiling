@@ -71,3 +71,9 @@ pub(crate) use query::{editable_field, focus_in, owner_area, visible_area};
 /// Starts the capture of the recorder inside a view, as the sheet does.
 pub use recorder::{begin_capture, is_capturing};
 pub(crate) use text::tag_ink;
+
+/// Whether `view` is a row a list holds edge to edge: one the reader picks, or the row that adds one.
+pub(crate) fn is_list_row(view: &objc2_app_kit::NSView) -> bool {
+    view.downcast_ref::<board::TurningStack>().is_some()
+        || view.downcast_ref::<add_row::AddRowButton>().is_some()
+}
