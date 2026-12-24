@@ -2708,6 +2708,18 @@ pub(crate) mod generated_declarations {
             self
         }
     }
+
+    // Tessera patch: a search field reports that the reader asks for a result, with Return or
+    // with a press on a suggestion. The text is the one of the field, or the marked suggestion.
+    impl AutoSuggestBox {
+        pub fn on_query_submitted(mut self, callback: impl IntoPayloadCallback<Rc<str>>) -> Self {
+            self.0 = self.0.event(
+                EventId::QuerySubmitted,
+                EventValue::String(callback.into_payload_callback()),
+            );
+            self
+        }
+    }
 }
 
 pub use generated_declarations::*;

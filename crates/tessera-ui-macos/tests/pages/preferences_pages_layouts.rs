@@ -355,7 +355,7 @@ mod native {
         let sheet = window
             .attachedSheet()
             .expect("the gallery is a sheet of the Preferences window");
-        sheet.setAlphaValue(0.0);
+        crate::common::make_invisible(&sheet);
         let title = localizer.text("ui-layouts-add-title");
         let sheet_content = sheet.contentView().expect("the gallery has content");
         assert!(

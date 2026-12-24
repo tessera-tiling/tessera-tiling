@@ -102,7 +102,7 @@ impl WinUiApp {
             pause_reason: model.pause_reason(),
             waiting_for_answer: model.welcome.is_some(),
             badges: section_badges(&model),
-            search: TrayShortcut::parse("<Control>k").map(|shortcut| ShellSearch {
+            search: search_shortcut(Design::Windows).map(|shortcut| ShellSearch {
                 query: &query,
                 index: &index,
                 shortcut,

@@ -31,6 +31,7 @@ Live Windows tests of WinUI, UI Automation, HUD and tray. `../smoke_winui.rs` bu
 | `winui_reload_live.rs` | A service reload keeps page, scroll and focus |
 | `winui_reorder_live.rs` | A real mouse drag saves the layout cycle order |
 | `winui_rules_no_areas.rs` | The Rules page on a system without areas |
+| `winui_search_keys.rs` | Ctrl+K and Return in the search field with real keys, wide and narrow, with a recorder and with a question |
 | `winui_smoke.rs` | The provider opens the window; close hides it |
 
 ## For AI Agents

@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The window chrome: the navigation shell and the frame of the shown page.
 
+use super::shell_chord::key_event;
 use super::*;
 use crate::platform::window::prepare_preferences_window;
+use tessera_ui::preferences::navigation::starts_search;
+use tessera_ui::toolkit::recorder::KeyCaptureTranslator as _;
+use tessera_ui_platform_windows::Win32KeyCaptureTranslator;
 use windows_reactor::{TextTrimming, TooltipExt};
 
 mod sidebar;
@@ -109,9 +113,9 @@ impl PreferencesWindow {
         // What the core asks the screen reader to say (a confirmed move) is a UI Automation
         // notification raised from the search field, shown in both forms; the focus stays put.
         let announcer = ElementRef::<AutoSuggestBox>::new();
-        if self.pending.leave_recorder.replace(false) {
+        if self.pending.focus_search.replace(false) {
             let search = announcer.clone();
-            context.use_effect("recorder-left", (), move || {
+            context.use_effect("focus-search", (), move || {
                 let _ = search.request_focus();
                 None
             });
@@ -456,6 +460,7 @@ impl PreferencesWindow {
             .as_ref()
             .and_then(recording_recorder)
             .is_some();
+        let asks = self.app.has_modal();
         let sender = context.sender();
         Border::new()
             .content(grid)
@@ -467,6 +472,11 @@ impl PreferencesWindow {
                     recording,
                 ) {
                     sender.send(Message::Undo)
+                } else if Win32KeyCaptureTranslator
+                    .translate(&key_event(&info, true))
+                    .is_some_and(|stroke| starts_search(Design::Windows, &stroke, recording, asks))
+                {
+                    sender.send(Message::FocusSearch)
                 } else {
                     false
                 }
@@ -555,22 +565,13 @@ impl PreferencesWindow {
             let id = id.clone();
             let capture = Rc::clone(&self.recording);
             let sender = context.sender();
-            let leave_recorder = Rc::clone(&self.pending);
+            let pending = Rc::clone(&self.pending);
             let shell_key = std::sync::Arc::clone(&shell_key);
             move |info: KeyEventInfo| {
                 if shell_key.swap(false, std::sync::atomic::Ordering::Relaxed) {
                     return true;
                 }
-                let event = Win32KeyEvent {
-                    virtual_key: info.key.0,
-                    mods: ChordMods {
-                        control: info.modifiers.contains(InputModifiers::CONTROL),
-                        alt: info.modifiers.contains(InputModifiers::ALT),
-                        shift: info.modifiers.contains(InputModifiers::SHIFT),
-                        super_key: info.modifiers.contains(InputModifiers::WINDOWS),
-                    },
-                    pressed,
-                };
+                let event = key_event(&info, pressed);
                 let transition = capture.borrow_mut().step(&id, &event);
                 let leave = matches!(
                     transition,
@@ -582,7 +583,7 @@ impl PreferencesWindow {
                     report_of(transition, &event),
                 )) && leave
                 {
-                    leave_recorder.leave_recorder.set(true);
+                    pending.focus_search.set(true);
                 }
                 keep
             }

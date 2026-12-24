@@ -68,7 +68,7 @@ mod native {
         let sheet = window
             .attachedSheet()
             .expect("the question is a sheet of the Preferences window");
-        sheet.setAlphaValue(0.0);
+        crate::common::make_invisible(&sheet);
         sheet
     }
 
@@ -281,7 +281,7 @@ mod native {
         unsafe { add.performClick(None) };
         spin_pooled();
         let sheet = window.attachedSheet().expect("the gallery is a sheet");
-        sheet.setAlphaValue(0.0);
+        crate::common::make_invisible(&sheet);
         let room = window.contentLayoutRect().size.height;
         assert!(
             sheet.frame().size.height <= room - 16.0 + 1.0,
@@ -310,7 +310,7 @@ mod native {
         unsafe { add.performClick(None) };
         spin_pooled();
         let sheet = window.attachedSheet().expect("the gallery is a sheet");
-        sheet.setAlphaValue(0.0);
+        crate::common::make_invisible(&sheet);
         let available = window
             .screen()
             .expect("the owner has a screen")
@@ -438,7 +438,7 @@ mod native {
         let sheet = window
             .attachedSheet()
             .expect("the rule editor is a sheet of the Preferences window");
-        sheet.setAlphaValue(0.0);
+        crate::common::make_invisible(&sheet);
         let content = sheet.contentView().expect("the editor has content");
         assert_eq!(
             content.frame().size.width,
