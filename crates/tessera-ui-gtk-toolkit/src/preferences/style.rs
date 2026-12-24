@@ -33,10 +33,6 @@ use tessera_ui_tables::gtk::chrome::{FOCUS_DARK, OUTLINE_WIDTH, RING_OUTLINE, TI
 use tessera_ui_tables::gtk::{DARK_CLASS, GnomeHig};
 pub use user_accent::install as install_user_accent;
 
-/// The share of the accent a soft tint keeps, in percent: the core's selection wash
-/// ([`tessera_ui::toolkit::names::Color::accent_wash_percent`]).
-const WASH: f64 = 0.15;
-
 /// The class every preferences window carries, so the rules that reach controls of the page
 /// (the focus ring, the switches) stay out of the other windows of the process.
 pub const WINDOW_CLASS: &str = "tessera-preferences";
