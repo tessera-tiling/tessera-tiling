@@ -62,7 +62,7 @@ Integration tests of the GTK toolkit shared by the plain GTK and libadwaita prov
 - `tessera-ui-gtk-toolkit`, `tessera-ui`, `tessera-ui-test-support`, `tessera-ui-linux-test-support`.
 
 ### External
-- `tempfile`, `x11rb`, `zbus`, `thiserror`.
+- `tempfile`, `x11rb`, `thiserror`.
 
 ## Manual Notes
 

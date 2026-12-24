@@ -29,7 +29,7 @@ Test target `a11y`: `main.rs` `mod`s each file and includes `../support/a11y.rs`
 `tessera-ui-linux-test-support` (`adwaita`), `tessera-ui`, `tessera-ui-gtk`.
 
 ### External
-`gtk4`, `zbus` (AT-SPI bus).
+`gtk4`.
 
 ## Manual Notes
 

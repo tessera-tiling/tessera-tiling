@@ -31,7 +31,7 @@ No target of its own; covered by every `--test` target of the crate.
 `tessera-ui-adwaita`, `tessera-ui-linux-test-support`, `tessera-ui-test-support`, `tessera-ui`, `tessera-i18n`.
 
 ### External
-`gtk4`, `gdk4-x11`, `x11rb`, `zbus`.
+`gtk4`, `gdk4-x11`, `x11rb`.
 
 ## Manual Notes
 

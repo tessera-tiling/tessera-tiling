@@ -48,7 +48,7 @@ Obeys `tessera-ui` (`AGENTS.md`, *UI rules for `tessera-ui` and `tessera-ui-*`*)
 
 - Workspace: `tessera-i18n`, `tessera-ui`, `tessera-ui-tables`, and (on Linux) `tessera-ui-gtk-toolkit`.
 - External: `libloading`, `thiserror`, and (on Linux) `glib`, `gtk4`, `libc`.
-- Dev-dependencies: `tempfile`, `tessera-core` (core geometry/layout/identity types in tests), `tessera-settings`, `tessera-ui-test-support`, `tessera-ui-linux-test-support` (`adwaita` feature: the widget-suite look, `TESSERA_EXPECT_LIBADWAITA`, theme colours), and (on Linux) `gdk4-x11` (the `X11Display` check of `support::input::press_keys`), `x11rb` (`xtest` feature for `preferences::chrome::tests` and `preferences_shortcut_capture`), `zbus`.
+- Dev-dependencies: `tempfile`, `tessera-core` (core geometry/layout/identity types in tests), `tessera-settings`, `tessera-ui-test-support`, `tessera-ui-linux-test-support` (`adwaita` feature: the widget-suite look, `TESSERA_EXPECT_LIBADWAITA`, theme colours), and (on Linux) `gdk4-x11` (the `X11Display` check of `support::input::press_keys`), `x11rb` (`xtest` feature for `preferences::chrome::tests` and `preferences_shortcut_capture`).
 
 ## Testing & Focal Command
 

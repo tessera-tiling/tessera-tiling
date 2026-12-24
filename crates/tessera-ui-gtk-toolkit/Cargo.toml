@@ -32,7 +32,6 @@ tessera-ui-test-support.workspace = true
 # Shared GTK test support, kept separate from the published GTK API.
 tessera-ui-linux-test-support.workspace = true
 # The AT-SPI tree probe reads the accessibility bus the way a screen reader does.
-zbus = { workspace = true }
 # The preview's step error.
 thiserror = { workspace = true }
 
