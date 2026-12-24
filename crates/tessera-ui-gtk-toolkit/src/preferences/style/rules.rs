@@ -352,7 +352,7 @@ pub fn xfce_rules() -> String {
     // `@borders`) or a shade of one: a theme switch repaints the window with no rebuild.
     let bg = "@theme_bg_color";
     let fg = "@theme_fg_color";
-    let dim = "alpha(@theme_fg_color, 0.6)";
+    let dim = "alpha(@theme_fg_color, 0.85)";
     let line = "@borders";
     let field = "@theme_base_color";
     let tint = XFCE_SELECTED_TINT;
@@ -452,7 +452,7 @@ pub fn xfce_rules() -> String {
 {window} .tessera-search-bar entry > text:focus-visible {{ outline: none; }}
 {window} .tessera-kbd {{ border: {hairline} solid {line}; border-radius: {XFCE_RADIUS}; padding: {XFCE_FIELD_PADDING}; \
  background-image: {button}; color: {SMALL_MUTED_LIGHT}; font-family: inherit; }}
-{window}.{DARK_CLASS} .tessera-kbd {{ color: {dim}; }}
+{window}.{DARK_CLASS} .tessera-kbd {{ color: alpha(@theme_fg_color, 0.6); }}
 {window} .keycap {{ border: {hairline} solid {line}; border-radius: {XFCE_RADIUS}; padding: {XFCE_KEYCAP_PADDING}; min-height: {NO_MIN_SIZE}; \
  background-image: {button}; background-color: transparent; \
  box-shadow: {INSET_HIGHLIGHT} {hi}; color: {fg}; font-weight: {WEIGHT_REGULAR}; }}

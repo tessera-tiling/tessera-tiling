@@ -7,7 +7,7 @@ use super::*;
 /// combination.
 pub(super) fn recorder_keys(node: &TreeNode, localizer: &Localizer) -> Vec<String> {
     match &node.state {
-        NodeState::Text(accelerator) if !node.recording => {
+        NodeState::Text(accelerator) if !node.recording && !node.shortcut_action => {
             keycap_titles_on(ModifierNames::Win, accelerator, localizer)
         }
         _ => Vec::new(),

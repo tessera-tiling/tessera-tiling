@@ -98,7 +98,7 @@ ui-profiles-invalid = 无效：{ $reason }
 ui-profiles-row-meta = 优先级 { $priority } · 更改 { $keys }
 ui-profiles-reason = { $reason ->
         [manual] 手动选择。
-        [matched] 其条件成立。
+        [matched] 您当前已满足此配置文件的条件。
         [settling] 条件稳定后将应用另一个配置文件。
         [held] 另一个配置文件正在等待焦点应用稳定。
        *[none] 没有配置文件满足其全部条件。
