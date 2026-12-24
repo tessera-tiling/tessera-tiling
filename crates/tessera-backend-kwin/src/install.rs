@@ -162,7 +162,15 @@ impl KwinScript {
         rename: impl FnMut(NamedTempFile, &Path) -> io::Result<()>,
     ) -> io::Result<InstallReport> {
         let main_js = installed_main_js(&self.data_home);
-        let metadata = self.dir().join("metadata.json");
+        let dir = self.dir();
+        // Writing through a linked folder would replace the person's own files behind it.
+        if let Some(link) = package_folders(&main_js, &dir).find(|folder| folder.is_symlink()) {
+            return Err(io::Error::other(format!(
+                "{} is a symbolic link",
+                link.display()
+            )));
+        }
+        let metadata = dir.join("metadata.json");
         fs::create_dir_all(
             main_js
                 .parent()
