@@ -289,19 +289,27 @@ fn status(page: &NodeId, sync: &SyncPaneModel) -> TreeNode {
     let row = status_row(page);
     let copy = row.child("copy");
     let state = if sync.unreachable {
-        TextRef::new(pro_ids::UI_SYNC_WAIT_FOLDER)
+        Some(TextRef::new(pro_ids::UI_SYNC_WAIT_FOLDER))
     } else if sync.machines.iter().any(|m| m.format > FORMAT) {
-        TextRef::new(pro_ids::UI_SYNC_UPDATE_HERE)
+        Some(TextRef::new(pro_ids::UI_SYNC_UPDATE_HERE))
     } else if sync.machines.iter().any(|m| m.format < FORMAT) {
-        TextRef::new(pro_ids::UI_SYNC_WAIT_UPDATE)
+        Some(TextRef::new(pro_ids::UI_SYNC_WAIT_UPDATE))
     } else if !sync.waiting.is_empty() {
-        TextRef::new(pro_ids::UI_SYNC_STATUS_WAITING_CLIENT).arg("machines", names(&sync.waiting))
+        Some(
+            TextRef::new(pro_ids::UI_SYNC_STATUS_WAITING_CLIENT)
+                .arg("machines", names(&sync.waiting)),
+        )
     } else if !sync.conflicts.is_empty() {
-        TextRef::new(pro_ids::UI_SYNC_CHOICE)
+        Some(TextRef::new(pro_ids::UI_SYNC_CHOICE))
+    } else if sync.last_error.is_some() {
+        None
     } else {
-        TextRef::new(pro_ids::UI_SYNC_STATUS_IDLE)
+        Some(TextRef::new(pro_ids::UI_SYNC_STATUS_IDLE))
     };
-    let state = TextRef::new(pro_ids::UI_SYNC_THIS).arg("status", TextArg::Text(state));
+    let state = state.map(|text| {
+        let line = TextRef::new(pro_ids::UI_SYNC_THIS).arg("status", TextArg::Text(text));
+        note(copy.child("state"), line).with_live(Live::Polite)
+    });
     let lines = sync
         .machine
         .as_ref()
@@ -310,7 +318,7 @@ fn status(page: &NodeId, sync: &SyncPaneModel) -> TreeNode {
                 .with_text(TextRef::verbatim(shown_name(label)))
         })
         .into_iter()
-        .chain([note(copy.child("state"), state).with_live(Live::Polite)])
+        .chain(state)
         .chain(sync.last_error.as_ref().map(|error| {
             note(copy.child("error"), TextRef::verbatim(shown_name(error)))
                 .with_level(Level::Failure)
