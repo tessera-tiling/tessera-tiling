@@ -1327,7 +1327,7 @@ fn the_live_recorder_stops_on_a_search_edit_without_saving() {
             field.SetFocus()?;
             let value =
                 field.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId)?;
-            value.SetValue(windows::core::w!(" "))?;
+            value.SetValue(&windows::core::BSTR::from(" "))?;
             assert_eq!(value.CurrentValue()?.display().to_string(), " ");
             Ok(())
         }

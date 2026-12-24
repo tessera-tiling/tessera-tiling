@@ -75,9 +75,8 @@ pub(crate) fn edit_of(transition: CaptureTransition, event: &Win32KeyEvent) -> O
 }
 
 #[cfg(test)]
-mod tests {
+mod queue_tests {
     use super::*;
-    use tessera_ui::preferences::chord::ChordMods;
     use tessera_ui::toolkit::id::Surface;
     use tessera_ui_test_support::assert_eq;
 
@@ -86,7 +85,11 @@ mod tests {
         use tessera_ui_test_support::conformance::session_recorder::SessionRow;
 
         let row = NodeId::root(Surface::Preferences)
+            .child("window")
+            .child("content")
+            .keyed("page", "window-sessions")
             .child("sessions")
+            .child("card")
             .keyed("row", "Morning");
         let controls = row.child("controls");
         let rename = controls.child("rename");
@@ -103,19 +106,18 @@ mod tests {
                 WindowInput::Edit(rename.clone(), Edit::Press),
                 || Some(active.clone()),
             );
-            let mut opened = false;
-            let mut typed = String::new();
-            for input in queue.drain(..) {
-                match input {
-                    WindowInput::Edit(id, edit) if id == active => {
-                        session.receive(&SessionRow::id(), edit)
-                    }
-                    WindowInput::Edit(id, Edit::Press) if id == rename && !opened => opened = true,
-                    _ => panic!("unexpected input before typing"),
-                }
-            }
-            assert!(opened);
+            let Some(WindowInput::Edit(id, edit)) = queue.pop_front() else {
+                panic!("expected cancellation before Rename");
+            };
+            assert_eq!(id, active);
+            assert_eq!(edit, Edit::Toggle(false));
+            session.receive(&SessionRow::id(), edit);
             assert_eq!(session.observed(), (false, String::new()));
+            assert!(
+                matches!(queue.pop_front(), Some(WindowInput::Edit(id, Edit::Press)) if id == rename)
+            );
+            assert!(queue.is_empty());
+            let mut typed = String::new();
             enqueue(
                 &mut queue,
                 WindowInput::Edit(field.clone(), Edit::Text("Evening".into())),
@@ -157,7 +159,7 @@ mod tests {
     #[test]
     fn late_blur_session_answer_and_recorder_press_leave_capture_alone() {
         use tessera_ui::preferences::PreferencesChange;
-        let active = recorder();
+        let active = NodeId::root(Surface::Preferences).child("recorder");
         let previous = active.child("previous");
         let mut queue = VecDeque::new();
         for input in [
@@ -179,6 +181,14 @@ mod tests {
         );
         assert!(queue.is_empty());
     }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tessera_ui::preferences::chord::ChordMods;
+    use tessera_ui::toolkit::id::Surface;
+    use tessera_ui_test_support::assert_eq;
 
     const TAB: u32 = 0x09;
     const ESCAPE: u32 = 0x1B;
