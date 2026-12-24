@@ -180,7 +180,8 @@ impl GtkFactory {
         if let Some(built) = self.adopted(node) {
             return self.control(node, built);
         }
-        let button = gtk4::ColorDialogButton::new(Some(gtk4::ColorDialog::new()));
+        let dialog = gtk4::ColorDialog::builder().with_alpha(false).build();
+        let button = gtk4::ColorDialogButton::new(Some(dialog));
         value_column(&button);
         let send = self.reporter(node);
         button.connect_rgba_notify(move |button| {
