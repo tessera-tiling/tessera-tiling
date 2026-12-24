@@ -41,7 +41,7 @@ use crate::window_state::WindowState;
 mod measure;
 mod shell;
 mod welcome;
-pub(crate) use measure::{measure, on_one_line, one_line, shaped};
+pub(crate) use measure::{measure, on_one_line, one_line, shaped, shaped_in};
 
 /// The node the preferences pane carries.
 pub(crate) fn window_id() -> NodeId {

@@ -15,6 +15,9 @@
 //! `TESSERA_PREVIEW_EVIDENCE=<dir>` photographs nothing: it walks every tray state, then shows the
 //! on-screen notice, and writes what AppKit shows of each as the prototype parity gate reads it,
 //! `<cell>.state.json`.
+//!
+//! `TESSERA_PREVIEW_QUIET=1` with it puts no item in the menu bar and opens no menu: those cells get
+//! a reason in place of a state.
 
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
@@ -45,7 +48,7 @@ use tessera_ui::tray::{TrayLayoutPlace, TrayMenuModel, TrayShortcut};
 use tessera_ui::{HudSurface, NativeTrayBackend};
 use tessera_ui_macos::AppKitHudSurface;
 use tessera_ui_platform_macos::tray::NativeStatusBarBackend;
-use tessera_ui_test_support::macos::status_item;
+use tessera_ui_test_support::macos::{quiet, status_item};
 
 /// What the live status item of a backend shows.
 trait StatusProbe {
@@ -121,6 +124,10 @@ fn real() -> bool {
 /// `TESSERA_PREVIEW_EVIDENCE=<dir>`: the directory the parity gate reads the states from.
 fn evidence() -> Option<PathBuf> {
     std::env::var_os("TESSERA_PREVIEW_EVIDENCE").map(PathBuf::from)
+}
+
+fn quiet_run() -> bool {
+    std::env::var_os("TESSERA_PREVIEW_QUIET").is_some()
 }
 
 /// Writes whether AppKit shows the state of the checklist cell `<page>-<theme>@<state>`.
@@ -540,7 +547,9 @@ fn run(mtm: MainThreadMarker, out: &Path) {
     backdrop.setBackgroundColor(Some(&NSColor::windowBackgroundColor()));
     // Above ordinary windows, so another app's window never shows through the shot.
     backdrop.setLevel(NSFloatingWindowLevel);
-    backdrop.orderFrontRegardless();
+    if !quiet_run() {
+        backdrop.orderFrontRegardless();
+    }
     // The posted arrow keys reach the menu only while this app is the active one.
     app.activate();
     let backend = NativeStatusBarBackend::new(DrawnValues::DEFAULT);
@@ -563,6 +572,26 @@ fn run(mtm: MainThreadMarker, out: &Path) {
         };
         app.setAppearance(NSAppearance::appearanceNamed(name).as_deref());
         for state in &states {
+            if quiet_run() {
+                let cells: &[_] = match state.as_str() {
+                    "normal" => &[
+                        ("areas", "11-bandeja-menu"),
+                        ("areas", "11-bandeja-menu-layout-aberto"),
+                        ("areas", "11-bandeja-menu-ajuda-aberta"),
+                        ("bandeja", "13-bandeja-normal"),
+                        ("bandeja", "13-bandeja-submenu-layouts"),
+                        ("bandeja", "13-bandeja-submenu-ajuda"),
+                    ],
+                    "off" => &[("bandeja", "13-bandeja-organizacao-desativada")],
+                    "no-tray" => &[("bandeja", "13-bandeja-sem-area-de-bandeja")],
+                    _ => &[("bandeja", "13-bandeja-permissao-pendente")],
+                };
+                for (page, cell) in cells {
+                    let reason = "{\"reason\":\"A quiet run puts nothing in the menu bar\"}\n";
+                    write_state(page, theme, cell, reason);
+                }
+                continue;
+            }
             let model = model(state, &locale);
             let tree = tray_menu(&model);
             backend
@@ -603,6 +632,9 @@ pub fn main() {
         fail(&format!("cannot create {}: {error}", out.display()));
     }
     let mtm = MainThreadMarker::new().unwrap_or_else(|| fail("must own the main thread"));
+    if quiet_run() {
+        quiet::begin();
+    }
     let app = NSApplication::sharedApplication(mtm);
     app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
     after(Duration::from_millis(300), move || {

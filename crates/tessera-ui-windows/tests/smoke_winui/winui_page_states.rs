@@ -853,6 +853,7 @@ fn suggestions(part: &str) -> Vec<String> {
 #[test]
 #[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
 fn two_monitors_show_the_note_whole_one_where_to_use_and_find_the_arrangement() {
+    let _live = crate::common::uia::live_window();
     let localizer = Localizer::with_locale("pt-BR");
     let mut two = model(&localizer);
     two.outputs = vec!["DISPLAY1".into(), "DISPLAY2".into()];

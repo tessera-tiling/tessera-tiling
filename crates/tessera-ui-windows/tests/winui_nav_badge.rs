@@ -266,6 +266,7 @@ impl Printed {
 
 #[test]
 fn the_badge_goes_when_the_last_conflict_is_resolved_on_the_page() {
+    let _live = crate::common::uia::live_window();
     let adapter = Win32RuntimeAdapter::new();
     let localizer = Localizer::with_locale("en");
     let (model, count) = conflicted(&localizer);

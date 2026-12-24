@@ -135,12 +135,30 @@ Rectangle {
                         implicitWidth: Translation.values.measureNavIconSize
                         implicitHeight: Translation.values.measureNavIconSize
                     }
+                // The popup leaves focus here. Orca needs an explicit announcement.
+                property string lastStatus: ""
+                function chooseAnswer(index) {
+                    if (index === resultList.currentIndex)
+                        return;
+                    resultList.currentIndex = index;
+                    const answer = resultList.currentItem;
+                    if (answer) {
+                        lastStatus = "";
+                        Accessible.announce(answer.Accessible.name + ". " + answer.Accessible.description, Accessible.Polite);
+                    }
+                }
                 onTextChanged: {
                     results.search(text);
                     if (results.searchHasQuery) {
                         resultList.currentIndex = -1;
                         resultsPopup.open();
+                        const status = results.count > 0 ? countLabel.text : emptyLabel.text;
+                        if (status !== lastStatus) {
+                            lastStatus = status;
+                            Accessible.announce(status, Accessible.Polite);
+                        }
                     } else {
+                        lastStatus = "";
                         resultsPopup.close();
                     }
                 }
@@ -168,12 +186,12 @@ Rectangle {
                 }
                 Keys.onDownPressed: {
                     if (results.count > 0) {
-                        resultList.currentIndex = Math.min(resultList.currentIndex + 1, results.count - 1);
+                        chooseAnswer(Math.min(resultList.currentIndex + 1, results.count - 1));
                     }
                 }
                 Keys.onUpPressed: {
                     if (results.count > 0) {
-                        resultList.currentIndex = Math.max(resultList.currentIndex - 1, 0);
+                        chooseAnswer(Math.max(resultList.currentIndex - 1, 0));
                     }
                 }
 
@@ -227,6 +245,7 @@ Rectangle {
             // How many answers: said to a screen reader, never drawn. Zero height keeps it in the accessibility tree.
             QQC2.Label {
                 textFormat: Text.PlainText
+                id: countLabel
                 objectName: "search-count"
                 visible: results.count > 0
                 Layout.fillWidth: true
@@ -240,6 +259,7 @@ Rectangle {
 
             QQC2.Label {
                 textFormat: Text.PlainText
+                id: emptyLabel
                 objectName: "no-results"
                 visible: results.count === 0
                 Layout.fillWidth: true

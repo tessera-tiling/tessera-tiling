@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Windows a live test on macOS or Windows opens for itself on the desktop of a person, so that it
-//! never needs an application or a document of the user.
+//! Windows a live test opens for itself, and closes, on the desktop of a person or of a test, so
+//! that it never needs an application or a document of the user.
 
-use std::process::Child;
-#[cfg(any(target_os = "macos", windows))]
-use std::process::Command;
+use std::process::{Child, Command};
 
 /// One application with a window per argument, from a script: it needs no bundle, and a regular
 /// activation policy lists it beside every other application. The windows are larger than the
@@ -41,14 +39,47 @@ impl OwnWindows {
         self.start(&mut command)
     }
 
+    /// Opens a normal window whose owner can be identified in the session inventory.
+    #[cfg(target_os = "macos")]
+    pub fn focus_witness(&mut self) -> std::io::Result<u32> {
+        Ok(self.open(&["Focus check"]))
+    }
+
+    #[cfg(windows)]
+    pub fn focus_witness(&mut self) -> std::io::Result<u32> {
+        self.try_start(Command::new("powershell.exe").args([
+            "-NoProfile",
+            "-STA",
+            "-WindowStyle",
+            "Hidden",
+            "-Command",
+            "Add-Type -AssemblyName System.Windows.Forms; \
+             $f = New-Object System.Windows.Forms.Form; $f.Text = 'Focus check'; \
+             $f.Add_Shown({ $f.Activate() }); [System.Windows.Forms.Application]::Run($f)",
+        ]))
+    }
+
+    #[cfg(not(any(target_os = "macos", windows)))]
+    pub fn focus_witness(&mut self) -> std::io::Result<u32> {
+        if std::env::var_os("WAYLAND_DISPLAY").is_some() {
+            self.try_start(Command::new("gnome-text-editor").arg("--standalone"))
+        } else {
+            self.try_start(Command::new("xterm").args(["-T", "Focus check"]))
+        }
+    }
+
     /// Starts `command` as a child, never through a launcher, so that the process id is this
     /// test's own.
-    #[cfg(any(target_os = "macos", windows))]
     pub fn start(&mut self, command: &mut Command) -> u32 {
-        let child = command.spawn().expect("the application of the test starts");
+        self.try_start(command)
+            .expect("the application of the test starts")
+    }
+
+    fn try_start(&mut self, command: &mut Command) -> std::io::Result<u32> {
+        let child = command.spawn()?;
         let pid = child.id();
         self.0.push(child);
-        pid
+        Ok(pid)
     }
 }
 

@@ -31,12 +31,6 @@ const LANGUAGE_ANCHOR: &str = "application.language";
 const SHORTER: i32 = tessera_ui::toolkit::layout::WindowSpec::PREFERENCES.height() as i32 - 80;
 const WIDTH: i32 = tessera_ui::toolkit::layout::WindowSpec::PREFERENCES.width() as i32;
 
-/// The width of the window without the client-side shadow around its surface: the surface holds
-/// the shadow on both sides, whether or not a compositor draws it.
-fn width_without_shadow(window: &impl IsA<gtk4::Window>) -> i32 {
-    window.upcast_ref::<gtk4::Window>().width()
-}
-
 fn selector(window: &gtk4::Window) -> gtk4::Widget {
     find_named(window.upcast_ref(), LANGUAGE_ANCHOR)
         .expect("the language selector is in the General tab")
@@ -65,7 +59,7 @@ fn selected_of(choice: &gtk4::Widget) -> u32 {
     choice.property::<u32>("selected")
 }
 
-use support::{settle, settle_until};
+use support::{settle, settle_until, window_frame};
 
 fn application(id: &str) -> gtk4::Application {
     gtk4::init().expect("GTK display is available");
@@ -501,15 +495,13 @@ fn a_rebuilt_window_keeps_its_size_and_the_focus_on_the_language_row() {
             if !wayland() {
                 opened.set_default_size(opened.default_width(), SHORTER);
             }
-            // The width on screen is settled, without the client-side shadow the surface
-            // holds: the height to carry over is the default size.
             settle_until("the resized window on screen", || {
-                width_without_shadow(&opened) == opened.default_width()
+                window_frame(&opened).size == opened.default_size()
                     && opened.default_size().1 == SHORTER
             });
             let resized = opened.default_size();
             assert_eq!(
-                (width_without_shadow(&opened), resized.1),
+                (opened.width(), resized.1),
                 (WIDTH, SHORTER),
                 "{style}: the height changed, not the width"
             );
@@ -526,7 +518,7 @@ fn a_rebuilt_window_keeps_its_size_and_the_focus_on_the_language_row() {
             assert_ne!(rebuilt, opened, "{style}: the window is rebuilt");
             settle_until("the rebuilt window with the carried size and focus", || {
                 rebuilt.default_size() == resized
-                    && (width_without_shadow(&rebuilt), rebuilt.height()) == resized
+                    && window_frame(&rebuilt).size == resized
                     && focus_is_on(&rebuilt, &selector(&rebuilt))
             });
             assert_eq!(rebuilt.default_size(), resized);
@@ -680,12 +672,12 @@ fn preferences_operates_without_tray_autostart_preserving_focus_selection_and_si
                 opened.set_default_size(opened.default_width(), SHORTER);
             }
             settle_until("the resized window on screen", || {
-                width_without_shadow(&opened) == opened.default_width()
+                window_frame(&opened).size == opened.default_size()
                     && opened.default_size().1 == SHORTER
             });
             let resized = opened.default_size();
             assert_eq!(
-                (width_without_shadow(&opened), resized.1),
+                (opened.width(), resized.1),
                 (WIDTH, SHORTER),
                 "{style}: the height changed, not the width"
             );
@@ -720,7 +712,7 @@ fn preferences_operates_without_tray_autostart_preserving_focus_selection_and_si
 
             settle_until("the rebuilt window in pt-BR with carried state", || {
                 pt_window.default_size() == resized
-                    && (width_without_shadow(&pt_window), pt_window.height()) == resized
+                    && window_frame(&pt_window).size == resized
                     && focus_is_on(&pt_window, &selector(&pt_window))
                     && find_stack(pt_window.upcast_ref())
                         .is_some_and(|s| s.visible_child_name().as_deref() == Some("application"))
@@ -779,7 +771,7 @@ fn preferences_operates_without_tray_autostart_preserving_focus_selection_and_si
 
             settle_until("the rebuilt window in en with carried state", || {
                 en_window.default_size() == resized
-                    && (width_without_shadow(&en_window), en_window.height()) == resized
+                    && window_frame(&en_window).size == resized
                     && focus_is_on(&en_window, &selector(&en_window))
                     && find_stack(en_window.upcast_ref())
                         .is_some_and(|s| s.visible_child_name().as_deref() == Some("application"))

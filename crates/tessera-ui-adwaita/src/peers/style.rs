@@ -173,6 +173,8 @@ pub(super) fn overrides_css(drawn: &tessera_ui::toolkit::drawn::DrawnValues) -> 
              { border-radius: %NONE%; padding: %ADD_ROW_PAD_V% %ADD_ROW_PAD_H%; font-weight: 600; }\n\
              window.tessera-adw .tessera-shortcut-row button.flat \
              { padding-left: %NONE%; padding-right: %NONE%; }\n\
+             window.tessera-adw scrolledwindow.tessera-boxed.tessera-cycle-scroller \
+             { border: none; padding: {BOXED_INSET}; }\n\
              window.tessera-adw list.tessera-cycle-list \
              { border-radius: %CARD_RADIUS%; box-shadow: none; \
              border: %HAIRLINE% solid {SEPARATOR}; }\n\
@@ -249,6 +251,8 @@ pub(super) fn overrides_css(drawn: &tessera_ui::toolkit::drawn::DrawnValues) -> 
         .replace("{HOVER}", &table.color(Color::Hover))
         .replace("{TEXT}", &table.color(Color::Text))
         .replace("{CARD}", &table.color(Color::Card))
+        // Preserve the shared boxed scroller's allocation while the list draws the border.
+        .replace("{BOXED_INSET}", &format!("{}px", drawn.card.border_width))
         .replace("{CARD_INLINE}", &format!("{}px", drawn.card.padding_inline))
         // The block pad the core gives a row (`container_hints`): the row stands it above and
         // below its words, so a title or description that wraps grows the row, not into its edge.

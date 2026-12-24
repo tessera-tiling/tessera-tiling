@@ -223,15 +223,17 @@ impl Preferences {
         self.rebuild_open(false);
     }
 
-    /// A window opened or closed on its own: a shown window's areas page (and the rule
-    /// editor's window list) read the session again. No new state is built and nothing else
-    /// reloads, so a search or a field being typed in stays. Nothing opens when none is shown.
+    /// The session changed on its own (a window, the licence): a shown window draws its page and
+    /// its sidebar from it, whatever page is open. No new state is built, so a search or a field
+    /// being typed in stays. Nothing opens when none is shown.
     pub(super) fn session_changed(&self) {
         if let Some(s) = self.services.borrow().clone() {
             self.welcome.show(s, false);
         }
-        if self.is_shown() {
-            bridge::announce(Announcement::Session);
+        if self.is_shown()
+            && let Some(app) = bridge::app()
+        {
+            app.post(WindowInput::ModelChanged);
         }
     }
 }

@@ -34,6 +34,7 @@ fn announcements(localizer: &Localizer) -> [String; 3] {
     ]
 }
 
+use crate::support::atspi::{Announcements, registry_or_unrun};
 use crate::support::{hud_label, settle, show_card, show_text};
 
 #[test]
@@ -107,6 +108,42 @@ fn hud_announcements_are_localized_distinct_and_follow_each_other() {
             previous = text.clone();
         }
 
+        hud.destroy();
+    });
+}
+
+/// A screen reader hears the text of every card one time, the first one included, without the
+/// card ever having the focus or the reader having read the tree.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn a_screen_reader_hears_every_card_once() {
+    if !registry_or_unrun("a_screen_reader_hears_every_card_once") {
+        return;
+    }
+    gtk4::test_synced(|| {
+        let app = support::application("app.tesseratiling.test.hud_spoken");
+        let hud = GtkHud::with_options(
+            &app,
+            DrawnValues::DEFAULT,
+            Duration::from_secs(60),
+            &Localizer::with_locale("en"),
+        );
+        hud.place_within(crate::work_area());
+        let announcements = Announcements::subscribe();
+        for text in ["Windows: 1", "Windows: 2", "Windows: 2"] {
+            announcements.clear();
+            show_text(&hud, text);
+            assert!(
+                announcements.wait_for(text),
+                "{text:?} is spoken; heard {:?}",
+                announcements.all()
+            );
+            support::pump_for(Duration::from_millis(500));
+            assert!(hud.window().is_mapped());
+            assert!(!hud.window().can_focus());
+            let all = announcements.all();
+            assert_eq!(all.len(), 1, "{text:?} is spoken once: {all:?}");
+        }
         hud.destroy();
     });
 }

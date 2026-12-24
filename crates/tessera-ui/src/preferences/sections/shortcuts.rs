@@ -28,7 +28,7 @@ pub struct ShortcutRowDescription {
 /// Which rows of the Shortcuts page a filter keeps.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ShortcutFilter {
-    /// The six main actions.
+    /// The main commands.
     Primary,
     /// Every row.
     All,
@@ -126,7 +126,7 @@ pub struct CommandShortcutRow {
     pub accelerator: String,
     /// The group of the row.
     pub subject: ShortcutSubject,
-    /// Whether the command is one of the six main actions (`ShortcutAction::ALL`).
+    /// Whether the command is a main one: `ShortcutAction::ALL` or `show-shortcuts`.
     pub primary: bool,
     /// Who holds this row's combination, when the display server refused it.
     pub conflict: Option<String>,
@@ -240,9 +240,10 @@ pub fn describe_command_shortcuts(
                 .map(|collision| collision.owner.clone());
             CommandShortcutRow {
                 label: crate::preferences::command_label(id, localizer),
-                primary: ShortcutAction::ALL
-                    .iter()
-                    .any(|action| action.action_id() == id),
+                primary: id == tessera_core::actions::ids::SHOW_SHORTCUTS
+                    || ShortcutAction::ALL
+                        .iter()
+                        .any(|action| action.action_id() == id),
                 command: id.clone(),
                 accelerator,
                 subject,

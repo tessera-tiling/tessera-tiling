@@ -346,6 +346,13 @@ impl Root {
         unsafe { tessera_qt_key(self.0, name.as_ptr(), key, modifiers, text.as_ptr()) != 0 }
     }
 
+    /// Sends a complete left click to this window alone, at the centre of its named item.
+    pub fn click_item(self, object_name: &str) -> bool {
+        let name = c_string(object_name);
+        // SAFETY: the item name lives through synchronous delivery to the live root.
+        unsafe { tessera_qt_point_at(self.0, name.as_ptr(), 2) != 0 }
+    }
+
     /// Puts the pointer over the middle of the child `object_name` and, with `down`, holds the left
     /// button there; `false` when the window does not hold the child.
     pub fn point_at(self, object_name: &str, down: bool) -> bool {

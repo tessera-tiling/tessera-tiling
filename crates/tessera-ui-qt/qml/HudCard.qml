@@ -182,6 +182,8 @@ Kirigami.ShadowedRectangle {
                         objectName: card.namePrefix + "hudButton" + index
                         text: card.labels[index] ?? ""
                         Accessible.name: text
+                        width: Math.max(implicitWidth, Translation.values.measureMinTarget)
+                        height: Math.max(implicitHeight, Translation.values.measureMinTarget)
                         focusPolicy: Qt.NoFocus
                         onClicked: card.activated(index)
                     }

@@ -23,6 +23,7 @@ fn windows_return() {
     exercise(true);
 }
 fn exercise(returning: bool) {
+    crate::windows_live::wait_for_clear_desktop();
     let dir = tempfile::tempdir().unwrap();
     let script = dir.path().join("multi_output.ps1");
     std::fs::write(&script, SCRIPT).unwrap();

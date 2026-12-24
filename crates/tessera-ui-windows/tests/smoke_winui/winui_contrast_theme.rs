@@ -154,6 +154,11 @@ fn ground(colors: &HashMap<u32, usize>) -> Option<u32> {
 #[test]
 #[ignore = "live: changes the colours of the whole Windows desktop"]
 fn an_open_window_follows_a_contrast_theme_on_and_off() {
+    let _ = tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::DEBUG)
+        .with_writer(std::io::stderr)
+        .try_init();
+    let _live = crate::common::uia::live_window();
     assert!(contrast_theme().is_none(), "the session starts without one");
     let localizer = Localizer::with_locale("en");
     let mut model = PreferencesModel::new(&localizer);
@@ -178,6 +183,7 @@ fn an_open_window_follows_a_contrast_theme_on_and_off() {
     .expect("the page shows its title");
 
     let scheme_before = scheme();
+    tracing::debug!(?scheme_before, ground = ?ground(&before), "before contrast");
 
     let _off = ContrastOff;
     set_contrast(true);
@@ -196,6 +202,8 @@ fn an_open_window_follows_a_contrast_theme_on_and_off() {
         followed.is_some(),
         "the title has the text colour on the window colour of {theme:x?}: {seen:x?}"
     );
+
+    tracing::debug!(?theme, ground = ?seen.as_ref().and_then(ground), "during contrast");
 
     // A notice that opens now has the colours of the theme, and an outline in its text colour.
     let hud = Win32HudSurface::with_errors(
@@ -248,6 +256,7 @@ fn an_open_window_follows_a_contrast_theme_on_and_off() {
         "the panel has the colours of {theme:x?}: {seen:x?}"
     );
 
+    tracing::debug!("turning contrast off");
     set_contrast(false);
     wait_until(APPEAR, || contrast_theme().is_none().then_some(())).expect("Windows turns it off");
     let mut seen = None;
@@ -255,17 +264,21 @@ fn an_open_window_follows_a_contrast_theme_on_and_off() {
         let colors = title_colors(window, &title)?;
         let ground_now = ground(&colors)?;
         // Windows loads its saved theme again, and that one can have the other mode than the start.
-        let done = if scheme() == scheme_before {
+        let current = scheme();
+        let done = if current == scheme_before {
             Some(ground_now) == ground(&before)
         } else {
-            ground_now != theme.window && is_dark(ground_now) == scheme().is_dark()
+            ground_now != theme.window && is_dark(ground_now) == current.is_dark()
         };
-        seen = Some(colors);
+        seen = Some((current, colors));
         done.then_some(())
     });
+    tracing::debug!(
+        sample = ?seen.as_ref().map(|(mode, colors)| (mode, ground(colors))),
+        "contrast return sample"
+    );
     assert!(
         back.is_some(),
-        "the title has the colours of {:?}, before {scheme_before:?} {before:x?}, now {seen:x?}",
-        scheme()
+        "the title follows Windows, before {scheme_before:?} {before:x?}, now {seen:x?}"
     );
 }

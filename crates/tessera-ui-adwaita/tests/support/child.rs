@@ -19,7 +19,17 @@ use std::ffi::OsStr;
 ///
 /// The child did not start, it failed, or it did not run `test_name`. The panic
 /// carries what it wrote.
+#[allow(dead_code)] // Some binaries inspect the exit status before the assertions.
 pub fn run_in_child(test_name: &str, envs: &[(&str, &OsStr)]) -> String {
+    run_in_child_checked(test_name, envs, |_| {})
+}
+
+/// Inspect the completed run before enforcing the single-test success checks.
+pub fn run_in_child_checked(
+    test_name: &str,
+    envs: &[(&str, &OsStr)],
+    inspect: impl FnOnce(&std::process::Output),
+) -> String {
     let output =
         std::process::Command::new(std::env::current_exe().expect("the test binary has a path"))
             .args([
@@ -32,6 +42,7 @@ pub fn run_in_child(test_name: &str, envs: &[(&str, &OsStr)]) -> String {
             .envs(envs.iter().copied())
             .output()
             .expect("the child process starts");
+    inspect(&output);
     let stdout = String::from_utf8_lossy(&output.stdout);
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(

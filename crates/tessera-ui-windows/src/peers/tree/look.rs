@@ -329,16 +329,23 @@ pub(super) fn picture_scheme() -> ColorScheme {
     }
 }
 
+pub(super) fn preview_width(
+    node: &TreeNode,
+    frame: &tessera_ui::toolkit::component::PreviewFrame,
+) -> f64 {
+    let card = DesignValues::metric(Measure::AreaCardMinWidth).map(f64::from);
+    frame
+        .cap_width
+        .or_else(|| node.miniature.as_ref().and(card))
+        .unwrap_or_else(|| f64::from(Win32Translation.metric(Measure::PageColumnMaxWidth)))
+}
+
 pub(super) fn picture(node: &TreeNode, name: &str, expose_ids: bool) -> Option<View> {
     let drawn = DrawnValues::DEFAULT.with_accent(accent());
     let scheme = picture_scheme();
     let mut badge = None;
     let (svg, width) = if let Some(frame) = &node.preview {
-        let card = DesignValues::metric(Measure::AreaCardMinWidth).map(f64::from);
-        let width = frame
-            .cap_width
-            .or_else(|| node.miniature.as_ref().and(card))
-            .unwrap_or_else(|| f64::from(Win32Translation.metric(Measure::PageColumnMaxWidth)));
+        let width = preview_width(node, frame);
         let height = width * frame.aspect;
         let svg = match &node.miniature {
             Some(miniature) => miniature_svg(miniature, &drawn, scheme, width, height)?,

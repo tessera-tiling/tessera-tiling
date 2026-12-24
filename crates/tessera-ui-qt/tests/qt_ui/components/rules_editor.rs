@@ -102,7 +102,9 @@ crate::support::qt_tests! {
         title_field_of(&page);
         type_text(&page, "Do");
         *windows.borrow_mut() = listed(&["Docs", "Mail"]);
-        bridge::announce(bridge::Announcement::Session);
+        bridge::app()
+            .expect("the page has its controller")
+            .post(WindowInput::ModelChanged);
         support::settle();
         assert_eq!(
             page.options("/when/app/windows").0.len(),

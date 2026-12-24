@@ -16,6 +16,7 @@ tessera-settings = { workspace = true }
 tessera-core = { workspace = true }
 tessera-i18n = { workspace = true }
 gtk4.workspace = true
+gdk4-wayland.workspace = true
 gdk4-x11.workspace = true
 # The StatusNotifierItem tray and the FreeDesktop notification `create_tray` and `create_notifier` use.
 tessera-ui-platform-freedesktop = { workspace = true }

@@ -213,7 +213,7 @@ fn unreached(open: &OpenWindow, dump: &str) -> Vec<String> {
             .map(|item| item.name.to_owned())
             .collect()
     };
-    let levels = named("-level-");
+    let levels = named("/level:");
     let mut faults = Vec::new();
     if levels.len() != declared {
         faults.push(format!("{} of {declared} levels are drawn", levels.len()));

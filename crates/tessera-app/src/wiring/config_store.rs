@@ -51,7 +51,7 @@ pub(super) struct ConfigStore {
     /// When the remembered layouts changed since the last write, the instant
     /// their save is due (at most one write per [`SAVE_DELAY`]). While it is set, the
     /// session holds a change that the file lacks, also after a save that failed.
-    save_due: Option<Instant>,
+    pub(super) save_due: Option<Instant>,
     /// The settings of the user beneath the active profile, while they hold a change that the
     /// file lacks. The profile can cover that change, so [`Self::config`] alone does not tell it.
     unsaved_base: Option<AppConfig>,

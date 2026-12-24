@@ -11,6 +11,8 @@ use tessera_app_test_support::harness::gnome_live as live_harness;
 #[cfg(target_os = "linux")]
 use tessera_backend_gnome::doubles::gnome_live;
 
+#[path = "smoke_gnome/gnome_card_focus_live.rs"]
+mod gnome_card_focus_live;
 #[path = "smoke_gnome/gnome_drag_retile_live.rs"]
 mod gnome_drag_retile_live;
 #[cfg(target_os = "linux")]

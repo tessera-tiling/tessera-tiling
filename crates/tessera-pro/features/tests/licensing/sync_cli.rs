@@ -226,6 +226,9 @@ mod daemon {
             ours.contains("one\n\ttwo") && ours.contains("[2Jthree"),
             "{ours:?}"
         );
+        let removed = fixture.line(pro_ids::UI_SYNC_REMOVED, &[]);
+        assert_eq!(ours.matches(&removed).count(), 1, "{ours:?}");
+        assert!(ours.contains(&format!("[2Jthree ({removed})")), "{ours:?}");
     }
 
     #[test]

@@ -65,7 +65,11 @@ type Tick = Box<dyn FnMut() -> bool>;
 type ManualTickCallback = Option<Tick>;
 
 #[derive(Clone, Default)]
-struct ManualLoop(Rc<RefCell<ManualTickCallback>>);
+struct ManualLoop(
+    Rc<RefCell<ManualTickCallback>>,
+    /// Why each tick finds a failure of the shell, if it does.
+    Rc<std::cell::Cell<Option<&'static str>>>,
+);
 
 impl ManualLoop {
     fn tick(&self) -> bool {
@@ -95,6 +99,13 @@ impl tessera_ui::AppLifecycle for ManualLoop {
         0
     }
     fn quit(&self) {}
+    fn take_failures(&self) -> Vec<tessera_ui::UiRuntimeFailure> {
+        let failure = |reason: &str| tessera_ui::UiRuntimeFailure {
+            message_id: tessera_i18n::ids::ERROR_UI_CLIPBOARD_FAILED,
+            reason: reason.to_owned(),
+        };
+        self.1.get().map(failure).into_iter().collect()
+    }
 }
 
 impl tessera_ui::ActionBus for ManualLoop {
@@ -207,6 +218,7 @@ fn poll_context(
         relaunch_flag: Rc::new(std::cell::Cell::new(false)),
         terminal_backend_error: Rc::new(RefCell::new(None)),
         active_locale: Rc::new(std::cell::Cell::new("en")),
+        locale_env: tessera_i18n::LocaleEnv::default,
         signals: SignalSource::install().expect("signal source"),
         notifier: DaemonNotifier::with_notify(|_| Ok(())),
         readiness: Rc::new(poller::ReadinessGate::new()),
@@ -327,6 +339,33 @@ fn the_first_tick_after_a_restart_says_it_once() {
     });
     assert!(runtime.tick() && runtime.tick());
     assert_eq!(*card.0.borrow(), ["Tessera is arranging again"]);
+}
+
+/// A view that fails at each drawing tells the user once, and does not hide another failure.
+#[test]
+fn a_shell_failure_at_each_tick_shows_one_notice() {
+    let (_dir, session) = session_with_config("");
+    let card = Heard::default();
+    let notifier = Notifier::with_strategies(
+        NotificationStyle::Hud,
+        Rc::new(Silent),
+        Rc::new(card.clone()),
+    );
+    let runtime = ManualLoop::default();
+    poller::install(poll_context(
+        ApplicationHandle::from_runtime(runtime.clone()),
+        Rc::new(RefCell::new(session)),
+        Rc::new(RefCell::new(notifier)),
+    ));
+    let told = |reason: &str| {
+        let about = |text: &&String| text.contains(reason);
+        card.0.borrow().iter().filter(about).count()
+    };
+    for reason in ["first-view", "second-view"] {
+        runtime.1.set(Some(reason));
+        assert!(runtime.tick() && runtime.tick() && runtime.tick());
+        assert_eq!(told(reason), 1, "{reason}");
+    }
 }
 
 /// The poll loop tells the service manager the controller is ready only
@@ -488,99 +527,20 @@ fn notice_press_reaches_the_session_tray_queue_once() {
     assert!(tray.requests.try_recv().is_err());
 }
 
-/// In an isolated session, press the first button, the second button and the body of the notice,
-/// and then the button Open of the card.
+#[path = "../../../tests/smoke_shared/notice.rs"]
+mod notice_live;
+use crate::{StartupMode, platform};
+
 #[test]
-#[ignore = "live session with notification access already granted and a focused test window"]
+#[ignore = "interactive desktop with notification access; AppKit needs the signed main-thread harness"]
 fn notice_buttons_live() {
-    use std::{
-        sync::Arc,
-        time::{Duration, Instant},
-    };
-    use tessera_ui::{
-        hud::{HudNotice, NoticeAction},
-        toolkit::{component::TextRef, drawn::DrawnValues},
-        tray::TrayAction::*,
-    };
-    assert!(matches!(
-        crate::platform::notification_access(),
-        tessera_ui::NotificationAccess::Granted | tessera_ui::NotificationAccess::NotApplicable
-    ));
-    let selected = crate::platform::select_ui(
-        &tessera_config::AppConfig::default(),
-        crate::StartupMode::Controller,
-    )
-    .unwrap();
-    assert!(selected.fallback.is_none());
-    let app = selected.application;
-    app.lifecycle().register().unwrap();
-    assert!(!app.lifecycle().is_remote());
-    let _hold = app.lifecycle().hold();
-    let en = Arc::new(Localizer::with_locale("en"));
-    let notice = HudNotice::from("Test notice".to_owned()).with_actions(
-        NoticeAction {
-            label: TextRef::verbatim("Open"),
-            action: OpenPreferences,
-        },
-        Some(NoticeAction {
-            label: TextRef::verbatim("Copy"),
-            action: CopyReport,
-        }),
-        &en,
-    );
-    let (tx, rx) = std::sync::mpsc::channel();
-    let callback: tessera_ui::tray::TrayActionCallback = Arc::new(move |action| {
-        let _ = tx.send(action);
-    });
-    let system = app
-        .tray()
-        .create_notifier(DrawnValues::DEFAULT, callback.clone());
-    let hud = Hud::for_application(&app, Duration::from_secs(6), en, DrawnValues::DEFAULT);
-    hud.place_within(tessera_core::geometry::Rect::new(0, 0, 1024, 768).unwrap());
-    hud.input().unwrap().bind(callback);
-    let result = Rc::new(RefCell::new(Vec::new()));
-    let events = result.clone();
-    let running = app.clone();
-    let mut step = 0;
-    let mut since = Instant::now();
-    let mut waiting = false;
-    app.timers().every(
-        Duration::from_millis(100),
-        Box::new(move || {
-            if !waiting {
-                if step == 3 {
-                    hud.show(&Hud::tree(&notice));
-                } else if let Err(error) = system.try_deliver("Tessera", &notice) {
-                    eprintln!("the system took no notice: {error:?}");
-                    running.lifecycle().quit();
-                    return false;
-                }
-                since = Instant::now();
-                waiting = true;
-            }
-            if let Ok(action) = rx.try_recv() {
-                events.borrow_mut().push(action);
-                step += 1;
-                waiting = false;
-            }
-            if step == 4 || since.elapsed() > Duration::from_secs(12) {
-                hud.destroy();
-                running.lifecycle().quit();
-                return false;
-            }
-            true
-        }),
-    );
-    app.lifecycle().run(&[]);
-    assert_eq!(
-        *result.borrow(),
-        [
-            OpenPreferences,
-            CopyReport,
-            OpenPreferences,
-            OpenPreferences
-        ]
-    );
+    notice_live::run(false);
+}
+
+#[test]
+#[ignore = "interactive desktop with a focus witness; AppKit needs the signed main-thread harness"]
+fn notice_card_focus_live() {
+    notice_live::run(true);
 }
 
 mod stopped;
@@ -693,6 +653,30 @@ fn a_tick_switches_to_the_language_a_reload_inside_the_session_read() {
 }
 
 #[test]
+fn a_tick_prefers_tessera_lang_over_the_reloaded_language() {
+    let (dir, session) = session_with_config("language: en\n");
+    let session = Rc::new(RefCell::new(session));
+    let runtime = ManualLoop::default();
+    poller::install(poller::PollContext {
+        locale_env: || tessera_i18n::LocaleEnv::new(Some("pt-BR"), &[]),
+        ..poll_context(
+            ApplicationHandle::from_runtime(runtime.clone()),
+            Rc::clone(&session),
+            Rc::new(RefCell::new(silent_notifier())),
+        )
+    });
+
+    std::fs::write(
+        dir.path().join("tessera.yml"),
+        "layouts: [tall]\nlanguage: de\n",
+    )
+    .unwrap();
+    session.borrow_mut().reload_config().expect("the reload");
+    assert!(runtime.tick());
+    assert_eq!(session.borrow().localizer().locale(), "pt-BR");
+}
+
+#[test]
 fn only_controller_start_waits_for_integration() {
     use crate::StartupMode::{Controller, Preferences, PreferencesWindow};
     for mode in [Preferences, PreferencesWindow(None)] {
@@ -701,4 +685,31 @@ fn only_controller_start_waits_for_integration() {
     let mut waited = false;
     wait_without_window(Controller, || waited = true);
     assert!(waited);
+}
+
+#[test]
+fn notice_focus_rejects_a_transient_switch_even_if_the_snapshot_recovers() {
+    use notice_live::{FocusError, check_focus};
+    use tessera_backend::{BackendEvent::ActiveWindowChanged, WindowId};
+    use tessera_backend_test_support::assert_eq;
+
+    let witness = WindowId::new(1);
+    let other = WindowId::new(2);
+    let changes = [
+        ActiveWindowChanged(Some(other)),
+        ActiveWindowChanged(Some(witness)),
+    ];
+    assert_eq!(check_focus(witness, &[], Some(witness)), Ok(()));
+    assert_eq!(
+        check_focus(witness, &changes, Some(witness)),
+        Err(FocusError::Lost(other))
+    );
+    assert_eq!(
+        check_focus(witness, &[], Some(other)),
+        Err(FocusError::Lost(other))
+    );
+    assert_eq!(
+        check_focus(witness, &[], None),
+        Err(FocusError::Unavailable)
+    );
 }

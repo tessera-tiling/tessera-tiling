@@ -171,6 +171,7 @@ impl Slots {
         widget: &gtk4::Widget,
         after: Option<&gtk4::Widget>,
         position: usize,
+        is_grid: bool,
     ) -> gtk4::Widget {
         if slot == Slot::Overlay
             && let Some(overlay) = self.window_overlay()
@@ -234,7 +235,9 @@ impl Slots {
                     .child(widget)
                     .css_classes(["tessera-flow-child"])
                     .build();
-                if wrap.has_css_class(factory::BOARD_CLASS) {
+                // Only the area board suppresses natural widths. A grid needs them so GTK
+                // can wrap at allocation time, even before the frame clock updates its cap.
+                if !is_grid && wrap.has_css_class(factory::BOARD_CLASS) {
                     least_width::LeastWidth::apply(&item);
                 }
                 wrap.insert(&item, i32::try_from(position).unwrap_or(-1));

@@ -372,11 +372,23 @@ export default class TesseraExtension {
             win.connect('notify::minimized', state),
             win.connect('notify::fullscreen', state),
             win.connect('notify::on-all-workspaces', state),
+            win.connect('notify::wm-class', () => this._keepFocusFromCard(win)),
             win.connect('unmanaged', () => {
                 this._emitWindow(win, 'window_disappeared');
                 this._unwatchWindow(win);
             }),
         ]);
+    }
+
+    // Mutter gives a new normal window the focus. A splash screen gets none and stands in the centre of the monitor as
+    // well, so the card of Tessera becomes one. Its id arrives after the window is created and before it is shown,
+    // which is when Mutter decides. A splash screen is no window Tessera manages, so the card leaves the inventory.
+    _keepFocusFromCard(win) {
+        if (win.get_wm_class() !== POLICY.card_application_id) return;
+        this._emitWindow(win, 'window_disappeared');
+        this._unwatchWindow(win);
+        win.set_type(Meta.WindowType.SPLASHSCREEN);
+        win.make_above();
     }
 
     _unwatchWindow(win) {

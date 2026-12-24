@@ -62,6 +62,15 @@ impl WindowStacking for Backend {
         true
     }
 
+    fn prepare_no_focus(&self, window: WindowId) {
+        self.0
+            .driver()
+            .window_above()
+            .expect("the above facet")
+            .prepare_no_focus(window)
+            .expect("the HUD refuses focus before mapping");
+    }
+
     fn keep_above(&self, window: Option<WindowId>) -> StackingOutcome {
         let facet = self.0.driver().window_above().expect("the above facet");
         match facet.keep_window_above(window.expect("an X11 window")) {

@@ -122,3 +122,70 @@ fn the_libadwaita_preferences_window_logs_only_the_expected_warnings() {
         "warnings of the libadwaita preferences window outside the library's own: {unexpected:#?}"
     );
 }
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn welcome_refresh_releases_the_default_without_criticals() {
+    if !support::require_adwaita_display("welcome_refresh_releases_the_default_without_criticals") {
+        return;
+    }
+    support::synced(|| {
+        let mark = support::warnings::mark();
+        let app = support::application("app.tesseratiling.AdwWelcomeRefresh");
+        let look = support::adwaita_look();
+        let mut model = PreferencesModel::from_config(
+            Settings::default(),
+            &tessera_i18n::Localizer::with_locale("en"),
+        );
+        model.welcome = Some(tessera_ui::preferences::Welcome {
+            can_arrange: true,
+            start_at_login: Some(true),
+            needs_permission: false,
+        });
+        let snapshot = model.clone();
+        configure_application_with_look(
+            &app,
+            look,
+            model,
+            PreferencesServices::new(Rc::new(move || snapshot.clone()), Rc::new(|_| Ok(()))),
+        );
+        app.activate_action("preferences", None);
+        let window = app.windows().pop().expect("Welcome opened");
+        assert_eq!(
+            window.title().as_deref(),
+            Some(support::en("ui-welcome-title").as_str())
+        );
+        // Let the first footer die normally before GTK gets its first after-paint.
+        app.activate_action(tessera_ui::SESSION_CHANGED_ACTION, None);
+        support::settle();
+        let kept = window.default_widget().expect("a refresh keeps a default");
+        assert!(kept.is_ancestor(&window));
+        drop(kept);
+        app.activate_action("preferences", None);
+        assert!(wait_until(|| window.is_mapped()));
+
+        // On a second replacement keep the old button alive so the property can
+        // be inspected safely even on GTK versions that defer clearing it.
+        let old = window.default_widget().expect("Welcome has a default");
+        let cleared = Rc::new(std::cell::Cell::new(false));
+        let seen = cleared.clone();
+        let handler = window.connect_child_notify(move |win| {
+            seen.set(win.default_widget().is_none());
+        });
+        app.activate_action("preferences", None);
+        window.disconnect(handler);
+        let current = window.default_widget().expect("new footer has a default");
+        assert_ne!(current, old);
+        assert!(current.is_ancestor(&window));
+        window.destroy();
+        support::settle();
+        let criticals: Vec<_> = support::warnings::since_matching(mark, |level| {
+            level == gtk4::glib::LogLevel::Critical
+        })
+        .into_iter()
+        .filter(|entry| matches!(entry.domain.as_str(), "Gtk" | "GLib-GObject"))
+        .collect();
+        assert!(criticals.is_empty(), "Welcome logged {criticals:#?}");
+        assert!(cleared.get(), "old default survived child replacement");
+    });
+}
