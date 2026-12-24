@@ -12,9 +12,11 @@ use tessera_ui::extension::{contributed_change, set_page_state};
 use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::navigation::{SectionId, build_search_index};
 use tessera_ui::preferences::{PreferencesChange, PreferencesModel};
-use tessera_ui::toolkit::component::{Level, Look, NodeKind, TextArg, TextRef, TreeNode};
+use tessera_ui::toolkit::component::{Level, Look, NodeKind, TextRef, TreeNode};
 use tessera_ui::toolkit::id::{NodeId, Surface};
 use tessera_ui::toolkit::layout::Compact;
+
+mod screen;
 
 fn content() -> NodeId {
     NodeId::root(Surface::Preferences)
@@ -108,7 +110,7 @@ fn the_configured_folder_is_read_only() {
 }
 
 #[test]
-fn the_folder_row_stacks_its_button_under_the_path() {
+fn the_folder_row_stacks_only_in_a_narrow_window() {
     use tessera_ui::toolkit::layout::Axis;
     let page = state(pro_with_conflict());
     let id = page.page_id();
@@ -119,11 +121,12 @@ fn the_folder_row_stacks_its_button_under_the_path() {
         .expect("the folder row is on the page");
     let order: Vec<_> = line.children.iter().map(|child| child.id.clone()).collect();
     assert_eq!(order, [row.child("copy"), row.child("controls")]);
-    assert_eq!(line.layout.axis, Axis::Vertical);
+    assert_eq!(line.layout.axis, Axis::Horizontal);
+    assert_eq!(line.layout.compact, Compact::Stack);
     let controls = page
         .tree()
         .get(&row.child("controls"))
-        .expect("the buttons are under the path");
+        .expect("the path has controls");
     assert_eq!(controls.children[0].children[0].id, sync::choose_id(&id));
 }
 
@@ -173,7 +176,7 @@ fn an_available_page_answers_its_anchors_and_shows_the_conflict_band() {
         assert!(tree.node_of_anchor(anchor).is_some(), "{anchor}");
     }
     let band = tree
-        .get(&page.page_id().child("conflict-notice"))
+        .get(&page.page_id().child("conflicts").child("hint"))
         .expect("the conflict band");
     assert_eq!(band.level, Level::Warning);
     assert!(tree.get(&page.page_id().child("locked")).is_none());
@@ -188,7 +191,7 @@ fn no_conflict_means_no_band() {
     });
     assert!(
         page.tree()
-            .get(&page.page_id().child("conflict-notice"))
+            .get(&page.page_id().child("conflicts").child("hint"))
             .is_none()
     );
     assert!(page.tree().node_of_anchor("sync.conflicts").is_none());
@@ -276,8 +279,7 @@ fn this_machine_is_the_title_of_the_row_that_syncs_now() {
         .filter(|n| n.kind == NodeKind::ListRow && holds(n, &now))
         .last()
         .expect("Sync now sits in a row");
-    let machine = TextRef::new(tessera_pro::i18n::ids::UI_SYNC_MACHINE_LABEL)
-        .arg("label", TextArg::Data("laptop".into()));
+    let machine = TextRef::verbatim("laptop".to_owned());
     assert!(
         row.children
             .iter()
@@ -288,7 +290,7 @@ fn this_machine_is_the_title_of_the_row_that_syncs_now() {
 }
 
 #[test]
-fn the_last_export_and_import_share_one_line_of_the_status_row() {
+fn the_status_row_leaves_transfer_times_to_the_command() {
     let page = state(SyncPaneModel {
         last_export_minutes: Some(3),
         last_import_minutes: Some(5),
@@ -313,11 +315,10 @@ fn the_last_export_and_import_share_one_line_of_the_status_row() {
     assert_eq!(
         lines,
         [
-            "This machine: laptop",
-            "Changed on both computers",
-            "Last export: 3 min ago · Last import: 5 min ago",
+            "laptop",
+            "This computer · Your choice is needed on settings that changed on both",
         ],
-        "the status row reads as the prototype's: one line for both exchanges"
+        "the status belongs under the computer name"
     );
 }
 
@@ -414,6 +415,35 @@ fn the_page_shows_no_control_character_of_a_script() {
     );
 }
 
+/// A person who chooses a value knows that the text on the screen is not all of it.
+#[test]
+fn a_conflict_value_says_that_characters_were_removed() {
+    let plain = "one\r\n\ttwo\n";
+    for (local, remote, marked) in [
+        (plain, plain, [false, false]),
+        (plain, "a\u{1b}[2J", [false, true]),
+        ("a\rb", plain, [true, false]),
+        ("\u{202e}a", "a\u{0}", [true, true]),
+    ] {
+        let mut sync = pro_with_conflict();
+        sync.conflicts[0].local = Some(local.into());
+        sync.conflicts[0].remote = Some(remote.into());
+        let page = state(sync);
+        let tree = page.tree();
+        let sentence = TextRef::new(tessera_pro::i18n::ids::UI_SYNC_REMOVED);
+        for (side, marked) in ["here", "there"].into_iter().zip(marked) {
+            let mut nodes = tree.nodes();
+            nodes
+                .find(|n| n.id.name() == Some(side))
+                .expect("the value is on the page");
+            let under = nodes
+                .next()
+                .is_some_and(|n| n.text.as_ref() == Some(&sentence));
+            assert_eq!(under, marked, "{side} of {local:?} and {remote:?}");
+        }
+    }
+}
+
 #[test]
 fn the_notice_of_what_came_back_names_it_until_it_is_closed() {
     tessera_pro::i18n::register();
@@ -448,9 +478,9 @@ fn the_notice_of_what_came_back_names_it_until_it_is_closed() {
     assert!(!SECTION.offered(&hidden));
 }
 
-/// The folder is a form; this machine and the conflicts are lists of rows on a card.
+/// All three groups are lists in the approved screen.
 #[test]
-fn the_status_and_the_conflicts_are_lists_and_the_folder_is_a_form() {
+fn folder_status_and_conflicts_are_lists() {
     crate::registered();
     let page = sync::page(&content(), &model(pro_with_conflict()));
     let look = |group: &'static str| {
@@ -463,7 +493,7 @@ fn the_status_and_the_conflicts_are_lists_and_the_folder_is_a_form() {
     };
     assert_eq!(look("status"), Look::RowList);
     assert_eq!(look("conflicts"), Look::RowList);
-    assert_eq!(look("folder"), Look::Plain);
+    assert_eq!(look("folder"), Look::RowList);
 }
 
 #[test]

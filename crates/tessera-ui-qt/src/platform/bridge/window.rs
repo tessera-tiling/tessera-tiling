@@ -73,9 +73,6 @@ pub enum Announcement {
     /// The window's language changed: texts a page holds already translated are stale. Told
     /// before the `Refresh` that rebuilds a shown window in it, never by a reload alone.
     Language,
-    /// A window opened or closed on its own: only the areas page and the rule editor's window
-    /// list read the session again; unlike `Refresh`, nothing is reloaded.
-    Session,
     /// The window was asked for again: it comes to the front.
     Present,
     /// A control of the window asked for another page: the window opens the page at this
@@ -85,6 +82,8 @@ pub enum Announcement {
     FocusSection(i32),
     /// A notice floats over the window for a few seconds (`PreferencesWindow.say`).
     Toast { message: String, error: bool },
+    /// An assertive voice with no visual change.
+    Alert(String),
     /// The controller's page was drawn again: the panels it feeds read it.
     Rendered,
     /// The controller took the window's own toast away.
@@ -104,7 +103,6 @@ pub fn announce(announcement: Announcement) {
                     bus.as_mut().refresh();
                 }
                 Announcement::Language => bus.as_mut().language_changed(),
-                Announcement::Session => bus.as_mut().session(),
                 Announcement::Present => bus.as_mut().present(),
                 // The order waited in the queue: one for a page the controller has left since
                 // would take the window back there.
@@ -121,6 +119,7 @@ pub fn announce(announcement: Announcement) {
                 }
                 Announcement::Rendered => bus.as_mut().rendered(),
                 Announcement::Close => bus.as_mut().close_window(),
+                Announcement::Alert(words) => bus.as_mut().alert(&QString::from(words.as_str())),
                 Announcement::ToastHidden => bus.as_mut().toast_hidden(),
                 Announcement::Toast { message, error } => {
                     bus.as_mut().toast(&QString::from(message.as_str()), error);

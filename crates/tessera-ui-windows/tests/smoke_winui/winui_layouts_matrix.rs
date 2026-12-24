@@ -24,12 +24,15 @@ use tessera_ui_windows::{WinUiProviderFactory, WinUiRuntimeAdapter, platform};
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::UI::Accessibility::TreeScope_Descendants;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VK_ESCAPE,
+    INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY, VK_ESCAPE,
+    VK_RETURN, VK_SPACE,
 };
 use windows::Win32::UI::WindowsAndMessaging::SetForegroundWindow;
 
 use crate::common;
-use common::uia::{has_named_element, invoke_named, process_window, wait_until, with_uia};
+use common::uia::{
+    has_named_element, invoke_named, press_named, process_window, wait_until, with_uia,
+};
 
 const TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -247,24 +250,26 @@ fn seek(window: HWND, name: &str) -> Option<(RECT, RECT)> {
 }
 
 fn escape(window: HWND) {
+    // SAFETY: the gallery window is live.
+    let _ = unsafe { SetForegroundWindow(window) };
+    press_key(VK_ESCAPE);
+}
+
+fn press_key(code: VIRTUAL_KEY) {
     let key = |flags| INPUT {
         r#type: INPUT_KEYBOARD,
         Anonymous: INPUT_0 {
             ki: KEYBDINPUT {
-                wVk: VK_ESCAPE,
+                wVk: code,
                 dwFlags: flags,
                 ..Default::default()
             },
         },
     };
-    // SAFETY: brings `window` to the foreground and sends Escape to it.
-    unsafe {
-        let _ = SetForegroundWindow(window);
-        SendInput(
-            &[key(Default::default()), key(KEYEVENTF_KEYUP)],
-            std::mem::size_of::<INPUT>() as i32,
-        );
-    }
+    let events = [key(Default::default()), key(KEYEVENTF_KEYUP)];
+    // SAFETY: both keyboard records live through the synchronous call.
+    let sent = unsafe { SendInput(&events, std::mem::size_of::<INPUT>() as i32) };
+    assert_eq!(sent, 2, "send key down and up");
 }
 
 /// The widths the window is checked at: wide, then compact through a narrow work area.
@@ -283,6 +288,7 @@ fn cards(node: &TreeNode, out: &mut Vec<TreeNode>) {
 #[test]
 #[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
 fn the_gallery_grid_holds_in_both_appearances_and_widths() {
+    let _live = crate::common::uia::live_window();
     let localizer = Localizer::with_locale("en");
     let model = model(&localizer);
     let outside: Vec<LayoutId> = LayoutId::ALL
@@ -362,28 +368,7 @@ fn first_text(node: &TreeNode, localizer: &Localizer) -> Option<String> {
 fn the_license_fold_opens_below_an_unchanged_header() {
     let localizer = Localizer::with_locale("en");
     let model = model(&localizer);
-    let content = window_id().child("content");
-    let mut state = AboutState::new(model.clone(), Rc::new(Localizer::with_locale("en")));
-    let page_id = content.keyed("page", SectionId::About.id());
-    let closed = about::page(&content, &state, &model);
-    let fold = find_fold(&closed).expect("About declares its license fold");
-    let toggle = fold
-        .text
-        .as_ref()
-        .expect("the fold names its header")
-        .resolve(&localizer);
-    let closed_text = first_text(fold, &localizer);
-    assert!(
-        state.toggle_fold(&page_id, &fold.id),
-        "the core opens the fold"
-    );
-    let opened = about::page(&content, &state, &model);
-    let summary = find_fold(&opened)
-        .and_then(|fold| first_text(fold, &localizer))
-        .expect("the open fold shows its summary");
-    assert_ne!(summary, toggle, "the summary is not the header");
-    let _ = closed_text;
-
+    let (toggle, summary) = license_labels(&model, &localizer);
     let adapter = open_host(model, OpenWindows::Unsupported);
     for (width, compact) in WIDTHS {
         let _area = compact.then(common::work_area::narrow_work_area);
@@ -393,9 +378,26 @@ fn the_license_fold_opens_below_an_unchanged_header() {
             tessera_ui::plugin::notify_scheme(choice);
             wait_until(TIMEOUT, || seek(window, &toggle))
                 .unwrap_or_else(|| panic!("{what}: the license header is on screen"));
+            let [invoke, toggle_pattern, expand] = with_uia(window, |automation, root| {
+                use windows::Win32::UI::Accessibility::{
+                    UIA_ExpandCollapsePatternId, UIA_InvokePatternId, UIA_TogglePatternId,
+                };
+                let header = common::uia::named_element(automation, root, &toggle)?;
+                // SAFETY: query the same live header without activating it.
+                Ok([
+                    UIA_InvokePatternId,
+                    UIA_TogglePatternId,
+                    UIA_ExpandCollapsePatternId,
+                ]
+                .map(|id| unsafe { header.GetCurrentPattern(id).is_ok() }))
+            })
+            .unwrap_or_else(|| panic!("{what}: read the license header patterns"));
+            eprintln!(
+                "{what}: license header Invoke={invoke} Toggle={toggle_pattern} ExpandCollapse={expand}"
+            );
             if has_named_element(window, &summary) {
                 // A fold left open by the previous round closes first.
-                assert!(invoke_named(window, &toggle), "{what}: close the fold");
+                assert!(press_named(window, &toggle), "{what}: close the fold");
                 wait_until(TIMEOUT, || {
                     (!has_named_element(window, &summary)).then_some(())
                 })
@@ -403,7 +405,7 @@ fn the_license_fold_opens_below_an_unchanged_header() {
             }
             let (_, header) = seek(window, &toggle).expect("the header is on screen");
             let scrolled = scroll_state(window);
-            assert!(invoke_named(window, &toggle), "{what}: open the fold");
+            assert!(press_named(window, &toggle), "{what}: open the fold");
             let (_, body) = wait_until(TIMEOUT, || {
                 // The page grew below the header: stand at the same offset, then look for the
                 // summary, scrolling only when it still lies below the window.
@@ -428,6 +430,97 @@ fn the_license_fold_opens_below_an_unchanged_header() {
             assert!(
                 body.top >= header.bottom,
                 "{what}: the summary {body:?} is not below the header {header:?}"
+            );
+        }
+    }
+}
+
+fn license_labels(model: &PreferencesModel, localizer: &Localizer) -> (String, String) {
+    let content = window_id().child("content");
+    let mut state = AboutState::new(model.clone(), Rc::new(Localizer::with_locale("en")));
+    let page_id = content.keyed("page", SectionId::About.id());
+    let closed = about::page(&content, &state, model);
+    let fold = find_fold(&closed).expect("About declares its license fold");
+    let toggle = fold
+        .text
+        .as_ref()
+        .expect("the fold names its header")
+        .resolve(localizer);
+    assert!(
+        state.toggle_fold(&page_id, &fold.id),
+        "the core opens the fold"
+    );
+    let opened = about::page(&content, &state, model);
+    let summary = find_fold(&opened)
+        .and_then(|fold| first_text(fold, localizer))
+        .expect("the open fold shows its summary");
+    assert_ne!(summary, toggle, "the summary is not the header");
+    (toggle, summary)
+}
+
+fn license_open(window: HWND, toggle: &str, summary: &str) -> Option<bool> {
+    use windows::Win32::UI::Accessibility::{ToggleState_Off, ToggleState_On};
+    with_uia(window, |automation, root| {
+        let header = common::uia::named_toggle(automation, root, toggle)?;
+        let condition = common::uia::named_condition(automation, summary)?;
+        // SAFETY: query the live header and page. A failed lookup is not a closed fold.
+        unsafe {
+            let shown = root.FindAll(TreeScope_Descendants, &condition)?.Length()? > 0;
+            let checked = header.CurrentToggleState()?;
+            let expected = if shown {
+                ToggleState_On
+            } else {
+                ToggleState_Off
+            };
+            Ok((checked == expected).then_some(shown))
+        }
+    })
+    .flatten()
+}
+
+#[test]
+#[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
+fn the_license_fold_changes_once_per_key_press() {
+    let _live = common::uia::live_window();
+    let localizer = Localizer::with_locale("en");
+    let model = model(&localizer);
+    let (toggle, summary) = license_labels(&model, &localizer);
+    let adapter = open_host(model, OpenWindows::Unsupported);
+    let window = open_section(&adapter, SectionId::About);
+    let open = || license_open(window, &toggle, &summary);
+    wait_until(TIMEOUT, || seek(window, &toggle)).expect("license header on screen");
+    assert!(common::uia::bring_to_foreground(window));
+    wait_until(TIMEOUT, || {
+        with_uia(window, |automation, root| {
+            let header = common::uia::named_element(automation, root, &toggle)?;
+            // SAFETY: focus only the license header in this window.
+            unsafe { header.SetFocus() }
+        })
+    })
+    .expect("focus the license header");
+    for (name, code) in [("Space", VK_SPACE), ("Enter", VK_RETURN)] {
+        for expected in [true, false] {
+            let _ = wait_until(TIMEOUT, || {
+                with_uia(window, |automation, root| {
+                    let header = common::uia::named_element(automation, root, &toggle)?;
+                    // SAFETY: read focus on the live header.
+                    unsafe { header.CurrentHasKeyboardFocus() }
+                })
+                .filter(|focused| focused.as_bool())
+            })
+            .unwrap_or_else(|| panic!("license header has focus before {name}"));
+            assert_eq!(open(), Some(!expected), "before {name}");
+            // SAFETY: query the foreground window immediately before sending input.
+            let front = unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow() };
+            assert_eq!(front, window, "foreground before {name}");
+            press_key(code);
+            wait_until(TIMEOUT, || open().filter(|&value| value == expected))
+                .unwrap_or_else(|| panic!("{name}: expected open={expected}"));
+            common::uia::pump_for(Duration::from_millis(300));
+            assert_eq!(
+                open(),
+                Some(expected),
+                "{name}: header and summary stay in sync"
             );
         }
     }
@@ -458,6 +551,7 @@ fn near(a: (u8, u8, u8), b: (u8, u8, u8)) -> bool {
 #[test]
 #[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
 fn a_preset_chip_is_round_at_its_corners() {
+    let _live = crate::common::uia::live_window();
     let localizer = Localizer::with_locale("en");
     let adapter = open_host(model(&localizer), OpenWindows::Unsupported);
     let window = open_section(&adapter, SectionId::Layouts);
@@ -490,6 +584,7 @@ fn a_preset_chip_is_round_at_its_corners() {
 #[test]
 #[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
 fn the_verdict_keeps_its_core_fill_in_both_appearances_and_widths() {
+    let _live = crate::common::uia::live_window();
     use tessera_ui::provider::Design;
     use tessera_ui_tables::windows::Win32Translation;
     let localizer = Localizer::with_locale("en");

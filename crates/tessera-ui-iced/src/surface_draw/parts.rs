@@ -56,6 +56,6 @@ pub(super) fn keycap<'a>(
 }
 
 /// A text shaped as `measure` shapes it: without the kerning it can wrap in its own width.
-pub(super) fn words<'a>(content: impl text::IntoFragment<'a>) -> iced::widget::Text<'a> {
+pub(crate) fn words<'a>(content: impl text::IntoFragment<'a>) -> iced::widget::Text<'a> {
     text(content).shaping(text::Shaping::Advanced)
 }

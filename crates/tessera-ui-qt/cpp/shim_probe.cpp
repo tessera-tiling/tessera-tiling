@@ -333,6 +333,10 @@ int tessera_qt_point_at(void *root, const char *object_name, int down) {
     if (down) {
         QMouseEvent press(QEvent::MouseButtonPress, at, global, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
         QCoreApplication::sendEvent(window, &press);
+        if (down == 2) {
+            QMouseEvent release(QEvent::MouseButtonRelease, at, global, Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+            QCoreApplication::sendEvent(window, &release);
+        }
     }
     return 1;
 }

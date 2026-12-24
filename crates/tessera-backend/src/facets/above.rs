@@ -54,6 +54,10 @@ impl std::fmt::Display for WindowAboveOutcome {
 /// the default [`crate::SessionDriver::window_above`], never as a success that changed
 /// nothing.
 pub trait WindowAbove {
+    /// Installs any focus hints needed before a feedback window maps. The window
+    /// may still be unmanaged. This step makes no request to change its layer.
+    fn prepare_no_focus(&self, window: WindowId) -> Result<(), BackendError>;
+
     /// Asks the window manager to keep `window` above the others.
     ///
     /// [`OperationResult::Applied`] only once the session's own state shows the window above;

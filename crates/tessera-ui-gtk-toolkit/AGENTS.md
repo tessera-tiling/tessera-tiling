@@ -46,7 +46,7 @@ Obeys `tessera-ui` (`AGENTS.md`, *UI rules for `tessera-ui` and `tessera-ui-*`*)
 ## Allowed dependencies
 
 - Workspace: `tessera-core`, `tessera-i18n`, `tessera-settings`, `tessera-ui`, `tessera-ui-tables`.
-- Target Linux (`cfg(target_os = "linux")`): `gdk4-x11`, `gtk4`, `tracing`, `tessera-ui-platform-freedesktop`.
+- Target Linux (`cfg(target_os = "linux")`): `gdk4-wayland`, `gdk4-x11`, `gtk4`, `tracing`, `tessera-ui-platform-freedesktop`.
 - Target Linux dev-dependencies: `tempfile`, `tessera-ui-test-support`, `tessera-ui-linux-test-support`, `thiserror` (the preview example's step error), `x11rb`, `zbus`.
 
 ## Testing & Focal Command

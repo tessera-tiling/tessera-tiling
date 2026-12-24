@@ -101,7 +101,7 @@ impl tessera_ui::HudHost for RecordingAdapter {
         _localizer: std::sync::Arc<tessera_i18n::Localizer>,
         _drawn: tessera_ui::toolkit::drawn::DrawnValues,
     ) -> Box<dyn tessera_ui::HudSurface> {
-        unimplemented!("the recording adapter never shows the HUD")
+        Box::new(RecordingHud::default())
     }
 }
 
@@ -140,4 +140,23 @@ impl tessera_ui::Clipboard for RecordingAdapter {
             }),
         );
     }
+}
+
+#[derive(Default)]
+struct RecordingHud(tessera_ui::hud::HudInput);
+impl tessera_ui::HudSurface for RecordingHud {
+    fn input(&self) -> Option<&tessera_ui::hud::HudInput> {
+        Some(&self.0)
+    }
+    fn show(&self, tree: &tessera_ui::toolkit::component::Tree) {
+        self.0.arm(tree);
+    }
+    fn destroy(&self) {
+        self.0.current().cancel();
+    }
+    fn set_timeout(&self, _: Duration) {}
+    fn placement(&self) -> tessera_ui::hud::HudPlacement {
+        tessera_ui::hud::HudPlacement::Unsupported
+    }
+    fn place_within(&self, _: tessera_core::geometry::Rect) {}
 }

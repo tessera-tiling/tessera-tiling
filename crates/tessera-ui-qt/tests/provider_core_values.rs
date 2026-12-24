@@ -281,15 +281,30 @@ Window {
     fn the_hud_shows_and_speaks_what_the_core_built() {
         let mut hud = LiveHud::new();
         assert_hud_conforms(&mut hud, &Localizer::with_locale("en"));
-        tessera_ui_test_support::conformance::assert_notice_press(
+        tessera_ui_test_support::conformance::assert_notice_press_with_title(
             &hud.hud,
             support::settle,
-            |label| {
+            |label, button| {
                 let window = LiveHud::window();
                 for (property, expected) in [("pointerMode", "button"), ("rejectsKeyboard", "true")] {
                     assert_eq!(window.text_of("hud", property).as_deref(), Some(expected), "{property}");
                 }
                 assert_eq!(window.accepts_pointer(), Some(true));
+                use tessera_ui::toolkit::{layout::TranslationTable, names::Measure};
+                if !button {
+                    assert_eq!(window.text_of("message", "text").as_deref(), Some(label));
+                    assert!(window.click_item("message"));
+                    return;
+                }
+                let name = ["hudButton0", "hudButton1"].into_iter()
+                    .find(|name| window.text_of(name, "text").as_deref() == Some(label))
+                    .expect("named button");
+                let [left, top, width, height] = window.item_rect("card").expect("card");
+                let [x, y, w, h] = window.item_rect(name).expect("button");
+                let least = f64::from(tessera_ui_tables::qt::QtTable::REFERENCE.metric(Measure::MinTarget));
+                assert!(w >= least && h >= least, "{label}: {w} x {h}");
+                assert!(x >= left && y >= top && x + w <= left + width && y + h <= top + height,
+                    "{label}: {:?} in {:?}", window.item_rect(name), window.item_rect("card"));
                 assert!(window.invoke_text("clickButton", label, 0));
             },
             || LiveHud::window().text_of("hud", "visible").as_deref() == Some("true"),

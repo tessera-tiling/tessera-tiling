@@ -29,11 +29,15 @@ impl Painter<'_, '_> {
 
     /// A line of heading text: wrapped, `size` pixels high, at `weight`, in the text role.
     pub(super) fn heading_text(&self, node: &TreeNode, size: u32, weight: Weight) -> TextBlock {
+        let foreground = role(Role::Text);
+        if paint::is_page_title(node) {
+            tracing::debug!(?foreground, "Preferences page title");
+        }
         let mut block = TextBlock::new()
             .text(self.text(node))
             .text_wrapping(TextWrapping::Wrap)
             .font_size(f64::from(size))
-            .foreground(role(Role::Text));
+            .foreground(foreground);
         if let Some(weight) = FontWeight::new(weight.css()) {
             block = block.font_weight(weight);
         }

@@ -6,6 +6,8 @@
 //! autostart and AI-agent edits in memory, see `keep`). `TESSERA_PREVIEW_PAGE=<id>` opens a
 //! page; `TESSERA_PREVIEW_SIZE=<w>x<h>` sets the content size of the window.
 //!
+//! `TESSERA_PREVIEW_QUIET=1` keeps every window unseen, and the keyboard and the clipboard with the
+//! person at the Mac; the dump is the one of a window with the focus.
 //! `TESSERA_PREVIEW_FOCUS=<text>` puts the keyboard focus on the first button with that title.
 //! `TESSERA_PREVIEW_TEXT_SCALE=<percent>` grows the body text (150, 200).
 //! `TESSERA_PREVIEW_STATE=<name>` brings the window to one state of the capture table (see
@@ -37,7 +39,7 @@ use objc2_app_kit::{
     NSAccessibility, NSAppearance, NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSApplication,
     NSButton, NSColorPanel, NSColorSpace, NSColorWell, NSControl, NSControlStateValueOff,
     NSControlStateValueOn, NSEvent, NSEventModifierFlags, NSEventType, NSPopUpButton, NSScrollView,
-    NSSegmentedControl, NSSwitch, NSTextField, NSView, NSWindow,
+    NSSegmentedControl, NSSwitch, NSTableRowView, NSTextField, NSView, NSWindow,
 };
 use objc2_foundation::{NSObjectProtocol, NSSize, NSString};
 
@@ -52,7 +54,7 @@ use tessera_ui::preferences::{
 use tessera_ui::{
     ActionBus, AppLifecycle, ChangeFailure, PREFERENCES_ACTION, PreferencesHost, SectionId, Timers,
 };
-use tessera_ui_macos::AppKitRuntimeAdapter;
+use tessera_ui_macos::{AppKitRuntimeAdapter, PasteboardTarget};
 use tessera_ui_test_support::test_support::extension::PreviewExtension;
 
 /// Reports each visible scroll view (document height, viewport height, scroll offset
@@ -626,6 +628,20 @@ fn measure_interaction(interaction: &str) -> Result<String, String> {
     Ok(format!("{{\"rest\":{rest:?},\"face\":{face:?}}}\n"))
 }
 
+fn quiet() -> bool {
+    std::env::var_os("TESSERA_PREVIEW_QUIET").is_some()
+}
+
+/// The message AppKit sends the chosen row of the sidebar when its window takes the keyboard.
+fn emphasize_selection(view: &NSView) {
+    if let Some(row) = view.downcast_ref::<NSTableRowView>() {
+        row.setEmphasized(row.isSelected());
+    }
+    for child in view.subviews() {
+        emphasize_selection(&child);
+    }
+}
+
 /// Readies the window `window_of(sheet)` finds for the capture and writes its window number
 /// and the pid to `TESSERA_PREVIEW_WID`, where the capture script waits for them.
 fn hand_over(sheet: Option<&str>) -> Result<(), String> {
@@ -655,6 +671,9 @@ fn hand_over(sheet: Option<&str>) -> Result<(), String> {
             }),
     );
     content.layoutSubtreeIfNeeded();
+    if quiet() {
+        emphasize_selection(&content);
+    }
     if std::env::var_os("TESSERA_PREVIEW_OPEN_COLOR_PANEL").is_some() {
         open_color_panel(&content, mtm)?;
     }
@@ -673,11 +692,14 @@ fn hand_over(sheet: Option<&str>) -> Result<(), String> {
     if let Some(path) = std::env::var_os("TESSERA_PREVIEW_DUMP") {
         let path = std::path::Path::new(&path);
         if let Ok(interaction) = std::env::var("TESSERA_PREVIEW_MEASURE_INTERACTION") {
-            std::fs::write(
-                path.with_extension("state.json"),
-                measure_interaction(&interaction)?,
-            )
-            .map_err(|error| error.to_string())?;
+            let seen = if quiet() {
+                // AppKit paints the face of a button grey while its window is not the active one.
+                "{\"reason\":\"A quiet run has no active window to paint this state\"}\n".to_owned()
+            } else {
+                measure_interaction(&interaction)?
+            };
+            std::fs::write(path.with_extension("state.json"), seen)
+                .map_err(|error| error.to_string())?;
         }
         crate::dump::write_window(&window, &content, path)?;
     }
@@ -880,6 +902,9 @@ fn sample_windows(lang: &str) -> Vec<OpenWindowRow> {
 
 /// Opens the window with the sections of `extension`, in the state it leaves.
 pub(crate) fn main(extension: PreviewExtension) {
+    if quiet() {
+        tessera_ui_test_support::macos::quiet::begin();
+    }
     // `TESSERA_PREVIEW_TEXT_SCALE=<percent>`: the body text grown by that much (150, 200) for
     // the text-scale captures; macOS itself has no text-size setting.
     if let Some(percent) = std::env::var("TESSERA_PREVIEW_TEXT_SCALE")
@@ -990,12 +1015,22 @@ pub(crate) fn main(extension: PreviewExtension) {
     let preferences = Rc::new(RefCell::new(model));
     let initial = preferences.borrow().clone();
     let windows = Rc::new(RefCell::new(sample_windows(&tag)));
-    let runtime = Rc::new(AppKitRuntimeAdapter::new());
+    let runtime = Rc::new(AppKitRuntimeAdapter::with_pasteboard(if quiet() {
+        PasteboardTarget::Named("app.tesseratiling.Smoke.quiet".to_owned())
+    } else {
+        PasteboardTarget::General
+    }));
     if let Some(width) = std::env::var("TESSERA_PREVIEW_WORK_AREA_WIDTH")
         .ok()
         .and_then(|width| width.parse().ok())
     {
         runtime.set_work_area_width_for_test(Some(width));
+    }
+    if quiet() {
+        // The grant is not read: the ad-hoc signed bundle of a quiet run has none.
+        runtime.set_accessibility_probe_for_test(Rc::new(
+            tessera_ui::preferences::pages::permission::UnsupportedProbe,
+        ));
     }
     runtime.set_sections(extension.sections);
     runtime.configure_preferences(

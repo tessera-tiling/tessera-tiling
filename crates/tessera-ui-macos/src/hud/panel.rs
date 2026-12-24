@@ -63,7 +63,22 @@ fn rect(x: i32, y: i32, w: i32, h: i32) -> CGRect {
         CGSize::new(w.into(), h.into()),
     )
 }
+enum Presentation {
+    Desktop,
+    Offscreen(Option<Contrast>),
+}
+
+/// Build the real panel without ordering it onto the desktop or taking the keyboard.
+#[doc(hidden)]
+pub fn panel_for_test(contrast: Option<Contrast>) -> (impl PanelSurface, Retained<NSPanel>) {
+    let mut guide = Guide::new();
+    guide.presentation = Presentation::Offscreen(contrast);
+    let window = Retained::into_super(guide.window.clone());
+    (guide, window)
+}
+
 pub struct Guide {
+    presentation: Presentation,
     window: Retained<Window>,
     area: Option<Rect>,
     /// The scene on the panel and the text of each cell; the button of the system has none.
@@ -108,6 +123,7 @@ impl Guide {
         window.setHasShadow(true);
         window.setHidesOnDeactivate(false);
         Self {
+            presentation: Presentation::Desktop,
             window,
             area: None,
             shown: None,
@@ -121,7 +137,10 @@ impl PanelSurface for Guide {
     }
     fn show(&mut self, panel: &Panel) {
         let mtm = self.window.mtm();
-        let scene = panel_scene(panel, &AppKitEnvironmentAppearance);
+        let scene = match self.presentation {
+            Presentation::Desktop => panel_scene(panel, &AppKitEnvironmentAppearance),
+            Presentation::Offscreen(contrast) => panel.scene_in(&[], contrast),
+        };
         if let Some((earlier, fields)) = &mut self.shown
             && scene.recolors(earlier)
         {
@@ -164,6 +183,8 @@ impl PanelSurface for Guide {
             if c.edit {
                 let b = NSButton::initWithFrame(NSButton::alloc(mtm), frame);
                 b.setTitle(&text);
+                b.setFont(Some(&NSFont::systemFontOfSize(c.size.into())));
+                b.setAccessibilityLabel(Some(&NSString::from_str(&c.name)));
                 // SAFETY: the target owns the button and implements this action.
                 unsafe {
                     b.setTarget(Some(&self.window));
@@ -198,7 +219,9 @@ impl PanelSurface for Guide {
         } else {
             self.window.center();
         }
-        self.window.makeKeyAndOrderFront(None);
+        if matches!(self.presentation, Presentation::Desktop) {
+            self.window.makeKeyAndOrderFront(None);
+        }
         // The arrow and page keys scroll the panel.
         self.window.makeFirstResponder(Some(&scroll));
         self.shown = Some((scene, fields));
@@ -263,7 +286,7 @@ mod tests {
             );
         }
 
-        // Freeze a small scene from 4a7379c8 independently of today's palette and layout.
+        // Check the title and footer against fixed geometry and colours without any bands.
         panel.toggle.clear();
         panel.bands.clear();
         let label = |x, y, width, text: &str| Cell {

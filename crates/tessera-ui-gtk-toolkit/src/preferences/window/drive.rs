@@ -216,15 +216,19 @@ impl App {
         });
     }
 
-    /// What a screen reader hears of a retry's answer, once.
+    /// A new answer can have exactly the words of the previous answer.
     pub(super) fn hear(&self) {
-        let said = self.session.announcement();
-        if *self.heard.borrow() == said {
+        let voice = self.session.voice();
+        let id = voice.as_ref().map(|node| node.id.clone());
+        if *self.heard.borrow() == id {
             return;
         }
-        self.heard.replace(said.clone());
-        if let (Some(text), Some(toasts)) = (said, self.ui().and_then(|ui| ui.toasts.clone())) {
-            toasts.announce(&text);
+        self.heard.replace(id);
+        if let Some(voice) = voice
+            && let (Some(text), Some(live)) = (voice.accessible_name, voice.live)
+            && let Some(toasts) = self.ui().and_then(|ui| ui.toasts.clone())
+        {
+            toasts.announce(&text.resolve(&self.session.spoken()), live);
         }
     }
 

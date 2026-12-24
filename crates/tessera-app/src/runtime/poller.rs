@@ -37,6 +37,8 @@ mod tick;
 mod working_set;
 use tick::TickState;
 use working_set::WorkingSetSurface;
+#[cfg(test)]
+pub(crate) use working_set::assert_card_cancel;
 
 /// The outcome of one poll, as the failure streak counts it.
 ///
@@ -86,6 +88,8 @@ pub(crate) struct PollContext {
     pub(crate) terminal_backend_error: Rc<RefCell<Option<AppError>>>,
     /// The language in force for rendered messages.
     pub(crate) active_locale: Rc<Cell<&'static str>>,
+    /// Read the current environment whenever the loop resolves a language.
+    pub(crate) locale_env: fn() -> tessera_i18n::LocaleEnv,
     /// Daemon signals, already installed by the caller.
     pub(crate) signals: SignalSource,
     /// Systemd-style lifecycle notifications.
@@ -271,6 +275,7 @@ pub(crate) fn install(context: PollContext) {
         relaunch_flag,
         terminal_backend_error,
         active_locale,
+        locale_env,
         signals,
         notifier,
         readiness,
@@ -330,7 +335,7 @@ pub(crate) fn install(context: PollContext) {
             Rc::clone(&hud),
             Rc::clone(&app_notifier),
             Rc::clone(&active_locale),
-            crate::platform::locale_env(),
+            locale_env(),
         )),
     );
     let mcp = session
@@ -346,6 +351,7 @@ pub(crate) fn install(context: PollContext) {
         relaunch_flag,
         terminal_backend_error,
         active_locale,
+        locale_env,
         signals,
         notifier,
         readiness,
@@ -361,6 +367,7 @@ pub(crate) fn install(context: PollContext) {
         last_tray_model,
         autostart_checked: Instant::now(),
         backend_failures: FailureStreak::new(BACKEND_FAILURE_LIMIT),
+        shell_failures: Default::default(),
         hud,
         localizer_locale,
         localizer,

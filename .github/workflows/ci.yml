@@ -234,7 +234,7 @@ jobs:
       # names the self-contained runtime: the provider only serves when the pinned
       # runtime files sit beside the executable, and no framework install helps.
       # Stage runtime.lock's x64 files into the debug target dir before Test.
-      - name: Stage the pinned Windows App Runtime beside the test executables
+      - name: Stage the pinned Windows App Runtime beside tessera.exe
         if: ${{ !cancelled() }}
         run: |
           set -euo pipefail
@@ -266,26 +266,26 @@ jobs:
                   out.write(msix.read(name))
           PY
 
-      # The provider finds the runtime only beside the running executable, and cargo
-      # places each test executable in its own directory: copy the staged files there.
-      - name: Stage the runtime beside every test executable
+      # The test programs of the window crates have no manifest, so they load the installed
+      # framework package and never the files beside them. The hosted image has no such package:
+      # the start of the window then shows an error box and each live test waits for its answer.
+      # The version is `RUNTIME_VERSION` of windows-reactor-pre, which asks for that one or newer.
+      - name: Install the Windows App Runtime framework for the test programs
         if: ${{ !cancelled() }}
+        shell: powershell
         run: |
-          set -euo pipefail
-          python - <<'PY'
-          import json, os, shutil, subprocess
-          dest = "target/x86_64-pc-windows-msvc/debug"
-          lock = [l.split(" ", 1)[1].strip() for l in open(".github/workflows/packages/windows/runtime.lock", encoding="utf-8") if l.startswith("file ")]
-          out = subprocess.run(["cargo", "test", "-p", "tessera-ui-platform-windows", "-p", "tessera-ui-windows", "--all-targets", "--locked", "--target", "x86_64-pc-windows-msvc", "--no-run", "--message-format", "json"], check=True, capture_output=True, text=True).stdout
-          dirs = {os.path.dirname(m["executable"]) for m in map(json.loads, filter(lambda l: l.startswith("{"), out.splitlines())) if m.get("executable")}
-          for d in dirs:
-              if os.path.abspath(d) == os.path.abspath(dest):
-                  continue
-              for name in lock:
-                  target = os.path.join(d, *name.split("/"))
-                  os.makedirs(os.path.dirname(target), exist_ok=True)
-                  shutil.copyfile(os.path.join(dest, *name.split("/")), target)
-          PY
+          $ErrorActionPreference = 'Stop'
+          $version = '2.6.4'
+          $want = '3e6d1230df782973d09174cf874c947ee5fbbbe77198c52750771f71a085aa0c'
+          $source = 'crates/tessera-ui-platform-windows/vendor/windows-reactor-pre/src/native/bootstrap.rs'
+          if (-not (Select-String -SimpleMatch -Quiet -Path $source -Pattern "RUNTIME_VERSION: &str = `"$version`";")) { throw "windows-reactor-pre does not ask for $version" }
+          $dir = Join-Path $env:RUNNER_TEMP 'windowsappruntime-framework'
+          curl.exe -fsSL --retry 3 -o "$dir.zip" "https://www.nuget.org/api/v2/package/Microsoft.WindowsAppSDK.Runtime/$version"
+          if ($LASTEXITCODE) { throw 'framework download failed' }
+          if ((Get-FileHash "$dir.zip" -Algorithm SHA256).Hash -ne $want) { throw 'framework nupkg sha256 mismatch' }
+          Expand-Archive "$dir.zip" $dir
+          Add-AppxPackage -Path "$dir\tools\MSIX\win10-x64\Microsoft.WindowsAppRuntime.2.msix"
+          if (-not (Get-AppxPackage Microsoft.WindowsAppRuntime.2 | Where-Object { $_.Architecture -eq 'X64' -and [version]$_.Version -ge $version })) { throw 'the framework is not installed' }
 
       # Tier 3 under nextest, then the doctests (nextest runs none); the first red one gives the exit status.
       - name: Test (Tier 3 and doctests)

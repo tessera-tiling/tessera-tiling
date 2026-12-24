@@ -380,7 +380,7 @@ fn broken_configuration_refuses_changes_and_sync_before_any_side_effect() {
 fn broken_configuration_publishes_no_snapshot_until_a_real_correction() {
     use std::collections::BTreeMap;
     use tessera_config::sync_state::{SyncSettings, SyncState};
-    use tessera_core::sync::folder::{SyncFolder, SyncFolderError};
+    use tessera_core::sync::folder::{FileNames, SyncFolder, SyncFolderError};
     struct Folder(PathBuf);
     impl SyncFolder for Folder {
         fn machines(&self) -> Result<Vec<String>, SyncFolderError> {
@@ -391,6 +391,9 @@ fn broken_configuration_publishes_no_snapshot_until_a_real_correction() {
         }
         fn read(&self, _: &str, _: &str) -> Result<Option<Vec<u8>>, SyncFolderError> {
             Ok(None)
+        }
+        fn file_names(&self) -> FileNames {
+            FileNames::Any
         }
         fn is_one_place(&self, _: &str, _: &str, _: &str) -> Result<bool, SyncFolderError> {
             Ok(false)

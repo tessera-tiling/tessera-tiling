@@ -55,6 +55,8 @@ pub enum DialogRefusal {
     /// Another one is open.
     #[error("dialog-busy")]
     Busy,
+    #[error("dialog-incomplete")]
+    Incomplete,
     /// The integration flow does not offer the change.
     #[error("dialog-flow-refused: {0:?}")]
     Flow(FlowRefusal),
@@ -127,6 +129,14 @@ impl DialogsState {
 
     /// Opens the dialog `request` names. While one is open it refuses and changes nothing.
     pub fn open(&mut self, request: DialogRequest) -> Result<(), DialogRefusal> {
+        self.open_with(request, Tree::whole)
+    }
+
+    fn open_with(
+        &mut self,
+        request: DialogRequest,
+        build: impl FnOnce(TreeNode) -> Option<Tree>,
+    ) -> Result<(), DialogRefusal> {
         if self.open.is_some() {
             return Err(DialogRefusal::Busy);
         }
@@ -168,7 +178,10 @@ impl DialogsState {
                 custom,
             } => gallery(&self.window, outside, drawn, *custom),
         };
-        let tree = Tree::new(node).expect("the nodes of a dialog are unique and nested under it");
+        let Some(tree) = build(node) else {
+            self.close();
+            return Err(DialogRefusal::Incomplete);
+        };
         self.last_generation += 1;
         let generation = DialogGeneration(self.last_generation);
         self.open = Some(Open {
@@ -324,5 +337,54 @@ mod tests {
 
         dialogs.dismiss(second);
         assert!(!dialogs.is_open());
+    }
+}
+
+#[cfg(test)]
+mod refusal {
+    use super::*;
+    use crate::{IntegrationKind, IntegrationState};
+    use tessera_i18n::ids::*;
+
+    #[test]
+    fn a_refused_body_cancels_the_request_and_leaves_confirm_inert() {
+        let mut state = DialogsState::new();
+        for request in [
+            DialogRequest::ResetLayouts,
+            DialogRequest::Consent {
+                action: IntegrationAction::Install,
+                status: IntegrationStatus {
+                    kind: IntegrationKind::new(
+                        UI_INTEGRATION_GNOME_TITLE,
+                        UI_INTEGRATION_GNOME_DESCRIPTION,
+                        UI_SECTION_INTEGRATION,
+                    ),
+                    state: IntegrationState::Absent,
+                    location: String::new(),
+                },
+            },
+        ] {
+            let mut confirm = None;
+            let result = state.open_with(request.clone(), |mut question| {
+                confirm = Some(confirm_button_id(&question.id));
+                question.children.push(question.children[0].clone());
+                Tree::whole(question)
+            });
+            assert_eq!(result, Err(DialogRefusal::Incomplete));
+            assert!(state.tree().is_none());
+            let confirm = confirm.unwrap();
+            assert!(matches!(
+                state.on_event(&confirm, Edit::Press),
+                DialogResult::Unchanged
+            ));
+            assert!(state.reset.confirm().is_none());
+            assert!(state.integration.confirm().is_none());
+            state.open(request.clone()).unwrap();
+            assert!(matches!(
+                (request, state.on_event(&confirm, Edit::Press)),
+                (DialogRequest::ResetLayouts, DialogResult::Submit(_))
+                    | (DialogRequest::Consent { .. }, DialogResult::Run(_))
+            ));
+        }
     }
 }

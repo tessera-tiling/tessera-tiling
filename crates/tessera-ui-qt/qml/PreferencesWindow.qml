@@ -470,6 +470,10 @@ QQC2.ApplicationWindow {
     Connections {
         target: Bus
 
+        function onAlert(words) {
+            toast.Accessible.announce(words, Accessible.Assertive);
+        }
+
         function onToast(message, error) {
             const info = JSON.parse(Bus.history("read", "", false) || "{}");
  window.say({ text: message, spoken: info.spoken, undo: info.undo || "", failure: error, undoId: info.undoId || "" },
@@ -501,6 +505,37 @@ QQC2.ApplicationWindow {
         tiling.checked = tiling.enabled && ShellActions.tilingEnabled();
         tiling.Accessible.description = reason;
         tilingState.text = ShellActions.tilingStateText();
+    }
+
+    // Let the page finish placing its delegates. Read the current focus again in
+    // case a row was replaced or another key arrived before the layout settled.
+    onActiveFocusItemChanged: Qt.callLater(window.revealFocus)
+
+    function revealFocus() {
+        const item = window.activeFocusItem;
+        const page = panelHost.item;
+        const view = page ? (page.scroller ?? page.contentItem) : pageBox.list;
+        if (!view || !view.visible || view.height <= 0)
+            return;
+
+        // Only descendants of the scrolling content move with it. Leave the
+        // sidebar, scroll bars and overlays alone.
+        let ancestor = item;
+        while (ancestor && ancestor !== view.contentItem)
+            ancestor = ancestor.parent;
+        if (!ancestor)
+            return;
+
+        const top = item.mapToItem(view, 0, 0).y;
+        const overflow = top + item.height - view.height;
+        if (top >= 0 && overflow <= 0)
+            return;
+
+        // Move just the clipped edge into view, immediately even with reduced motion.
+        const first = view.originY - view.topMargin;
+        const last = view.originY + view.contentHeight + view.bottomMargin - view.height;
+        const delta = top < 0 ? top : overflow;
+        view.contentY = Math.max(first, Math.min(last, view.contentY + delta));
     }
 
     // A recorder can give focus to one of its internal buttons. Leave

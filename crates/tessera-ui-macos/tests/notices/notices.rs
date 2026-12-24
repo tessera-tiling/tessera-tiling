@@ -349,22 +349,21 @@ mod native {
         );
         crate::common::take_posted();
         session.refuse.set(true);
-        flip(&window);
-        assert!(
-            label(&content, &hint).is_some(),
-            "the band says the session's own message"
-        );
-        let first = crate::common::take_posted();
-        assert_eq!(first.len(), 1, "{first:?}");
-        assert!(first[0].contains(&hint));
-        window.display();
-        settle(&window);
-        assert!(crate::common::take_posted().is_empty());
-        session.reason.replace("Volume read only".into());
-        flip(&window);
-        let changed = crate::common::take_posted();
-        assert_eq!(changed.len(), 1, "{changed:?}");
-        assert!(changed[0].contains("Volume read only"));
+        for reason in ["Disk full", "Disk full", "Volume read only"] {
+            session.reason.replace(reason.into());
+            flip(&window);
+            assert!(label(&content, &hint).is_some());
+            let heard = crate::common::take_posted();
+            assert_eq!(heard.len(), 1, "{heard:?}");
+            assert_eq!(heard[0].matches(reason).count(), 1);
+            assert_eq!(heard[0].matches(hint.as_str()).count(), 1);
+            session
+                .adapter
+                .activate_action(tessera_ui::PREFERENCES_RELOADED_ACTION);
+            window.display();
+            settle(&window);
+            assert!(crate::common::take_posted().is_empty());
+        }
         session.reason.replace(hint.clone());
         let retry_button = button(&content, &retry).expect("the band has its retry button");
         let sent = session.sent.borrow().len();

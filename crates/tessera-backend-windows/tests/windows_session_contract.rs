@@ -2465,3 +2465,30 @@ fn a_window_that_shows_again_during_the_read_stays_open() {
     client.windows.lock().unwrap().clear();
     assert_eq!(session.snapshot().unwrap().elsewhere, Known(vec![]));
 }
+
+/// `unread`: the system did not say in the read before which windows are on other desktops.
+#[test]
+fn a_shown_window_that_hides_and_shows_again_stays_open() {
+    for unread in [false, true] {
+        let (client, _, session) = setup_test_session();
+        let shown = Win32WindowRecord {
+            hwnd: Hwnd::new(444),
+            ..window(0, None)
+        };
+        let id = shown.hwnd.to_window_id();
+        client.insert_window(shown.clone());
+        client.desktop_read_failed.store(unread, Ordering::Relaxed);
+        assert!(session.snapshot().unwrap().window(id).is_some());
+
+        // It is in neither list, for one read or for as long as its program hides it.
+        client.desktop_read_failed.store(false, Ordering::Relaxed);
+        client.windows.lock().unwrap().remove(&shown.hwnd);
+        client.unlisted.lock().unwrap().push(shown.hwnd);
+        for _ in 0..2 {
+            assert_eq!(session.snapshot().unwrap().elsewhere, Known(vec![id]));
+        }
+
+        client.unlisted.lock().unwrap().clear();
+        assert_eq!(session.snapshot().unwrap().elsewhere, Known(vec![]));
+    }
+}

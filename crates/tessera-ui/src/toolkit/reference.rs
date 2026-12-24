@@ -49,7 +49,7 @@ fn node(id: &NodeId, kind: NodeKind, text: tessera_i18n::Message) -> TreeNode {
 }
 
 fn tree(root: TreeNode) -> Tree {
-    Tree::new(root).expect("the reference ids are unique and nested")
+    Tree::of(root)
 }
 
 /// One tree per [`Surface`], each in display order.

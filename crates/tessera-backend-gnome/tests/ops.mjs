@@ -36,7 +36,7 @@ Object.assign(gi.Meta, {
     KeyBindingAction: { NONE: 0 },
     external_binding_name_for_action: action => `external-grab-${action}`,
 });
-Object.assign(gi.Meta.WindowType, { UTILITY: 4, SPLASHSCREEN: 5 });
+Object.assign(gi.Meta.WindowType, { UTILITY: 4 });
 gi.Shell = { ActionMode: { NONE: 0, NORMAL: 1, OVERVIEW: 2 } };
 const settingsData = { 'org.gnome.shell.keybindings': { 'toggle-overview': ['<Super>s'] } };
 gi.Gio.SettingsSchemaSource = {

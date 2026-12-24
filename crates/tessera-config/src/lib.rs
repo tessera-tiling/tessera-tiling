@@ -121,9 +121,10 @@ pub use schema::{
     config_key, is_known_key, is_preference_key, is_retired_key, json_schema, validate_raw_value,
 };
 pub use session_files::{
-    ListedSession, SESSION_FILE_MAX_BYTES, SESSION_MAX_ENTRIES, SessionFileError, check_session,
-    copy_session, delete_session, list_sessions, misnamed_session_files, read_session,
-    rename_session, session_path, write_session, write_session_with_replace,
+    ListedSession, SESSION_FILE_MAX_BYTES, SESSION_MAX_ENTRIES, SessionFileError,
+    StagedSessionRename, check_session, copy_session, delete_session, list_sessions,
+    misnamed_session_files, read_session, rename_session, session_path, stage_session_rename,
+    write_session, write_session_with_replace,
 };
 pub use settings::StoredKey;
 pub use tessera_settings::shortcuts::{CommandBinding, KeyBinding};

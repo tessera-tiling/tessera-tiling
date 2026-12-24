@@ -523,26 +523,30 @@ pub fn shared_peers(
     compact: bool,
 ) -> std::collections::HashMap<NodeId, Vec<&TreeNode>> {
     let mut peers = std::collections::HashMap::new();
-    for node in tree
-        .nodes()
-        .filter(|node| !(compact && node.layout.compact == Compact::Stack))
-    {
-        let mut places: std::collections::BTreeMap<usize, Vec<&TreeNode>> =
-            std::collections::BTreeMap::new();
-        for sibling in &node.children {
-            for (place, part) in sibling.children.iter().enumerate() {
-                if part.layout.shared_extent.is_some() {
-                    places.entry(place).or_default().push(part);
-                }
-            }
-        }
-        for group in places.into_values().filter(|group| group.len() > 1) {
-            for part in &group {
-                peers.insert(part.id.clone(), group.clone());
-            }
+    for group in shared_groups(tree.root(), compact) {
+        for part in &group {
+            peers.insert(part.id.clone(), group.clone());
         }
     }
     peers
+}
+
+/// Each shared set once, for providers that paint a subtree and need one measurement per set.
+pub fn shared_groups(root: &TreeNode, compact: bool) -> impl Iterator<Item = Vec<&TreeNode>> {
+    root.nodes()
+        .filter(move |node| !(compact && node.layout.compact == Compact::Stack))
+        .flat_map(|node| {
+            let mut places: std::collections::BTreeMap<usize, Vec<&TreeNode>> =
+                std::collections::BTreeMap::new();
+            for sibling in &node.children {
+                for (place, part) in sibling.children.iter().enumerate() {
+                    if part.layout.shared_extent.is_some() {
+                        places.entry(place).or_default().push(part);
+                    }
+                }
+            }
+            places.into_values().filter(|group| group.len() > 1)
+        })
 }
 
 /// The inset of each note that stands in by one, in px: the line under the title of a radio

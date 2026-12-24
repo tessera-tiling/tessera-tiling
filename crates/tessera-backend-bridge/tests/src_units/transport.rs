@@ -270,6 +270,28 @@ fn transport_sends_every_mutation_as_its_command() {
 }
 
 #[test]
+fn geometry_keeps_the_window_epoch_until_a_new_snapshot_after_restart() {
+    let (driver, peer) = open(&[]);
+    let frame = rect(0, 0, 500, 400);
+    let moved = rect(40, 40, 500, 400);
+    peer.lock().unwrap().snapshot = Some(snapshot_with(frame, false, false));
+    driver.snapshot().unwrap();
+
+    peer.lock().unwrap().epoch = 8;
+    driver.request(WINDOW, moved).unwrap();
+
+    // The replacement peer can reuse the same window number.
+    peer.lock().unwrap().snapshot = Some(snapshot_with(frame, false, false));
+    driver.snapshot().unwrap();
+    driver.request(WINDOW, moved).unwrap();
+
+    let peer = peer.lock().unwrap();
+    assert_eq!(peer.sent.len(), 2);
+    assert_eq!(peer.sent[0].1, 7);
+    assert_eq!(peer.sent[1].1, 8);
+}
+
+#[test]
 fn preapply_refuses_a_fullscreen_window_without_sending() {
     let (driver, peer) = open(&[]);
     peer.lock().unwrap().snapshot = Some(snapshot_with(rect(0, 0, 500, 400), true, false));

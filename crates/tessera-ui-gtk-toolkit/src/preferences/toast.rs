@@ -197,9 +197,10 @@ impl Toasts {
     }
 
     /// Says `text` from the window the toast floats in, for a screen reader.
-    pub(super) fn announce(&self, text: &str) {
+    pub(super) fn announce(&self, text: &str, live: tessera_ui::toolkit::component::Live) {
+        use tessera_ui::toolkit::factory::ScreenReaderAnnouncer;
         if let Some(root) = self.sections.root() {
-            crate::platform::announce(&root, text);
+            crate::platform::GtkScreenReaderAnnouncer::new(&root).announce(text, live);
         }
     }
 
@@ -236,7 +237,7 @@ impl Toasts {
     fn realize(&self, toast: Option<&TreeNode>) {
         let layer =
             TreeNode::new(self.layer.clone(), NodeKind::Group).with_children(toast.cloned());
-        let tree = Tree::new(layer).expect("the toast hangs from its layer");
+        let tree = Tree::of(layer);
         self.toast
             .borrow_mut()
             .realize(

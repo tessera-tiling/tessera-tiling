@@ -65,6 +65,9 @@ pub fn reference(model: &mut PreferencesModel) {
     );
     reference_profiles(model);
 
+    let five_minutes_ago = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |now| now.as_secs() - 5 * 60);
     set_page_state(
         model,
         sync::SECTION,
@@ -79,18 +82,19 @@ pub fn reference(model: &mut PreferencesModel) {
                 machine: "8c41d07e".into(),
                 system: Some("macOS".into()),
                 format: 2,
+                imported_at: Some(five_minutes_ago),
                 ..Default::default()
             }],
             conflicts: [
                 (
-                    "layouts",
-                    serde_json::json!(["tall"]),
-                    serde_json::json!(["wide"]),
+                    "window-margin-size",
+                    serde_json::json!(10),
+                    serde_json::json!(16),
                 ),
                 (
-                    "window-margin-size",
-                    serde_json::json!(8),
-                    serde_json::json!(12),
+                    "layouts",
+                    serde_json::json!(["tall", "wide", "column", "maximized"]),
+                    serde_json::json!(["tall", "column"]),
                 ),
             ]
             .into_iter()
@@ -110,7 +114,7 @@ pub fn reference(model: &mut PreferencesModel) {
         model,
         window_sessions::SECTION,
         &WindowSessionsPaneModel {
-            sessions: [("work", 5, "12/12 09:14"), ("writing", 2, "10/12 18:40")]
+            sessions: [("work", 7, "12/12 09:14"), ("writing", 2, "10/12 18:40")]
                 .map(|(name, entries, saved_at)| WindowSessionRow {
                     name: name.to_owned(),
                     entries,
@@ -121,6 +125,7 @@ pub fn reference(model: &mut PreferencesModel) {
             restoring: false,
             report: None,
             windows: vec![(9, "Editor".into())],
+            shortcuts: [("work".to_owned(), "<Control><Alt>1".to_owned())].into(),
             ..Default::default()
         },
     );
@@ -325,7 +330,8 @@ mod tests {
         for expected in [
             "Use the same settings on macOS, Windows and Linux through a folder of yours.",
             "Change folder…",
-            "Turn off sync",
+            "Turn off",
+            "Last change received 5 min ago",
             "Goes to every computer",
             "Stays on this computer",
             "Window sessions and context profiles",
@@ -363,7 +369,9 @@ mod tests {
             "Open windows",
             "Save what is open now…",
             "When restoring, opens installed applications that are not running.",
-            "5 windows · saved 12/12 09:14",
+            "7 windows · saved 12/12 09:14",
+            "Change",
+            "Remove",
             "Open",
             "Set shortcut",
             "Rename",

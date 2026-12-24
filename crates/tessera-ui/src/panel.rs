@@ -335,9 +335,16 @@ impl Band {
             .get_mut(pos)
             .filter(|line| position(&line.commands[0]) == Some((col, index)))
         {
-            line.commands.push(id.into());
-            line.keys.push(key.into());
-            line.accessible.push_str(&format!(", {}", item.accessible));
+            // The words of a pair follow the line, not the order the commands arrive in.
+            let place = |id: &str| COLUMNS[col][index].0.split(' ').position(|s| s == id);
+            let at = line.commands.partition_point(|c| place(c) <= place(id));
+            line.accessible = if at == 0 {
+                format!("{}, {}", item.accessible, line.accessible)
+            } else {
+                format!("{}, {}", line.accessible, item.accessible)
+            };
+            line.commands.insert(at, id.into());
+            line.keys.insert(at, key.into());
         } else {
             lines.insert(pos, item);
         }

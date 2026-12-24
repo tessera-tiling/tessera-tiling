@@ -55,6 +55,7 @@ const SHOW: Duration = Duration::from_secs(10);
 #[test]
 #[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
 fn the_provider_action_opens_the_winui_window_and_close_keeps_the_process_alive() {
+    let _live = crate::common::uia::live_window();
     let adapter = Win32RuntimeAdapter::new();
     let localizer = Localizer::with_locale("en");
     let mut model = PreferencesModel::new(&localizer);

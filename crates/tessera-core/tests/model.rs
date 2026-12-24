@@ -40,6 +40,8 @@ mod monitor_frames;
 mod native_id_semantics;
 #[path = "model/observed_rebuild.rs"]
 mod observed_rebuild;
+#[path = "model/profile_choices.rs"]
+mod profile_choices;
 #[path = "model/removal.rs"]
 mod removal;
 #[path = "model/resolve_scope.rs"]

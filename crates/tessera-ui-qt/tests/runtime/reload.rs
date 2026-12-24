@@ -316,6 +316,52 @@ crate::support::qt_tests! {
         assert_eq!(rebuilds(), taken, "a session change rebuilt the window");
     }
 
+    /// The licence ends on its own, and the reader looks at a page that lists no window.
+    fn the_sidebar_follows_a_session_change_on_a_page_that_lists_no_window() {
+        use tessera_ui_test_support::test_support::extension::navigation_fixture::{register, update};
+        let name = concat!(module_path!(), "::the_sidebar_follows_a_session_change_on_a_page_that_lists_no_window");
+        // The sections are registered for the whole process.
+        if !support::rerun::is_rerun() {
+            let status = support::rerun::rerun_with_env(&["--exact", name], &[], &[]);
+            assert!(status.success(), "{name} failed in its child run: {status}");
+            return;
+        }
+        let held = HELD.with(Rc::clone);
+        let paid = update(&mut held.borrow_mut(), false).iter().filter(|(_, offered)| !offered).count();
+        assert!(paid > 0, "the fixture has no page that needs Pro");
+        with_runtime(|runtime| {
+            runtime.set_sections(register());
+            let (model, snapshot) = (held.borrow().clone(), Rc::clone(&held));
+            runtime.configure_preferences(
+                model,
+                Rc::new(move || snapshot.borrow().clone()),
+                Rc::new(|| OpenWindows::Listed(Vec::new())),
+                None,
+                Rc::new(|_| Ok(())),
+            );
+        });
+        let pages = [SectionId::About, SectionId::Layouts];
+        let rows = pages.map(|page| {
+            let window = open_on(page);
+            let count = || window.text_of("sections", "count").expect("the sidebar").parse::<usize>().expect("a count");
+            let free = count();
+            update(&mut held.borrow_mut(), true);
+            reload();
+            assert_eq!(count(), free + paid, "{page:?}: the pages of Pro are not there to leave");
+            let follow = |active| {
+                update(&mut held.borrow_mut(), active);
+                with_runtime(|runtime| runtime.activate_action(tessera_ui::SESSION_CHANGED_ACTION));
+                support::settle();
+                count() - free
+            };
+            let rows = (page, follow(false), follow(true));
+            update(&mut held.borrow_mut(), false);
+            reload();
+            rows
+        });
+        assert_eq!(rows, pages.map(|page| (page, 0, paid)), "the rows of Pro after it ended and after it came back");
+    }
+
     /// A desktop that has colours for one appearance only.
     fn a_chosen_scheme_is_drawn_on_a_desktop_of_the_other_one() {
         use tessera_ui::color_scheme::SchemeChoice::{Dark, Light, System};

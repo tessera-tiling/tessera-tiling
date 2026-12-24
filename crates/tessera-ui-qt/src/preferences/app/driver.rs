@@ -31,7 +31,18 @@ impl QtApp {
                 break;
             };
             let mut commands: Vec<WindowCommand> = Vec::new();
+            let previous = self.controller.borrow().notices().voice();
             self.controller.borrow_mut().handle(input, &mut commands);
+            // A repeated failure has no new toast to carry its announcement.
+            if let Some(voice) = self.controller.borrow().notices().voice()
+                && voice.live == Some(tessera_ui::toolkit::component::Live::Assertive)
+                && previous.is_none_or(|old| old.id != voice.id)
+                && let Some(words) = voice.accessible_name
+            {
+                bridge::announce(Announcement::Alert(
+                    words.resolve(&self.localizer()).replace('\n', " "),
+                ));
+            }
             for command in commands {
                 self.host.borrow_mut().apply(command);
             }

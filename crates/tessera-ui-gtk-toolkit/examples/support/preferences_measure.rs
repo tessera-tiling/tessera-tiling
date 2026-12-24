@@ -56,7 +56,8 @@ pub fn dump_hud(
 }
 
 /// Writes live widget geometry, computed text color, and rendered surface/radius samples, with
-/// each widget's parent, mapped state, icon name, whether that icon loaded, and scroll offset.
+/// each widget's parent, mapped state, whether it answers a press, icon name, whether that icon
+/// loaded, and scroll offset.
 pub fn dump(root: &gtk4::Widget, path: &Path) {
     let owner = root
         .root()
@@ -168,10 +169,11 @@ pub fn dump(root: &gtk4::Widget, path: &Path) {
             paint: painted.then_some((fill, corner)),
         });
         let surface = if css_name == "window" {
-            // Client-side decorations may leave a translucent shadow at the outer corner.
+            // Left of the scrollbar, which fades in over the right edge after a change of page.
+            // Client-side decorations may leave a translucent shadow there: then nearer the edge.
             [
-                (2.0, f64::from(height) - 2.0),
                 (12.0, f64::from(height) / 2.0),
+                (2.0, f64::from(height) - 2.0),
             ]
             .into_iter()
             .find_map(|(right_inset, sample_y)| {
@@ -218,7 +220,7 @@ pub fn dump(root: &gtk4::Widget, path: &Path) {
         };
         let state = widget.state_flags();
         entries.push(format!(
-            "{{\"type\":{},\"css_name\":{},\"classes\":[{}],\"x\":{x},\"y\":{y},\"width\":{},\"height\":{},\"font_px\":{},\"text\":{},\"surface_rgba\":{},\"foreground_rgba\":{},\"border_radius_px\":{},\"parent\":{},\"mapped\":{},\"hovered\":{},\"pressed\":{},\"icon\":{},\"icon_loaded\":{},\"scroll\":{}}}",
+            "{{\"type\":{},\"css_name\":{},\"classes\":[{}],\"x\":{x},\"y\":{y},\"width\":{},\"height\":{},\"font_px\":{},\"text\":{},\"surface_rgba\":{},\"foreground_rgba\":{},\"border_radius_px\":{},\"parent\":{},\"mapped\":{},\"hovered\":{},\"pressed\":{},\"press\":{},\"icon\":{},\"icon_loaded\":{},\"scroll\":{}}}",
             json_str(widget.type_().name()),
             json_str(&css_name),
             classes.join(","),
@@ -233,6 +235,7 @@ pub fn dump(root: &gtk4::Widget, path: &Path) {
             widget.is_mapped(),
             state.contains(gtk4::StateFlags::PRELIGHT),
             state.contains(gtk4::StateFlags::ACTIVE),
+            answers_a_press(&widget),
             icon.unwrap_or_else(|| "null".to_owned()),
             icon_loaded_json(icon_loaded),
             scroll.map_or("null".to_owned(), |value| format!("{value:.1}")),
@@ -241,6 +244,21 @@ pub fn dump(root: &gtk4::Widget, path: &Path) {
     settings.set_gtk_enable_animations(animated);
     std::fs::write(path, format!("[\n{}\n]\n", entries.join(",\n")))
         .expect("the measure file is written");
+}
+
+/// Whether a card or a row answers a click and a key as a button does. A real button is told by its type.
+fn answers_a_press(widget: &gtk4::Widget) -> bool {
+    let has = |kind: gtk4::glib::Type| {
+        widget
+            .observe_controllers()
+            .into_iter()
+            .flatten()
+            .any(|controller| controller.type_().is_a(kind))
+    };
+    !widget.is::<gtk4::Button>()
+        && widget.is_focusable()
+        && has(gtk4::GestureClick::static_type())
+        && has(gtk4::EventControllerKey::static_type())
 }
 
 /// Inspect GTK's own CSS render nodes for the control, including controls below the viewport.
@@ -550,6 +568,46 @@ mod tests {
         gtk4::init().expect("GTK display is available");
         let entry = entry_of("", &gtk4::Label::new(Some("Other")), "GtkWindow");
         assert!(entry.contains(r#""text":"A measured title""#));
+    }
+
+    #[test]
+    fn a_scrollbar_at_the_right_edge_is_not_the_ground_of_the_window() {
+        gtk4::init().expect("GTK display is available");
+        let bar = gtk4::Box::builder()
+            .halign(gtk4::Align::End)
+            .width_request(9)
+            .css_classes(["test-bar"])
+            .build();
+        let page = gtk4::Overlay::builder()
+            .width_request(200)
+            .height_request(100)
+            .build();
+        page.add_overlay(&bar);
+        let css = "window { background-color: #3b3e3f; } .test-bar { background-color: #6d7273; }";
+        let entry = entry_of(css, &page, "GtkWindow");
+        assert!(
+            entry.contains(r#""surface_rgba":[59, 62, 63, 255]"#),
+            "{entry}"
+        );
+    }
+
+    #[test]
+    fn a_card_that_answers_a_click_and_a_key_says_so_and_a_button_or_a_plain_card_does_not() {
+        gtk4::init().expect("GTK display is available");
+        let plain = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+        let pressed = gtk4::Box::builder().focusable(true).build();
+        pressed.add_controller(gtk4::GestureClick::new());
+        pressed.add_controller(gtk4::EventControllerKey::new());
+        for (widget, press) in [
+            (plain.upcast::<gtk4::Widget>(), false),
+            (pressed.upcast(), true),
+            (gtk4::Button::new().upcast(), false),
+        ] {
+            widget.add_css_class("test-press");
+            widget.set_size_request(40, 40);
+            let entry = entry_of("", &widget, "test-press");
+            assert!(entry.contains(&format!("\"press\":{press},")), "{entry}");
+        }
     }
 
     fn assert_paint(entry: &str, ground: &str, corner: &str) {

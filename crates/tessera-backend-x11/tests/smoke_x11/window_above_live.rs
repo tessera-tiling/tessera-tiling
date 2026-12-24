@@ -33,14 +33,7 @@ fn live_keep_window_above_reports_applied_once_the_manager_applied_it() {
         .min_size(200, 150)
         .map();
     let window = fixture.id();
-    assert!(
-        wait_for(common::DEADLINE, || session
-            .snapshot()
-            .ok()
-            .and_then(|s| s.window(window).cloned())
-            .is_some()),
-        "xfwm4 never observed window"
-    );
+    common::wait_for_window_in_snapshot(session.driver(), window);
 
     let mut last = None;
     assert!(
@@ -75,6 +68,40 @@ fn live_keep_window_above_reports_applied_once_the_manager_applied_it() {
         .map(Iterator::collect)
         .unwrap_or_default();
     assert!(wire.contains(&above_atom), "_NET_WM_STATE lacks ABOVE");
+    let user = LiveWindow::builder(b"tessera-above-focus-owner")
+        .at(450, 100)
+        .map();
+    common::wait_for_window_in_snapshot(session.driver(), user.id());
+    let request = session
+        .driver()
+        .window_focus_request()
+        .expect("focus request");
+    let read = session.driver().window_focus_read().expect("focus read");
+    let focus = || {
+        let input = user.connection.get_input_focus().unwrap().reply().unwrap();
+        (read.focused().expect("active window"), input.focus)
+    };
+    let expected = (Some(user.id()), user.window);
+    let _ = request.focus(user.id()).expect("focus the user's window");
+    common::wait_until(
+        "active window and X input focus to reach the user's window",
+        common::DEADLINE,
+        focus,
+        |observed| *observed == expected,
+    );
+
+    let _ = request
+        .focus(window)
+        .expect("request focus for the kept window");
+    // An immediate read could still see the old focus before xfwm4 handles the request.
+    common::xfwm4_has_caught_up(&user.connection, user.root, user.window);
+    assert_eq!(
+        focus(),
+        expected,
+        "kept window {} disturbed focus (active window, X input focus)",
+        fixture.window
+    );
+
     let hints = fixture
         .connection
         .get_property(

@@ -10,6 +10,7 @@ State of the window notices: the toast that says a change was saved or not, and 
 | File | Description |
 |---|---|
 | `state.rs` | `NoticesRequest`, `NoticesState` |
+| `voice.rs` | What the notices tell the reader without drawing it |
 
 ## For AI Agents
 

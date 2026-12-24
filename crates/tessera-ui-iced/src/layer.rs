@@ -140,6 +140,7 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
             .and_then(|id| state.slots.get_mut(id))
     {
         slot.size = Some(size);
+        crate::a11y::adapter::update_card(window, slot.view.accessibility(pointer_rect(slot)));
         return input_region(slot);
     }
     if let Message::Held(m) = message
@@ -230,7 +231,7 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
                 if let Some((id, existing)) = show
                     && let Some(slot) = state.slots.get(&id)
                 {
-                    let tree = slot.view.accessibility();
+                    let tree = slot.view.accessibility(pointer_rect(slot));
                     if existing {
                         crate::a11y::adapter::update_card(slot.window, tree);
                     } else {

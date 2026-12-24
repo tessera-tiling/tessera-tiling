@@ -210,7 +210,7 @@ pub(crate) struct App {
     /// is news the reader hears once, not every second.
     listener: Cell<(McpListenerState, bool, tessera_settings::McpMode, u64)>,
     /// What the notices last told a screen reader, so a retry's answer is heard once.
-    heard: RefCell<Option<String>>,
+    heard: RefCell<Option<NodeId>>,
     /// The change running behind the integration group.
     job: RefCell<Option<IntegrationJob>>,
     /// Whether the controller has asked a question that it has not closed yet.

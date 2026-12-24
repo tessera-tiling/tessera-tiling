@@ -2,7 +2,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use tessera_core::sync::folder::{file_in, is_windows_name};
+use tessera_core::sync::folder::{FileNames, file_in, is_windows_name};
 use tessera_core::sync::snapshot::{
     FILE_CAP, FileDigest, MAX_FILES, MAX_GENERATION, Manifest, SHARED_CAP, SnapshotError,
     next_generation,
@@ -339,7 +339,10 @@ fn a_file_with_a_name_that_has_no_place_here_is_named_and_not_read() {
 #[test]
 fn a_file_of_a_folder_is_right_inside_it() {
     let dir = Path::new("scripts");
-    assert_eq!(file_in(dir, "grid.js"), Some(dir.join("grid.js")));
+    let both = [FileNames::Any, FileNames::Windows];
+    for names in both {
+        assert_eq!(file_in(dir, "grid.js", names), Some(dir.join("grid.js")));
+    }
     for name in [
         "",
         ".",
@@ -350,7 +353,9 @@ fn a_file_of_a_folder_is_right_inside_it() {
         "/grid.js",
         "grid.js/",
     ] {
-        assert_eq!(file_in(dir, name), None, "{name}");
+        for names in both {
+            assert_eq!(file_in(dir, name, names), None, "{name}");
+        }
     }
     let on_windows = [
         "C:grid.js",
@@ -361,6 +366,6 @@ fn a_file_of_a_folder_is_right_inside_it() {
         "grid.js.",
     ];
     for name in on_windows {
-        assert_eq!(file_in(dir, name).is_none(), cfg!(windows), "{name}");
+        assert_eq!(file_in(dir, name, FileNames::Windows), None, "{name}");
     }
 }

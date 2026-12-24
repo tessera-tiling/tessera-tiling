@@ -72,11 +72,10 @@ impl AgentsPageState {
     ) -> Result<Self, RowsError> {
         let model = snapshot();
         let mut state = Self {
-            tree: Tree::new(tessera_ui::toolkit::component::TreeNode::new(
+            tree: Tree::of(tessera_ui::toolkit::component::TreeNode::new(
                 agents::page_id(&parent),
                 NodeKind::Group,
-            ))
-            .expect("one node is a tree"),
+            )),
             parent,
             snapshot,
             saved: model.clone(),
@@ -140,12 +139,10 @@ impl AgentsPageState {
     }
 
     fn rebuild(&mut self) -> Result<(), RowsError> {
-        self.refresh_at =
-            agents::activity::deadline(&self.model, self.history, std::time::Instant::now());
         let localizer = self.model.localizer();
         if self.sheet.tree.is_some() {
             if self.history {
-                self.sheet.tree = Some(agents::activity::sheet(&self.model));
+                self.sheet.tree = agents::activity::sheet(&self.model);
             } else if self.model.general.mcp_listener
                 == tessera_ui::preferences::McpListenerState::Running
             {
@@ -155,6 +152,9 @@ impl AgentsPageState {
                 self.sheet.focus = None;
             }
         }
+        self.history &= self.sheet.tree.is_some();
+        self.refresh_at =
+            agents::activity::deadline(&self.model, self.history, std::time::Instant::now());
         let page = agents::neutral_page(&self.model, &localizer);
         let node = agents::page(
             &self.parent,
@@ -167,7 +167,7 @@ impl AgentsPageState {
         let mut node = shell::headed(node, agents::SECTION, &self.model, None);
         place_typed(&mut node, &self.typed);
         place_refusals(&mut node, &self.refusals, &|reason| reason.clone());
-        self.tree = Tree::new(node).expect("the nodes of the page are unique and nested under it");
+        self.tree = Tree::of(node);
         Ok(())
     }
 
@@ -400,10 +400,10 @@ impl PreferencesPage for AgentsPageState {
             && input == Edit::Press
             && self.tree.get(node).is_some()
         {
-            self.history = true;
+            self.sheet.tree = agents::activity::sheet(&self.model);
+            self.history = self.sheet.tree.is_some();
             self.refresh_at =
-                agents::activity::deadline(&self.model, true, std::time::Instant::now());
-            self.sheet.tree = Some(agents::activity::sheet(&self.model));
+                agents::activity::deadline(&self.model, self.history, std::time::Instant::now());
             self.sheet.focus = self.sheet.tree.as_ref().and_then(|tree| {
                 tree.nodes()
                     .find(|n| n.id.name() == Some("close"))

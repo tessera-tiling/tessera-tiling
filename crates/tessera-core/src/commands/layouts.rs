@@ -10,10 +10,15 @@ pub(super) fn current_layout(
     target: Option<OutputId>,
 ) -> Result<LayoutId, CoreError> {
     let scope = state.resolve_scope(target)?;
+    // With no target, only a single tiled monitor has an unambiguous visible layout.
     let shown = scope
         .slot
         .output
-        .or_else(|| target.filter(|_| state.cover(target).is_some()));
+        .or(target)
+        .or_else(|| match state.tiled_outputs().as_slice() {
+            [only] => Some(*only),
+            _ => None,
+        });
     Ok(state.effective(shown).layout())
 }
 

@@ -32,10 +32,7 @@ fn parts(mut root: tessera_ui::toolkit::component::TreeNode) -> (Tree, Tree) {
     let mut footer = root.children.pop().expect("welcome footer");
     root.kind = NodeKind::Group;
     footer.kind = NodeKind::Group;
-    (
-        Tree::new(root).expect("welcome content"),
-        Tree::new(footer).expect("welcome actions"),
-    )
+    (Tree::of(root), Tree::of(footer))
 }
 
 /// The window and what draws its parts.
@@ -153,15 +150,19 @@ impl Host {
             peers.push(view);
         }
         let restore_focus = window.is_active();
+        // GTK can defer clearing its unowned default until after paint. Release it
+        // while the old footer still owns the button.
+        window.set_default_widget(gtk4::Widget::NONE);
         window.set_child(Some(&column));
         if raise {
             window.present();
         }
-        if (raise || restore_focus)
-            && let Some(button) = focus
-        {
+        if let Some(button) = focus {
+            // Also behind another window: Enter must work when the person comes back.
             window.set_default_widget(Some(&button));
-            button.grab_focus();
+            if raise || restore_focus {
+                button.grab_focus();
+            }
         }
         true
     }
@@ -185,11 +186,16 @@ impl Host {
                 .map(|t| t.resolve(&words))
                 .unwrap_or_default()
         };
+        let tree = tree.root();
+        let [body, cancel, confirm] = tree.children.as_slice() else {
+            self.install.borrow_mut().answer(&model, false);
+            return true;
+        };
         let dialog = gtk4::AlertDialog::builder()
             .modal(true)
-            .message(title(&tree))
-            .detail(title(&tree.children[0]))
-            .buttons([title(&tree.children[1]), title(&tree.children[2])])
+            .message(title(tree))
+            .detail(title(body))
+            .buttons([title(cancel), title(confirm)])
             .default_button(0)
             .cancel_button(0)
             .build();

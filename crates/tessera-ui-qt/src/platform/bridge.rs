@@ -443,10 +443,6 @@ pub mod qobject {
         #[qsignal]
         #[cxx_name = "languageChanged"]
         fn language_changed(self: Pin<&mut Bus>);
-        /// A window opened or closed on its own: the parts that list the session's windows read
-        /// them again. Nothing else reloads (no search is cleared, no row is rebuilt).
-        #[qsignal]
-        fn session(self: Pin<&mut Bus>);
         /// The window was asked for again.
         #[qsignal]
         fn present(self: Pin<&mut Bus>);
@@ -461,6 +457,9 @@ pub mod qobject {
         /// A notice floats over the window: its text and whether it reports a failure.
         #[qsignal]
         fn toast(self: Pin<&mut Bus>, message: &QString, error: bool);
+        /// The window speaks a new alert without showing another toast.
+        #[qsignal]
+        fn alert(self: Pin<&mut Bus>, words: &QString);
         /// The core's controller drew the page again: the panels read it.
         #[qsignal]
         fn rendered(self: Pin<&mut Bus>);

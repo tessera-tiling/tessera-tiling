@@ -98,7 +98,7 @@ pub mod saves {
             .edit(|model| model.stopped = true)
             .judge(|_, before| {
                 Err(ChangeFailure::NotSaved {
-                    message: if before == 0 {
+                    message: if before < 2 {
                         "Disk full"
                     } else {
                         "Volume read only"
@@ -110,7 +110,7 @@ pub mod saves {
             .open();
         shim::record_announcements(true);
         let _recording = Recording;
-        for reason in ["Disk full", "Volume read only"] {
+        for reason in ["Disk full", "Disk full", "Volume read only"] {
             flip(&open);
             let failure = open.text("feedback-1", "text");
             assert_eq!(failure.matches(reason).count(), 1);
@@ -120,6 +120,8 @@ pub mod saves {
             assert_eq!(heard.len(), 1, "{heard:?}");
             assert_eq!(heard[0].0, Politeness::Assertive);
             assert_eq!(heard[0].1, failure.replace('\n', " "));
+            open.app()
+                .post(tessera_ui::preferences::window_controller::WindowInput::ModelChanged);
             assert!(open.root.grab_stats().is_some());
             support::settle();
             assert!(shim::take_announcements().is_empty());

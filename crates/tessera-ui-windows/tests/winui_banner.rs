@@ -81,6 +81,7 @@ fn declared_banners(localizer: &Rc<Localizer>, model: &PreferencesModel) -> Vec<
 
 #[test]
 fn a_banner_button_is_ordinary_and_ends_the_bar_unstretched() {
+    let _live = crate::common::uia::live_window();
     let adapter = Win32RuntimeAdapter::new();
     let localizer = Rc::new(Localizer::with_locale("en"));
     let mut model = PreferencesModel::new(&localizer);

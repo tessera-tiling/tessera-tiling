@@ -58,7 +58,8 @@ public static class NoticeListener {
     static void Heard(object sender, AutomationEventArgs args) {
         try {
             var current = ((AutomationElement)sender).Current;
-            if (current.ProcessId == pid) Console.WriteLine(current.Name.Replace("\n", " ").Replace("\r", " "));
+            // An event without a name says nothing: the region lost its words.
+            if (current.ProcessId == pid && current.Name != "") Console.WriteLine(current.Name.Replace("\n", " ").Replace("\r", " "));
         } catch (ElementNotAvailableException) {}
     }
 }
@@ -102,7 +103,7 @@ Start-Sleep -Seconds 120
                 .events
                 .recv_timeout(Duration::from_secs(5))
                 .expect("missing failure announcement");
-            assert!(heard.contains(reason), "{heard:?}");
+            assert_eq!(heard.matches(reason).count(), 1, "{heard:?}");
         }
         assert_eq!(
             self.events.recv_timeout(Duration::from_millis(700)),
@@ -117,7 +118,7 @@ Start-Sleep -Seconds 120
         let heard: Vec<_> = self.events.try_iter().collect();
         if let Some(reason) = reason {
             assert_eq!(heard.len(), 1, "{heard:?}");
-            assert!(heard[0].contains(reason), "{heard:?}");
+            assert_eq!(heard[0].matches(reason).count(), 1, "{heard:?}");
         } else {
             assert!(heard.is_empty(), "{heard:?}");
         }

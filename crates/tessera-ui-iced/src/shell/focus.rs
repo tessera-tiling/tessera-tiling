@@ -86,12 +86,14 @@ fn adjust(items: &[Item], id: &NodeId, backwards: bool) -> Option<Msg> {
             };
             IcedInput::Number(next.clamp(*low, (*high).max(*low)))
         }
-        Widget::Choice { options, selected } if !options.is_empty() => {
+        // Action menus have no current value to adjust.
+        Widget::Choice {
+            options,
+            selected: Some(at),
+        } if *at < options.len() => {
             let len = options.len();
-            let index = selected.map_or(if backwards { len - 1 } else { 0 }, |at| {
-                (at + if backwards { len - 1 } else { 1 }) % len
-            });
-            IcedInput::Choice(index)
+            let delta = if backwards { len - 1 } else { 1 };
+            IcedInput::Choice((at + delta) % len)
         }
         _ => return None,
     };
@@ -127,21 +129,27 @@ impl Scene {
         if self.focus.as_ref() != id
             && id.map_or_else(|| self.focus.as_ref().is_some_and(entry), entry)
         {
+            self.menu = None;
             self.focus = id.cloned();
             a11y::adapter::update(window, self.tree());
         }
     }
 
     pub(super) fn tree(&self) -> accesskit::TreeUpdate {
-        a11y::tree(
+        let mut tree = a11y::tree(
             &self.items,
             PANE_TITLE,
             self.parent.is_some(),
             self.focus.as_ref(),
-        )
+        );
+        if let Some((id, options, marked)) = self.preview() {
+            a11y::menu(&mut tree, id, options, marked);
+        }
+        tree
     }
 
     pub(super) fn move_focus(&mut self, window: window::Id, id: NodeId) -> Task<Message> {
+        self.menu = None;
         self.focus = Some(id.clone());
         a11y::adapter::update_focused(window, self.tree());
         // iced focuses a matching entry and releases every other text input.
@@ -163,10 +171,18 @@ impl Scene {
         let Some(id) = &self.focus else {
             return Task::none();
         };
-        let msg = if matches!(key, Named::Enter | Named::Space) {
+        let activate = matches!(key, Named::Enter | Named::Space);
+        let reverse = matches!(key, Named::ArrowLeft | Named::ArrowUp);
+        let msg = if let Some(options) = super::menu::actions(&self.items, id) {
+            let previous = self.menu;
+            let msg = super::menu::press(&mut self.menu, id, options.len(), activate, reverse);
+            if self.menu != previous {
+                a11y::adapter::update_focused(window, self.tree());
+            }
+            msg
+        } else if activate {
             a11y::activate(&self.items, id)
         } else {
-            let reverse = matches!(key, Named::ArrowLeft | Named::ArrowUp);
             let tabs: Vec<_> = ordered(&self.items)
                 .into_iter()
                 .filter(|item| matches!(item.widget, Widget::Tab { .. }))
@@ -181,5 +197,131 @@ impl Scene {
             adjust(&self.items, id, reverse)
         };
         msg.map_or_else(Task::none, |msg| Task::done(Message::Control(window, msg)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::surface_draw::{Semantics, Style};
+    use tessera_ui::toolkit::{component::Role, id::Surface};
+    use tessera_ui_test_support::assert_eq;
+
+    fn choice(name: &'static str, options: &[&str], selected: Option<usize>) -> Item {
+        Item {
+            id: NodeId::root(Surface::Preferences).child(name),
+            frame: (0, 0, 80, 32),
+            widget: Widget::Choice {
+                options: options.iter().map(|option| (*option).to_owned()).collect(),
+                selected,
+            },
+            enabled: true,
+            style: Style::default(),
+            semantics: Semantics {
+                order: None,
+                expanded: None,
+                selected: None,
+                role: Some(if selected.is_some() {
+                    Role::ComboBox
+                } else {
+                    Role::Button
+                }),
+                name: name.into(),
+                description: None,
+                live: None,
+            },
+        }
+    }
+
+    #[test]
+    fn arrows_leave_shortcuts_more_and_layouts_move_closed() {
+        for menu in [
+            choice("more", &["Restore", "Disable"], None),
+            choice("move", &["Up", "Down"], None),
+        ] {
+            let items = std::slice::from_ref(&menu);
+            assert_eq!(next_focus(items, None, false), Some(menu.id.clone()));
+            for backwards in [false, true] {
+                assert_eq!(adjust(items, &menu.id, backwards), None);
+            }
+        }
+    }
+
+    #[test]
+    fn arrows_cycle_a_selected_value_in_both_directions() {
+        let item = choice("theme", &["System", "Light", "Dark"], Some(0));
+        for (backwards, index) in [(false, 1), (true, 2)] {
+            assert_eq!(
+                adjust(std::slice::from_ref(&item), &item.id, backwards),
+                Some(Msg(item.id.clone(), IcedInput::Choice(index)))
+            );
+        }
+    }
+
+    #[test]
+    fn menu_keys_preview_then_confirm_the_marked_action() {
+        for (menu, open) in [
+            (
+                choice("more", &["Restore", "Disable", "Swap"], None),
+                Named::Enter,
+            ),
+            (choice("move", &["Up", "Down"], None), Named::Space),
+        ] {
+            let id = menu.id.clone();
+            let mut panes = crate::shell::Panes::default();
+            let window = window::Id::unique();
+            panes.show(1, None, iced::Size::new(430., 600.), false, vec![menu]);
+            let scene = panes.scenes.get_mut(&1).unwrap();
+            scene.focus = Some(id.clone());
+            assert_eq!(scene.key(window, open, false).units(), 0);
+            assert_eq!(scene.menu, Some(0));
+            assert_eq!(scene.key(window, Named::ArrowDown, false).units(), 0);
+            assert_eq!(scene.menu, Some(1));
+            assert_eq!(scene.key(window, Named::Enter, false).units(), 1);
+            assert_eq!(scene.menu, None);
+            assert_eq!(scene.key(window, Named::ArrowUp, false).units(), 0);
+            assert_eq!(scene.key(window, open, false).units(), 0);
+            drop(scene.content());
+            assert!(panes.dismiss_menu(&Message::Escape));
+            assert!(!panes.dismiss_menu(&Message::Escape));
+        }
+    }
+
+    #[test]
+    fn reader_follows_the_menu_mark_and_returns_to_the_button() {
+        let item = choice("more", &["Restore", "Disable"], None);
+        let id = item.id.clone();
+        let mut panes = crate::shell::Panes::default();
+        let window = window::Id::unique();
+        panes.show(1, None, iced::Size::new(430., 600.), false, vec![item]);
+        panes.opened(1, window);
+        let scene = panes.scenes.get_mut(&1).unwrap();
+        scene.focus = Some(id.clone());
+        let closed = scene.tree();
+        assert_eq!(closed.focus, a11y::node_id(&id));
+        a11y::adapter::expect(window, closed.clone());
+        let snapshot = || a11y::adapter::initial_tree(window).unwrap();
+
+        let _ = scene.key(window, Named::Enter, false);
+        let open = snapshot();
+        let (menu, list) = open
+            .nodes
+            .iter()
+            .find(|(_, node)| node.role() == accesskit::Role::Menu)
+            .unwrap();
+        assert!(open.nodes[0].1.children().contains(menu));
+        let actions = list.children();
+        assert_eq!(actions.len(), 2);
+        for (action, label) in actions.iter().zip(["Restore", "Disable"]) {
+            let (_, node) = open.nodes.iter().find(|(id, _)| id == action).unwrap();
+            assert_eq!(node.role(), accesskit::Role::MenuItem);
+            assert_eq!(node.label(), Some(label));
+        }
+        assert_eq!(open.focus, actions[0]);
+        let _ = scene.key(window, Named::ArrowDown, false);
+        assert_eq!(snapshot().focus, actions[1]);
+        assert!(panes.dismiss_menu(&Message::Escape));
+        assert_eq!(snapshot(), closed);
+        a11y::adapter::detach(window);
     }
 }

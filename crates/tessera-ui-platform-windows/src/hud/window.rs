@@ -12,8 +12,9 @@ use tessera_i18n::Localizer;
 use tessera_ui::hud::{HudCard, HudColor};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::hud::HudParts;
-use tessera_ui::toolkit::names::{Color as Role, ColorScheme, ColorSpec};
-use tessera_ui_tables::windows::ContrastTheme;
+use tessera_ui::toolkit::layout::TranslationTable;
+use tessera_ui::toolkit::names::{Color as Role, ColorScheme, ColorSpec, Measure};
+use tessera_ui_tables::windows::{ContrastTheme, Win32Translation};
 use windows::Win32::Foundation::{LPARAM, RECT};
 use windows::Win32::Graphics::Gdi::{
     EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO,
@@ -192,24 +193,25 @@ fn card_window(title: &str) -> Option<windows::Win32::Foundation::HWND> {
     use windows::Win32::UI::WindowsAndMessaging::{
         EnumWindows, GetWindowThreadProcessId, InternalGetWindowText, IsWindowVisible,
     };
-    struct Search<'a> {
-        title: &'a str,
+    struct Search {
+        title: Vec<u16>,
         found: Option<HWND>,
     }
     unsafe extern "system" fn visit(hwnd: HWND, param: LPARAM) -> BOOL {
         // SAFETY: `param` carries the `Search` of `card_window`, alive through the call.
-        let search = unsafe { &mut *(param.0 as *mut Search<'_>) };
+        let search = unsafe { &mut *(param.0 as *mut Search) };
         // SAFETY: plain queries about the window being enumerated.
         let matches = unsafe {
             let mut process = 0u32;
             GetWindowThreadProcessId(hwnd, Some(&raw mut process));
-            let mut text = [0u16; 512];
+            // The closing zero, and one unit more: a longer title is not cut to an equal one.
+            let mut text = vec![0u16; search.title.len() + 2];
             // Read without a message: `GetWindowTextW` waits on the thread of a window of this
             // process, which may itself be waiting on this one.
             let len = InternalGetWindowText(hwnd, &mut text).max(0) as usize;
             process == GetCurrentProcessId()
                 && IsWindowVisible(hwnd).as_bool()
-                && String::from_utf16_lossy(&text[..len]) == search.title
+                && text[..len] == search.title[..]
         };
         if matches {
             search.found = Some(hwnd);
@@ -221,7 +223,10 @@ fn card_window(title: &str) -> Option<windows::Win32::Foundation::HWND> {
     if title.is_empty() {
         return None;
     }
-    let mut search = Search { title, found: None };
+    let mut search = Search {
+        title: title.encode_utf16().collect(),
+        found: None,
+    };
     // SAFETY: `visit` only touches the `Search` behind `lparam`, which outlives the enumeration.
     unsafe {
         let _ = EnumWindows(Some(visit), LPARAM((&raw mut search) as isize));
@@ -489,10 +494,13 @@ impl Component for HudWindow {
             ));
         }
         let seq = show.seq;
+        let least = f64::from(Win32Translation.metric(Measure::MinTarget));
         for (index, label) in show.buttons.iter().enumerate() {
             lines.push(KeyedView::new(
                 format!("action-{index}"),
                 Button::new()
+                    .min_width(least)
+                    .min_height(least)
                     .automation_name(label)
                     .content(TextBlock::new().text(label.clone()))
                     .on_click(context.callback(move |()| Message::Press(seq, index))),
@@ -546,9 +554,9 @@ mod tests {
 
     use windows::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DestroyWindow, MSG, PM_REMOVE, PeekMessageW, WINDOW_EX_STYLE,
-        WS_OVERLAPPED,
+        WS_EX_NOACTIVATE, WS_OVERLAPPED, WS_POPUP, WS_VISIBLE,
     };
-    use windows::core::w;
+    use windows::core::{HSTRING, w};
 
     #[test]
     fn a_button_only_changes_pointer_transparency() {
@@ -588,6 +596,36 @@ mod tests {
         );
         assert_eq!(ink(normal.detail, None), hud_color(normal.detail));
         assert_eq!(picture_scheme(None), ColorScheme::Dark);
+    }
+
+    #[test]
+    fn a_card_is_found_by_its_whole_name_however_long_it_is() {
+        // The last unit stands past the 512 the lookup once read; the emoji takes two units.
+        let name = format!("{}\u{1f600}!", "a very long announcement ".repeat(40));
+        // SAFETY: a plain top-level `STATIC` window owned by this thread.
+        let window = unsafe {
+            CreateWindowExW(
+                WS_EX_NOACTIVATE,
+                w!("STATIC"),
+                &HSTRING::from(&name),
+                WS_POPUP | WS_VISIBLE,
+                0,
+                0,
+                10,
+                10,
+                None,
+                None,
+                None,
+                None,
+            )
+        }
+        .expect("a window of this thread");
+        let whole = super::card_window(&name);
+        let shorter = super::card_window(&name[..name.len() - 1]);
+        // SAFETY: the window belongs to this thread.
+        let _ = unsafe { DestroyWindow(window) };
+        assert_eq!(whole, Some(window));
+        assert_eq!(shorter, None, "a longer title is not the name");
     }
 
     #[test]

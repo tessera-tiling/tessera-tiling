@@ -22,7 +22,15 @@ use tessera_ui_iced::runtime::IcedRenderer;
 /// How long the card shows before the check runs: enough for the window to open and be dressed.
 const SETTLE: Duration = Duration::from_secs(5);
 
+#[cfg(windows)]
+#[path = "smoke_hud_live/card_order.rs"]
+mod card_order;
+
 fn main() -> ExitCode {
+    #[cfg(windows)]
+    if let Some(result) = card_order::requested() {
+        return result;
+    }
     #[cfg(target_os = "macos")]
     tessera_ui_test_support::test_support::test_env::needs_disposable_desktop("smoke_hud_live");
     #[cfg(target_os = "linux")]
@@ -205,11 +213,9 @@ mod wayland {
 mod session {
     use std::sync::Arc;
 
-    use tessera_i18n::Localizer;
-    use tessera_ui::hud::{HudNotice, HudSurface, NoticeAction};
-    use tessera_ui::toolkit::component::TextRef;
-    use tessera_ui::toolkit::hud::hud;
+    use tessera_ui::hud::HudSurface;
     use tessera_ui::tray::TrayAction;
+    use tessera_ui::working_set::{Card, CardEvent};
     use x11rb::connection::Connection as _;
     use x11rb::protocol::shape::{ConnectionExt as _, SK};
     use x11rb::protocol::xproto::{
@@ -258,27 +264,28 @@ mod session {
     /// Shows a card with an action and holds the pointer button on it, from a thread of its own so
     /// the daemon goes on drawing. Ends the run with `checks` and what the press did.
     pub fn press(surface: &dyn HudSurface, before: Before, mut checks: Vec<(&'static str, bool)>) {
-        let localizer = Localizer::with_locale("en");
-        let problem = HudNotice::from("Problem".to_owned()).with_actions(
-            NoticeAction {
-                label: TextRef::verbatim("Open"),
-                action: TrayAction::OpenPreferences,
-            },
-            None,
-            &localizer,
-        );
+        let progress = Card {
+            title: "Desk".into(),
+            placed: 0,
+            total: 1,
+            lines: vec![],
+            action: Some("Cancel".into()),
+            close: None,
+            speak: true,
+        };
         let (pressed, actions) = std::sync::mpsc::channel();
         let input = surface.input().expect("the card hears a press");
         input.bind(Arc::new(move |action| {
             let _ = pressed.send(action);
         }));
-        surface.show(&hud(&problem));
+        surface.show(&progress.tree());
         std::thread::spawn(move || {
             std::thread::sleep(super::SETTLE);
             checks.extend(held_press(&before));
             checks.push((
                 "the press runs the action",
-                actions.recv_timeout(super::SETTLE) == Ok(TrayAction::OpenPreferences),
+                actions.recv_timeout(super::SETTLE)
+                    == Ok(TrayAction::SessionCard(CardEvent::Cancel)),
             ));
             std::process::exit(super::report(&checks));
         });

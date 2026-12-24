@@ -154,9 +154,11 @@ impl WindowController {
     }
 
     pub(super) fn open_question(&mut self, request: DialogRequest, host: &mut dyn WindowHost) {
-        if let Some(dialogs) = &mut self.dialogs {
-            // The queue asks one question at a time, so the dialogs are never busy here.
-            let _ = dialogs.open(request.clone());
+        if let Some(dialogs) = &mut self.dialogs
+            && dialogs.open(request.clone()).is_err()
+        {
+            self.answered(DialogResult::Closed, false, host);
+            return;
         }
         host.apply(WindowCommand::OpenQuestion(request));
     }

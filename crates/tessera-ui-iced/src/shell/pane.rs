@@ -65,6 +65,7 @@ pub(super) fn apply_pane(
             {
                 return Task::none();
             }
+            scene.menu = None;
             scene.focus = Some(id.clone());
             a11y::adapter::update(window, scene.tree());
             iced::widget::operation::focus(id.to_string())

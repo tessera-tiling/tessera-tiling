@@ -22,7 +22,7 @@ pub(crate) fn admit_live_peer() {
 }
 
 #[cfg(not(target_os = "linux"))]
-fn admit_live_peer() {}
+pub(crate) fn admit_live_peer() {}
 
 /// The launcher and the application the restore launches: a desktop entry for `xterm`
 /// on Linux (a standalone Text Editor on GNOME Shell, whose test session exports no X

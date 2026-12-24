@@ -374,11 +374,11 @@ where
         .unwrap_or_else(|| Err("the loop of the toolkit ended before the scenario".to_owned()))
 }
 
-/// Two X11 windows of the test and the reader of their places (Xfce, and KDE Plasma through
-/// XWayland).
+/// Two X11 windows of another program and the reader of their places (Xfce, and KDE Plasma through
+/// XWayland). The session of the test tiles no window of its own process.
 #[cfg(target_os = "linux")]
 pub fn x11_windows() -> Result<impl Fn() -> Option<Vec<Rect>> + 'static, String> {
-    use crate::harness::x11_session::{map_titled_window, read_visible_frame};
+    use crate::harness::x11_session::{ProgramWindow, read_visible_frame};
     use x11rb::connection::Connection;
 
     let display = std::env::var("DISPLAY").map_err(|_| "DISPLAY is not set".to_owned())?;
@@ -388,7 +388,8 @@ pub fn x11_windows() -> Result<impl Fn() -> Option<Vec<Rect>> + 'static, String>
     let mut windows = Vec::new();
     for title in TITLES {
         windows.push(
-            map_titled_window(&display, title).ok_or_else(|| format!("{title} was not mapped"))?,
+            ProgramWindow::open(&display, title)
+                .ok_or_else(|| format!("{title} was not mapped"))?,
         );
     }
     Ok(move || {
