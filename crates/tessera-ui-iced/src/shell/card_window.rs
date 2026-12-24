@@ -4,6 +4,7 @@
 use std::time::Instant;
 
 use iced::{Task, window};
+use tessera_core::geometry::Rect;
 
 use super::{HudCommand, Message, Slot, State};
 use crate::hud_draw;
@@ -22,9 +23,6 @@ pub(super) fn apply(state: &mut State, command: HudCommand) -> Option<Task<Messa
                 shown: now,
                 deadline: None,
             });
-            if let Some(window) = slot.window {
-                crate::a11y::adapter::update_card(window, view.accessibility());
-            }
             slot.view = *view;
             slot.shown = now;
             Some(place(state, id))
@@ -49,6 +47,12 @@ pub(super) fn apply(state: &mut State, command: HudCommand) -> Option<Task<Messa
     }
 }
 
+/// The card's rectangle in its own window, which it fills.
+pub(super) fn own_rect(slot: &Slot) -> Option<Rect> {
+    let card = hud_draw::card_geometry(&slot.view, slot.area?)?;
+    Rect::new(0, 0, card.width(), card.height())
+}
+
 /// Opens or moves the card's window to the rectangle the card fits in.
 pub(super) fn place(state: &mut State, id: u64) -> Task<Message> {
     let Some(slot) = state.slots.get(&id) else {
@@ -57,6 +61,9 @@ pub(super) fn place(state: &mut State, id: u64) -> Task<Message> {
     let Some(area) = slot.area else {
         return Task::none();
     };
+    if let Some(window) = slot.window {
+        crate::a11y::adapter::update_card(window, slot.view.accessibility(own_rect(slot)));
+    }
     let Some(rect) = hud_draw::card_geometry(&slot.view, area) else {
         return Task::none();
     };

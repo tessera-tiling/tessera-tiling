@@ -252,7 +252,7 @@ fn check_notice_press(screen_reader: bool) {
                 {
                     let state = state.borrow();
                     let slot = state.slots.values().next().expect("card");
-                    let tree = slot.view.accessibility();
+                    let tree = slot.view.accessibility(None);
                     let target = tree
                         .nodes
                         .iter()

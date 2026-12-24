@@ -465,7 +465,7 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
             .and_then(|id| state.slots.get(id))
         {
             state.dressed = platform::dress_hud_window(slot.view.press.enabled());
-            a11y::adapter::expect(window, slot.view.accessibility());
+            a11y::adapter::expect(window, slot.view.accessibility(card_window::own_rect(slot)));
             let shared = Arc::clone(shared);
             return window::run(window, move |handle| {
                 a11y::adapter::attach(handle, window, shared)
