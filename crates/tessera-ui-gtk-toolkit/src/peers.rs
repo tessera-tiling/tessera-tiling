@@ -375,7 +375,7 @@ fn show_number(knob: Option<&gtk4::Adjustment>, box_: &gtk4::SpinButton, number:
     // The box holds a stored value that lies outside the track of the knob.
     box_.adjustment().configure(
         f64::from(number.value),
-        f64::from(number.low.min(number.value)),
+        f64::from(number.box_low()),
         f64::from(u32::MAX),
         step,
         step,

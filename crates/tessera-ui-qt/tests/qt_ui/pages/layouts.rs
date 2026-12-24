@@ -341,7 +341,8 @@ crate::support::qt_tests! {
             support::settle();
             assert_eq!(window.held.borrow().main_pane_ratio_percent, percent);
             let step = format!("layout-main-pane-step-{percent}");
-            assert_eq!(window.text(&step, "current"), "true");
+            let heavy = tessera_ui::toolkit::layout::Weight::Semibold.css().to_string();
+            assert_eq!(window.text(&step, "weight"), heavy);
         }
         let slider = "layout-knob-session.main-pane-ratio-slider";
         assert!(window.root.set_text(slider, "value", "40"));

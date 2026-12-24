@@ -1301,29 +1301,28 @@ QQC2.ScrollView {
                             }
 
                             // The numbers of the steps, each under its place on the track. The slider says its value.
-                            Row {
+                            RowLayout {
                                 readonly property var steps: Ui.part(detail.knobs, "main-pane-steps")
                                 readonly property string nodeId: steps?.id ?? ""
                                 objectName: "layout-main-pane-steps"
                                 Layout.fillWidth: true
+                                spacing: 0
                                 Repeater {
-                                    id: stepLabels
                                     model: parent.steps ? Ui.parts(parent.steps, "step") : []
                                     QQC2.Label {
-                                        required property int index
                                         required property var modelData
                                         readonly property string nodeId: modelData.id
-                                        readonly property bool atEnd: index === 0 || index === stepLabels.count - 1
                                         objectName: "layout-main-pane-step-" + modelData.key
-                                        width: parent.width / (atEnd ? 2 : 1) / (stepLabels.count - 1)
-                                        horizontalAlignment: index === 0 ? Text.AlignLeft : atEnd ? Text.AlignRight : Text.AlignHCenter
+                                        // Parts that fill the row are equally wide, whatever their text.
+                                        Layout.fillWidth: modelData.fill
+                                        Layout.preferredWidth: modelData.fill ? 1 : implicitWidth
                                         textFormat: Text.PlainText
                                         text: modelData.text
-                                        readonly property bool current: Number(modelData.key) === knobsColumn.ratioNode?.number?.value
+                                        readonly property int weight: Ui.weight(modelData)
                                         font.family: Kirigami.Theme.smallFont.family
                                         font.pointSize: Kirigami.Theme.smallFont.pointSize
-                                        font.bold: current
-                                        color: current ? Kirigami.Theme.textColor : Ui.mutedText
+                                        font.weight: weight
+                                        color: Ui.ink(modelData)
                                         Accessible.ignored: true
                                     }
                                 }

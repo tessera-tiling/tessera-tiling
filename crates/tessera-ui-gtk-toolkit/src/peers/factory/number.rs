@@ -234,13 +234,13 @@ impl GtkFactory {
             for step in (number.low..=number.high).step_by(number.step.max(1) as usize) {
                 knob.add_mark(f64::from(step), gtk4::PositionType::Bottom, None);
             }
-            knob.connect_change_value(|knob, scroll, asked| {
+            let number = number.clone();
+            knob.connect_change_value(move |knob, scroll, asked| {
                 if scroll != gtk4::ScrollType::Jump {
                     return gtk4::glib::Propagation::Proceed;
                 }
-                let track = knob.adjustment();
-                let (low, step) = (track.lower(), track.step_increment());
-                track.set_value(low + ((asked - low) / step).round() * step);
+                let step = number.nearest_step(asked.round() as u32);
+                knob.adjustment().set_value(f64::from(step));
                 gtk4::glib::Propagation::Stop
             });
         }
