@@ -73,7 +73,7 @@ impl AddRowButton {
     /// Paints the symbol and the words in the accent the core holds in force now: each update
     /// of the row repaints them, so a changed accent reaches an open row.
     fn paint_accent(&self) {
-        let accent = super::helpers::system_color(Color::Accent);
+        let accent = super::helpers::text_color(Color::Accent);
         let ivars = self.ivars();
         ivars.glyph.setContentTintColor(Some(&accent));
         ivars.label.setTextColor(Some(&accent));

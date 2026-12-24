@@ -2,7 +2,7 @@
 //! Applying the drawn look of a node: the toast pill, the banner band, text ink and fonts, the card frame and the key equivalent.
 
 use super::*;
-use crate::peers::helpers::{child, states_a_fact};
+use crate::peers::helpers::child;
 
 impl AppKitPeer {
     /// The look of the node: the toast pill, the banner band, the ink and font of its text, the card frame, the key equivalent and the boards that measure it again.
@@ -102,7 +102,6 @@ impl AppKitPeer {
         if (node.kind == NodeKind::Toast
             || node.look.ink().is_some()
             || child(node).ink.is_some()
-            || states_a_fact(node)
             || node.look == Look::FormHeading
             || node.look == Look::BannerTitle)
             && let Some(label) = &styled

@@ -298,7 +298,8 @@ mod native {
             (true, unsafe { NSAppearanceNameDarkAqua }),
         ] {
             let look = NSAppearance::appearanceNamed(look).expect("a system appearance");
-            let wanted = tessera_ui::accent::legible_user_accent(dark).map(|c| c.map(i32::from));
+            let wanted = tessera_ui::accent::legible_user_accent(dark)
+                .map(|accent| tessera_ui::accent::accent_text(accent, dark).map(i32::from));
             for text in ["Active in", "Add layout"] {
                 let found = std::cell::Cell::new(None);
                 look.performAsCurrentDrawingAppearance(&block2::RcBlock::new(|| {

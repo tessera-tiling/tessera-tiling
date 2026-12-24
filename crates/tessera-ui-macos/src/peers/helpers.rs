@@ -9,7 +9,7 @@ use objc2::rc::Retained;
 use objc2_app_kit::{
     NSAppearance, NSColor, NSLayoutPriority, NSLayoutPriorityDefaultHigh, NSLayoutPriorityRequired,
 };
-use tessera_ui::toolkit::component::{Level, Look, NodeKind, NodeState};
+use tessera_ui::toolkit::component::NodeState;
 use tessera_ui::toolkit::factory::ResolvedNode;
 use tessera_ui::toolkit::layout::{
     ChildHint, ContainerHint, GiveWay, TranslationTable, child_form, container_form,
@@ -17,14 +17,6 @@ use tessera_ui::toolkit::layout::{
 use tessera_ui::toolkit::names::{Color, ColorSpec, Measure, Tint};
 
 use tessera_ui_tables::macos::AppKitTable;
-
-/// Whether the node is a text that states what is true now (where a layout is in use): it is drawn
-/// in the ink of the accent.
-pub(crate) fn states_a_fact(node: &ResolvedNode) -> bool {
-    node.kind == NodeKind::Info
-        && node.level == Level::Success
-        && !matches!(node.look, Look::Tag(_))
-}
 
 /// How the core places `node` among its siblings in the form it is in.
 pub(crate) const fn child(node: &ResolvedNode) -> ChildHint {
@@ -50,6 +42,16 @@ pub(crate) fn give_way(rule: GiveWay) -> NSLayoutPriority {
 /// A layout priority the table names, in the unit AppKit takes.
 pub(super) fn priority(table: &AppKitTable, name: Measure) -> f32 {
     table.metric(name) as f32
+}
+
+/// The colour of a text whose ink is `color`: the core shades the accent until small text reads.
+pub(crate) fn text_color(color: Color) -> Retained<NSColor> {
+    match color {
+        Color::Accent => {
+            declared_color(|dark| tessera_ui::accent::accent_text(super::accent_rgb(dark), dark))
+        }
+        other => system_color(other),
+    }
 }
 
 /// The system colour a name stands for: the one table from the core's names to AppKit's.
