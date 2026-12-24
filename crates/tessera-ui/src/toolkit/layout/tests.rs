@@ -194,6 +194,37 @@ fn a_button_keeps_its_own_width_in_a_stretching_flow() {
     assert_eq!((width("a"), width("b")), (Some(10), Some(200)));
 }
 
+/// The numbers under a slider stand under its steps, so equal parts of a room that does not divide
+/// evenly start where an exact share would put them, and the last child ends at the edge.
+#[test]
+fn equal_parts_stay_in_place_when_the_room_does_not_divide_evenly() {
+    let root_id = NodeId::root(Surface::Preferences);
+    let names = ["a", "b", "c", "d", "e", "f", "last"];
+    let mut root =
+        TreeNode::new(root_id.clone(), NodeKind::Group).with_children(names.map(|name| {
+            let mut node = TreeNode::new(root_id.child(name), NodeKind::Info);
+            node.layout.size = if name == "last" {
+                SizeRule::Intrinsic
+            } else {
+                SizeRule::Fill
+            };
+            node
+        }));
+    root.layout.axis = Axis::Horizontal;
+    root.layout.gap = None;
+    let frames = solve_tree(root);
+    for (index, name) in names.into_iter().enumerate() {
+        let (x, exact) = (
+            f64::from(origin(&frames, name).0),
+            index as f64 * 190.0 / 6.0,
+        );
+        assert!(
+            (x - exact).abs() < 1.0,
+            "{name} starts at {x}, not at {exact}"
+        );
+    }
+}
+
 #[test]
 fn a_part_of_a_wrapping_line_takes_what_the_line_leaves() {
     let root_id = NodeId::root(Surface::Preferences);
