@@ -52,6 +52,8 @@ mod chrome;
 mod welcome;
 
 mod messages;
+#[cfg(test)]
+mod notice_tests;
 mod search_box;
 mod shell_chord;
 
@@ -205,6 +207,8 @@ pub(crate) fn dialog_title(dialog: &Tree, localizer: &Localizer) -> String {
 }
 
 pub(crate) enum Message {
+    #[cfg(test)]
+    ReadPage(Sender<Option<TreeNode>>),
     Undo,
     FieldFocus(bool),
     Hold(NodeId, bool, bool),

@@ -7,6 +7,10 @@ use tessera_ui::preferences::pages::areas::drop_edit;
 impl PreferencesWindow {
     pub(super) fn handle_message(&mut self, message: Message) {
         match message {
+            #[cfg(test)]
+            Message::ReadPage(reply) => {
+                let _ = reply.send(self.app.page_tree());
+            }
             Message::Hold(id, pointer, active) => {
                 let (mut over, mut focused) = self
                     .held_notice

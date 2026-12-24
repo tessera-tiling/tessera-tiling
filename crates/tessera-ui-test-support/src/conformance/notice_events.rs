@@ -45,6 +45,7 @@ Atspi.event_main()
             let mut command = Command::new("powershell.exe");
             command.args(["-NoProfile","-NonInteractive","-Command",r#"
 $ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
 Add-Type -ReferencedAssemblies UIAutomationClient,UIAutomationTypes,WindowsBase -TypeDefinition @'
 using System;
