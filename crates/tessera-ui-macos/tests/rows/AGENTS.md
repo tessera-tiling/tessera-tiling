@@ -9,7 +9,7 @@ Row behavior.
 ## Key Files
 | File | Description |
 |---|---|
-| `row_text_gives_way.rs` | The title of a row too short for its words wraps; its controls stay whole. |
+| `row_text_gives_way.rs` | The title of a row too short for its words wraps; its controls stay whole, also on a line that wraps. |
 | `row_update.rs` | A new value changes only its own row. |
 | `rows_conform.rs` | AppKit rows against the shared rows-actions table. Own target `rows_conform`. |
 

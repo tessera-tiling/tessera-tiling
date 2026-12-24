@@ -50,9 +50,9 @@ pub(super) struct BoardIvars {
     spans: RefCell<Vec<Retained<NSView>>>,
     grid: Cell<Option<(Measure, u32)>>,
     width: Cell<f64>,
-    /// Whether the board is the trailing part of a wide line and keeps the width of its cards
-    /// on one line.
-    keeps_line: Cell<bool>,
+    /// Whether the board asks for the width of its cards on one line: its node is as wide as
+    /// what it holds, or it is the trailing part of a wide line.
+    asks_line: Cell<bool>,
     pub(super) height: Cell<f64>,
     pub(super) margin: Cell<f64>,
 }
@@ -77,9 +77,13 @@ define_class!(
 
         #[unsafe(method(layout))]
         fn layout(&self) {
+            let line = self.line_width();
             let (width, height) = self.arrange();
             self.ivars().width.set(width);
-            if (self.ivars().height.replace(height) - height).abs() > 0.5 {
+            // A card with a shorter text answers for its new width only once it is placed.
+            if (self.ivars().height.replace(height) - height).abs() > 0.5
+                || (self.line_width() - line).abs() > 0.5
+            {
                 self.invalidateIntrinsicContentSize();
             }
             // SAFETY: forwarding to `NSView` keeps its own layout.
@@ -95,6 +99,17 @@ define_class!(
             // the width of its cards on one line, so the row does not squeeze it to nothing;
             // the width it is given wins, and the cards then wrap.
             CGSize::new(self.line_width(), self.ivars().height.get())
+        }
+
+        // A card that leaves takes its room along: the board asks for less, as `put` asks for more.
+        #[unsafe(method(willRemoveSubview:))]
+        fn will_remove_subview(&self, card: &NSView) {
+            // SAFETY: forwarding to `NSView` keeps its own bookkeeping.
+            unsafe {
+                let _: () = msg_send![super(self), willRemoveSubview: card];
+            }
+            self.setNeedsLayout(true);
+            self.invalidateIntrinsicContentSize();
         }
     }
 );
@@ -230,7 +245,7 @@ impl WrapBoard {
     fn line_width(&self) -> f64 {
         let ivars = self.ivars();
         let hint = ivars.hint.get();
-        if !ivars.keeps_line.get()
+        if !ivars.asks_line.get()
             || hint.axis != Axis::Horizontal
             || !hint.wrap
             || ivars.size.get() != SizeRule::Intrinsic
@@ -452,7 +467,7 @@ impl WrapBoard {
             // The board takes the margin the core declares when a card is placed in it.
             margin: Cell::new(0.0),
             width: Cell::new(0.0),
-            keeps_line: Cell::new(false),
+            asks_line: Cell::new(false),
             height: Cell::new(0.0),
         });
         // SAFETY: `this` is a freshly allocated subclass of `NSView`.
@@ -463,6 +478,12 @@ impl WrapBoard {
         board.setContentCompressionResistancePriority_forOrientation(
             NSLayoutPriorityRequired - 1.0,
             NSLayoutConstraintOrientation::Vertical,
+        );
+        // The width of its cards on one line is a wish: over the 250 at which the words beside it
+        // give way, under the 500 at which a window keeps its size, so it never widens a window.
+        board.setContentCompressionResistancePriority_forOrientation(
+            490.0,
+            NSLayoutConstraintOrientation::Horizontal,
         );
         // Nor is it taller than its cards for the room of the row beside it: it keeps their
         // height over the 750 with which a row holds its children to its insets.
@@ -476,11 +497,15 @@ impl WrapBoard {
     /// Makes the board the trailing part of a wide line: it asks for the width of its cards on
     /// one line and holds it against the words beside it, which wrap instead.
     pub(super) fn keep_line(&self) {
-        if !self.ivars().keeps_line.replace(true) {
-            self.setContentCompressionResistancePriority_forOrientation(
-                NSLayoutPriorityRequired - 1.0,
-                NSLayoutConstraintOrientation::Horizontal,
-            );
+        self.ask_line();
+        self.setContentCompressionResistancePriority_forOrientation(
+            NSLayoutPriorityRequired - 1.0,
+            NSLayoutConstraintOrientation::Horizontal,
+        );
+    }
+
+    fn ask_line(&self) {
+        if !self.ivars().asks_line.replace(true) {
             self.invalidateIntrinsicContentSize();
         }
     }
@@ -548,6 +573,10 @@ impl WrapBoard {
     pub(super) fn follow(&self, node: &ResolvedNode) {
         if let Some(hint) = hint_of(node) {
             self.ivars().hint.set(hint);
+        }
+        // A board that fills its line takes the room it is given and asks for none.
+        if child(node).size == SizeRule::Intrinsic {
+            self.ask_line();
         }
         self.ivars().grid.set(container(node).grid);
         self.ivars().drawn.replace(Rc::clone(&node.drawn));
