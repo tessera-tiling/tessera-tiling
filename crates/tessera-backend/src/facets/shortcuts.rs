@@ -10,7 +10,7 @@ mod plan;
 mod query;
 mod registration;
 
-pub use form::{LayoutKey, ShortcutForm};
+pub use form::{LayoutKey, ShortcutForm, entry_is_unchanged};
 pub use plan::{
     GrabPlan, IndexedCollision, PlannedEntry, PlannedGrab, PlannedRegistration, ProtocolKeymap,
     plan_grabs, plan_shortcut_registration,

@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use futures_lite::StreamExt as _;
 use futures_lite::future::block_on;
-use tessera_backend::facets::LayoutKey;
+use tessera_backend::facets::{LayoutKey, entry_is_unchanged};
 
 use crate::adapter::KWIN_WAYLAND_SLUG;
 use crate::client::KWinIpcClient;
@@ -111,15 +111,15 @@ async fn tidy(
     for entry in stale {
         if listed
             .iter()
-            .any(|line| line.0 == entry.name && line.6 == [entry.keys])
+            .any(|line| line.0 == entry.name && entry_is_unchanged(&line.6, &[entry.keys]))
         {
             let _: bool = shortcuts.call("unregister", &("kwin", &entry.name)).await?;
         }
     }
     for entry in unspelled {
-        // Keys the person chose stay: an entry Tessera just made has none Qt knows.
+        // An entry Tessera just made has no key Qt knows.
         if let Some(line) = listed.iter().find(|line| line.0 == entry.name)
-            && line.6.iter().all(|&keys| keys == 0 || keys == UNKNOWN_KEY)
+            && entry_is_unchanged(&known_keys(&line.6), &[])
         {
             let id = [&line.2, &line.0, &line.3, &line.1];
             let keys = [(vec![entry.keys, 0, 0, 0],)];
@@ -129,6 +129,12 @@ async fn tidy(
         }
     }
     Ok(())
+}
+
+/// The keys of an entry, without the places Qt leaves empty or cannot read.
+fn known_keys(keys: &[i32]) -> Vec<i32> {
+    let known = |&keys: &i32| keys != 0 && keys != UNKNOWN_KEY;
+    keys.iter().copied().filter(known).collect()
 }
 
 /// `Qt::Key_unknown`, the key of a text Qt cannot read.

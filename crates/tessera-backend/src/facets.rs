@@ -57,8 +57,8 @@ pub use shortcuts::{
     HotkeyUnregisterOutcome, IndexedCollision, KeyBinding, KeyChord, LayoutKey, Modifiers,
     PlannedEntry, PlannedGrab, PlannedRegistration, ProtocolKeymap, ShortcutAction, ShortcutForm,
     ShortcutQueryRequest, ShortcutQueryResult, ShortcutQueryState, UnresolvedReason,
-    hotkey_registration_outcome, lock_mask_grab_verdict, plan_grabs, plan_shortcut_registration,
-    register_hotkeys, shortcut_query_deadline, unregister_hotkeys,
+    entry_is_unchanged, hotkey_registration_outcome, lock_mask_grab_verdict, plan_grabs,
+    plan_shortcut_registration, register_hotkeys, shortcut_query_deadline, unregister_hotkeys,
 };
 pub use size_limits::{WindowSizeLimits, WindowSizeLimitsRead};
 pub use workspace::{

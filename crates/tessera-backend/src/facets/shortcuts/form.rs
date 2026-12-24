@@ -60,9 +60,26 @@ impl ShortcutForm<'_> {
     }
 }
 
+/// Whether an entry of the shortcut list of the system is still Tessera's to change or remove:
+/// it holds exactly the keys Tessera gave it (none, for a new one). Other keys are the person's
+/// choice and stay.
+#[must_use]
+pub fn entry_is_unchanged<K: PartialEq>(held: &[K], given: &[K]) -> bool {
+    held == given
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_keys_the_person_chose_stay() {
+        assert!(entry_is_unchanged(&[5], &[5]));
+        assert!(entry_is_unchanged::<i32>(&[], &[]));
+        assert!(!entry_is_unchanged(&[6], &[5]));
+        assert!(!entry_is_unchanged(&[5, 6], &[5]));
+        assert!(!entry_is_unchanged(&[6], &[]));
+    }
 
     /// The keys of a layout, each as what it types without and with Shift.
     fn layout(keys: &[(&str, &str)]) -> Vec<LayoutKey> {
