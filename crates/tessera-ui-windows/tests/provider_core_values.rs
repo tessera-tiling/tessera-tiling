@@ -1709,11 +1709,23 @@ fn assert_layout_tops(locale: &str) {
 
 #[test]
 fn permission_level_colors() {
+    use tessera_ui::toolkit::drawn::DrawnValues;
+    use tessera_ui::toolkit::names::Color;
     use tessera_ui_windows::preferences::WinUiThemePalette;
     use windows_reactor::{Border, TextBlock};
+    let (track, fill, ink) = DrawnValues::for_design(tessera_ui::Design::Windows).levels();
     for checked in [false, true] {
-        // No background or accent-specific ink behind the native radio text.
-        let expected = Border::new().content(TextBlock::new().text("See"));
+        let expected = Border::new()
+            .background(WinUiThemePalette::brush(if checked { fill } else { track }))
+            .content(
+                TextBlock::new()
+                    .text("See")
+                    .foreground(WinUiThemePalette::brush(if checked {
+                        ink
+                    } else {
+                        Color::Text
+                    })),
+            );
         assert_eq!(
             WinUiThemePalette::level_label("See".to_owned(), checked),
             expected
