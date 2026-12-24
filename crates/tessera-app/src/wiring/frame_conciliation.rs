@@ -3,6 +3,7 @@
 //! latest observation and the answers still unobserved.
 
 use std::collections::{BTreeMap, HashSet};
+use std::time::Instant;
 
 use tessera_core::conciliation::{
     Correction, LayoutConciliator, ObservedWindow, Reconciliation, RetryPolicy, SettleOutcome,
@@ -48,6 +49,8 @@ pub(super) struct FrameConciliation {
     /// tick could not observe the change, and its events are gone, so the
     /// next observed tick pays the debt.
     owed: Option<trace::RelayoutCause>,
+    /// Since when the debt waits for the drop of a window the pointer moves.
+    waits_since: Option<Instant>,
     /// Windows Tessera itself placed in real OS fullscreen through the
     /// fullscreen facet. Only these are taken out of it when they lose the
     /// zoom slot: a fullscreen the user entered (macOS green button, F11) is
@@ -75,6 +78,7 @@ impl Default for FrameConciliation {
             window_limit_iconified: LimitIconified::default(),
             membership: None,
             owed: None,
+            waits_since: None,
             placed_fullscreen: HashSet::new(),
             feedback: feedback::FeedbackProbe::default(),
         }
