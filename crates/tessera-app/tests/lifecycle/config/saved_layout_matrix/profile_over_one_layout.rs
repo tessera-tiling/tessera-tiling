@@ -108,6 +108,11 @@ fn a_layout_chosen_during_the_profile_is_the_one_of_all_monitors(
     let mut fx = session(areas, 2);
     let wall = follow_profiles_at(&mut fx, 19);
     let pick = if tray {
+        // The session keeps the monitor of the last focus, so the command must clear that too.
+        let desk = &fx.shared.inventory;
+        desk.lock().unwrap().as_mut().unwrap().active_window = None;
+        fx.push_event(tessera_backend::BackendEvent::ActiveWindowChanged(None));
+        settle(&mut fx.session);
         fx.handle(Input::Command(Command::SetActiveWindow(None)))
             .unwrap();
         assert_eq!(fx.session.state().command_output(), None);
