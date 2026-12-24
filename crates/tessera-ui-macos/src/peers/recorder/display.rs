@@ -20,6 +20,7 @@ impl Recorder {
             _ => node.keycaps.clone(),
         };
         *ivars.off_text.borrow_mut() = node.off_text.clone();
+        *ivars.action.borrow_mut() = node.text.clone().filter(|_| node.shortcut_action);
         // The core's sentence ends with its generic combination; VoiceOver reads the caps drawn.
         *ivars.spoken.borrow_mut() = node.spoken_label.as_ref().map(|spoken| {
             let generic = node.keycaps.concat();
@@ -142,7 +143,8 @@ impl Recorder {
             return;
         }
         let titles = ivars.keycaps.borrow();
-        if titles.is_empty() {
+        let action = ivars.action.borrow();
+        if titles.is_empty() || action.is_some() {
             let system = |color| {
                 tinted(Tint {
                     color,
@@ -160,12 +162,16 @@ impl Recorder {
                 },
             );
             label.setStringValue(&NSString::from_str(
-                ivars.off_text.borrow().as_deref().unwrap_or_default(),
+                action
+                    .as_deref()
+                    .or(ivars.off_text.borrow().as_deref())
+                    .unwrap_or_default(),
             ));
             caps.addArrangedSubview(&stack);
         }
         let chip = ivars.chip.borrow();
-        for (index, title) in titles.iter().enumerate() {
+        let shown = if action.is_some() { 0 } else { titles.len() };
+        for (index, title) in titles.iter().take(shown).enumerate() {
             if index > 0 {
                 prompt(tessera_ui::preferences::KEY_JOIN, false);
             }

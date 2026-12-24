@@ -861,3 +861,44 @@ fn session_save_requires_a_nonblank_name_even_with_a_window_selected() {
         );
     }
 }
+
+#[test]
+fn saved_keys_precede_the_named_change_button_and_remove() {
+    tessera_pro::i18n::register();
+    registered();
+    let mut model = pro();
+    let mut data = pane();
+    data.shortcuts.insert("work".into(), "<Control>F9".into());
+    set_page_state(&mut model, SECTION, &data);
+    let tree = tree_of(&model);
+    let en = Localizer::with_locale("en");
+    let row = node(&tree, &window_sessions::row_id(&page(), "work")).unwrap();
+    let line = &row.children[0].children[2];
+    let [keys, change, remove] = &line.children[..] else {
+        panic!("keys, Change, Remove")
+    };
+    assert_eq!(keys.text.as_ref().unwrap().resolve(&en), "Ctrl+F9");
+    assert_eq!(change.id, window_sessions::key_id(&page(), "work"));
+    assert_eq!(change.kind, NodeKind::ShortcutRecorder);
+    assert_eq!(change.state, NodeState::Text("<Control>F9".into()));
+    assert!(change.shortcut_action);
+    assert_eq!(change.description.as_ref().unwrap().resolve(&en), "Ctrl+F9");
+    assert_eq!(change.shortcut_empty_text(&en), "Change");
+    assert_eq!(
+        change.accessible_name.as_ref().unwrap().resolve(&en),
+        "Change shortcut for work"
+    );
+    assert_eq!(remove.text.as_ref().unwrap().resolve(&en), "Remove");
+    let empty = node(&tree, &window_sessions::row_id(&page(), "writing")).unwrap();
+    assert_eq!(empty.children[0].children[2].children.len(), 1);
+}
+
+#[test]
+fn matched_profile_explains_that_the_conditions_hold_now() {
+    tessera_pro::i18n::register();
+    let en = Localizer::with_locale("en");
+    assert_eq!(
+        en.text_with_pairs("ui-profiles-reason", &[("reason", "matched".to_owned())]),
+        "Its conditions hold now."
+    );
+}

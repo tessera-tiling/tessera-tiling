@@ -48,22 +48,26 @@ const DETAIL: &str = "detail";
 /// carries its miniature, so a new layout is a new node; a notice that names no layout has no
 /// thumbnail.
 pub fn hud(notice: &HudNotice) -> Tree {
-    build(notice, true)
+    build(notice, true, None)
 }
 
-pub(crate) fn build(notice: &HudNotice, speak: bool) -> Tree {
+pub(crate) fn build(notice: &HudNotice, speak: bool, progress: Option<Miniature>) -> Tree {
     let root = NodeId::root(Surface::Hud).child("hud");
     let lines_id = root.child(LINES);
     let refs = &notice.refs;
 
-    let thumbnail = notice.layout.map(|layout| {
-        TreeNode::new(
-            root.keyed("preview", layout_entry(layout).action),
-            NodeKind::Preview,
-        )
-        .with_text(TextRef::new(layout_message(layout)))
-        .with_miniature(miniature(layout))
-    });
+    let thumbnail = progress
+        .map(|bar| TreeNode::new(root.child("progress"), NodeKind::Preview).with_miniature(bar))
+        .or_else(|| {
+            notice.layout.map(|layout| {
+                TreeNode::new(
+                    root.keyed("preview", layout_entry(layout).action),
+                    NodeKind::Preview,
+                )
+                .with_text(TextRef::new(layout_message(layout)))
+                .with_miniature(miniature(layout))
+            })
+        });
     let title = refs.title.clone().unwrap_or_else(|| refs.summary.clone());
     // A card under its layout's name always has a second line: without a place or a count it
     // is the word "layout". The announcement stays as is.

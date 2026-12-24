@@ -44,6 +44,14 @@ pub(crate) fn monitors() -> PreferencesModel {
 
 /// A window over the session of `model`, whose drawn items land in `sink`.
 pub(crate) fn host_of(model: PreferencesModel, sink: Rc<RefCell<Vec<Item>>>) -> Host {
+    host_with_pages(model, sink, Vec::new())
+}
+
+pub(super) fn host_with_pages(
+    model: PreferencesModel,
+    sink: Rc<RefCell<Vec<Item>>>,
+    pages: Vec<std::sync::Arc<dyn tessera_ui::extension::SectionContribution>>,
+) -> Host {
     let localizer = Localizer::with_locale("en");
     let windows = OpenWindows::Listed(
         [
@@ -70,6 +78,7 @@ pub(crate) fn host_of(model: PreferencesModel, sink: Rc<RefCell<Vec<Item>>>) -> 
         Rc::new(move || model.clone()),
         NoticesState::new(window_id(), content_id(), true, false),
     )
+    .with_sections(pages)
     .with_open_windows(Rc::new(move || windows.clone()));
     Host::new(
         session,

@@ -61,6 +61,7 @@ impl PartialEq for ResolvedNode {
             radio_group,
             page_title,
             recording,
+            shortcut_action,
             box_only,
             code,
             stepper,
@@ -124,6 +125,7 @@ impl PartialEq for ResolvedNode {
             && *radio_group == other.radio_group
             && *page_title == other.page_title
             && *recording == other.recording
+            && *shortcut_action == other.shortcut_action
             && *box_only == other.box_only
             && *code == other.code
             && *stepper == other.stepper

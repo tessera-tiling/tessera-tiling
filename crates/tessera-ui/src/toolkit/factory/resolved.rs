@@ -165,6 +165,8 @@ pub struct ResolvedNode {
     /// Whether a shortcut recorder listens for a combination now, as the core holds it; the
     /// library shows the prompt while it is set and keeps no copy.
     pub recording: bool,
+    /// The idle recorder is an action button beside the current combination.
+    pub shortcut_action: bool,
     /// Whether a number shows its box alone, with no knob beside it, as the core declares it.
     pub box_only: bool,
     /// The part of the text that is a command, set in the fixed-width font, as the core
@@ -387,6 +389,7 @@ impl ResolvedNode {
             radio_group: None,
             page_title: false,
             recording: node.recording,
+            shortcut_action: node.shortcut_action,
             box_only: node.box_only,
             code: node.code.clone(),
             stepper: node.stepper,

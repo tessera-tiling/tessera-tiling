@@ -115,13 +115,20 @@ fn session(content: &NodeId, key: &str, held: &str) -> TreeNode {
             ..LayoutSpec::of(NodeKind::Group)
         })
     };
+    let saved = held == "<Control>F9";
+    let mut recorder = TreeNode::new(controls.child("recorder"), NodeKind::ShortcutRecorder)
+        .with_text(words("Change"))
+        .with_accessible_name(words("Change"))
+        .with_state(NodeState::Text(held.to_owned()));
+    if saved {
+        recorder = recorder.with_shortcut_action(words("Change"));
+        recorder.description = Some(words("Ctrl+F9"));
+    }
     let line = across(controls.clone())
-        .with_child(
-            TreeNode::new(controls.child("recorder"), NodeKind::ShortcutRecorder)
-                .with_text(words("Change"))
-                .with_accessible_name(words("Change"))
-                .with_state(NodeState::Text(held.to_owned())),
-        )
+        .with_children(saved.then(|| {
+            TreeNode::new(controls.child("keys"), NodeKind::Info).with_text(words("Ctrl+F9"))
+        }))
+        .with_child(recorder)
         .with_children(remove);
     let refused = TreeNode::new(row.child("copy").child("refused"), NodeKind::Note)
         .with_text(words(REFUSED))
@@ -177,7 +184,7 @@ impl PreferencesPage for Page {
     }
 }
 
-struct Section;
+struct Section(&'static str);
 
 impl SectionContribution for Section {
     fn section(&self) -> SectionId {
@@ -190,7 +197,7 @@ impl SectionContribution for Section {
         snapshot: Rc<dyn Fn() -> PreferencesModel>,
     ) -> Result<Box<dyn PreferencesPage>, RowsError> {
         Ok(Box::new(Page {
-            tree: tree(&content, &snapshot(), "", ""),
+            tree: tree(&content, &snapshot(), "session", self.0),
             content,
             snapshot,
         }))
@@ -198,6 +205,27 @@ impl SectionContribution for Section {
 }
 
 crate::support::qt_tests! {
+    fn saved_session_shows_keys_once_and_names_the_change_button() {
+        if std::env::var_os(CHILD).is_none() {
+            let name = concat!(module_path!(), "::saved_session_shows_keys_once_and_names_the_change_button");
+            let status = rerun::rerun_with_env(&["--exact", name], &[(CHILD, "1".as_ref())], &[]);
+            assert!(status.success(), "{name}: {status}");
+            return;
+        }
+        tessera_ui::register_sections(&SECTIONS).unwrap();
+        let sections: Vec<Arc<dyn SectionContribution>> = vec![Arc::new(Section("<Control>F9"))];
+        let open = OpenWindow::builder().sections(sections).open();
+        open.show(SECTION);
+        support::settle();
+        let recorder = "settings-row-session-recorder";
+        assert_eq!(open.text("settings-row-session-keys", "text"), "Ctrl+F9");
+        assert_eq!(open.root.accessible_name(recorder).as_deref(), Some("Change"));
+        assert_eq!(open.root.accessible_description(recorder).as_deref(), Some("Ctrl+F9"));
+        assert_eq!(open.text("settings-row-session-recorder-label", "visible"), "false");
+        assert_eq!(open.text("settings-row-session-recorder-action", "text"), "Change");
+        assert!(open.root.item_rect("settings-row-session-remove").is_some());
+    }
+
     /// A shortcut a row holds is recorded there: Escape records nothing, a combination reaches the
     /// page and is shown, Space records again after each recording, the refusal covers none of the
     /// controls, and Remove takes the shortcut away.
@@ -209,7 +237,7 @@ crate::support::qt_tests! {
             return;
         }
         tessera_ui::register_sections(&SECTIONS).expect("the child registers the section once");
-        let sections: Vec<Arc<dyn SectionContribution>> = vec![Arc::new(Section)];
+        let sections: Vec<Arc<dyn SectionContribution>> = vec![Arc::new(Section(""))];
         let open = OpenWindow::builder().sections(sections).open();
         assert!(open.root.set_text("preferences", "compactWidth", "680"));
         open.show(SECTION);

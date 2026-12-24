@@ -496,10 +496,20 @@ fn a_thumbnail_plan_gives_a_floating_cell_a_dashed_outline_and_a_shadow() {
         (main.fill, main.ink),
         (PaletteRole::AccentFill, PaletteRole::AccentDots)
     );
-    assert_eq!(
-        (tiled.fill, tiled.ink),
-        (PaletteRole::WindowFill, PaletteRole::WindowStroke)
-    );
+    for cell in [tiled, floating] {
+        assert_eq!(
+            (cell.fill, cell.ink),
+            (PaletteRole::WindowFill, PaletteRole::Ink)
+        );
+        for palette in [DRAWN.light.preview, DRAWN.dark.preview] {
+            let rgb = |PreviewColor(r, g, b)| [r, g, b].map(f64::from);
+            let ratio = tessera_ui::wcag::contrast_ratio(
+                rgb(palette.color(cell.ink)),
+                rgb(palette.color(cell.fill)),
+            );
+            assert!(ratio >= 4.5, "{ratio}");
+        }
+    }
     assert_eq!(floating.fill, PaletteRole::WindowFill);
     assert!(main.dash.is_none() && tiled.dash.is_none());
     assert_eq!(floating.dash, Some(DRAWN.thumbnail.dash));
