@@ -146,6 +146,35 @@ using System;
 using System.Runtime.InteropServices;
 public static class MouseTest {
     [StructLayout(LayoutKind.Sequential)] public struct RECT { public int left, top, right, bottom; }
+    [StructLayout(LayoutKind.Sequential)] public struct POINT { public int x, y; }
+    [StructLayout(LayoutKind.Sequential)] struct GUITHREADINFO {
+        public uint cbSize, flags;
+        public IntPtr active, focus, capture, menuOwner, moveSize, caret;
+        public RECT caretRect;
+    }
+    [DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT point);
+    [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(POINT point);
+    [DllImport("user32.dll")] static extern IntPtr SendMessageTimeoutW(IntPtr h, uint msg, UIntPtr wParam, IntPtr lParam, uint flags, uint timeout, out UIntPtr result);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, IntPtr processId);
+    [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint thread, ref GUITHREADINFO info);
+
+    public static int? HitTest(IntPtr h, POINT point) {
+        const uint WM_NCHITTEST = 0x84, SMTO_ABORTIFHUNG = 2;
+        IntPtr coords = new IntPtr((point.x & 0xffff) | (point.y << 16));
+        UIntPtr hit;
+        if (h == IntPtr.Zero || SendMessageTimeoutW(h, WM_NCHITTEST, UIntPtr.Zero, coords, SMTO_ABORTIFHUNG, 200, out hit) == IntPtr.Zero)
+            return null;
+        return unchecked((int)hit.ToUInt64());
+    }
+
+    public static IntPtr? MoveSizeWindow(IntPtr h) {
+        const uint GUI_INMOVESIZE = 2;
+        uint thread = GetWindowThreadProcessId(h, IntPtr.Zero);
+        GUITHREADINFO info = new GUITHREADINFO();
+        info.cbSize = (uint)Marshal.SizeOf(typeof(GUITHREADINFO));
+        if (thread == 0 || !GetGUIThreadInfo(thread, ref info)) return null;
+        return (info.flags & GUI_INMOVESIZE) != 0 ? info.moveSize : IntPtr.Zero;
+    }
     [StructLayout(LayoutKind.Sequential)] public struct MOUSEINPUT { public int dx, dy; public uint data, flags, time; public UIntPtr extra; }
     [StructLayout(LayoutKind.Explicit)] public struct INPUT { [FieldOffset(0)] public uint type; [FieldOffset(8)] public MOUSEINPUT mouse; }
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT rect);

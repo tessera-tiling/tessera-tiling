@@ -21,11 +21,25 @@ if ($Fixture -eq 'resize-snap') {
     }
     return
 }
+function Assert-ResizeLoop($phase) {
+    $moving = [MouseTest]::MoveSizeWindow($held)
+    if ($null -eq $moving) {
+        throw "GetGUIThreadInfo failed $phase, $press, frames $(Frame $a) / $(Frame $b)"
+    }
+    $inLoop = $moving -eq $held
+    if (!$inLoop) {
+        throw "target not in GUI_INMOVESIZE $phase, hwndMoveSize=$moving, $press, frames $(Frame $a) / $(Frame $b)"
+    }
+    return $inLoop
+}
+
 $held = $a
+$expectedHit = 11 # HTRIGHT
 $x = $cellA[2]-3
 $delta = -200
 if ($Fixture -eq 'resize-left') {
     $held = $b
+    $expectedHit = 10 # HTLEFT
     $x = $cellB[0]+3
     $delta = 200
 }
@@ -36,14 +50,39 @@ $wantB = @(($cellB[0]+$delta), $cellB[1], $cellB[2], $cellB[3])
 Start-Sleep -Milliseconds 300
 [void][MouseTest]::SetCursorPos($x,$y)
 Start-Sleep -Milliseconds 200
+$point = New-Object MouseTest+POINT
+$located = [MouseTest]::GetCursorPos([ref]$point)
+$owner = if ($located) { [MouseTest]::WindowFromPoint($point) } else { [IntPtr]::Zero }
+$hit = [MouseTest]::HitTest($owner, $point)
+if ($null -eq $hit) { $hit = 'unavailable' }
+$press = "point=($($point.x),$($point.y)) wanted=($x,$y) WindowFromPoint=$owner target=$held WM_NCHITTEST=$hit expected=$expectedHit"
+$ownsPoint = $owner -eq $held
+if (!$located -or $point.x -ne $x -or $point.y -ne $y) {
+    throw "cursor missed resize point, $press, frames $(Frame $a) / $(Frame $b)"
+}
+if (!$ownsPoint) {
+    throw "wrong resize window, $press, frames $(Frame $a) / $(Frame $b)"
+}
+if ($hit -ne $expectedHit) {
+    throw "wrong resize border, $press, frames $(Frame $a) / $(Frame $b)"
+}
 [MouseTest]::Button(2)
 try {
     for ($i=1; $i -le 20; $i++) {
         [void][MouseTest]::SetCursorPos([int]($x+$delta*$i/20),$y)
         Start-Sleep -Milliseconds 40
+        if ($i -eq 1) {
+            $inLoop = Assert-ResizeLoop 'after first move'
+            Write-Output "resize press owner=$ownsPoint hit=$hit loop=$inLoop"
+            Write-Output $press
+        }
     }
     Start-Sleep -Milliseconds 500
+    $null = Assert-ResizeLoop 'after pull'
     if ($Fixture -eq 'resize-open') {
+        if (!(Near (Frame $a) $wantA)) {
+            throw "held window missed target before open: $(Frame $a) / $(Frame $b), wanted $wantA"
+        }
         $children += Start-Process powershell.exe -PassThru -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File',('"'+$PSCommandPath+'"'),'unused','unused',"putback-$PID-c")
         $deadline = [DateTime]::UtcNow.AddSeconds(15)
         do {
@@ -53,9 +92,11 @@ try {
             if ([DateTime]::UtcNow -gt $deadline) { throw 'third window did not open' }
         } while ($c -eq [IntPtr]::Zero)
         Start-Sleep -Milliseconds 500
+        $null = Assert-ResizeLoop 'after open'
         if (!(Near (Frame $a) $wantA)) { throw "held window moved on open: $(Frame $a); $(Get-Content (Join-Path $Dir 'app.err') -Tail 80 | Out-String)" }
         [void][MouseTest]::SetCursorPos(($x+$delta+40),$y)
         Start-Sleep -Milliseconds 300
+        $null = Assert-ResizeLoop 'after follow-up move'
         $wantA[2] += 40
         if (!(Near (Frame $a) $wantA)) { throw 'held edge stopped following the pointer' }
     } else {
