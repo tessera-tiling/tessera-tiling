@@ -20,13 +20,21 @@ fn release_order_and_hostile_documents() {
     }
     let stable = Version::parse("1.0.0").unwrap();
     assert_eq!(
-        select(&stable, None, br#"{"tag_name":"2.0.0-beta.1","draft":false,"assets":[]}"#),
+        select(
+            &stable,
+            None,
+            br#"{"tag_name":"2.0.0-beta.1","draft":false,"assets":[]}"#
+        ),
         Some(None)
     );
     assert_eq!(
-        select(&stable, None, br#"{"tag_name":"2.0.0","draft":false,"assets":[]}"#)
-            .unwrap()
-            .as_deref(),
+        select(
+            &stable,
+            None,
+            br#"{"tag_name":"2.0.0","draft":false,"assets":[]}"#
+        )
+        .unwrap()
+        .as_deref(),
         Some("2.0.0")
     );
 }
@@ -42,9 +50,18 @@ fn a_version_without_a_file_for_this_system_is_not_new() {
         })
     };
     let others = ["linux-x86_64.tar.gz", "windows-x86_64.msi"];
-    let all = [others[0], others[1], "macos-universal-dSYM.zip", "macos-universal.dmg"];
+    let all = [
+        others[0],
+        others[1],
+        "macos-universal-dSYM.zip",
+        "macos-universal.dmg",
+    ];
     let list = |newest: &[&str]| {
-        serde_json::to_vec(&[release("1.0.0-beta.5", newest), release("1.0.0-beta.4", &all)]).unwrap()
+        serde_json::to_vec(&[
+            release("1.0.0-beta.5", newest),
+            release("1.0.0-beta.4", &all),
+        ])
+        .unwrap()
     };
     for (platform, newest, wanted) in [
         (Platform::MacOs, &others[..], "1.0.0-beta.4"),
@@ -54,7 +71,9 @@ fn a_version_without_a_file_for_this_system_is_not_new() {
         (Platform::Windows, &others[..], "1.0.0-beta.5"),
     ] {
         assert_eq!(
-            select(&current, Some(platform), &list(newest)).unwrap().as_deref(),
+            select(&current, Some(platform), &list(newest))
+                .unwrap()
+                .as_deref(),
             Some(wanted),
             "{platform:?} {newest:?}"
         );
@@ -103,7 +122,10 @@ fn manual_read_joins_only_one_worker_and_suppresses_notice() {
     let mut state = Check::new(
         None,
         Some(std::sync::Arc::new(|_| {
-            Some((200, br#"[{"tag_name":"9.0.0","draft":false,"assets":[]}]"#.to_vec()))
+            Some((
+                200,
+                br#"[{"tag_name":"9.0.0","draft":false,"assets":[]}]"#.to_vec(),
+            ))
         })),
         None,
     );
