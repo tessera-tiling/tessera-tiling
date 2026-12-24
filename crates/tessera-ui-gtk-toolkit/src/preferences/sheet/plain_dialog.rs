@@ -77,7 +77,6 @@ impl PlainDialog {
         column.append(&foot);
         let (window, owner_layer) = if owner_hosted {
             let dimmer = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
-            dimmer.set_opacity(0.35);
             dimmer.set_can_target(true);
             dimmer.add_css_class("tessera-owner-dialog-backdrop");
             let layer = gtk4::Overlay::new();
