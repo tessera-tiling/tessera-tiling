@@ -107,7 +107,8 @@ struct Colors {
     /// Accent text on the panel, or the requested high-contrast text.
     mark: [u8; 3],
     accent: [u8; 3],
-    ink: [u8; 3],
+    /// The fill and the ink of the keys to hold.
+    hold: ([u8; 3], [u8; 3]),
     line: Option<(i32, [u8; 3])>,
 }
 
@@ -125,11 +126,12 @@ impl Colors {
                 picture: picture::palette(panel.accent, mark),
                 mark,
                 accent: panel.accent,
-                ink: panel.ink,
+                hold: (panel.fill, panel.ink),
                 line: None,
             };
         };
-        let (accent, ink) = asked.accent.unwrap_or((panel.accent, panel.ink));
+        let hold = asked.accent.unwrap_or((panel.fill, panel.ink));
+        let accent = hold.0;
         Self {
             ground: asked.ground,
             text: asked.text,
@@ -139,7 +141,7 @@ impl Colors {
             picture: picture::strong(asked.ground, asked.text, accent),
             mark: asked.text,
             accent,
-            ink,
+            hold,
             line: Some((asked.line, asked.text)),
         }
     }
@@ -347,8 +349,8 @@ impl Panel {
             // Preserve system highlight pairs. In ordinary colors invert the cap on press.
             let (fill, ink) = match (contrast.is_some(), down) {
                 (true, false) => (colors.ground, colors.text),
-                (false, true) => (colors.ink, colors.accent),
-                _ => (colors.accent, colors.ink),
+                (false, true) => (colors.hold.1, colors.hold.0),
+                _ => colors.hold,
             };
             let (left, end, step) = HOLD;
             let mut x = left;
