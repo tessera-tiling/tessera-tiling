@@ -5,6 +5,7 @@ use tessera_ui::Design;
 use tessera_ui::accent::to_hex;
 use tessera_ui::preview::PreviewColor;
 use tessera_ui::toolkit::drawn::{DrawnValues, SchemeValues};
+use tessera_ui::toolkit::focus_ring::{self, InBox, Ringed};
 use tessera_ui::toolkit::layout::TranslationTable;
 use tessera_ui::toolkit::names::{AREA_SEGMENT_STYLE, Color, ControlSize, Measure};
 
@@ -26,6 +27,21 @@ pub const XFCE_DESCRIPTION_FONT: &str = "90%";
 /// The ring ink of the light scheme: `accent` darkened 30 % toward black.
 pub fn text_safe_ring(accent: &str) -> String {
     format!("color-mix(in srgb, {accent} 70%, black)")
+}
+
+/// How far outside a row of a list its ring runs, and the corner it takes at an end of a card with
+/// corners of `card_radius`.
+fn row_ring(card_radius: f64) -> (String, String) {
+    let row = Ringed::ListRow;
+    let end = InBox {
+        radius: card_radius,
+        beside: 0.0,
+        to_end: 0.0,
+    };
+    (
+        format!("{}px", row.outset() - focus_ring::WIDTH),
+        format!("{}px", row.corner(0.0, 0.0, Some(end))),
+    )
 }
 
 pub fn rules(scope: &str, window: &str, scheme: &SchemeValues, drawn: &DrawnValues) -> String {
@@ -54,6 +70,7 @@ pub fn rules(scope: &str, window: &str, scheme: &SchemeValues, drawn: &DrawnValu
     let (hairline, ring_hairline) = (hairline(), ring_hairline());
     let segc = AREA_SEGMENT_STYLE;
     let card_radius = format!("{}px", GnomeHig.metric(Measure::CardRadius));
+    let (row_offset, row_corner) = row_ring(f64::from(GnomeHig.metric(Measure::CardRadius)));
     let outline = GnomeHig.color(Color::Outline);
     let row_height = format!("{}px", GnomeHig.control_size(ControlSize::Regular));
     let target_size = format!("{}px", GnomeHig.control_size(ControlSize::Compact));
@@ -136,9 +153,9 @@ pub fn rules(scope: &str, window: &str, scheme: &SchemeValues, drawn: &DrawnValu
 {window}:not(.{SYSTEM_ACCENT_CLASS}) *:focus-visible:not(:focus):not(entry):not(spinbutton) \
  {{ outline: none; }}
 {window}:not(.{SYSTEM_ACCENT_CLASS}) row.tessera-cycle-row:focus-visible, \
-{window}:not(.{SYSTEM_ACCENT_CLASS}) button.tessera-add-row:focus-visible {{ outline-offset: -{OUTLINE_WIDTH}; }}
-{window}:not(.{SYSTEM_ACCENT_CLASS}):not(.{XFCE_CLASS}) row.tessera-cycle-row:first-child {{ border-top-left-radius: {card_radius}; border-top-right-radius: {card_radius}; }}
-{window}:not(.{SYSTEM_ACCENT_CLASS}):not(.{XFCE_CLASS}).{compact} .tessera-boxed button.tessera-add-row {{ border-radius: 0 0 {card_radius} {card_radius}; }}
+{window}:not(.{SYSTEM_ACCENT_CLASS}) button.tessera-add-row:focus-visible {{ outline-offset: {row_offset}; }}
+{window}:not(.{SYSTEM_ACCENT_CLASS}):not(.{XFCE_CLASS}) row.tessera-cycle-row:first-child {{ border-top-left-radius: {row_corner}; border-top-right-radius: {row_corner}; }}
+{window}:not(.{SYSTEM_ACCENT_CLASS}):not(.{XFCE_CLASS}).{compact} .tessera-boxed button.tessera-add-row {{ border-radius: 0 0 {row_corner} {row_corner}; }}
 {window}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-sidebar .navigation-sidebar row:focus-visible, \
 {window}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-sidebar .navigation-results button:focus-visible \
  {{ outline: {OUTLINE_WIDTH} solid {ring}; outline-offset: -{OUTLINE_WIDTH}; }}
