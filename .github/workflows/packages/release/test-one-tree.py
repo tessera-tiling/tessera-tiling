@@ -45,6 +45,40 @@ class Release(unittest.TestCase):
                     self.assertEqual((dest / "usr/share/licenses/tessera/LICENSE").read_bytes(),
                                      (ROOT / "LICENSE").read_bytes())
 
+    def test_every_package_kind_shows_the_entry_on_each_supported_desktop(self):
+        import configparser
+        import tempfile
+        from unittest.mock import patch
+
+        sys.path.insert(0, str(HERE.parent))
+        self.addCleanup(sys.path.pop, 0)
+        import portable
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for binary in ("tessera", "libtessera_ui_plugin_gtk.so", "libtessera_ui_plugin_qt.so"):
+                (root / binary).write_bytes(b"core")
+            with patch.object(portable.package, "OFFICIAL_PACKAGES", root / "absent"):
+                # deb, rpm and Arch take this payload.
+                portable.package.stage(root / "native", root, portable.package.build_license("tessera-app"))
+                for flavor in portable.FLAVORS:
+                    portable.stage(flavor, root / flavor, root)
+            for kind, copies in (("native", 1), ("tarball", 1), ("appimage", 2), ("flatpak", 1)):
+                entries = sorted((root / kind).rglob("app.tesseratiling.Tessera.desktop"))
+                self.assertEqual(len(entries), copies, kind)
+                for path in entries:
+                    parser = configparser.ConfigParser(interpolation=None)
+                    parser.read(path, encoding="utf-8")
+                    entry = parser["Desktop Entry"]
+                    shown = entry["OnlyShowIn"].split(";")
+                    for desktop, wanted in (("GNOME", True), ("KDE", True), ("XFCE", True), ("MATE", False)):
+                        with self.subTest(kind=kind, desktop=desktop):
+                            self.assertEqual(desktop in shown, wanted)
+                    for key in ("NoDisplay", "Hidden", "NotShowIn"):
+                        self.assertNotIn(key, entry, kind)
+                    for key in ("Comment", "Comment[pt_BR]"):
+                        self.assertNotIn("xfce", entry[key].lower(), kind)
+
     def test_portable_step_reads_the_version_of_the_shipped_binary(self):
         import tempfile
 
