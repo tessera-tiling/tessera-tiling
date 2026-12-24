@@ -556,3 +556,29 @@ fn areas_capture_shows_the_missing_integration_and_install_action() {
         }
     }
 }
+
+#[test]
+fn the_states_of_the_first_start_open_its_window_and_say_what_is_missing() {
+    use tessera_ui::preferences::welcome;
+    let [ready, missing] = ["boas-vindas", "boas-vindas-sem-integracao"].map(|name| {
+        let state = find(name).expect("a state of the first start");
+        assert_eq!(state.action(), tessera_ui::PREFERENCES_ACTION);
+        state
+    });
+    let mut linux = prepared(ready);
+    linux.about.window_manager = tessera_ui::preferences::WindowManagerId::KWin;
+    (missing.prepare)(&mut linux);
+    for (model, notice) in [
+        (prepared(ready), None),
+        (linux, Some("integration")),
+        (prepared(missing), Some("missing")),
+    ] {
+        let tree = Tree::of(welcome::tree(&model).expect("the first question is open"));
+        let main = tree.get(&welcome::main_button()).expect("the main button");
+        assert!(main.enabled, "{notice:?}");
+        for part in ["integration", "missing"] {
+            let shown = tree.get(&welcome::id().child(part)).is_some();
+            assert_eq!(shown, notice == Some(part), "{part} for {notice:?}");
+        }
+    }
+}

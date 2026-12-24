@@ -197,6 +197,13 @@ pub(super) struct Welcome {
     install: RefCell<welcome::Install>,
 }
 
+/// Opens the window of the first start alone, for a capture: nothing answers its buttons.
+pub fn open_first_start(services: Services) -> Option<shim::Root> {
+    let welcome = Rc::new(Welcome::default());
+    welcome.show(services, true);
+    welcome.root.get()
+}
+
 impl Welcome {
     pub(super) fn show(self: &Rc<Self>, services: Services, raise: bool) -> bool {
         let model = (services.snapshot)();
