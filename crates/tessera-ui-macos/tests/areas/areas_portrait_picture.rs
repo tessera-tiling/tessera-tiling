@@ -24,11 +24,8 @@ mod native {
     use tessera_ui::preferences::OpenWindows;
     use tessera_ui::preferences::navigation::SectionId;
     use tessera_ui::toolkit::drawn::DrawnValues;
-    use tessera_ui::toolkit::layout::TranslationTable;
-    use tessera_ui::toolkit::names::Spacing;
     use tessera_ui::{ActionBus, PreferencesHost, SESSION_CHANGED_ACTION};
     use tessera_ui_macos::AppKitRuntimeAdapter;
-    use tessera_ui_tables::macos::AppKitTable;
 
     // Window::split locks both the window and the split controller's view.
     // Move both limits in this fixture so the existing peers see a new width.
@@ -80,7 +77,7 @@ mod native {
         });
         println!("{when}: board {width}, cards {cards:?}");
         check_cards(width as u32, cards);
-        let inset = f64::from(AppKitTable.spacing(Spacing::PanelInset));
+        let inset = f64::from(DrawnValues::DEFAULT.card.padding_inline);
         for (picture, card) in pictures.iter().zip(cards) {
             let filled = picture.frame().size.width + 2.0 * inset;
             assert!(
