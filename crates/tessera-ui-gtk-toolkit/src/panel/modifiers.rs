@@ -75,5 +75,16 @@ fn each_side_updates_the_band_on_the_event_itself() {
         Held { shift: true, ..alt },
     );
     send(Key::Shift_R, false, Mask::ALT_MASK | Mask::SHIFT_MASK, alt);
+    // Alt goes down alone and comes up as Meta, because Shift is held then.
+    let shift = Held {
+        shift: true,
+        ..none
+    };
+    let both = Held { alt: true, ..shift };
+    send(Key::Shift_R, true, Mask::ALT_MASK, both);
+    send(Key::Meta_L, false, Mask::ALT_MASK | Mask::SHIFT_MASK, shift);
+    send(Key::Meta_L, true, Mask::SHIFT_MASK, both);
+    send(Key::Shift_R, false, Mask::ALT_MASK | Mask::SHIFT_MASK, alt);
+    send(Key::Alt_L, false, Mask::ALT_MASK, none);
     guide.close();
 }

@@ -52,6 +52,12 @@ impl Guide {
         window.connect_hide(move |_| reset.borrow_mut().clear());
         let out = event.clone();
         let update = move |key: Key, mut mods: Mask, pressed: bool| {
+            // X11 names the Alt key Meta while Shift is held.
+            let key = match key {
+                Key::Meta_L => Key::Alt_L,
+                Key::Meta_R => Key::Alt_R,
+                key => key,
+            };
             // The event mask precedes this key and combines both sides of each pair.
             let pair = match key {
                 Key::Control_L | Key::Control_R => {
