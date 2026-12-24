@@ -282,3 +282,20 @@ fn welcome_window_keys_follow_platform_rebinding_and_removal() {
         }
     }
 }
+
+#[test]
+fn welcome_uses_a_count_free_heading_for_fewer_shortcuts() {
+    let mut model = pending("en");
+    model
+        .shortcuts
+        .command_accelerators
+        .remove(tessera_core::actions::ids::CYCLE_LAYOUT);
+    let tree = welcome::tree(&model).unwrap();
+    let group = &tree.children[2];
+    assert_eq!(group.children.len(), 4);
+    let l = Localizer::with_locale("en");
+    assert_eq!(
+        group.text.as_ref().unwrap().resolve(&l),
+        l.text(tessera_i18n::ids::UI_SECTION_SHORTCUTS)
+    );
+}

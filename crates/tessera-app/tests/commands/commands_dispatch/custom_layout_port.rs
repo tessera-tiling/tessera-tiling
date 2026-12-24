@@ -318,3 +318,30 @@ fn a_late_load_check_keeps_the_mark_of_a_failure() {
     fx.handle(Input::Tick).unwrap();
     assert_eq!(marks(&fx), [Fails("too slow".into())]);
 }
+
+#[test]
+fn a_script_without_a_target_refuses_the_per_monitor_choice() {
+    let mut desktop = snapshot();
+    desktop.active_window = None;
+    let mut fx = fixture_with(CONFIG, Some(desktop));
+    fx.session
+        .install_custom_layouts(Box::new(FakeCustomLayouts::with_scripts(&[(
+            "spiral", "x",
+        )])));
+    fx.session.with_feature_access(pro());
+    fx.handle(Input::Command(Command::SelectArrangement(
+        ArrangementMode::IndependentPerOutput,
+    )))
+    .unwrap();
+    assert_eq!(fx.session.state().command_output(), None);
+    let error = fx
+        .session
+        .handle(Input::Action("select-custom-spiral".into()))
+        .result
+        .unwrap_err();
+    assert_eq!(
+        error.message_id(),
+        tessera_i18n::ids::ERROR_APP_COMMAND_NO_WINDOW
+    );
+    assert!(fx.session.custom_layout_of(None).is_none());
+}
