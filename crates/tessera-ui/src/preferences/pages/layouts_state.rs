@@ -212,13 +212,25 @@ impl<P: Profile> LayoutsPageState<P> {
         self.dialog = None;
         self.copy = None;
         let offered = self.tree.get(node).filter(|target| target.enabled);
-        let asked = match offered.map(|target| stepped(target, input)) {
+        let step = matches!(input, Edit::Step { .. });
+        let input = offered.map(|target| stepped(target, input));
+        // The tree does not change when a step comes to the number in use, but the box can hold
+        // another number.
+        let stale = step
+            && matches!(
+                (&input, offered.map(|target| &target.state)),
+                (Some(Edit::Number(to)), Some(NodeState::Number(number))) if *to == number.value
+            );
+        let asked = match input {
             Some(input) => self.dispatch(node, input),
             None => Vec::new(),
         };
         self.session_changed();
         let mut effects = vec![PageEffect::Realize];
         effects.extend(asked);
+        if stale {
+            effects.push(PageEffect::RefreshControl(node.clone()));
+        }
         effects
     }
 
@@ -382,12 +394,6 @@ impl<P: Profile> LayoutsPageState<P> {
                     return vec![PageEffect::RefreshControl(node.clone())];
                 }
                 Edit::Number(step)
-            }
-            // A step that ends at the number in use changes nothing: the box shows it again.
-            (NodeState::Number(number), Edit::Number(value))
-                if target.stepper && value == number.value =>
-            {
-                return vec![PageEffect::RefreshControl(node.clone())];
             }
             (_, input) => input,
         };

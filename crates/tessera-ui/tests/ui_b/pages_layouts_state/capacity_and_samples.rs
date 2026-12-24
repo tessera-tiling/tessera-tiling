@@ -122,12 +122,17 @@ fn a_step_of_the_main_windows_starts_from_the_number_in_the_box() {
             panic!("the count is a number");
         };
         assert_eq!((number.value, number.low), (1, 1));
-        state.on_event(
+        let effects = state.on_event(
             &count,
             Edit::Step {
                 by,
                 typed: typed.to_owned(),
             },
+        );
+        assert_eq!(
+            effects.contains(&PageEffect::RefreshControl(count.clone())),
+            session.sent() == [PreferencesChange::SetMainPaneCount(1)],
+            "the box shows the number in use again: {by} from {typed:?}"
         );
         let reason = refusal(&state, &page().child("error"));
         (session.sent(), reason.is_some(), number.high)
@@ -156,8 +161,9 @@ fn a_step_of_the_main_windows_starts_from_the_number_in_the_box() {
         "plus ends at the highest number"
     );
     assert_eq!(step(2, "1"), (asks(3), false, high), "a held button");
-    assert_eq!(step(-1, "1"), (Vec::new(), false, high), "the lowest");
-    assert_eq!(step(-1, "2"), (Vec::new(), false, high), "back to 1");
+    // The window drops a number in use, unless another change still waits for its answer.
+    assert_eq!(step(-1, "1"), (asks(1), false, high), "the lowest");
+    assert_eq!(step(-1, "2"), (asks(1), false, high), "back to 1");
     for typed in ["", "x", "0", &(high + 1).to_string()] {
         assert_eq!(step(1, typed), (Vec::new(), true, high), "{typed:?}");
     }
@@ -192,6 +198,18 @@ fn the_sample_count_changes_the_preview_and_saves_nothing() {
         drawn(&state),
         Some(next),
         "the preview draws the new sample count"
+    );
+    let effects = state.on_event(
+        &stepper,
+        Edit::Step {
+            by: -1,
+            typed: (next + 1).to_string(),
+        },
+    );
+    assert_eq!(drawn(&state), Some(next));
+    assert!(
+        effects.contains(&PageEffect::RefreshControl(stepper.clone())),
+        "the box shows the count in use again"
     );
     assert!(
         session.sent().is_empty(),
