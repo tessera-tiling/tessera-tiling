@@ -13,6 +13,11 @@ pub fn json_schema() -> String {
         .map(|key| (key.key.to_string(), JsonValue::Object(property(key))))
         .collect();
 
+    let layout_keys = tessera_core::actions::unbound_layout_ids()
+        .collect::<Vec<_>>()
+        .join("|");
+    let mut binding = JsonMap::new();
+    binding_property(None, &mut binding);
     let schema = json!({
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "$id": "https://tesseratiling.app/schema/latest/config.json",
@@ -21,6 +26,7 @@ pub fn json_schema() -> String {
         "type": "object",
         "additionalProperties": true,
         "x-unknown-keys": "preserved-with-diagnostic",
+        "patternProperties": { (format!("^({layout_keys})$")): binding },
         "properties": properties
     });
 
@@ -267,7 +273,7 @@ fn floating_items() -> JsonValue {
 
 fn map_property(key: &ConfigKey, prop: &mut JsonMap<String, JsonValue>) {
     if key.kind == KeyKind::Binding {
-        binding_property(key, prop);
+        binding_property(key.default, prop);
         return;
     }
     let additional = match key.key {
@@ -301,7 +307,7 @@ fn map_property(key: &ConfigKey, prop: &mut JsonMap<String, JsonValue>) {
     prop.insert("additionalProperties".into(), additional);
 }
 
-fn binding_property(key: &ConfigKey, prop: &mut JsonMap<String, JsonValue>) {
+fn binding_property(default: Option<&str>, prop: &mut JsonMap<String, JsonValue>) {
     prop.insert(
         "anyOf".into(),
         json!([
@@ -327,7 +333,7 @@ fn binding_property(key: &ConfigKey, prop: &mut JsonMap<String, JsonValue>) {
             }
         ]),
     );
-    if let Some(def) = key.default {
+    if let Some(def) = default {
         if def == "false" {
             prop.insert("default".into(), json!(false));
         } else if let Ok(v) = serde_json::from_str::<JsonValue>(def) {

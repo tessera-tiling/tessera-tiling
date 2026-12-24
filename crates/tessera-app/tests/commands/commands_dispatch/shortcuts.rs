@@ -1201,3 +1201,89 @@ fn quit_releases_a_timed_out_registration_once_and_an_unsupported_one_never() {
         );
     }
 }
+
+#[test]
+fn every_builtin_layout_shortcut_registers_shows_and_selects_its_layout() {
+    use tessera_core::layout::LayoutId;
+    use tessera_ui::preferences::sections::describe_command_shortcuts;
+
+    let localizer = tessera_i18n::Localizer::with_locale("en");
+    for layout in LayoutId::ALL {
+        let id = format!("select-{}-layout", layout.key());
+        let initial = if layout == LayoutId::Tall {
+            "wide"
+        } else {
+            "tall"
+        };
+        let mut fx = fixture(&format!(
+            "layouts: [{initial}, {}]\nmod1: [control, shift]\n{id}: {{mod: mod1, key: q}}\n",
+            layout.key()
+        ));
+        let (_, diagnostics) = tessera_config::load_config(&fx.config).unwrap();
+        assert!(diagnostics.is_empty(), "{id}: {diagnostics:?}");
+        start_shortcuts(&mut fx.session).unwrap();
+        let action = fx
+            .shared
+            .shortcut_registrations
+            .lock()
+            .unwrap()
+            .last()
+            .unwrap()
+            .iter()
+            .find(|binding| {
+                binding.chord.key == "q"
+                    && binding.chord.modifiers.control
+                    && binding.chord.modifiers.shift
+            })
+            .unwrap_or_else(|| panic!("missing binding for {id}"))
+            .action;
+        assert_eq!(action.as_str(), id);
+        let model = tessera_app::wiring::preferences_model(&fx.session);
+        let rows = describe_command_shortcuts(&localizer, &model);
+        let row = rows.iter().find(|row| row.command == id).unwrap();
+        assert_eq!(row.accelerator, "<Control><Shift>q");
+        let hint = tessera_ui::tray::TrayShortcut::parse(&row.accelerator).unwrap();
+        assert!(
+            tessera_app::wiring::tray_model(&fx.session)
+                .layout_shortcuts
+                .contains(&(layout, hint))
+        );
+        assert_ne!(fx.session.state().effective(None).layout(), layout);
+        fx.shared
+            .events
+            .lock()
+            .unwrap()
+            .push(BackendEvent::ShortcutTriggered(action));
+        fx.session.handle(Input::Tick).result.unwrap();
+        assert_eq!(fx.session.state().effective(None).layout(), layout, "{id}");
+    }
+}
+
+#[test]
+fn unknown_layout_shortcut_names_the_setting_in_the_window_and_config_report() {
+    let key = "select-missing-layout";
+    let fx = fixture(&format!("{key}: {{mod: mod1, key: q}}\n"));
+    let summary = tessera_app::wiring::preferences_model(&fx.session)
+        .debug
+        .diagnostic_summary
+        .unwrap();
+    for locale in tessera_i18n::shipped_locales() {
+        let localizer = tessera_i18n::Localizer::with_locale(locale);
+        assert!(
+            summary
+                .config_warnings
+                .iter()
+                .any(|row| tessera_ui::preferences::diagnostic_text(row, &localizer).contains(key)),
+            "{locale}"
+        );
+    }
+    for json in [false, true] {
+        let mut report = Vec::new();
+        tessera_app::cli::config_cli::run_doctor_at(&fx.config, json, &mut report).unwrap();
+        let report = String::from_utf8(report).unwrap();
+        assert!(
+            report.contains(key) && report.contains("error-config-unknown-layout-shortcut"),
+            "{report}"
+        );
+    }
+}

@@ -477,6 +477,10 @@ fn preferences_model_with(
                 message_id: CONFIG_RULE_SELECTOR_UNSUPPORTED,
                 args: unsupported_selector_args(selector.field, session.backend.id()),
             })
+            .chain(config.unknown_layout_shortcuts().map(|key| DiagnosticRow {
+                message_id: ids::ERROR_CONFIG_UNKNOWN_LAYOUT_SHORTCUT,
+                args: vec![("field", key.to_owned())],
+            }))
             .collect(),
     });
     model.about = about_facts(session);

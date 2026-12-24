@@ -31,6 +31,18 @@ fn session_chord(value: &str, primary: PrimaryModifier) -> Result<super::Chord, 
 }
 
 impl AppConfig {
+    /// Stored layout shortcuts that have no corresponding selection command.
+    pub fn unknown_layout_shortcuts(&self) -> impl Iterator<Item = &str> {
+        use tessera_core::actions::{ids, layout_selection_layout};
+
+        self.extra.keys().map(String::as_str).filter(|key| {
+            key.starts_with(ids::SELECT_LAYOUT_PREFIX)
+                && key.ends_with(ids::SELECT_LAYOUT_SUFFIX)
+                && is_command_key(key)
+                && layout_selection_layout(key).is_none()
+        })
+    }
+
     /// Transfer an existing chord without releasing it to a yielded default.
     pub fn move_session_shortcut(&mut self, from: &str, to: Option<&str>) {
         if let Some(RawValue::Mapping(slots)) = self.extra.get_mut(SESSIONS)

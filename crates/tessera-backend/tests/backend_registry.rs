@@ -711,10 +711,11 @@ fn shortcut_actions_round_trip_their_keys() {
         tessera_backend::ShortcutAction::from_key("relaunch-controller"),
         Some(tessera_backend::ShortcutAction::RelaunchController)
     );
-    // Keys outside the upstream `CommandKey` vocabulary stay unsupported.
     assert_eq!(
         tessera_backend::ShortcutAction::from_key("select-bsp-layout"),
-        None
+        Some(tessera_backend::ShortcutAction::SelectLayout(
+            tessera_core::layout::LayoutId::Bsp
+        ))
     );
     for screen in 1..=5 {
         for (prefix, expected) in [

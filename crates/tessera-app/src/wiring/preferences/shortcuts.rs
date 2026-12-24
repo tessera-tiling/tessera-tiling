@@ -30,9 +30,10 @@ pub(super) fn apply(
             command,
             accelerator,
         } => {
-            if !tessera_core::actions::action_ids()
-                .iter()
-                .any(|id| id == &command)
+            if tessera_core::actions::layout_selection_layout(&command).is_none()
+                && !tessera_core::actions::action_ids()
+                    .iter()
+                    .any(|id| id == &command)
             {
                 return Err(unsupported("shortcut"));
             }

@@ -976,9 +976,12 @@ fn backend_shortcut_vocabulary_is_the_core_vocabulary() {
         );
     }
 
-    // A layout outside the family has no backend variant: it is bindable by
-    // the user, but the backend never fires it.
-    assert!(ShortcutAction::from_key("select-bsp-layout").is_none());
+    for layout in tessera_core::layout::LayoutId::ALL {
+        let key = format!("select-{}-layout", layout.key());
+        let action = ShortcutAction::from_key(&key).unwrap();
+        assert_eq!(action, ShortcutAction::SelectLayout(layout));
+        assert_eq!(action.as_str(), key);
+    }
     assert!(ShortcutAction::from_key("select-not-a-layout").is_none());
 }
 

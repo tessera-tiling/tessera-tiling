@@ -145,6 +145,16 @@ pub fn decode_config(
         entry_diagnostics(&key, &value, &mut diagnostics);
         config.extra.insert(key, value);
     }
+    diagnostics.extend(config.unknown_layout_shortcuts().map(|key| {
+        ConfigDiagnostic {
+            code: tessera_i18n::ids::ERROR_CONFIG_UNKNOWN_LAYOUT_SHORTCUT
+                .as_str()
+                .to_owned(),
+            field: Some(key.to_owned()),
+            detail: key.to_owned(),
+            args: vec![("field", key.to_owned())],
+        }
+    }));
     diagnostics.extend(config.bindings()?.diagnostics());
 
     Ok((config, diagnostics))
