@@ -612,7 +612,12 @@ fn accent_button_states_follow_the_core() {
                 assert_eq!(style.background, Some(Rgb::from_rgb8(r, g, b).into()));
                 assert_eq!(style.text_color, Rgb::from_rgb8(ir, ig, ib));
             }
-            let [r, g, b, _] = theme(dark).extended_palette().primary.weak.color.into_rgba8();
+            let [r, g, b, _] = theme(dark)
+                .extended_palette()
+                .primary
+                .weak
+                .color
+                .into_rgba8();
             let selection = tessera_ui::accent::AccentPaint::new(
                 tessera_ui::accent::accent_in_force(dark).unwrap(),
                 dark,
