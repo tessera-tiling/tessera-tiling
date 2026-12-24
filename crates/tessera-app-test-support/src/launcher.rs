@@ -13,6 +13,7 @@ use tessera_core::saved_session::{AppKey, LaunchError, LaunchHandle, Launcher, R
 pub struct FakeLauncher {
     apps: HashMap<AppKey, LaunchHandle>,
     failure: Option<LaunchError>,
+    resolved: RefCell<Vec<AppKey>>,
     launched: RefCell<Vec<LaunchHandle>>,
 }
 
@@ -30,6 +31,10 @@ impl FakeLauncher {
         self
     }
 
+    pub fn resolved(&self) -> Vec<AppKey> {
+        self.resolved.borrow().clone()
+    }
+
     pub fn launched(&self) -> Vec<LaunchHandle> {
         self.launched.borrow().clone()
     }
@@ -37,6 +42,7 @@ impl FakeLauncher {
 
 impl Launcher for FakeLauncher {
     fn resolve(&self, app: &AppKey) -> Resolution {
+        self.resolved.borrow_mut().push(app.clone());
         if app.field == IdentityField::ProcessName {
             return Resolution::NotFound;
         }
