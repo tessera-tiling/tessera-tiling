@@ -39,7 +39,12 @@ impl GtkCount {
 
 impl CountPage for GtkCount {
     fn shown_count(&self) -> Option<u32> {
-        self.field().map(|field| field.value().round() as u32)
+        // The drawn text: the native field beside it is hidden.
+        let row = self.field()?.parent()?;
+        let label = find_widget(&row, &|widget| {
+            widget.is_mapped() && widget.has_css_class("tessera-stepper-value")
+        })?;
+        label.downcast::<gtk4::Label>().ok()?.text().parse().ok()
     }
 
     fn press(&mut self, more: bool, origin: Option<(i32, i32)>) -> bool {
