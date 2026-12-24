@@ -691,7 +691,7 @@ impl RealizedAccent for LayoutsWindow<'_> {
         name.contains("Dark")
     }
     /// Realizes the reference trees, then the swept pages, that show `part` and reads the colour
-    /// the first control of it that takes one was handed: the track fill of a slider, the bezel
+    /// the first control of it that takes one was handed: the track fill of a slider, the face
     /// of a prominent button.
     fn part_accent(&self, part: tessera_ui::accent::AccentPart) -> Option<[u8; 3]> {
         use objc2::Message as _;
@@ -735,9 +735,9 @@ impl RealizedAccent for LayoutsWindow<'_> {
                             .map(objc2::Message::retain)
                             .or_else(|| common::first_of::<objc2_app_kit::NSSlider>(&view))?
                             .trackFillColor(),
-                        AccentPart::PrimaryButton => {
-                            view.downcast_ref::<objc2_app_kit::NSButton>()?.bezelColor()
-                        }
+                        AccentPart::PrimaryButton => objc2_app_kit::NSColor::colorWithCGColor(
+                            &view.layer()?.backgroundColor()?,
+                        ),
                         _ => None,
                     }
                 });

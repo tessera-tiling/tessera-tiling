@@ -106,6 +106,8 @@ pub(super) fn update(window: &NSWindow, responder: Option<&NSResponder>) {
     }
     let ringed = if crate::peers::is_list_row(&control) {
         Ringed::ListRow
+    } else if crate::peers::is_main_action(&control) {
+        Ringed::Filled
     } else {
         Ringed::Control
     };

@@ -78,3 +78,9 @@ pub(crate) fn is_list_row(view: &objc2_app_kit::NSView) -> bool {
     view.downcast_ref::<board::TurningStack>().is_some()
         || view.downcast_ref::<add_row::AddRowButton>().is_some()
 }
+
+/// Whether `view` is a button filled with the accent.
+pub(crate) fn is_main_action(view: &objc2_app_kit::NSView) -> bool {
+    view.downcast_ref::<face::FaceButton>()
+        .is_some_and(face::FaceButton::is_main_action)
+}

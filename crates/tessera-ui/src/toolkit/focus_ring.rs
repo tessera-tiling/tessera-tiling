@@ -17,6 +17,9 @@ const FALLBACK_RADIUS: f64 = 6.0;
 pub enum Ringed {
     /// A control with free room around it.
     Control,
+    /// A control filled with the accent. The ring has nearly the same colour, so a gap keeps the
+    /// two apart.
+    Filled,
     /// A row that a list holds edge to edge: the box of the list cuts what lies outside the row,
     /// and the next row covers it.
     ListRow,
@@ -38,7 +41,7 @@ impl Ringed {
     /// its choice by its fill, so a click needs no ring there.
     #[must_use]
     pub const fn shows(self, by_key: bool) -> bool {
-        matches!(self, Self::Control) || by_key
+        !matches!(self, Self::ListRow) || by_key
     }
 
     /// How far the ring runs outside the edge of what it surrounds.
@@ -46,6 +49,7 @@ impl Ringed {
     pub const fn outset(self) -> f64 {
         match self {
             Self::Control => 2.0,
+            Self::Filled => 4.0,
             Self::ListRow => 0.0,
         }
     }
@@ -123,6 +127,7 @@ mod tests {
     #[case::row_in_no_box(Ringed::ListRow, 0.0, 64.0, None, 6.0)]
     #[case::round_control(Ringed::Control, 5.0, 24.0, None, 7.0)]
     #[case::control_at_the_end_of_a_box(Ringed::Control, 5.0, 24.0, place(10.0, 1.0, 0.0), 7.0)]
+    #[case::filled_control(Ringed::Filled, 5.0, 24.0, None, 9.0)]
     #[case::low_control(Ringed::Control, 0.0, 8.0, None, 4.0)]
     fn the_corner_of_the_ring(
         #[case] ringed: Ringed,
@@ -139,6 +144,13 @@ mod tests {
     fn the_ring_of_a_row_stays_inside_it() {
         assert!(Ringed::ListRow.outset().abs() < f64::EPSILON);
         assert!(Ringed::Control.outset() > 0.0);
+    }
+
+    #[test]
+    fn the_ring_of_a_filled_control_keeps_a_gap_at_either_width() {
+        for increased_contrast in [false, true] {
+            assert!(Ringed::Filled.outset() > width(increased_contrast));
+        }
     }
 
     #[test]

@@ -50,6 +50,10 @@ mod areas_resolution_refresh;
 mod chip_fill_appearance;
 
 #[cfg(target_os = "macos")]
+#[path = "appearance/push_button_ink.rs"]
+mod push_button_ink;
+
+#[cfg(target_os = "macos")]
 #[path = "appearance/chip_radius_and_tag_ink.rs"]
 mod chip_radius_and_tag_ink;
 
@@ -610,6 +614,7 @@ fn main() -> std::process::ExitCode {
             ("radio_group_ax", radio_group_ax::run),
             ("row_text_gives_way", row_text_gives_way::run),
             ("row_update", row_update::run),
+            ("push_button_ink", push_button_ink::run),
             ("rules_looks", rules_looks::run),
             ("rules_verdict_fits", rules_verdict_fits::run),
             ("shell_from_core_tree", shell_from_core_tree::run),
