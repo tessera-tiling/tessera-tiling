@@ -171,7 +171,7 @@ impl Painter<'_, '_> {
                         // A field that fills or spans the compact wrapping line asks for the whole line.
                         SizeRule::Fill => room,
                         _ if compact_wrap && self.child_hint(child).own_line => room,
-                        _ => asked_width(child, &self.text(child), &self.table),
+                        _ => self.part_width(child),
                     })
                     .collect();
                 let lines = flow_lines(
@@ -184,7 +184,13 @@ impl Painter<'_, '_> {
                     // A text alone on its line wraps in it; a stack would let it run past the end.
                     if let [only] = &kids[run.clone()]
                         && (matches!(self.child_hint(only).size, SizeRule::Fill)
-                            || matches!(only.kind, NodeKind::Info | NodeKind::Note))
+                            || matches!(
+                                only.kind,
+                                NodeKind::Info
+                                    | NodeKind::Note
+                                    | NodeKind::Button
+                                    | NodeKind::Group
+                            ))
                     {
                         views.push(KeyedView::new(
                             format!("line-{line}"),
@@ -270,10 +276,7 @@ impl Painter<'_, '_> {
                 });
                 let asked: Vec<Option<u32>> = kids
                     .iter()
-                    .map(|child| {
-                        (!takes_the_room(child))
-                            .then(|| asked_width(child, &self.text(child), &self.table))
-                    })
+                    .map(|child| (!takes_the_room(child)).then(|| self.part_width(child)))
                     .collect();
                 let row = self.room.get();
                 let star = paint::star_room(row, self.gap(node) as u32, &asked);

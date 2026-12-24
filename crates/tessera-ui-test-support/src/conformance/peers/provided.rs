@@ -103,7 +103,16 @@ pub fn contributed_page_tree() -> Tree {
     let badge = TreeNode::new(page.id.child("active-badge"), NodeKind::Info)
         .with_look(Look::NavBadge(Level::Success))
         .with_text(TextRef::verbatim("Active"));
-    Tree::new(page.with_child(group).with_child(badge)).expect("the fake page ids are unique")
+    let shortcut = TreeNode::new(page.id.child("shortcut"), NodeKind::ShortcutRecorder)
+        .with_shortcut_action(TextRef::verbatim("Set shortcut"))
+        .with_subject(TextRef::verbatim("writing"))
+        .with_state(NodeState::Text(String::new()));
+    Tree::new(
+        page.with_child(group)
+            .with_child(badge)
+            .with_child(shortcut),
+    )
+    .expect("the fake page ids are unique")
 }
 
 /// The Layouts page as the core builds it with [`profile`](crate::toolkit::profile::Profile)

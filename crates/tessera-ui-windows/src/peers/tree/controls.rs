@@ -330,7 +330,7 @@ impl Painter<'_, '_> {
             // The ink of the accent fill is chosen against the fill itself, so a call to
             // action like "New rule" keeps its 4.5:1 in any theme and with any accent.
             None => {
-                let text = TextBlock::new().text(self.text(node));
+                let text = labels::row_text(self.text(node));
                 let text = if node.prominent {
                     text.foreground(brand_color(on_accent()))
                 } else {

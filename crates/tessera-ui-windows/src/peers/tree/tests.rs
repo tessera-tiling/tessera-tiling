@@ -607,3 +607,24 @@ fn icon_tile_realizes_a_square_border_around_a_font_icon() {
     }
     assert!(properties.iter().any(|p| p.id == PropertyId::Background));
 }
+
+#[test]
+fn row_text_wraps_and_trims_at_the_visible_edge() {
+    use windows_reactor::test::{Mutation, PropertyId, PropertyValue, RecordingAdapter, Runtime};
+
+    let mut adapter = RecordingAdapter::new();
+    adapter.record_batches(true);
+    let mut runtime = Runtime::new(adapter);
+    let label: View = labels::row_text("Schwebend lassen".to_owned()).into();
+    runtime.update(label);
+    for (property, expected) in [
+        (PropertyId::TextWrapping, "Wrap"),
+        (PropertyId::TextTrimming, "CharacterEllipsis"),
+    ] {
+        assert!(runtime.adapter().batches().iter().flatten().any(|change| {
+            matches!(change, Mutation::SetProperties { set, .. }
+                if set.iter().any(|entry| entry.id == property
+                    && matches!(&entry.value, PropertyValue::Enum { variant, .. } if *variant == expected)))
+        }));
+    }
+}
