@@ -14,7 +14,9 @@ use tessera_ui::hud::{HudCard, HudColor, HudTimeline, fit_card};
 use tessera_ui::toolkit::component::{Level, Miniature, MiniaturePiece};
 use tessera_ui::toolkit::layout::Weight;
 use tessera_ui::toolkit::names::ColorSpec;
+use tessera_ui::toolkit::paint::{RectF, paint_level_sign};
 
+use crate::picture::FramePainter;
 use crate::shell::HudView;
 use crate::surface_draw::words;
 
@@ -36,44 +38,49 @@ fn measure(content: &str, size: u32, weight: Weight, room: u32) -> TextMeasure {
 
 /// The card's rectangle in `work`, or `None` when the core says it does not fit.
 pub(crate) fn card_geometry(view: &HudView, work: Rect) -> Option<Rect> {
-    let card = &view.card;
+    let text = text_size(view, text_room(view, work));
     let thumbnail = view.thumbnail.is_some();
-    let first = fit_card(card, work, thumbnail, None);
+    fit_card(&view.card, work, thumbnail, Some((text.width, text.height))).card
+}
+
+/// How wide a line of the card may be in `work`.
+fn text_room(view: &HudView, work: Rect) -> u32 {
+    fit_card(&view.card, work, view.thumbnail.is_some(), None).text_room
+}
+
+/// The lines and the buttons of the card in lines `room` wide.
+fn text_size(view: &HudView, room: u32) -> TextMeasure {
+    let card = &view.card;
     let sign = view.sign.map_or(0, |_| card.sign + card.sign_gap);
     let mut title = measure(
         &view.title,
         card.title_font_size,
         card.title_font_weight,
-        first.text_room.saturating_sub(sign),
+        room.saturating_sub(sign),
     );
     title.width += sign;
-    let detail = view.detail.as_deref().map(|detail| {
-        measure(
-            detail,
-            card.detail_font_size,
-            card.detail_font_weight,
-            first.text_room,
-        )
-    });
+    let detail = view
+        .detail
+        .as_deref()
+        .map(|detail| measure(detail, card.detail_font_size, card.detail_font_weight, room));
     let width = title.width.max(detail.map_or(0, |detail| detail.width));
     let height = match detail {
         Some(detail) => title.height + card.spacing + detail.height,
         None => title.height,
     };
     let width = view.labels.iter().fold(width, |w, label| {
-        w.max(
-            measure(
-                label,
-                card.title_font_size,
-                Weight::Regular,
-                first.text_room,
-            )
-            .width
-                + 32,
-        )
+        w.max(measure(label, card.title_font_size, Weight::Regular, room).width + 32)
     });
-    let height = height + view.labels.len() as u32 * (card.spacing + button_height(card));
-    fit_card(card, work, thumbnail, Some((width, height))).card
+    TextMeasure {
+        width,
+        height: height + view.labels.len() as u32 * (card.spacing + button_height(card)),
+    }
+}
+
+/// Where the sign starts in the first line of the title.
+fn sign_top(card: &HudCard) -> f64 {
+    let line = measure("X", card.title_font_size, card.title_font_weight, u32::MAX);
+    card.sign_top(f64::from(line.height)).max(0.0)
 }
 
 /// How tall each button of the card is.
@@ -92,9 +99,10 @@ pub(crate) fn card_alpha(view: &HudView, age: Duration) -> f32 {
 }
 
 /// The card as widgets: title and detail stacked beside the thumbnail, all on
-/// the card's own look. `age` drives the fade-in the card declares.
+/// the card's own look, for a card that stands in `work`. `age` drives the fade-in the card declares.
 pub(crate) fn card_element<M: Clone + 'static>(
     view: &HudView,
+    work: Rect,
     age: Duration,
     press: impl Fn(usize) -> M,
 ) -> Element<'static, M> {
@@ -111,8 +119,12 @@ pub(crate) fn card_element<M: Clone + 'static>(
             // shortcut: iced has no indent for one line, so a second line of the title starts
             // under the first word; upgrade when its paragraphs take one.
             Some(level) => lines.push(
-                row![square(card.sign, Sign { level, card, alpha }), title]
-                    .spacing(card.sign_gap as f32),
+                row![
+                    container(square(card.sign, Sign { level, card, alpha }))
+                        .padding(iced::Padding::ZERO.top(sign_top(&card) as f32)),
+                    title
+                ]
+                .spacing(card.sign_gap as f32),
             ),
             None => lines.push(title),
         };
@@ -155,11 +167,10 @@ pub(crate) fn card_element<M: Clone + 'static>(
             .align_y(alignment::Vertical::Center)
             .into();
     } else {
-        // Beside the middle of a text that is not taller than the mark, else at its top.
-        let taller = view.detail.is_some() || !view.labels.is_empty();
+        let text = text_size(view, text_room(view, work));
         content = row![square(card.mark, Mark { alpha }), content]
             .spacing(card.spacing as f32)
-            .align_y(if taller {
+            .align_y(if card.mark_at_top(text.height) {
                 alignment::Vertical::Top
             } else {
                 alignment::Vertical::Center
@@ -250,7 +261,7 @@ impl<Message> canvas::Program<Message> for Mark {
     }
 }
 
-/// The sign of a warning (a triangle) or of a failure (a circle), each with its exclamation mark.
+/// The sign of a warning or of a failure, as the core paints it.
 struct Sign {
     level: Level,
     card: HudCard,
@@ -269,33 +280,18 @@ impl<Message> canvas::Program<Message> for Sign {
         _cursor: mouse::Cursor,
     ) -> Vec<canvas::Geometry<iced::Renderer>> {
         let mut frame = Frame::new(renderer, bounds.size());
-        let side = bounds.width;
-        let at = |x: f32, y: f32| Point::new(x * side, y * side);
-        let (shape, fill, top, bottom) = if self.level == Level::Failure {
-            let circle = canvas::Path::circle(at(0.5, 0.5), side * 0.46);
-            (circle, self.card.failure, 0.26, 0.56)
-        } else {
-            let triangle = canvas::Path::new(|path| {
-                path.move_to(at(0.5, 0.08));
-                path.line_to(at(0.96, 0.9));
-                path.line_to(at(0.04, 0.9));
-                path.close();
-            });
-            (triangle, self.card.warning, 0.36, 0.62)
+        let place = RectF {
+            x: 0.0,
+            y: 0.0,
+            width: f64::from(bounds.width),
+            height: f64::from(bounds.height),
         };
-        frame.fill(&shape, color(fill, self.alpha));
-        let ink = color(self.card.background.alpha(100), self.alpha);
-        let bar = Stroke {
-            width: side * 0.1,
-            style: canvas::Style::Solid(ink),
-            line_cap: canvas::LineCap::Round,
-            ..Stroke::default()
-        };
-        frame.stroke(&canvas::Path::line(at(0.5, top), at(0.5, bottom)), bar);
-        frame.fill(
-            &canvas::Path::circle(at(0.5, bottom + 0.16), side * 0.06),
-            ink,
-        );
+        let mut painter = FramePainter { frame: &mut frame };
+        paint_level_sign(&mut painter, &self.card, self.level, place, &|spec| {
+            let mut color = spec.resolve(true);
+            color.alpha_percent = (f32::from(color.alpha_percent) * self.alpha) as u8;
+            color
+        });
         vec![frame.into_geometry()]
     }
 }

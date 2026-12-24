@@ -42,8 +42,8 @@ fn point(x: f64, y: f64) -> Point {
 }
 
 /// The core's vector painter over one canvas frame.
-struct FramePainter<'a> {
-    frame: &'a mut Frame<Renderer>,
+pub(crate) struct FramePainter<'a> {
+    pub(crate) frame: &'a mut Frame<Renderer>,
 }
 
 fn rounded(rect: RectF, radius: f64) -> Path {

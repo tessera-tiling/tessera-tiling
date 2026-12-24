@@ -3,9 +3,11 @@
 
 use super::layout_name;
 use crate::hud::HudMessage;
+use crate::preferences::navigation::SectionId;
 use crate::preferences::overflow_policy_option_id;
 use crate::toolkit::component::{Level, NodeKind, Symbol, TextArg, TextRef, Tree, TreeNode};
 use crate::toolkit::id::{NodeId, Surface};
+use crate::tray::TrayAction;
 use tessera_i18n::Localizer;
 
 /// The catalog text of `message` with its arguments, the ids the HUD announces with.
@@ -189,4 +191,23 @@ pub fn notification_text(tree: &Tree, localizer: &Localizer) -> Option<(String, 
     }
     let text = |node: &TreeNode| node.text.as_ref().map(|text| text.resolve(localizer));
     Some((text(card)?, card.children.first().and_then(text)?))
+}
+
+/// [`notification_text`] for a server that draws no buttons: the body ends with where to find what
+/// a button would have done.
+pub fn notification_text_without_buttons(
+    tree: &Tree,
+    localizer: &Localizer,
+) -> Option<(String, String)> {
+    let (title, mut body) = notification_text(tree, localizer)?;
+    for (_, action) in notification_actions(tree, localizer) {
+        let place = match action {
+            TrayAction::OpenPage(SectionId::About) => HudMessage::SeeDiagnostics,
+            TrayAction::ArrangeAgain => HudMessage::ArrangeTray,
+            _ => continue,
+        };
+        body.push('\n');
+        body.push_str(&message_text(place).resolve(localizer));
+    }
+    Some((title, body))
 }

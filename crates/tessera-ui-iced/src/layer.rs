@@ -363,11 +363,11 @@ fn card_in(
     window: window::Id,
 ) -> Element<'static, Message> {
     let fitted = Rect::new(0, 0, size.width as u32, size.height as u32)
-        .and_then(|work| hud_draw::card_geometry(card, work));
-    let Some(rect) = fitted else {
+        .and_then(|work| Some((work, hud_draw::card_geometry(card, work)?)));
+    let Some((work, rect)) = fitted else {
         return text("").into();
     };
-    let placed = container(hud_draw::card_element(card, age, |index| {
+    let placed = container(hud_draw::card_element(card, work, age, |index| {
         Message::Press(window, card.press.clone(), index)
     }))
     .width(rect.width() as f32)

@@ -20,9 +20,7 @@ use objc2_app_kit::{
     NSVisualEffectState, NSVisualEffectView, NSWindowAnimationBehavior, NSWindowCollectionBehavior,
     NSWindowStyleMask,
 };
-use objc2_foundation::{
-    NSArray, NSEdgeInsets, NSNumber, NSPoint, NSRange, NSRect, NSSize, NSString,
-};
+use objc2_foundation::{NSEdgeInsets, NSNumber, NSPoint, NSRange, NSRect, NSSize, NSString};
 use objc2_quartz_core::{
     CABasicAnimation, CALayer, CAMediaTiming, CAMediaTimingFunction, CATransform3D,
     NSValueCATransform3DAdditions,
@@ -247,7 +245,7 @@ impl NativeHud {
         self.root.layoutSubtreeIfNeeded();
         let (text_width, text_height) = text_block(&self.content);
         let measured = (text_width.ceil() as u32, text_height.ceil() as u32);
-        if !thumbnail && measured.1 > look.mark {
+        if !thumbnail && look.mark_at_top(measured.1) {
             self.content.setAlignment(NSLayoutAttribute::Top);
         }
         let card = fit_card(&look, work, thumbnail, Some(measured)).card;
