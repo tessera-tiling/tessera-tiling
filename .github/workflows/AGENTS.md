@@ -9,7 +9,7 @@ GitHub Actions workflows, plus the CI container image recipes (`containers/`) an
 ## Key Files
 | File | Description |
 |---|---|
-| `ci.yml` | CI on push to `main`, pull requests and manual dispatch; jobs `images`, `linux`, `macos`, `windows` and `lint` ("deny, typos, actionlint") |
+| `ci.yml` | CI on push to `main`, pull requests and manual dispatch; jobs `images`, `linux`, `macos`, `windows` and `lint` ("deny, typos, actionlint"). Each system job is a matrix of parts that start together: lint, slices of the tests, Qt, the Windows package |
 | `release.yml` | Release on push to a release branch, or by manual dispatch with a `dry_run` input |
 | `packages-linux.yml` | "Native package installs": builds and installs the native Linux packages on the pinned images |
 | `mutation.yml` | Scheduled (weekly) and manual `cargo mutants` on the pure crates under nextest; the `ratchet` job compares missed mutants with `.cargo/mutants-missed.txt` |

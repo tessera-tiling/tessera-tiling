@@ -74,7 +74,10 @@ run = "cargo test --workspace --doc --locked"
 # Linux only: the Qt offscreen `harness = false` binaries (`test = false`), as in ci.yml.
 [tasks."test:native"]
 env = { QT_QPA_PLATFORM = "offscreen" }
-run = "cargo test -p tessera-ui-qt --test qt_ui --test runtime --test provider_core_values --locked"
+run = [
+  "cargo nextest run -p tessera-ui-qt --test qt_ui --test runtime --locked",
+  "cargo test -p tessera-ui-qt --test provider_core_values --locked",
+]
 
 [tasks.lock]
 run = [

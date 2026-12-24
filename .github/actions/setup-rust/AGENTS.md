@@ -4,7 +4,7 @@
 **Generated:** 2026-12-11 · **Updated:** 2026-12-11
 
 ## Purpose
-Composite action that installs the project's pinned Rust toolchain and restores the cargo cache. Inputs: `targets` (comma-separated extra targets, default empty) `components` (default `rustfmt, clippy`), `cache` (default `true`: Swatinem/rust-cache, written only on `main`) and `sccache` (default `false`: compiled crates cached in the GitHub cache through sccache; on in `ci.yml`, never in release or package builds, which must stay reproducible).
+Composite action that installs the project's pinned Rust toolchain and restores the cargo cache. Inputs: `targets` (comma-separated extra targets, default empty) `components` (default `rustfmt, clippy`), `cache` (default `true`: Swatinem/rust-cache, written only on `main`) and `sccache` (default `false`: compiled crates cached in the GitHub cache through sccache; on in `release.yml`; `ci.yml` uses neither cache).
 
 ## Key Files
 | File | Description |
