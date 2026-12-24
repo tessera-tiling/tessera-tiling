@@ -19,6 +19,7 @@ Per-user directories of the running platform: `etcetera`'s native base strategy 
 - Other code takes directories from `platform::dirs()`; never call `home_dir` or read XDG variables elsewhere.
 - Decisions are made from values so tests do not need the real environment.
 - `dirs()` is an error until the process calls `use_session_folders()`: the entry of the shipped executables does, a test program does not. A test that needs folders runs its body in a child with its own home (`tessera_app_test_support::test_env::{is_rerun, rerun_with_env}`), and gives a started executable one with `own_home`. Only a live test in a disposable session calls `use_session_folders()` itself.
+- The Pro executables call `use_session_folders()` as their first line, because they build `tessera_pro::extensions()` before `entry::run`. A `dirs().ok()` that runs before it reads as "no folder", so a stored licence would read as absent.
 
 ### Testing Requirements
 `cargo nextest run --locked -p tessera-app --test lifecycle platform_dirs::`; `cargo nextest run --locked -p tessera-app --test windows_and_platform` (`xdg_config_path`).
