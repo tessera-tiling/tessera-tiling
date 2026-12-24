@@ -197,9 +197,10 @@ impl Toasts {
     }
 
     /// Says `text` from the window the toast floats in, for a screen reader.
-    pub(super) fn announce(&self, text: &str) {
+    pub(super) fn announce(&self, text: &str, live: tessera_ui::toolkit::component::Live) {
+        use tessera_ui::toolkit::factory::ScreenReaderAnnouncer;
         if let Some(root) = self.sections.root() {
-            crate::platform::announce(&root, text);
+            crate::platform::GtkScreenReaderAnnouncer::new(&root).announce(text, live);
         }
     }
 

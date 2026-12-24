@@ -9,6 +9,7 @@ Parts of the Windows-only window component in `../component.rs`.
 ## Key Files
 | File | Description |
 |---|---|
+| `alerts.rs` | Regions that draw nothing and speak the failure bands and the answer of a retry |
 | `chrome.rs` | Navigation shell, search box and page frame |
 | `messages.rs` | Turns reactor messages, external asks and recorder keys into neutral core inputs |
 | `shell_chord.rs` | Low-level hook that takes Win+arrow while a recorder listens, so the shell does not snap the window |

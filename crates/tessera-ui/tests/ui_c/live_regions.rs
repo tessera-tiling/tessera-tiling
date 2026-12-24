@@ -542,7 +542,7 @@ fn one_failure_is_announced_once_across_the_band_toast_and_voice() {
         assert!(draw(&notices).is_empty());
         notices.record(
             &PreferencesChange::SetWindowMargins(false),
-            &Err(failure),
+            &Err(failure.clone()),
             SessionTerms::default(),
         );
         let told = draw(&notices);
@@ -550,6 +550,23 @@ fn one_failure_is_announced_once_across_the_band_toast_and_voice() {
         assert!(!told[0].1.is_empty());
         assert!(!told[0].1.contains("private diagnostic"));
         assert!(draw(&notices).is_empty());
+        if let ChangeFailure::NotSaved { message, .. } = &failure {
+            let hint = english().text("ui-feedback-not-saved-detail-hint");
+            for _ in 0..2 {
+                notices.record(
+                    &PreferencesChange::SetWindowMargins(false),
+                    &Err(failure.clone()),
+                    SessionTerms::default(),
+                );
+                let repeated = draw(&notices);
+                assert_eq!(repeated.len(), 1);
+                assert_eq!(repeated[0].2, Live::Assertive);
+                assert_eq!(repeated[0].1.matches(message.as_str()).count(), 1);
+                assert_eq!(repeated[0].1.matches(hint.as_str()).count(), 1);
+                assert!(!repeated[0].1.contains("private diagnostic"));
+                assert!(draw(&notices).is_empty());
+            }
+        }
         notices.expire();
         assert!(draw(&notices).is_empty());
     }

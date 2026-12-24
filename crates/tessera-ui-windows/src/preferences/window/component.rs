@@ -47,6 +47,7 @@ use windows_reactor::{
     WindowBackdrop, WindowTitleBarHeight, WindowVisuals,
 };
 
+mod alerts;
 mod chrome;
 mod welcome;
 
