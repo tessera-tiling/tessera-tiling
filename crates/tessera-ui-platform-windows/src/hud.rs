@@ -3,6 +3,10 @@
 //! on the monitor the root picked, and hands it to the WinUI shell, which shows it in a
 //! borderless window that never takes the focus.
 
+#[cfg(windows)]
+mod colors;
+#[cfg(windows)]
+mod overlay;
 pub(crate) mod stage;
 #[cfg(windows)]
 pub(crate) mod window;
@@ -159,7 +163,7 @@ impl HudWindowLayer for Win32HudSurface {
             Ordering::SeqCst,
         );
         #[cfg(windows)]
-        window::set_opacity(&self.layer.title.borrow(), opacity);
+        overlay::set_opacity(&self.layer.title.borrow(), opacity);
     }
 
     fn hide(&mut self) {
@@ -167,7 +171,7 @@ impl HudWindowLayer for Win32HudSurface {
         #[cfg(windows)]
         {
             // The window closes on the shell thread: it is clear from now on.
-            window::set_opacity(&self.layer.title.borrow(), 0.0);
+            overlay::set_opacity(&self.layer.title.borrow(), 0.0);
             crate::shell::hide_hud();
         }
     }
