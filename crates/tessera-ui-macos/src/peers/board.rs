@@ -21,8 +21,7 @@ use tessera_ui::toolkit::event::{EventSink, UiEvent};
 use tessera_ui::toolkit::factory::{Position, ResolvedNode};
 use tessera_ui::toolkit::layout::{
     Align, Axis, ContainerHint, FlowCard, FlowCards, Inset, LayoutSpec, RowForm, Size, SizeRule,
-    Span, TranslationTable, Viewport, flow_frames_with_last_lines as board_frames, flow_lines,
-    row_form,
+    Span, TranslationTable, Viewport, child_form, flow_lines, row_form,
 };
 
 use super::factory::AppKitFactory;
@@ -30,11 +29,12 @@ use super::native::{Built, Slot};
 use super::peer::AppKitPeer;
 use crate::peers::helpers::{child, container};
 use crate::preferences::widgets::CardPress;
-use tessera_ui::toolkit::layout::child_form;
 use tessera_ui::toolkit::names::{Measure, Spacing, Tint};
 use tessera_ui_tables::macos::AppKitTable;
 
+mod chord;
 mod turning;
+use chord::board_frames;
 pub(in crate::peers) use turning::*;
 
 /// What a wrapping flow of cards lays its cards out with: the container the node declares and the
