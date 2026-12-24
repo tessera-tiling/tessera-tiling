@@ -80,7 +80,6 @@ pub(crate) fn host_of(model: PreferencesModel, sink: Rc<RefCell<Vec<Item>>>) -> 
             focus: Box::new(|_| {}),
             copy: Box::new(|_| {}),
             run: Box::new(|_| {}),
-            focus_page: Box::new(|_| {}),
             paint_dialog: Rc::new(|_, _| {}),
             after: Box::new(|_, _| {}),
         },
@@ -570,7 +569,6 @@ fn painted_host(
             focus: Box::new(|_| {}),
             copy: Box::new(|_| {}),
             run: Box::new(|_| {}),
-            focus_page: Box::new(|_| {}),
             paint_dialog: Rc::new(|_, _| {}),
             after: Box::new(|_, _| {}),
         },
@@ -824,7 +822,6 @@ impl FailureBand {
                 focus: Box::new(|_| {}),
                 copy: Box::new(|_| {}),
                 run: Box::new(|_| {}),
-                focus_page: Box::new(|_| {}),
                 paint_dialog: Rc::new(|_, _| {}),
                 after: {
                     let timers = Rc::clone(&timers);
@@ -1010,7 +1007,6 @@ fn undo_on_the_painted_notice_reaches_the_controller_and_the_session() {
             focus: Box::new(|_| {}),
             copy: Box::new(|_| {}),
             run: Box::new(|_| {}),
-            focus_page: Box::new(|_| {}),
             paint_dialog: Rc::new(|_, _| {}),
             after: Box::new(|_, _| {}),
         },

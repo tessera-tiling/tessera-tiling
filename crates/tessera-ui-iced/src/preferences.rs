@@ -79,7 +79,6 @@ pub(crate) type Paint = Box<dyn Fn(Vec<Item>, (u32, u32), bool)>;
 pub(crate) struct Services {
     pub(crate) focus: Box<dyn Fn(NodeId)>,
     pub(crate) copy: Box<dyn Fn(String)>,
-    pub(crate) focus_page: Box<dyn Fn(NodeId)>,
     pub(crate) run: Box<dyn Fn(&str)>,
     /// Paints (or, with `None`, closes) the dialog window, in the given theme.
     pub(crate) paint_dialog: Rc<dyn Fn(Option<dialogs::Painted>, bool)>,
@@ -378,7 +377,7 @@ impl Host {
         if !self.sheet_shown
             && let Some(id) = target
         {
-            (self.services.focus_page)(id);
+            (self.services.focus)(id);
         }
     }
 

@@ -165,7 +165,6 @@ mod tests {
                         focus: Box::new(|_| {}),
                         copy: Box::new(|_| {}),
                         run: Box::new(|_| {}),
-                        focus_page: Box::new(|_| {}),
                         paint_dialog: Rc::new(|_, _| {}),
                         after: Box::new(|_, _| {}),
                     },

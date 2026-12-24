@@ -553,11 +553,7 @@ fn deleting_a_profile_focuses_its_successor_last_or_new() {
 
     registered();
     let list = page().child("list");
-    let edit = |i: usize| {
-        list.child("card")
-            .keyed("actions", i.to_string())
-            .keyed("edit", i.to_string())
-    };
+    let edit = |i: usize| profiles::actions_id(&page(), i).keyed("edit", i.to_string());
     check_removal_focus(|removed, remaining, expected| {
         // Priority reverses file order. The middle display slot need not be the file index.
         let model =
