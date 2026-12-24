@@ -383,6 +383,12 @@ impl<P: Profile> LayoutsPageState<P> {
                 }
                 Edit::Number(step)
             }
+            // A step that ends at the number in use changes nothing: the box shows it again.
+            (NodeState::Number(number), Edit::Number(value))
+                if target.stepper && value == number.value =>
+            {
+                return vec![PageEffect::RefreshControl(node.clone())];
+            }
             (_, input) => input,
         };
         match control_change(
