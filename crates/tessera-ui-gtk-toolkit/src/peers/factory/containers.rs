@@ -480,6 +480,10 @@ impl GtkFactory {
         if matches!(node.look, Look::RowList | Look::Carded) {
             built.root.add_css_class("tessera-window-list");
         }
+        // The fill of a row at an end of a card stays inside the round corners of the card.
+        if matches!(node.look, Look::Boxed | Look::RowList | Look::Carded) {
+            built.root.set_overflow(gtk4::Overflow::Hidden);
+        }
         let core = self.core(node, built);
         finished(GtkList { core }, node)
     }
