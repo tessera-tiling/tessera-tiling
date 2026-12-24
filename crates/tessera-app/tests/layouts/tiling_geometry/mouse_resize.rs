@@ -6,7 +6,6 @@
 use tessera_backend::{BackendEvent, Snapshot, WindowId};
 use tessera_config::{RawValue, WORKSPACE_LAYOUTS_KEY, load_config};
 use tessera_core::Command;
-use tessera_core::geometry::Rect;
 use tessera_core::layout::LayoutId;
 
 #[allow(unused_imports)]
