@@ -19,6 +19,7 @@ enum Step {
     Pick(&'static str, LayoutId),
     Reload,
     Restart,
+    ToggleMonitor,
 }
 
 impl Step {
@@ -136,6 +137,7 @@ struct Case {
 enum Check {
     Frames,
     Monitors,
+    NoOverlap,
 }
 
 // A window can wait for a neighbour to vacate its tile. Compare by window here
@@ -220,13 +222,86 @@ fn cancelling_main_count_restores_the_original_tiles_before_and_after_restart() 
     assert_eq!(frames(&fx), original);
 }
 
+fn only_monitor_a(fx: &Fixture) -> bool {
+    let inventory = fx.shared.inventory.lock().unwrap();
+    inventory.as_ref().unwrap().outputs.len() == 1
+}
+
+fn toggle_monitor(fx: &mut Fixture) {
+    {
+        let mut inventory = fx.shared.inventory.lock().unwrap();
+        let desk = inventory.as_mut().unwrap();
+        if desk.outputs.len() == 2 {
+            desk.outputs.retain(|o| o.output != SCREEN_B);
+            desk.screen = OUTPUT_A_FRAME;
+            for window in &mut desk.windows {
+                if window.output == Some(SCREEN_B) {
+                    window.output = Some(SCREEN_A);
+                    window.frame = rect(15, 15, 600, 600);
+                    window.client = window.frame;
+                }
+            }
+        } else {
+            let original = snapshot();
+            desk.outputs = original.outputs;
+            desk.screen = original.screen;
+        }
+    }
+    fx.push_event(BackendEvent::OutputsChanged);
+}
+
+fn assert_disjoint_tiles(fx: &mut Fixture, clock: &ManualClock, step: &Step) {
+    settled_frames(fx, clock);
+    let state = fx.session.state();
+    let inventory = fx.shared.inventory.lock().unwrap();
+    let desk = inventory.as_ref().unwrap();
+    for window in state.windows.values() {
+        assert!(
+            !window.is_floating(),
+            "after {step:?}: window {:?} unexpectedly floats",
+            window.id()
+        );
+    }
+    let mut tiles = Vec::new();
+    for window in state.windows.values().filter(|w| state.is_window_tiled(w)) {
+        // Maximized and the secondary stack of TwoPane share space by design.
+        if matches!(
+            state.effective(Some(window.output())).layout(),
+            LayoutId::Maximized | LayoutId::TwoPane | LayoutId::TwoPaneRight | LayoutId::Floating
+        ) {
+            continue;
+        }
+        let id = window.id();
+        let frame = desk.window(id).unwrap().frame;
+        for &(other, occupied) in &tiles {
+            assert!(
+                frame.intersection(occupied).is_none(),
+                "after {step:?}: tiles overlap: {id:?} {frame:?} and {other:?} {occupied:?}"
+            );
+        }
+        tiles.push((id, frame));
+    }
+}
+
 fn exercise(case: Case, sequence: &[Step], check: Check) {
+    let layouts = match check {
+        Check::NoOverlap => "layouts: [bsp, tall, wide, column]",
+        Check::Frames | Check::Monitors => {
+            "layouts: [tall, wide, bsp, column]\nfloat-small-windows: false"
+        }
+    };
     let config = format!(
-        "layouts: [tall, wide, bsp, column]\nfloat-small-windows: false\n\
-         per-workspace-layouts: {}\nindependent-layouts-per-output: {}\n",
+        "{layouts}\nper-workspace-layouts: {}\nindependent-layouts-per-output: {}\n",
         case.workspace, case.independent
     );
     let mut fx = fixture_with(&config, Some(inventory_with_window_four()));
+    if matches!(check, Check::NoOverlap) {
+        // Recovery needs a class to match a tile to its saved size.
+        for id in monitors(&fx).into_keys() {
+            let metadata = app_metadata("app", "App", "private");
+            fx.shared.metadata.lock().unwrap().insert(id, metadata);
+        }
+    }
     *fx.shared.apply_frames.lock().unwrap() = true;
     let clock = fx.manual_clock();
     start(&mut fx);
@@ -236,6 +311,8 @@ fn exercise(case: Case, sequence: &[Step], check: Check) {
             Step::Shortcut(id) => fx.push_event(BackendEvent::ShortcutTriggered(
                 ShortcutAction::from_key(id).unwrap(),
             )),
+            // The program refuses a layout for a monitor that is away.
+            Step::Pick("B", _) if only_monitor_a(&fx) => {}
             Step::Pick(output, layout) => {
                 apply_change(
                     &mut fx.session,
@@ -250,15 +327,27 @@ fn exercise(case: Case, sequence: &[Step], check: Check) {
             Step::Reload => {
                 fx.handle(Input::Reload).unwrap();
             }
+            Step::ToggleMonitor => {
+                toggle_monitor(&mut fx);
+                settle(&mut fx.session);
+                // The windows stay where they are until the set of monitors is quiet this long.
+                clock.advance(std::time::Duration::from_secs(2));
+            }
             Step::Restart => restart(&mut fx, &clock, case.quit, check),
         }
         finish_step(&mut fx, &clock);
+        if matches!(check, Check::NoOverlap) {
+            assert_disjoint_tiles(&mut fx, &clock, step);
+        }
         if matches!(check, Check::Monitors) && !step.carries_windows() {
             assert_eq!(monitors(&fx), before, "after {step:?}");
         }
     }
     let before = monitors(&fx);
     restart(&mut fx, &clock, case.quit, check);
+    if matches!(check, Check::NoOverlap) {
+        assert_disjoint_tiles(&mut fx, &clock, &Step::Restart);
+    }
     if matches!(check, Check::Monitors) {
         assert_eq!(monitors(&fx), before, "after final restart");
     }
@@ -287,7 +376,17 @@ fn run(
 
 fn generated(check: Check) {
     let sequences = prop::collection::vec(steps(), 1..=6);
-    // Eight sequences for each arrangement and exit path, even after shrinking.
+    // Unplugging moves windows by design, so only the overlap check changes outputs.
+    let docks = (
+        prop::collection::vec(steps(), 0..=2),
+        prop::collection::vec(steps(), 0..=2),
+    )
+        .prop_map(|(mut before, away)| {
+            before.push(Step::ToggleMonitor);
+            before.extend(away);
+            before.extend([Step::Restart, Step::ToggleMonitor]);
+            before
+        });
     for bits in 0..8_u64 {
         let case = Case {
             workspace: bits & 1 != 0,
@@ -295,7 +394,11 @@ fn generated(check: Check) {
             quit: bits & 4 != 0,
         };
         let seed = 0x5eed_0000 + bits;
-        run(check, case, seed, 8, &sequences);
+        if matches!(check, Check::NoOverlap) {
+            run(check, case, seed, 8, &docks);
+        } else {
+            run(check, case, seed, 8, &sequences);
+        }
     }
 }
 
@@ -319,4 +422,9 @@ fn restart_gives_back_the_frames() {
 #[test]
 fn only_a_carrying_command_changes_the_monitor() {
     generated(Check::Monitors);
+}
+
+#[test]
+fn tiles_stay_disjoint_when_restarting_without_a_monitor() {
+    generated(Check::NoOverlap);
 }
