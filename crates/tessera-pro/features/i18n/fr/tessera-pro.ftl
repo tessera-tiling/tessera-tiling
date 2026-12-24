@@ -7,7 +7,6 @@ error-custom-layout-unsupported-operation = l’opération de la disposition per
 error-custom-layout-internal = le processus de travail de la disposition personnalisée a échoué
 error-custom-layout-sandbox-unavailable = le bac à sable du système d’exploitation pour la disposition personnalisée n’est pas disponible
 ui-nav-label-pro = Pro
-ui-search-entry-agent-tools = Ce qu’un agent peut faire
 log-warning-custom-layout-load-failed = impossible de charger le script d’une disposition personnalisée
 log-warning-custom-layout-too-large = le script de disposition personnalisée dépasse la taille limite
 log-warning-mcp-allowed-tool-unknown = l’outil MCP autorisé configuré est inconnu de cette version

@@ -7,7 +7,6 @@ error-custom-layout-unsupported-operation = a operação do layout personalizado
 error-custom-layout-internal = o processo auxiliar do layout personalizado falhou
 error-custom-layout-sandbox-unavailable = o isolamento de sistema operacional do layout personalizado não está disponível
 ui-nav-label-pro = Pro
-ui-search-entry-agent-tools = O que um agente pode fazer
 log-warning-custom-layout-load-failed = não foi possível carregar o script de um layout personalizado
 log-warning-custom-layout-too-large = o script do layout personalizado ultrapassa o limite de tamanho
 log-warning-mcp-allowed-tool-unknown = a ferramenta MCP permitida configurada é desconhecida nesta compilação

@@ -7,7 +7,6 @@ error-custom-layout-unsupported-operation = the custom layout operation is not s
 error-custom-layout-internal = the custom layout worker failed
 error-custom-layout-sandbox-unavailable = the custom layout operating-system sandbox is unavailable
 ui-nav-label-pro = Pro
-ui-search-entry-agent-tools = What an agent can do
 log-warning-custom-layout-load-failed = could not load a custom layout script
 log-warning-custom-layout-too-large = custom layout script exceeds the size limit
 log-warning-mcp-allowed-tool-unknown = configured MCP allowed tool is unknown to this build
@@ -21,7 +20,7 @@ error-layout-invalid-window-id = invalid window id { $id }
 error-layout-missing-command = layout { $layout } does not expose { $command }
 # The layout evaluation worker thread panicked.
 error-layout-worker-panicked = the layout evaluation thread panicked
-ui-tab-agents = AI Agents
+ui-tab-agents = AI agents
 ui-header-desc-agents = Let Claude, Codex or another agent work with your windows. You decide what it sees and changes.
 ui-search-entry-agents = AI agents (MCP)
 ui-preferences-mcp-enabled-help = Only programs that you open on this computer can connect.

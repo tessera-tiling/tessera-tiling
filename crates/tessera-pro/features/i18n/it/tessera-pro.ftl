@@ -7,7 +7,6 @@ error-custom-layout-unsupported-operation = l'operazione del layout personalizza
 error-custom-layout-internal = il worker del layout personalizzato non è riuscito
 error-custom-layout-sandbox-unavailable = la sandbox del sistema operativo per il layout personalizzato non è disponibile
 ui-nav-label-pro = Pro
-ui-search-entry-agent-tools = Cosa può fare un agente
 log-warning-custom-layout-load-failed = impossibile caricare lo script di un layout personalizzato
 log-warning-custom-layout-too-large = lo script del layout personalizzato supera il limite di dimensione
 log-warning-mcp-allowed-tool-unknown = lo strumento MCP consentito configurato è sconosciuto per questa build

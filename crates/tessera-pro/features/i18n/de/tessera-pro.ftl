@@ -7,7 +7,6 @@ error-custom-layout-unsupported-operation = die Operation der benutzerdefinierte
 error-custom-layout-internal = der Worker der benutzerdefinierten Anordnung ist fehlgeschlagen
 error-custom-layout-sandbox-unavailable = die Sandbox des Betriebssystems für die benutzerdefinierte Anordnung ist nicht verfügbar
 ui-nav-label-pro = Pro
-ui-search-entry-agent-tools = Was ein Agent tun darf
 log-warning-custom-layout-load-failed = Skript einer benutzerdefinierten Anordnung konnte nicht geladen werden
 log-warning-custom-layout-too-large = Skript einer benutzerdefinierten Anordnung überschreitet die Größenbeschränkung
 log-warning-mcp-allowed-tool-unknown = das konfigurierte erlaubte MCP-Werkzeug ist in diesem Build unbekannt

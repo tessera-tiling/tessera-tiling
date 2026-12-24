@@ -7,7 +7,6 @@ error-custom-layout-unsupported-operation = 不支持该自定义布局操作
 error-custom-layout-internal = 自定义布局工作进程运行失败
 error-custom-layout-sandbox-unavailable = 自定义布局操作系统沙箱不可用
 ui-nav-label-pro = Pro
-ui-search-entry-agent-tools = 代理可执行的操作
 log-warning-custom-layout-load-failed = 无法加载自定义布局脚本
 log-warning-custom-layout-too-large = 自定义布局脚本超出大小限制
 log-warning-mcp-allowed-tool-unknown = 此构建无法识别所配置的允许 MCP 工具

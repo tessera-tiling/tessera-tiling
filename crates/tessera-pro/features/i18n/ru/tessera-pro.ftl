@@ -7,7 +7,6 @@ error-custom-layout-unsupported-operation = операция пользоват�
 error-custom-layout-internal = сбой рабочего процесса пользовательской раскладки
 error-custom-layout-sandbox-unavailable = песочница операционной системы для пользовательской раскладки недоступна
 ui-nav-label-pro = Pro
-ui-search-entry-agent-tools = Что может агент
 log-warning-custom-layout-load-failed = не удалось загрузить скрипт пользовательской раскладки
 log-warning-custom-layout-too-large = скрипт пользовательской раскладки превышает ограничение по размеру
 log-warning-mcp-allowed-tool-unknown = настроенный разрешённый инструмент MCP неизвестен в этой сборке
