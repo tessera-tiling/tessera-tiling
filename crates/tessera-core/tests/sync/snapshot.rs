@@ -369,3 +369,43 @@ fn a_file_of_a_folder_is_right_inside_it() {
         assert_eq!(file_in(dir, name, FileNames::Windows), None, "{name}");
     }
 }
+
+#[test]
+fn machine_folders_accept_only_portable_names_and_known_files() {
+    use tessera_core::sync::folder::{check_paths, file_name, folder_cap, is_machine_id};
+    let machine = "0123456789abcdef0123456789abcdef";
+    assert!(is_machine_id(machine));
+    assert!(!is_machine_id("abc"));
+    assert!(!is_machine_id(&machine.to_uppercase()));
+    assert_eq!(
+        file_name(machine, "shared.yml"),
+        "Tessera/machines/0123456789abcdef0123456789abcdef/shared.yml"
+    );
+    assert_eq!(folder_cap("manifest.json").unwrap(), 8_388_608);
+    assert_eq!(folder_cap("shared.yml").unwrap(), 1_048_576);
+    assert_eq!(folder_cap("layouts/a.js").unwrap(), 262_144);
+    assert!(check_paths(["shared.yml".to_owned(), "../private".to_owned()].iter()).is_err());
+}
+
+#[test]
+fn a_snapshot_can_fill_both_limits_exactly() {
+    let shared = vec![0; 1_048_576];
+    let mut snapshot = manifest(&[("shared.yml", &shared)]);
+    for index in 1..MAX_FILES {
+        snapshot
+            .files
+            .insert(format!("layouts/item{index}.js"), FileDigest::of(LAYOUT));
+    }
+    assert_eq!(
+        snapshot.verify(
+            |path| Some(if path == "shared.yml" {
+                shared.clone()
+            } else {
+                LAYOUT.to_vec()
+            }),
+            |_| true,
+            |_, _| false
+        ),
+        Ok(Vec::new())
+    );
+}

@@ -423,6 +423,31 @@ mod planner {
     }
 
     #[test]
+    fn a_single_changed_platform_flag_needs_a_state_step() {
+        let mut session = desktop();
+        session
+            .window_mut(WindowId::new(1))
+            .unwrap()
+            .observed
+            .maximized = Observed::Known(false);
+        let mut saved = entry("output-0", None, SlotPlacement::Tiled { order: 0 });
+        saved.state.maximized = Some(true);
+        assert_eq!(
+            plan(&session, 1, &saved, true).steps,
+            [PlacementStep::SetState(saved.state)]
+        );
+    }
+
+    #[test]
+    fn reordering_on_the_same_output_still_needs_a_slot_step() {
+        let saved = entry("output-0", None, SlotPlacement::Tiled { order: 1 });
+        assert_eq!(
+            plan(&desktop(), 1, &saved, true).steps,
+            [PlacementStep::SlotOrder(1)]
+        );
+    }
+
+    #[test]
     fn a_window_already_where_it_was_saved_needs_no_step() {
         let session = desktop();
         let saved = entry("output-0", Some(0), SlotPlacement::Tiled { order: 1 });
@@ -672,6 +697,52 @@ mod run {
     }
 
     #[test]
+    fn legacy_desktop_detection_considers_every_window_of_only_that_app() {
+        use tessera_core::saved_session::{SavedSession, SessionName};
+        let mut panel = entry("Panel");
+        panel.state.sticky = true;
+        panel.slot = SlotPlacement::Floating { frame: None };
+        let app = panel.app.clone();
+        let mut saved = SavedSession {
+            version: 1,
+            name: SessionName::new("desk").unwrap(),
+            saved_at_unix: 0,
+            entries: vec![panel.clone(), entry("Editor")],
+        };
+        assert!(saved.may_be_desktop_part(&app));
+        saved.version = 2;
+        assert!(!saved.may_be_desktop_part(&app));
+        saved.version = 1;
+        panel.state.sticky = false;
+        saved.entries.push(panel);
+        assert!(!saved.may_be_desktop_part(&app));
+        saved.entries[1].state.sticky = true;
+        assert!(!saved.may_be_desktop_part(&saved.entries[1].app));
+    }
+
+    #[test]
+    fn expiration_preserves_the_completed_entry_and_its_result() {
+        let saved = entry("XTerm");
+        let mut run = RestoreRun::new(vec![saved.clone()]);
+        assert_eq!(run.entries(), &[saved]);
+        run.claim(&[open(1, "XTerm")]);
+        run.confirm(0, RestoreOutcome::Placed);
+        run.expire(RESTORE_TIMEOUT);
+        assert_eq!(run.report().unwrap().outcomes, [RestoreOutcome::Placed]);
+    }
+
+    #[test]
+    fn unsupported_launcher_cannot_report_a_successful_launch() {
+        use tessera_core::saved_session::{
+            LaunchError, LaunchHandle, Launcher, UnsupportedLauncher,
+        };
+        assert_eq!(
+            UnsupportedLauncher.launch(&LaunchHandle::Command(vec!["editor".into()])),
+            Err(LaunchError::Unsupported)
+        );
+    }
+
+    #[test]
     fn working_set_cancel_keeps_results_and_counts_only_placements() {
         let mut run = RestoreRun::new(vec![entry("A"), entry("B"), entry("C")]);
         run.claim(&[open(1, "A"), open(2, "B")]);
@@ -865,6 +936,17 @@ mod relative_frame {
             let n = n as u32;
             Rect::new(area.x() + x, area.y() + y, 1 + n * 61, 1 + n * 43).unwrap()
         })
+    }
+
+    #[test]
+    fn offsets_follow_the_work_area_and_saturate_on_the_correct_side() {
+        let area = Rect::new(-1000, 100, 1000, 800).unwrap();
+        let frame = Rect::new(-900, 200, 400, 300).unwrap();
+        assert_eq!(RelativeRect::of(frame, area).within(area), Some(frame));
+        let far = Rect::new(-500_000, 500_000, 1, 1).unwrap();
+        let tiny = Rect::new(0, 0, 1, 1).unwrap();
+        let relative = RelativeRect::of(far, tiny);
+        assert_eq!((relative.x, relative.y), (i32::MIN, i32::MAX));
     }
 
     #[test]
