@@ -134,7 +134,7 @@ fn every_control_of_the_card_sends_its_change_and_shows_the_answer() {
             };
             let row = |name: &str| spin(&find_named(&page.scope, name).expect("the control"));
 
-            // GTK holds the knob at no mark: the page takes the nearest step.
+            // A drag, which GTK calls a jump, stops at the nearest mark.
             use gtk4::ScrollType::{End, Jump, Start, StepBackward, StepForward};
             for (scroll, to, size) in [
                 (Start, 30.0, 30),

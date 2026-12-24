@@ -298,6 +298,7 @@ crate::support::qt_tests! {
 
         assert!(window.root.emit(slider, "forceActiveFocus"));
         for (key, size) in [
+            (KEY_RIGHT, 60),
             (KEY_LEFT, 50),
             (KEY_RIGHT, 60),
             (KEY_RIGHT, 70),

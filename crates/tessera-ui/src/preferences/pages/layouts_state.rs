@@ -373,10 +373,10 @@ impl<P: Profile> LayoutsPageState<P> {
         let Some(target) = self.tree.get(node) else {
             return Vec::new();
         };
-        // The slider of a size takes the nearest step. A knob that did not move changes nothing.
+        // The slider of a size stops at its steps. A knob that did not move changes nothing.
         let input = match (&target.state, input) {
             (NodeState::Number(number), Edit::Number(value)) if target.look == Look::KnobLine => {
-                let step = number.nearest_step(value);
+                let step = number.step_toward(value);
                 if value == number.knob_value() || step == number.value {
                     return vec![PageEffect::RefreshControl(node.clone())];
                 }

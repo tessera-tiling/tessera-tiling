@@ -142,14 +142,23 @@ impl NumberState {
         self.value.clamp(self.low, self.high)
     }
 
-    /// The step of the slider nearest to `asked`, the lower one half way between two.
+    /// The step the slider goes to when a library asks for `asked`. A key adds one or a whole step
+    /// to the value, so it may ask for a place between two steps: it goes to the next step that
+    /// way, 60 from 57 and from 50. A place farther away is a click, and goes to the nearest step.
     #[must_use]
-    pub fn nearest_step(&self, asked: u32) -> u32 {
+    pub fn step_toward(&self, asked: u32) -> u32 {
+        let step = self.step.max(1);
         let asked = asked.clamp(self.low, self.high);
-        let over = (asked - self.low) % self.step.max(1);
-        let below = asked - over;
-        if over * 2 > self.step {
-            (below + self.step).min(self.high)
+        let over = (asked - self.low) % step;
+        let (below, above) = (asked - over, (asked - over + step).min(self.high));
+        if over == 0 {
+            asked
+        } else if asked.abs_diff(self.value) > step {
+            if over * 2 > step { above } else { below }
+        } else if asked > self.value {
+            if below > self.value { below } else { above }
+        } else if above < self.value {
+            above
         } else {
             below
         }

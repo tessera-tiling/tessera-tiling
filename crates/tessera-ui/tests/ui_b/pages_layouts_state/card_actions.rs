@@ -456,21 +456,32 @@ fn the_main_area_controls_sit_in_the_detail_card() {
     }
 }
 
-/// The slider of the size stops at its steps: the page takes the nearest one. A knob that did not
-/// move changes nothing, so a size between or outside the steps is not rounded.
+/// The slider of the size stops at its steps. A key goes to the next step that way, whether its
+/// library adds one (`WinUI`) or a whole step to the value. A knob that did not move changes
+/// nothing, so a size between or outside the steps is not rounded.
 #[rstest]
-#[case::on_a_step(50, 60, Some(60))]
-#[case::between_two(50, 57, Some(60))]
-#[case::half_way(50, 45, Some(40))]
-#[case::near_its_own(50, 52, None)]
+#[case::a_drag_to_a_step(50, 60, Some(60))]
+#[case::a_drag_past_a_step(57, 70, Some(70))]
+#[case::a_key_adds_one(50, 51, Some(60))]
+#[case::a_key_takes_one(50, 49, Some(40))]
+#[case::between_two_a_key_adds_one(57, 58, Some(60))]
+#[case::between_two_a_key_takes_one(57, 56, Some(50))]
+#[case::between_two_a_key_adds_a_step(57, 67, Some(60))]
+#[case::between_two_a_key_takes_a_step(57, 47, Some(50))]
+#[case::low_between_two_a_key_adds_a_step(53, 63, Some(60))]
+#[case::low_between_two_a_key_takes_a_step(53, 43, Some(50))]
+#[case::half_way_a_key_adds_a_step(55, 65, Some(60))]
+#[case::a_click_far_away_below_a_step(57, 38, Some(40))]
+#[case::a_click_far_away_above_a_step(57, 43, Some(40))]
 #[case::at_its_own(50, 50, None)]
 #[case::an_own_size_stays(57, 57, None)]
-#[case::an_own_size_moves(57, 56, Some(60))]
-#[case::past_the_track(80, 62, Some(60))]
+#[case::past_the_track_a_key_takes_one(80, 69, Some(70))]
+#[case::past_the_track_a_drag(80, 60, Some(60))]
 #[case::the_knob_rests_at_the_end(80, 70, None)]
+#[case::before_the_track_a_key_adds_one(20, 31, Some(30))]
 #[case::before_the_track(20, 40, Some(40))]
 #[case::the_knob_rests_at_the_start(20, 30, None)]
-fn the_size_of_the_main_pane_goes_to_the_nearest_step(
+fn the_size_of_the_main_pane_stops_at_its_steps(
     #[case] now: u32,
     #[case] knob: u32,
     #[case] asked: Option<u32>,

@@ -57,11 +57,11 @@ fn every_control_of_the_card_sends_its_change_and_shows_the_answer() {
         until(name, &|| uia::set_named_number(window, name, value));
     };
 
-    // A reader sets any value; the slider comes to rest on the nearest step.
+    // An arrow key adds one to the slider or takes one from it: it goes to the next step that way.
     for (value, size) in MAIN_PANE_SIZES
         .map(|size| (f64::from(size), size))
         .into_iter()
-        .chain([(56.0, 60), (62.0, 60), (40.0, 40)])
+        .chain([(69.0, 60), (59.0, 50), (51.0, 60), (40.0, 40)])
     {
         set(&names.size, value);
         until(&names.size, &|| {

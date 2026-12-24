@@ -54,7 +54,10 @@ pub(super) fn apply_number(
         if node.look == Look::KnobLine {
             let steps = (number.high - number.low) / number.step.max(1);
             slider.setNumberOfTickMarks(steps as isize + 1);
-            slider.setAllowsTickMarkValuesOnly(true);
+            // AppKit moves a knob that may only rest at a tick to one, and a saved size between
+            // two would show there: such a knob is free until the reader moves it.
+            let at_a_step = number.step_toward(number.value) == number.knob_value();
+            slider.setAllowsTickMarkValuesOnly(at_a_step);
         }
         let said = node.value_text.as_deref().map(NSString::from_str);
         slider.setAccessibilityValueDescription(said.as_deref());
