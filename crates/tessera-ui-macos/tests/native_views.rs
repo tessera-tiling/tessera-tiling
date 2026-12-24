@@ -76,6 +76,9 @@ mod escape;
 #[cfg(target_os = "macos")]
 #[path = "a11y/focus_ring_contrast.rs"]
 mod focus_ring_contrast;
+#[cfg(target_os = "macos")]
+#[path = "a11y/list_row_focus_ring.rs"]
+mod list_row_focus_ring;
 
 #[cfg(target_os = "macos")]
 #[path = "pages/contributed_page.rs"]
@@ -477,6 +480,7 @@ fn main() -> std::process::ExitCode {
             ("dock_while_prefs", dock_while_prefs::run),
             ("escape", escape::run),
             ("focus_ring_contrast", focus_ring_contrast::run),
+            ("list_row_focus_ring", list_row_focus_ring::run),
             ("fold_header_from_core", fold_header_from_core::run),
             ("header_unreadable_refresh", header_unreadable_refresh::run),
             ("headings_ax", headings_ax::run),
