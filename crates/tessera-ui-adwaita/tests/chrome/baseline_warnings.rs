@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Opening the libadwaita preferences window logs no `Gtk-WARNING` or
-//! `Gtk-CRITICAL` of Tessera's making, and no other page logs a critical: the warnings of the whole run, captured
+//! `Gtk-CRITICAL` of Tessera's making on any page: the warnings of the whole run, captured
 //! through GLib's log writer, are within the list below. A warning that is not
 //! in the list fails the test, so a new one cannot become the baseline unseen.
 //! Needs a display (the `x11` live session).
@@ -105,19 +105,13 @@ fn the_libadwaita_preferences_window_logs_only_the_expected_warnings() {
             "window content reaches its fixed width"
         );
         pump_for(std::time::Duration::from_millis(1500));
-        let first_page = support::warnings::since(mark);
         // A page builds its rows when it is first shown.
-        let pages = support::warnings::mark();
         for section in SectionId::all() {
             app.activate_action(&preferences_page_action(*section), None);
             pump_for(std::time::Duration::from_millis(300));
         }
-        let criticals = support::warnings::since_matching(pages, |level| {
-            level == gtk4::glib::LogLevel::Critical
-        });
-        first_page
+        support::warnings::since(mark)
             .iter()
-            .chain(&criticals)
             .map(normalized)
             .collect()
     });

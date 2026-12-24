@@ -204,6 +204,8 @@ const NATIVE_LENGTHS: &[(&str, &str)] = &[
     ("STACKED_SUFFIX_GAP", "10px"),
     ("TINT_DISABLED_INK", "0.9"),
     ("KNOB_SIZE", "14px"),
+    // Half the knob: the margin of libadwaita is for a larger one and gives this one a negative size.
+    ("KNOB_MARGIN", "-7px"),
     ("TRACK_HEIGHT", "6px"),
     ("PILL_RADIUS", "99px"),
     // fg-relative so the tint flips with the theme like the stock dropdown field fill
