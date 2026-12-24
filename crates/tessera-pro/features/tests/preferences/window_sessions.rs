@@ -735,3 +735,31 @@ fn session_recorder_tracks_the_row_and_refuses_a_bare_key_before_submit() {
     );
     assert!(!active(&sessions));
 }
+
+#[test]
+fn bare_key_hint_names_the_session_modifiers() {
+    use tessera_ui::preferences::ModifierNames::{Glyphs, Super, Win};
+    for (names, expected) in [
+        (Win, "Include Ctrl, Alt or Win in the combination."),
+        (Super, "Include Ctrl, Alt or Super in the combination."),
+        (Glyphs, "Include ⌃, ⌥ or ⌘ in the combination."),
+    ] {
+        let mut model = pro();
+        model.general.terms.modifier_names = names;
+        let mut sessions = state(model);
+        let key = window_sessions::key_id(&page(), "work");
+        sessions.handle_event(&key, Edit::Toggle(true));
+        sessions.handle_event(&key, Edit::Text("a".into()));
+        let note = sessions
+            .tree()
+            .get(&page().child("shortcut-refusal"))
+            .unwrap();
+        assert_eq!(
+            note.text
+                .as_ref()
+                .unwrap()
+                .resolve(&Localizer::with_locale("en")),
+            expected
+        );
+    }
+}

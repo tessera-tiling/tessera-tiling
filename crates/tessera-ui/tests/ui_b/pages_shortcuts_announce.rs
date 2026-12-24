@@ -49,7 +49,15 @@ fn more() -> NodeId {
 /// A page whose session holds `<Alt>j` on `FOCUS` and applies the combination of every change
 /// it takes, the way the real session does.
 fn page(outcome: Outcome) -> Rig<ShortcutsPageState> {
+    page_on(outcome, Default::default())
+}
+
+fn page_on(
+    outcome: Outcome,
+    names: tessera_ui::preferences::ModifierNames,
+) -> Rig<ShortcutsPageState> {
     let mut model = PreferencesModel::new(&english());
+    model.general.terms.modifier_names = names;
     model
         .shortcuts
         .command_accelerators
@@ -365,4 +373,19 @@ fn nothing_is_reserved_unless_the_composition_root_says_so() {
 
     assert!(state.announcement().is_some());
     assert!(state.tree().get(&row_id(FOCUS).child("refusal")).is_none());
+}
+
+#[test]
+fn bare_key_hint_names_the_session_modifiers() {
+    use tessera_ui::preferences::ModifierNames::{Glyphs, Super, Win};
+    for (names, expected) in [
+        (Win, "Include Ctrl, Alt or Win in the combination."),
+        (Super, "Include Ctrl, Alt or Super in the combination."),
+        (Glyphs, "Include ⌃, ⌥ or ⌘ in the combination."),
+    ] {
+        let mut state = page_on(Outcome::Take, names);
+        state.on_event(&recorder(), Edit::Text("k".into()));
+        let note = state.tree().get(&row_id(FOCUS).child("refusal")).unwrap();
+        assert_eq!(note.text.as_ref().unwrap().resolve(&english()), expected);
+    }
 }
