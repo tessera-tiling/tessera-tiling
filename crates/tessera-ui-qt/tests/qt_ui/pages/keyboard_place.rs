@@ -66,6 +66,12 @@ crate::support::qt_tests! {
                 assert!(open.root.invoke("listMissed"));
                 assert_eq!(open.text("preferences", "missed"), "", "{section:?} key {key}");
             }
+            // The walk cannot miss a control that has lost its Tab stop.
+            if section == SectionId::Rules {
+                let switch = "rules-small-windows-switch";
+                assert_eq!(open.text(switch, "activeFocusOnTab"), "true");
+                assert_eq!(open.text(switch, "enabled"), "true");
+            }
             if [SectionId::Spacing, SectionId::Mouse].contains(&section) {
                 assert_eq!(open.text("restore-page", "enabled"), "true", "{section:?}");
             }

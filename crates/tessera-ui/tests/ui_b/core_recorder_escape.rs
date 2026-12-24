@@ -78,9 +78,15 @@ fn escape_while_recording_drops_the_refusal_under_the_row() {
     assert!(state.tree().get(&row.child("refusal")).is_some());
 
     state.on_event(&recorder, Edit::Toggle(true));
-    assert_eq!(state.on_escape(), Escape::Refresh(recorder));
+    assert_eq!(state.on_escape(), Escape::Refresh(recorder.clone()));
     assert!(state.tree().get(&row.child("refusal")).is_none());
+    assert_eq!(
+        state.focus_return(),
+        Some(&recorder),
+        "the focus stays in the row"
+    );
     assert_eq!(state.on_escape(), Escape::Pass, "nothing was left to drop");
+    assert_eq!(state.focus_return(), None, "the next input replaces it");
 }
 
 #[test]
