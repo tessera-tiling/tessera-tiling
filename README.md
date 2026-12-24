@@ -5,8 +5,8 @@
   <br>
   Tessera
   <br>
-  <a href="https://github.com/tessera-tiling/tessera-tiling/actions/workflows/ci.yml">
-    <img alt="CI" src="https://github.com/tessera-tiling/tessera-tiling/actions/workflows/ci.yml/badge.svg">
+  <a href="https://github.com/tessera-tiling/tessera-tiling/actions/workflows/release.yml">
+    <img alt="CI" src="https://github.com/tessera-tiling/tessera-tiling/actions/workflows/release.yml/badge.svg?branch=beta&event=push">
   </a>
   <a href="LICENSE">
     <img alt="License: GPL-3.0-or-later" src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg">

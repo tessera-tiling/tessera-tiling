@@ -5,7 +5,7 @@ use super::*;
 
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
-use std::process::{Child, Command as Program, Stdio};
+use std::process::{Child, ChildStdout, Command as Program, Stdio};
 use std::time::Instant;
 
 use tessera_config::monitor_arrangements::{self, Archive};
@@ -13,7 +13,7 @@ use tessera_config::{AppConfig, load_config, save_config, write_session};
 use tessera_core::saved_session::{SESSION_FORMAT_VERSION, SavedSession, SessionName};
 
 /// Another process that has `path` open.
-struct Reader(Child);
+struct Reader(Child, BufReader<ChildStdout>);
 
 impl Reader {
     fn open(path: &Path) -> Self {
@@ -21,13 +21,14 @@ impl Reader {
         let mut program = if cfg!(windows) {
             let script = format!(
                 "$f = [IO.File]::Open('{file}', 'Open', 'Read', 'Read'); 'ready'; \
-                 [void][Console]::In.ReadLine(); Start-Sleep -Milliseconds 150; $f.Close()"
+                 [void][Console]::In.ReadLine(); 'soon'; Start-Sleep -Milliseconds 150; $f.Close()"
             );
             let mut shell = Program::new("powershell.exe");
             shell.args(["-NoProfile", "-NonInteractive", "-Command", &script]);
             shell
         } else {
-            let script = format!("exec 3<'{file}'; echo ready; read -r line; sleep 0.15");
+            let script =
+                format!("exec 3<'{file}'; echo ready; read -r line; echo soon; sleep 0.15");
             let mut shell = Program::new("sh");
             shell.args(["-c", &script]);
             shell
@@ -37,16 +38,23 @@ impl Reader {
             .stdout(Stdio::piped())
             .spawn()
             .unwrap();
-        let mut line = String::new();
-        BufReader::new(child.stdout.as_mut().unwrap())
-            .read_line(&mut line)
-            .unwrap();
-        assert_eq!(line.trim(), "ready");
-        Self(child)
+        let answers = BufReader::new(child.stdout.take().unwrap());
+        let mut reader = Self(child, answers);
+        reader.expect("ready");
+        reader
     }
 
+    fn expect(&mut self, answer: &str) {
+        let mut line = String::new();
+        self.1.read_line(&mut line).unwrap();
+        assert_eq!(line.trim(), answer);
+    }
+
+    /// Returns once the program got the order: a busy computer can wake it up later than the half
+    /// second that a save waits.
     fn close_soon(&mut self) {
         writeln!(self.0.stdin.as_mut().unwrap()).unwrap();
+        self.expect("soon");
     }
 }
 

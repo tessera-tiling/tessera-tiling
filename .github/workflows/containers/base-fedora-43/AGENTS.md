@@ -14,7 +14,7 @@ Base CI image recipe for Fedora 43. The `Containerfile` holds the digest-pinned 
 ## For AI Agents
 
 ### Working In This Directory
-- Keep the `FROM` line digest-pinned (`@sha256:...`); `ci.yml` and `packages-linux.yml` parse it.
+- Keep the `FROM` line digest-pinned (`@sha256:...`); `packages/release/base-images.sh` parses it.
 - Packages are installed by `../provision-ci-image.sh`, not in this file.
 
 ## Manual Notes

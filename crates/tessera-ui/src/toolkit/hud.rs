@@ -51,7 +51,7 @@ const DETAIL: &str = "detail";
 /// carries its miniature, so a new layout is a new node; a notice that names no layout has no
 /// thumbnail.
 pub fn hud(notice: &HudNotice) -> Tree {
-    build(notice, true)
+    build(notice, true, None)
 }
 
 /// What a screen reader hears: who speaks, how bad it is, then the announcement. The answer to a
@@ -72,22 +72,26 @@ fn spoken(notice: &HudNotice) -> TextRef {
         .arg("text", TextArg::Text(notice.refs.summary.clone()))
 }
 
-pub(crate) fn build(notice: &HudNotice, speak: bool) -> Tree {
+pub(crate) fn build(notice: &HudNotice, speak: bool, progress: Option<Miniature>) -> Tree {
     let root = NodeId::root(Surface::Hud).child("hud");
     let lines_id = root.child(LINES);
     let refs = &notice.refs;
 
-    let thumbnail = notice.layout.map(|layout| {
-        TreeNode::new(
-            root.keyed("preview", layout_entry(layout).action),
-            NodeKind::Preview,
-        )
-        .with_text(TextRef::new(layout_message(layout)))
-        .with_miniature(miniature(layout))
-        .with_symbol(Symbol::BrandMark)
-    });
-    let mark = notice
-        .layout
+    let working = progress.is_some();
+    let thumbnail = progress
+        .map(|bar| TreeNode::new(root.child("progress"), NodeKind::Preview).with_miniature(bar))
+        .or_else(|| {
+            notice.layout.map(|layout| {
+                TreeNode::new(
+                    root.keyed("preview", layout_entry(layout).action),
+                    NodeKind::Preview,
+                )
+                .with_text(TextRef::new(layout_message(layout)))
+                .with_miniature(miniature(layout))
+            })
+        })
+        .map(|thumbnail| thumbnail.with_symbol(Symbol::BrandMark));
+    let mark = thumbnail
         .is_none()
         .then(|| TreeNode::new(root.child(MARK), NodeKind::Diagram).with_symbol(Symbol::BrandMark));
     let mut title = line(
@@ -131,7 +135,12 @@ pub(crate) fn build(notice: &HudNotice, speak: bool) -> Tree {
         .with_children(buttons);
 
     let card = TreeNode::new(root, NodeKind::Hud)
-        .with_text(spoken(notice))
+        // The card of a run answers a command, as the card of a shortcut does.
+        .with_text(if working {
+            refs.summary.clone()
+        } else {
+            spoken(notice)
+        })
         .with_layout(LayoutSpec {
             axis: Axis::Horizontal,
             align: Align::Center,

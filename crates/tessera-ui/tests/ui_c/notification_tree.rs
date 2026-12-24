@@ -102,7 +102,7 @@ fn problem_notice_opens_about() {
     };
     let l = tessera_i18n::Localizer::with_locale("en");
     let model = PreferencesModel::new(&l);
-    let problem = notice(&model, &[Problem::Save], false, false, false, &l);
+    let problem = notice(&model, &[Problem::Save], false, false, false, true, &l);
     let (button, second) = problem.actions.unwrap();
     assert!(second.is_none());
     assert_eq!(

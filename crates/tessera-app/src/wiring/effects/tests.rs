@@ -52,7 +52,7 @@ fn a_shortcut_toggle_reports_a_failed_save() {
         assert_eq!(
             feedback
                 .iter()
-                .filter(|message| message.text.starts_with(&expected))
+                .filter(|message| message.text.ends_with(&expected))
                 .count(),
             count,
             "{command:?} should report once per failure streak: {feedback:?}"

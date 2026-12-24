@@ -1,17 +1,16 @@
-name: CI
+name: Tests
 
+# The tests of all systems: a stage of release.yml, which starts it and gives it the images.
 on:
-  push:
-    branches: [main]
-  pull_request:
-  workflow_dispatch:
+  workflow_call:
+    inputs:
+      images:
+        description: The digest-pinned base images as JSON, by name
+        type: string
+        required: true
 
 permissions:
   contents: read
-
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
@@ -19,38 +18,14 @@ env:
 
 # A red check hides no later one: the later steps run with `!cancelled()`, and the job still ends red.
 #
-# Each system is a matrix of parts that start together: the lint, slices of the tests, and what stands
-# alone. Each slice builds the test programs itself (3 to 6 minutes), so no slice waits for another job.
+# Each system is a matrix of parts that start together: the lint, slices of the tests, and on Linux
+# the Qt programs. Each slice builds the test programs itself (3 to 6 minutes), so no slice waits for another job.
 # No system job uses a cache. In run 51474731298 most of the build went into the crates of the workspace
 # and their test programs, which rust-cache does not keep, and sccache answered 16 % of the Rust crates
 # on Debian and none on macOS, while the store stood above its 10 GB, which the release needs.
 jobs:
-  # The digest-pinned base images, read from the `FROM` line Dependabot updates.
-  images:
-    name: base images
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs:
-      images: ${{ steps.images.outputs.images }}
-    steps:
-      - name: Check out the workspace
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Read the base images
-        id: images
-        run: |
-          set -euo pipefail
-          images='{}'
-          for dir in .github/workflows/containers/base-*; do
-            images=$(jq -c --arg k "${dir##*/base-}" --arg v "$(sed -n 's/^FROM //p' "$dir/Containerfile")" '.[$k] = $v' <<<"$images")
-          done
-          echo "images=$images" >> "$GITHUB_OUTPUT"
-
   linux:
     name: Linux (Debian 13), ${{ matrix.part }} ${{ matrix.slice }}
-    needs: images
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
@@ -63,7 +38,7 @@ jobs:
           - { part: Qt, slice: 1/2 }
           - { part: Qt, slice: 2/2 }
     container:
-      image: ${{ fromJSON(needs.images.outputs.images)['debian-trixie'] }} # zizmor: ignore[unpinned-images]
+      image: ${{ fromJSON(inputs.images)['debian-trixie'] }} # zizmor: ignore[unpinned-images]
     env:
       # The container engine's own seccomp profile already denies syscalls the worker
       # sandbox test probes, so its skip floor cannot hold inside a container.
@@ -169,7 +144,7 @@ jobs:
     name: macOS arm64, ${{ matrix.part }} ${{ matrix.slice }}
     runs-on: xcode-27
     timeout-minutes: 60
-    # GitHub runs at most five macOS jobs of one account at the same time, and the release takes one.
+    # GitHub runs at most five macOS jobs of one account at the same time, and the release build takes one.
     strategy:
       fail-fast: false
       matrix:
@@ -236,7 +211,6 @@ jobs:
           - { part: tests, slice: 1/3 }
           - { part: tests, slice: 2/3 }
           - { part: tests, slice: 3/3 }
-          - part: package
     env:
       SLICE: ${{ matrix.slice }}
     defaults:
@@ -344,145 +318,3 @@ jobs:
           fi
           cargo nextest run "${tests[@]}" --partition "slice:$SLICE" || status=${status:-$?}
           exit "${status:-0}"
-
-      - name: Install WiX
-        if: ${{ matrix.part == 'package' }}
-        run: | # zizmor: ignore[github-env]
-          dotnet tool install --global wix --version 4.0.6
-          "${USERPROFILE}/.dotnet/tools/wix" extension add --global WixToolset.UI.wixext/4.0.6
-          echo "${USERPROFILE}/.dotnet/tools" >> "${GITHUB_PATH}"
-
-      - name: Package the .zip and .msi
-        id: package
-        if: ${{ !cancelled() && matrix.part == 'package' }}
-        run: .github/workflows/packages/windows/package.sh dist
-
-      # llvm-readobj ships with the LLVM toolchain on the runner: found on PATH,
-      # it reads the built executable from the Cargo target directory, not a
-      # fixed path, so a moved checkout or toolchain keeps the check working.
-      - name: Check the executable resources
-        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
-        run: |
-          set -euo pipefail
-          exe="$(find "$(cargo metadata --format-version 1 --no-deps | python -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')/x86_64-pc-windows-msvc/release" -maxdepth 1 -name tessera.exe -print -quit)"
-          resources="$(llvm-readobj --coff-resources "$exe")"
-          printf '%s\n' "$resources"
-          test "$(grep -c 'Resource type: GROUP_ICON' <<<"$resources")" -eq 1
-          test "$(grep -c 'Resource type: MANIFEST' <<<"$resources")" -eq 1
-          test "$(grep -c 'Resource type: VERSIONINFO' <<<"$resources")" -eq 1
-      # The artifact verifier pins the executable-resource content the recipe
-      # test cannot see: group icon, exactly one PerMonitorV2 manifest, and the
-      # workspace FileVersion. Self-test first, then the real release binary.
-      - name: Verify the executable resources
-        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
-        run: |
-          set -euo pipefail
-          exe="$(find "$(cargo metadata --format-version 1 --no-deps | python -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')/x86_64-pc-windows-msvc/release" -maxdepth 1 -name tessera.exe -print -quit)"
-          version="$(cargo metadata --locked --no-deps --format-version 1 | python -c 'import json,sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "tessera-app"))')"
-          powershell -NoProfile -File .github/workflows/packages/windows/verify-pe-resources.ps1 -Executable "$exe" -ExpectedVersion "$version" -SelfTest
-          powershell -NoProfile -File .github/workflows/packages/windows/verify-pe-resources.ps1 -Executable "$exe" -ExpectedVersion "$version"
-
-      - name: Install the MSI
-        id: install
-        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
-        run: |
-          set -euo pipefail
-          msi="$(find dist -maxdepth 1 -name 'tessera-*-windows-x86_64.msi' -print -quit)"
-          msiexec //i "$msi" //qn //norestart
-
-      # Proves the packaged app runs: the MSI installs the console CLI next to the
-      # GUI, and --version is the headless smoke package.sh already relies on. The
-      # WinUI window needs an interactive session, so that half stays in vm-win.
-      - name: Run installed app
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: |
-          set -euo pipefail
-          exe="/c/Program Files/Tessera/tessera.exe"
-          test -f "$exe"
-          reported="$("$exe" --version | awk '{print $NF}' | tr -d '\r')"
-          version="$(cargo metadata --locked --no-deps --format-version 1 | python -c 'import json,sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "tessera-app"))')"
-          test "$reported" = "$version"
-          echo "installed tessera.exe reports $reported"
-
-  lint:
-    name: deny, typos, actionlint
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - name: Check out the workspace
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: cargo deny
-        uses: EmbarkStudios/cargo-deny-action@3c6349835b2b7b196a839186cb8b78e02f7b5f25 # v2.1.1
-        with:
-          command: check
-      # Every target a package builds, all features: an unlisted or missing license in any
-      # target-specific crate fails here, not only in the union graph above.
-      - name: cargo deny licenses, Linux x86_64
-        if: ${{ !cancelled() }}
-        uses: EmbarkStudios/cargo-deny-action@3c6349835b2b7b196a839186cb8b78e02f7b5f25 # v2.1.1
-        with:
-          command: check licenses
-          arguments: --all-features --target x86_64-unknown-linux-gnu
-
-      - name: cargo deny licenses, Linux aarch64
-        if: ${{ !cancelled() }}
-        uses: EmbarkStudios/cargo-deny-action@3c6349835b2b7b196a839186cb8b78e02f7b5f25 # v2.1.1
-        with:
-          command: check licenses
-          arguments: --all-features --target aarch64-unknown-linux-gnu
-
-      - name: cargo deny licenses, Windows x86_64
-        if: ${{ !cancelled() }}
-        uses: EmbarkStudios/cargo-deny-action@3c6349835b2b7b196a839186cb8b78e02f7b5f25 # v2.1.1
-        with:
-          command: check licenses
-          arguments: --all-features --target x86_64-pc-windows-msvc
-
-      - name: cargo deny licenses, Windows aarch64
-        if: ${{ !cancelled() }}
-        uses: EmbarkStudios/cargo-deny-action@3c6349835b2b7b196a839186cb8b78e02f7b5f25 # v2.1.1
-        with:
-          command: check licenses
-          arguments: --all-features --target aarch64-pc-windows-msvc
-
-      - name: cargo deny licenses, macOS x86_64
-        if: ${{ !cancelled() }}
-        uses: EmbarkStudios/cargo-deny-action@3c6349835b2b7b196a839186cb8b78e02f7b5f25 # v2.1.1
-        with:
-          command: check licenses
-          arguments: --all-features --target x86_64-apple-darwin
-
-      - name: cargo deny licenses, macOS aarch64
-        if: ${{ !cancelled() }}
-        uses: EmbarkStudios/cargo-deny-action@3c6349835b2b7b196a839186cb8b78e02f7b5f25 # v2.1.1
-        with:
-          command: check licenses
-          arguments: --all-features --target aarch64-apple-darwin
-
-      # Pinned like every tool: cargo-about 0.9.3 (released 2026-10-26).
-      - name: Third-party notices are current
-        if: ${{ !cancelled() }}
-        run: |
-          cargo install --locked --version 0.9.3 --features cli cargo-about
-          .github/scripts/third-party-licenses.sh --check
-
-      - name: Licence of each source file
-        run: python3 .github/scripts/spdx-headers.py --check
-
-      - name: typos
-        if: ${{ !cancelled() }}
-        uses: crate-ci/typos@53821664afd79bb88fcdd22fdc2f49d8d3f6cac9 # v1
-
-      - name: actionlint
-        if: ${{ !cancelled() }}
-        uses: raven-actions/actionlint@3d39aea434753780c3b3d4a1a31c854b4dbf49d7 # v2.2.0
-        with:
-          # Only top-level YAML files are workflows; the packaging manifests are not.
-          files: .github/workflows/*.yml, .github/workflows/*.yaml
-
-      - name: Windows package script
-        if: ${{ !cancelled() }}
-        run: python3 .github/workflows/packages/windows/test_package.py

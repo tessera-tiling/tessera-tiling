@@ -16,7 +16,7 @@ use iced::{Element, Task};
 
 use tessera_core::geometry::Rect;
 use tessera_ui::hud::HudCard;
-use tessera_ui::toolkit::component::Miniature;
+use tessera_ui::toolkit::component::{Level, Miniature};
 
 use crate::a11y;
 use crate::hud_draw;
@@ -37,7 +37,11 @@ pub(crate) struct HudView {
     pub(crate) speak: bool,
     pub(crate) reduced_motion: bool,
     pub(crate) press: tessera_ui::hud::HudPress,
+    /// The whole announcement, as a screen reader says it.
+    pub(crate) said: String,
     pub(crate) title: String,
+    /// The level whose sign stands before the title.
+    pub(crate) sign: Option<Level>,
     pub(crate) detail: Option<String>,
     pub(crate) thumbnail: Option<Miniature>,
     pub(crate) card: HudCard,

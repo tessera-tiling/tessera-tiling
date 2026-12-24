@@ -263,7 +263,8 @@ fn check_notice_press(screen_reader: bool) {
                             } else {
                                 accesskit::Role::Button
                             };
-                            node.role() == role && node.label() == Some(label)
+                            // The window says the whole announcement, not the title alone.
+                            node.role() == role && (!button || node.label() == Some(label))
                         })
                         .expect("named card element")
                         .0;

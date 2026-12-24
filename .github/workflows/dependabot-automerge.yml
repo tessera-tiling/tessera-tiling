@@ -13,7 +13,9 @@ jobs:
       # `gh pr checks` reads the check runs and commit statuses of the PR head.
       checks: read
       statuses: read
-    timeout-minutes: 60
+    # A run of release.yml takes about 35 minutes, but the runs of several pull requests wait for
+    # the five macOS places of the account. 360 is the limit of GitHub.
+    timeout-minutes: 360
     runs-on: ubuntu-24.04
     steps:
       - name: Fetch Dependabot metadata
@@ -27,9 +29,11 @@ jobs:
       # artifacts and GitHub Actions run in the release job with write
       # credentials, so those PRs wait for a human review. `gh pr merge
       # --auto` merges at once when the PR is already mergeable and the base
-      # branch has no required checks, so the step first waits until every other
-      # check passed. `gh pr checks --watch` is not used: it would also wait for
-      # this very job, whose check stays pending while it runs.
+      # branch has no required checks, so the step first waits until the last
+      # check of release.yml is there and every other check passed. The checks of
+      # a stage show only when it starts, so "all that I see are green" is not
+      # enough. `gh pr checks --watch` is not used: it would also wait for this
+      # very job, whose check stays pending while it runs.
       - name: Enable auto-merge (squash) once the other checks pass
         if: >-
           steps.meta.outputs.package-ecosystem == 'cargo'
@@ -38,8 +42,8 @@ jobs:
         run: |
           set -euo pipefail
           while :; do
-            # Empty on a gh error or before any other check is registered: keep waiting.
-            state=$(gh pr checks "$PR_URL" --json name,bucket --jq '[.[] | select(.name != env.GITHUB_JOB) | .bucket] | if any(. == "fail" or . == "cancel") then "fail" elif length == 0 or any(. == "pending") then "pending" else "pass" end' || true)
+            # Empty on a gh error: keep waiting.
+            state=$(gh pr checks "$PR_URL" --json name,bucket --jq '[.[] | select(.name != env.GITHUB_JOB)] | if any(.[]; .bucket == "fail" or .bucket == "cancel") then "fail" elif any(.[]; .bucket == "pending") or (any(.[]; .name == env.LAST_CHECK) | not) then "pending" else "pass" end' || true)
             case "${state}" in
               pass) break ;;
               fail) echo "a check failed; not enabling auto-merge" >&2; exit 1 ;;
@@ -48,5 +52,6 @@ jobs:
           done
           gh pr merge --auto --squash "$PR_URL"
         env:
+          LAST_CHECK: All stages are green
           PR_URL: ${{ github.event.pull_request.html_url }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

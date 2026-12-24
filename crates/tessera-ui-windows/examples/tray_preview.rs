@@ -44,7 +44,7 @@ fn main() {
         let problem = |fill: fn(&mut DebugPaneModel), problem| {
             let mut model = PreferencesModel::new(&localizer);
             fill(&mut model.debug);
-            problems::notice(&model, &[problem], false, false, false, &localizer)
+            problems::notice(&model, &[problem], false, false, false, true, &localizer)
         };
         let notice = match state.as_str() {
             "notice-plain" => HudNotice::new(HudMessage::ScopeChanged("Mail"), &localizer),

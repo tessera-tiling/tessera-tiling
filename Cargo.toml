@@ -26,6 +26,11 @@ disallowed_macros = "allow"
 # backtraces while cutting binary size roughly 5-10x.
 [profile.dev]
 debug = "line-tables-only"
+# The tests start many sessions: without optimisation the longest one needs five times as long.
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 2
 
 # `panic = "abort"` is excluded on purpose: recovery paths rely on unwinding
 # (`catch_unwind` in config preservation, layout evaluation and the plugin
