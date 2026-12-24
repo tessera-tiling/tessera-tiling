@@ -228,22 +228,27 @@ QQC2.ScrollView {
             const card = block.group !== "" ? block.items[0].node.children.find(child => child.kind === "Card") : null;
             return { key: block.key, group: block.group, members: JSON.stringify(block.items.map(item => item.key)), card: card ? card.id : "" };
         });
-        for (let at = blockModel.count - 1; at >= 0; at--) {
-            if (!wanted.some(block => block.key === blockModel.get(at).key))
-                blockModel.remove(at);
+        root.keep(blockModel, wanted);
+    }
+
+    // Makes the entries of `list` those of `wanted`: an entry whose `key` stays keeps its delegate.
+    function keep(list, wanted) {
+        for (let at = list.count - 1; at >= 0; at--) {
+            if (!wanted.some(entry => entry.key === list.get(at).key))
+                list.remove(at);
         }
-        wanted.forEach((block, at) => {
-            if (at >= blockModel.count || blockModel.get(at).key !== block.key) {
-                blockModel.insert(at, block);
+        wanted.forEach((entry, at) => {
+            if (at >= list.count || list.get(at).key !== entry.key) {
+                list.insert(at, entry);
                 return;
             }
-            for (const role of ["group", "members", "card"]) {
-                if (blockModel.get(at)[role] !== block[role])
-                    blockModel.setProperty(at, role, block[role]);
+            for (const role of Object.keys(entry)) {
+                if (list.get(at)[role] !== entry[role])
+                    list.setProperty(at, role, entry[role]);
             }
         });
-        while (blockModel.count > wanted.length)
-            blockModel.remove(blockModel.count - 1);
+        while (list.count > wanted.length)
+            list.remove(list.count - 1);
     }
 
     // The item whose object name is `name`, `null` when the page has none.
@@ -361,7 +366,10 @@ QQC2.ScrollView {
             if (next.focus)
                 Qt.callLater(() => {
                     const target = next.editor ? (root.find(editor.header, next.focus) ?? root.find(editor.contentItem, next.focus)) : root.find(body, next.focus);
-                    if (target)
+                    // The view of a node carries the name of its control and is found first.
+                    if (target?.focusControl)
+                        target.focusControl();
+                    else if (target)
                         target.forceActiveFocus();
                 });
         }
@@ -529,12 +537,15 @@ QQC2.ScrollView {
         }
 
         readonly property var fields: node ? node.children.filter(child => child.kind !== "Button") : []
+        onFieldsChanged: root.keep(fieldModel, fields.map(field => ({ key: field.id })))
         Repeater {
-            // Updating a draft keeps the field and its caret.
-            model: editor.fields.length
+            // Updating a draft keeps the field and its caret, also when lines come or go.
+            model: ListModel {
+                id: fieldModel
+            }
             delegate: ColumnLayout {
-                required property int index
-                readonly property var part: editor.fields[index] ?? null
+                required property string key
+                readonly property var part: editor.fields.find(field => field.id === key) ?? null
                 Layout.fillWidth: true
                 QQC2.Label {
                     textFormat: Text.PlainText
