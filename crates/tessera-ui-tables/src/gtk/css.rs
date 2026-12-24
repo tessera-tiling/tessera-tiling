@@ -212,7 +212,10 @@ pub fn high_contrast_rules() -> String {
         LINE_OPACITY_HIGH,
         LINE_OPACITY_HIGH,
     ) + &format!(
-        ".tessera-icon-tile {{ box-shadow: inset 0 0 0 {}px currentColor; }}\n\
+        "window.tessera-preferences.tessera-xfce .tessera-sidebar label.tessera-group-title, \
+         window.tessera-preferences.tessera-xfce label.tessera-tiling-state \
+         {{ color: @theme_fg_color; opacity: 1; }}\n\
+         .tessera-icon-tile {{ box-shadow: inset 0 0 0 {}px currentColor; }}\n\
          .keycap, .tessera-segments, .tessera-check-chip {{ border-color: alpha(currentColor, {LINE_OPACITY_HIGH}); }}\n\
          window.tessera-preferences label.tessera-secondary, window.tessera-preferences label.dim-label \
          {{ color: alpha(currentColor, {SECONDARY_OPACITY_HIGH}); }}\n",
