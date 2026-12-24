@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use tessera_core::geometry::Rect;
-use tessera_core::layout::{LayoutId, LayoutOptions, WindowId, WindowTile, compute_layout};
+use tessera_core::layout::{
+    LayoutId, LayoutOptions, LayoutRequest, OutputWidth, WindowId, WindowTile,
+    compute_layout_with_margins,
+};
 use tessera_ui::preferences::layout_preview_slug;
 use tessera_ui::preview::build_scene;
 use tessera_ui::toolkit::drawn::DrawnValues;
@@ -192,8 +195,12 @@ fn steps_come_from_the_core_layout_math() {
                     window: WindowId::new(id),
                 })
                 .collect();
-            let placements = compute_layout(layout, PREVIEW_AREA, &tiles, &options)
-                .expect("the layout computes");
+            let mut request = LayoutRequest::new(layout, PREVIEW_AREA, &tiles, &options);
+            // The picture represents a desktop. Its canvas width is not a monitor measurement.
+            if layout == LayoutId::AdaptiveColumns {
+                request.width = OutputWidth::Estimated { mm: 697 };
+            }
+            let placements = compute_layout_with_margins(request).expect("the layout computes");
             for (index, frame) in frames.iter().enumerate() {
                 let expected = placements
                     .iter()
