@@ -517,7 +517,7 @@ fn welcome_window_focus_changes_each_button_and_scrolls_only_the_body() {
     let mut host = host_of(model, sink.clone());
     host.present(None);
     let items = sink.borrow();
-    let login = welcome::id().child("login");
+    let login = welcome::login();
     let row = items.iter().find(|item| item.id == login).unwrap();
     assert_eq!(
         crate::surface_draw::focus_offset(&items, &login),
@@ -525,10 +525,7 @@ fn welcome_window_focus_changes_each_button_and_scrolls_only_the_body() {
     );
     for dark in [false, true] {
         let plain = render(&items, host.size, dark);
-        for button in [
-            welcome::id().child("footer").child("later"),
-            welcome::main_button(),
-        ] {
+        for button in [welcome::later_button(), welcome::main_button()] {
             assert_eq!(crate::surface_draw::focus_offset(&items, &button), None);
             let focused = render_focus(&items, host.size, dark, Some(&button));
             assert!(plain != focused, "missing focus on {button}, dark={dark}");

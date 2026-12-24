@@ -83,7 +83,10 @@ crate::support::qt_tests! {
         let line = |label: &str| serde_json::json!({"label": label, "keys": ["Alt", "Shift", "K"], "spoken": label});
         let payload = serde_json::json!({
             "margin": "page", "gap": "related", "buttonGap": "related",
-            "title": "Welcome to Tessera", "intro": "Intro", "five": "Shortcuts", "rows": [line("Focus next window"), line("Swap with main window")],
+            "width": 640, "title": "Welcome to Tessera",
+            "head": {"symbol": "ownapplication", "size": "brandmarksize", "title": "Welcome to Tessera", "intro": "Intro"},
+            "notice": {"symbol": "level(warning)", "boxed": true, "title": "Missing", "detail": "Detail"},
+            "row": {"inline": 14, "block": 6, "least": 34}, "login": "Login", "available": true, "five": "Shortcuts", "rows": [line("Focus next window"), line("Swap with main window")],
             "all": line("All shortcuts"), "cap": drawn["keycap"], "card": drawn["card"], "later": "Later", "main": "Main", "enabled": true,
         });
         assert!(page.set_text("welcome", "payload", &payload.to_string()));
@@ -94,19 +97,22 @@ crate::support::qt_tests! {
             page.text_of("welcome", side).and_then(|text| text.parse().ok()).expect("a size")
         };
         let [margin, gap] = [DesignValues::PAGE_TOP, DesignValues::spacing(Spacing::Related)].map(f64::from);
-        let [intro, rows, note, later, main] =
-            ["welcome-intro", "welcome-shortcuts", "welcome-all", "welcome-later", "welcome-main"].map(rect);
+        let [mark, rows, note, login, later, main] =
+            ["welcome-mark", "welcome-shortcuts", "welcome-all", "welcome-login", "welcome-later", "welcome-main"].map(rect);
         let found = [
-            intro[0],
+            mark[0],
             note[1] - rows[1] - rows[3],
-            later[0],
+            login[0],
             main[0] - later[0] - later[2],
             size("width") - main[0] - main[2],
             size("height") - main[1] - main[3],
         ];
         for (found, wanted) in found.into_iter().zip([margin, gap, margin, gap, margin, margin]) {
-            assert!((found - wanted).abs() < 1.0, "{found} in place of {wanted}: {intro:?} {rows:?} {note:?} {later:?} {main:?}");
+            assert!((found - wanted).abs() < 1.0, "{found} in place of {wanted}: {mark:?} {rows:?} {note:?} {login:?} {later:?} {main:?}");
         }
+        assert!(login[1] < later[1], "the login choice stands over the buttons: {login:?} {later:?}");
+        assert_eq!(page.text_of("welcome-title", "text").as_deref(), Some("Welcome to Tessera"));
+        assert_eq!(page.text_of("welcome-notice", "text").as_deref(), Some("Missing"));
         for (place, key) in ["Alt", "Shift", "K"].into_iter().enumerate() {
             for keys in ["welcome-shortcut-0", "welcome-shortcut-1", "welcome-all"] {
                 let cap = format!("{keys}-key-{place}");

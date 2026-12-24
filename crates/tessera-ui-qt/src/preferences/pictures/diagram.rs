@@ -14,9 +14,13 @@
 
 use serde::Serialize;
 use tessera_ui::preferences::diagram::{DiagramGeometry, stroke_color};
+use tessera_ui::preview::{miniature_cells, thumbnail_plan};
+use tessera_ui::toolkit::component::Miniature;
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::layout::Weight;
-use tessera_ui::toolkit::paint::{PointF, RectF, Rgba, VectorPainter, paint_mouse_diagram};
+use tessera_ui::toolkit::paint::{
+    PointF, RectF, Rgba, VectorPainter, paint_area_miniature, paint_mouse_diagram,
+};
 
 /// The picture of a Mouse option as the JSON object `RowDiagram.qml` parses: the size of the
 /// picture and what the core paints in it on each scheme.
@@ -57,6 +61,34 @@ pub(crate) fn card_ops(picture: &tessera_ui::panel::Picture) -> serde_json::Valu
     let mut painter = Recorder::default();
     picture.paint(&mut painter);
     serde_json::to_value(painter.ops).unwrap_or_default()
+}
+
+/// The picture of named windows as `PaintedPicture.qml` draws it in each scheme, in the size of the
+/// area the core draws layouts in; the QML scales it to the width it has.
+pub(crate) fn miniature_ops(miniature: &Miniature, drawn: &DrawnValues) -> serde_json::Value {
+    let area = drawn.preview.area;
+    let (width, height) = (f64::from(area.width()), f64::from(area.height()));
+    let plan = thumbnail_plan(
+        &miniature_cells(miniature),
+        miniature.hidden,
+        drawn,
+        width,
+        height,
+        miniature.picture_aspect,
+    );
+    let record = |palette| {
+        let mut painter = Recorder::default();
+        if let Some(plan) = &plan {
+            paint_area_miniature(&mut painter, plan, palette);
+        }
+        painter.ops
+    };
+    serde_json::json!({
+        "width": width,
+        "height": height,
+        "light": record(&drawn.light.preview),
+        "dark": record(&drawn.dark.preview),
+    })
 }
 
 /// The picture as the QML reads it.

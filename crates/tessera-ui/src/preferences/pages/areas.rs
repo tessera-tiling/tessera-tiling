@@ -10,17 +10,11 @@
 
 use std::num::NonZeroU8;
 
-use tessera_core::geometry::Insets;
-use tessera_core::layout::LayoutOptions;
-
-use crate::preview::{
-    CellKind, ThumbnailCell, main_pane_ratio_fraction, thumbnail_cells_with, thumbnail_hidden_with,
-};
 use crate::toolkit::app_glyph::AppGlyph;
 use crate::toolkit::component::{
-    ChoiceOption, HeadingLevel, Level, Look, Miniature, MiniaturePiece, MonitorRect,
-    MonitorScopeSpec, MonitorTopology, MonitorTopologySelector, NodeKind, NodeState, PreviewFrame,
-    Symbol, TagTone, TextArg, TextRef, TreeNode,
+    ChoiceOption, HeadingLevel, Level, Look, Miniature, MonitorRect, MonitorScopeSpec,
+    MonitorTopology, MonitorTopologySelector, NodeKind, NodeState, PreviewFrame, Symbol, TagTone,
+    TextArg, TextRef, TreeNode,
 };
 use crate::toolkit::design_values::DesignValues;
 use crate::toolkit::drawn::DrawnValues;
@@ -40,7 +34,7 @@ use super::super::{
     destination_unavailable, initial_card, layout_entry, layout_message, layout_options,
     monitor_resolution,
 };
-use super::{cards, notices};
+use super::{cards, notices, previews::miniature_of};
 
 mod area_cards;
 mod board;

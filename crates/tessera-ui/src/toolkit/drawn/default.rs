@@ -252,6 +252,13 @@ impl DrawnValues {
             gap: Some(12),
             min_height: Some(52),
         },
+        // `.welcome-body .list .row { padding-block: 6px }`, and a key cap between them.
+        read_row: LookBox {
+            padding_inline: 14,
+            padding_block: 6,
+            gap: Some(12),
+            min_height: Some(34),
+        },
         segmented_gap: None,
         // `.about { padding: 18px }`
         identity: LookBox {

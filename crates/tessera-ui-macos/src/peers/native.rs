@@ -378,6 +378,7 @@ impl Native {
                     let paragraph = NSMutableParagraphStyle::new();
                     paragraph.setMinimumLineHeight(line);
                     paragraph.setMaximumLineHeight(line);
+                    paragraph.setAlignment(button.alignment());
                     let style: Retained<AnyObject> = paragraph.into();
                     let attributes = NSDictionary::from_retained_objects(
                         &[&*NSString::from_str("NSParagraphStyle")],

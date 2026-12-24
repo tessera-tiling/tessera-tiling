@@ -238,8 +238,8 @@ pub(super) fn set_apart(rows: Vec<TreeNode>) -> Vec<TreeNode> {
     rows.into_iter()
         .enumerate()
         .map(|(index, mut row)| {
-            // A boxed row keeps its card (see [`row_look`]).
-            if row.look != Look::Boxed {
+            // A boxed row keeps its card (see [`row_look`]), a row to read its own padding.
+            if !matches!(row.look, Look::Boxed | Look::ReadRow) {
                 row.look = Look::FormRow;
             }
             row.layout.divider = index > 0;

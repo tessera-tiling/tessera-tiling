@@ -94,9 +94,9 @@ impl PrefsController {
             };
             if let Some(screen) = NSScreen::mainScreen(mtm) {
                 let mut size = screen.visibleFrame().size;
-                size.width = size.width.min(640.);
-                size.height = (size.height - 48.).min(600.);
-                window.setContentSize(size);
+                size.width = size.width.min(f64::from(welcome::WIDTH));
+                size.height -= 48.;
+                crate::preferences::widgets::fit_over_footer(&window, &tree.root().layout, size);
             }
             window.setTitle(&objc2_foundation::NSString::from_str(
                 &model.localizer().text(tessera_i18n::ids::UI_WELCOME_TITLE),
@@ -113,7 +113,7 @@ impl PrefsController {
             );
         }
         if let Some(shown) = slot.as_ref() {
-            let Some(footer) = tree.get(&welcome::id().child("footer")) else {
+            let Some(footer) = tree.get(&welcome::footer()) else {
                 return false;
             };
             assign_return(footer, |id, key| {
@@ -152,7 +152,7 @@ fn welcome_window_return_tracks_refresh_and_reopen() {
             start_at_login: Some(false),
         });
         let root = welcome::tree(&model).unwrap();
-        let footer = root.children.last().unwrap();
+        let footer = root.children.last().unwrap().children.last().unwrap();
         assign_return(footer, |id, key| {
             keys.insert(id.clone(), key);
         });

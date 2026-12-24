@@ -14,7 +14,7 @@ impl PreferencesWindow {
         };
         let padding = inset.map_or(0, |name| Win32Translation.spacing(name));
         let width = self.width.saturating_sub(2 * padding);
-        let room = (width <= 460, width);
+        let room = (self.width <= welcome::COMPACT_WIDTH, width);
         let content = render_with_focus(&body, &localizer, context, room, None, None);
         let target = self.page_item.clone();
         let action = welcome::initial_focus(&footer);

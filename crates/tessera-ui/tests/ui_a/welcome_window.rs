@@ -67,25 +67,31 @@ fn welcome_window_has_five_named_commands_in_every_language() {
         for row in rows {
             assert!(row.accessible_name.is_some());
         }
-        let footer = tree.children.last().unwrap();
+        let footer = &tree.children.last().unwrap().children[1];
         assert_eq!(footer.children.len(), 2);
         assert!(footer.children[1].enabled);
         model.welcome.as_mut().unwrap().can_arrange = false;
         let tree = welcome::tree(&model).unwrap();
-        assert!(!tree.children.last().unwrap().children[1].enabled);
+        assert!(!tree.children.last().unwrap().children[1].children[1].enabled);
     }
 }
 
 #[test]
 fn welcome_window_keeps_its_answers_outside_the_content_and_one_margin_around_both() {
-    use tessera_ui::toolkit::names::Spacing;
+    use tessera_ui::toolkit::{layout::Align, names::Spacing};
     let (content, answers, margin) =
         welcome::split(welcome::tree(&pending("en")).unwrap()).unwrap();
     assert_eq!((margin, content.layout.pad), (Some(Spacing::Page), None));
     assert_eq!(answers.layout.gap, Some(Spacing::Related));
     assert_eq!(answers.layout.gap, content.layout.gap);
     assert_eq!(answers.children.len(), 2);
-    assert_eq!(answers.children[1].id, welcome::main_button());
+    let [login, footer] = answers.children.as_slice() else {
+        panic!("the login choice stands over the two buttons");
+    };
+    assert_eq!(login.id, welcome::login());
+    assert_eq!(footer.children[1].id, welcome::main_button());
+    assert!(footer.children[1].prominent && !footer.children[0].prominent);
+    assert_eq!(footer.layout.buttons, Some(Align::End));
     assert!(content.children.iter().all(|node| node.id != answers.id));
 }
 
@@ -121,7 +127,7 @@ fn welcome_window_events_and_unavailable_login() {
     let login = tree
         .children
         .iter()
-        .find(|n| n.id == welcome::id().child("login"))
+        .find(|n| n.id == welcome::login())
         .unwrap();
     assert!(!login.enabled && login.disabled_reason.is_some());
     assert!(welcome::event(state, &login.id, Edit::Toggle(true)).is_none());
@@ -213,14 +219,14 @@ fn welcome_window_consent_cancel_retry_and_next_login() {
         assert!(install.ask(&model).is_some());
         assert!(install.answer(&model, true));
         let busy = install.tree(&model).unwrap();
-        assert!(!busy.children.last().unwrap().children[1].enabled);
+        assert!(!busy.children.last().unwrap().children[1].children[1].enabled);
         let start = Instant::now();
         while !install.poll() {
             assert!(start.elapsed() < Duration::from_secs(5));
             std::thread::yield_now();
         }
         let tree = install.tree(&model).unwrap();
-        let main = &tree.children.last().unwrap().children[1];
+        let main = &tree.children.last().unwrap().children[1].children[1];
         assert_eq!(main.enabled, !retry);
         let l = Localizer::with_locale("en");
         if retry {
@@ -325,7 +331,7 @@ fn welcome_window_keys_follow_platform_rebinding_and_removal() {
             assert_eq!(rows[0].id, row_id(cmd::FOCUS_CW));
             let spoken = rows[0].accessible_name.as_ref().unwrap().resolve(&l);
             assert!(!spoken.contains("F1") && !spoken.is_empty());
-            let waiting = &unbound.children.last().unwrap().children[1];
+            let waiting = &unbound.children.last().unwrap().children[1].children[1];
             assert!(!waiting.enabled && waiting.disabled_reason.is_some());
         }
     }
@@ -345,5 +351,97 @@ fn welcome_uses_a_count_free_heading_for_fewer_shortcuts() {
     assert_eq!(
         group.text.as_ref().unwrap().resolve(&l),
         l.text(tessera_i18n::ids::UI_SECTION_SHORTCUTS)
+    );
+}
+
+/// The node `id` under `page`.
+fn part<'a>(page: &'a TreeNode, id: &tessera_ui::toolkit::id::NodeId) -> Option<&'a TreeNode> {
+    (page.id == *id)
+        .then_some(page)
+        .or_else(|| page.children.iter().find_map(|child| part(child, id)))
+}
+
+#[test]
+fn welcome_window_heads_with_the_icon_the_title_and_the_sentence() {
+    use tessera_ui::toolkit::component::{HeadingLevel, Symbol};
+    let page = welcome::tree(&pending("en")).unwrap();
+    let l = Localizer::with_locale("en");
+    let head = &page.children[0];
+    assert_eq!(head.children[0].symbol, Some(Symbol::OwnApplication));
+    let texts = &head.children[1].children;
+    assert_eq!(texts[0].heading, Some(HeadingLevel::One));
+    let said: Vec<_> = texts
+        .iter()
+        .map(|node| node.text.as_ref().unwrap().resolve(&l))
+        .collect();
+    assert_eq!(
+        said,
+        [
+            "Welcome to Tessera",
+            "Tessera arranges your open windows so that none covers another."
+        ]
+    );
+}
+
+#[test]
+fn welcome_window_names_the_same_applications_before_and_after() {
+    let mut model = pending("en");
+    let l = Localizer::with_locale("en");
+    for layout in tessera_core::layout::LayoutId::ALL.iter().copied() {
+        model.selected_layout = layout;
+        let page = welcome::tree(&model).unwrap();
+        let picture = part(&page, &welcome::id().child("picture")).unwrap();
+        let [before, _, after] = picture.children.as_slice() else {
+            panic!("two pictures and the arrow between them");
+        };
+        let names = |figure: &TreeNode| {
+            let drawn = figure.children[0].miniature.clone().unwrap();
+            let mut names: Vec<_> = drawn
+                .tiled
+                .into_iter()
+                .chain(drawn.floating)
+                .map(|piece| piece.letter)
+                .collect();
+            names.sort();
+            (names, drawn.hidden)
+        };
+        assert_eq!(
+            names(before).0,
+            ["Editor", "Firefox", "Terminal"],
+            "{layout:?}"
+        );
+        let (shown, hidden) = names(after);
+        assert_eq!(shown.len() + hidden, 3, "{layout:?}");
+        assert!(shown.iter().all(|name| !name.is_empty()), "{layout:?}");
+        let caption = |figure: &TreeNode| figure.children[1].text.as_ref().unwrap().resolve(&l);
+        assert_eq!(caption(before), "Before");
+        assert_eq!(
+            caption(after),
+            format!(
+                "After: {}",
+                l.text(tessera_ui::preferences::layout_message(layout).as_str())
+            )
+        );
+        for figure in [before, after] {
+            assert_eq!(figure.children[0].preview.as_ref().unwrap().cap_width, None);
+        }
+    }
+}
+
+#[test]
+fn welcome_window_says_what_is_missing_on_a_notice_card() {
+    use tessera_ui::toolkit::component::{Level, Symbol};
+    let mut model = pending("en");
+    model.welcome.as_mut().unwrap().needs_permission = true;
+    let page = welcome::tree(&model).unwrap();
+    let card = part(&page, &welcome::id().child("missing")).unwrap();
+    assert_eq!(
+        (card.look, card.symbol),
+        (Look::StatusBanner, Some(Symbol::Level(Level::Warning)))
+    );
+    let l = Localizer::with_locale("en");
+    assert_eq!(
+        card.accessible_name.as_ref().unwrap().resolve(&l),
+        "The Accessibility permission is missing\nWithout it, Tessera cannot move windows."
     );
 }

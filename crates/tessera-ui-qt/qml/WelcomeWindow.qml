@@ -22,6 +22,11 @@ ApplicationWindow {
     readonly property real inset: Ui.space(dataModel.margin)
     readonly property real gap: Ui.space(dataModel.gap)
 
+    // Whether the window draws the live dark theme.
+    readonly property bool dark: Kirigami.Theme.backgroundColor.hslLightness < 0.5
+    readonly property var head: dataModel.head || ({})
+    readonly property var rowBox: dataModel.row || ({})
+
     component Line: Label {
         textFormat: Text.PlainText
         Accessible.name: text
@@ -29,8 +34,36 @@ ApplicationWindow {
         wrapMode: Text.Wrap
     }
 
+    // A picture over its words. Two of them share the width in equal parts.
+    component Figure: ColumnLayout {
+        id: figureItem
+        property var figure: null
+        property bool dark: false
+        Layout.fillWidth: true
+        Layout.preferredWidth: 1
+        spacing: Translation.values.spacingTight
+        PaintedPicture {
+            readonly property var drawing: figureItem.figure?.picture ?? null
+            Layout.fillWidth: true
+            Layout.preferredHeight: drawing ? width * drawing.height / drawing.width : 0
+            zoom: drawing ? width / drawing.width : 1
+            ops: drawing ? (figureItem.dark ? drawing.dark : drawing.light) : []
+            Accessible.ignored: true
+        }
+        Label {
+            objectName: figureItem.objectName + "-caption"
+            Layout.fillWidth: true
+            horizontalAlignment: Text.AlignHCenter
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+            text: figureItem.figure?.caption ?? ""
+            font: Kirigami.Theme.smallFont
+            color: Ui.mutedText
+        }
+    }
+
     title: dataModel.title || ""
-    width: Math.min(640, screen.width - inset * 2)
+    width: Math.min(dataModel.width || 0, screen.width - inset * 2)
     height: Math.min(screen.height - inset * 4, scroll.contentHeight + footer.height)
     function present() { show(); requestActivate(); focusAction() }
     function dismiss() { hide() }
@@ -55,23 +88,34 @@ ApplicationWindow {
             y: welcome.inset
             width: scroll.availableWidth - 2 * welcome.inset
             spacing: welcome.gap
-            Kirigami.Heading { text: welcome.title; Layout.fillWidth: true; wrapMode: Text.Wrap }
-            Label { objectName: "welcome-intro"; text: welcome.dataModel.intro || ""; Layout.fillWidth: true; wrapMode: Text.Wrap }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: Translation.values.spacingRow
+                Kirigami.Icon {
+                    objectName: "welcome-mark"
+                    source: Ui.symbol(welcome.head.symbol ?? "")
+                    implicitWidth: Ui.measure(welcome.head.size)
+                    implicitHeight: implicitWidth
+                    Accessible.ignored: true
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 0
+                    Kirigami.Heading { objectName: "welcome-title"; text: welcome.head.title ?? ""; Layout.fillWidth: true; wrapMode: Text.Wrap; font.pixelSize: Translation.values.textTitle; font.weight: Font.Bold }
+                    Label { objectName: "welcome-intro"; text: welcome.head.intro ?? ""; Layout.fillWidth: true; wrapMode: Text.Wrap; color: Ui.mutedText }
+                }
+            }
             RowLayout {
                 Layout.fillWidth: true
                 spacing: welcome.gap
-                Repeater {
-                    model: welcome.dataModel.pictures || []
-                    Image {
-                        required property string modelData
-                        Layout.fillWidth: true
-                        Layout.preferredWidth: 1
-                        Layout.preferredHeight: Kirigami.Units.gridUnit * 6
-                        source: "data:image/svg+xml;charset=utf-8," + encodeURIComponent(modelData)
-                        fillMode: Image.PreserveAspectFit
-                        Accessible.ignored: true
-                    }
+                Figure { figure: welcome.dataModel.pictures?.[0] ?? null; dark: welcome.dark; objectName: "welcome-before" }
+                Label {
+                    text: welcome.dataModel.arrow || ""
+                    font.pixelSize: Translation.values.textTitle
+                    color: Ui.mutedText
+                    Accessible.ignored: true
                 }
+                Figure { figure: welcome.dataModel.pictures?.[1] ?? null; dark: welcome.dark; objectName: "welcome-after" }
             }
             GroupHeading {
                 objectName: "welcome-shortcuts-heading"
@@ -95,7 +139,7 @@ ApplicationWindow {
                         readonly property bool last: index === shortcuts.count - 1
                         objectName: "welcome-shortcut-" + index
                         Layout.fillWidth: true
-                        implicitHeight: shortcutLine.implicitHeight + 2 * Translation.values.spacingRowPadV
+                        implicitHeight: Math.max(welcome.rowBox.least ?? 0, shortcutLine.implicitHeight + 2 * (welcome.rowBox.block ?? 0))
                         Accessible.role: Accessible.StaticText
                         Accessible.name: modelData.spoken || ""
                         CardSegment {
@@ -107,8 +151,8 @@ ApplicationWindow {
                             anchors.left: parent.left
                             anchors.right: parent.right
                             anchors.verticalCenter: parent.verticalCenter
-                            anchors.leftMargin: Translation.values.spacingRowPadH
-                            anchors.rightMargin: Translation.values.spacingRowPadH
+                            anchors.leftMargin: welcome.rowBox.inline ?? 0
+                            anchors.rightMargin: welcome.rowBox.inline ?? 0
                             spacing: welcome.gap
                             Line { text: shortcut.modelData.label || ""; Accessible.ignored: true }
                             KeycapRow { keys: shortcut.modelData.keys; cap: welcome.dataModel.cap; namePrefix: shortcut.objectName + "-key-" }
@@ -126,11 +170,37 @@ ApplicationWindow {
                 Label { textFormat: Text.PlainText; text: welcome.dataModel.all?.label ?? ""; height: allKeys.implicitHeight; verticalAlignment: Text.AlignVCenter; color: Qt.alpha(Ui.textColor, Translation.opacityDescription); Accessible.ignored: true }
                 KeycapRow { id: allKeys; keys: welcome.dataModel.all?.keys ?? []; cap: welcome.dataModel.cap ?? null; namePrefix: "welcome-all-key-" }
             }
-            Repeater {
-                model: welcome.dataModel.notes || []
-                Line { required property string modelData; text: modelData }
+            Item {
+                id: notice
+                readonly property var lines: welcome.dataModel.notice ?? null
+                readonly property bool boxed: !!lines?.boxed
+                readonly property real inline: boxed ? welcome.dataModel.card?.paddingInline ?? 0 : 0
+                readonly property real block: boxed ? welcome.dataModel.card?.paddingBlock ?? 0 : 0
+                visible: lines !== null
+                Layout.fillWidth: true
+                implicitHeight: band.implicitHeight + 2 * block
+                CardSegment { visible: notice.boxed; card: welcome.dataModel.card || null; position: "only" }
+                StatusBand {
+                    id: band
+                    objectName: "welcome-notice"
+                    x: notice.inline
+                    y: notice.block
+                    width: parent.width - 2 * notice.inline
+                    text: notice.lines?.title ?? ""
+                    detail: notice.lines?.detail ?? ""
+                    symbol: notice.lines?.symbol ?? ""
+                }
             }
+        }
+    }
+    footer: Control {
+        leftPadding: welcome.inset
+        rightPadding: welcome.inset
+        bottomPadding: welcome.inset
+        contentItem: ColumnLayout {
+            spacing: welcome.gap
             CheckBox {
+                objectName: "welcome-login"
                 text: welcome.dataModel.login || ""
                 checked: !!welcome.dataModel.checked
                 enabled: !!welcome.dataModel.available
@@ -140,18 +210,13 @@ ApplicationWindow {
                 onClicked: welcome.loginEdit = checked ? "on" : "off"
             }
             Label { visible: text !== ""; text: welcome.dataModel.reason || ""; Layout.fillWidth: true; wrapMode: Text.Wrap }
-        }
-    }
-    footer: Control {
-        leftPadding: welcome.inset
-        rightPadding: welcome.inset
-        bottomPadding: welcome.inset
-        contentItem: GridLayout {
-            columns: welcome.width <= 460 ? 1 : 2
-            columnSpacing: Ui.space(welcome.dataModel.buttonGap)
-            rowSpacing: columnSpacing
-            Button { objectName: "welcome-later"; Layout.fillWidth: true; id: later; Accessible.name: text; text: welcome.dataModel.later || ""; onClicked: welcome.answer = "later" }
-            Button { objectName: "welcome-main"; Layout.fillWidth: true; id: main; Accessible.name: text; Accessible.description: welcome.dataModel.waiting || ""; text: welcome.dataModel.main || ""; highlighted: true; enabled: !!welcome.dataModel.enabled; onClicked: welcome.answer = "main" }
+            Flow {
+                Layout.alignment: Qt.AlignRight
+                Layout.maximumWidth: parent.width
+                spacing: Ui.space(welcome.dataModel.buttonGap)
+                Button { objectName: "welcome-later"; id: later; Accessible.name: text; text: welcome.dataModel.later || ""; onClicked: welcome.answer = "later" }
+                Button { objectName: "welcome-main"; id: main; Accessible.name: text; Accessible.description: welcome.dataModel.waiting || ""; text: welcome.dataModel.main || ""; highlighted: true; enabled: !!welcome.dataModel.enabled; onClicked: welcome.answer = "main" }
+            }
         }
     }
     Dialog {

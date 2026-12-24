@@ -7,7 +7,10 @@ import QtQuick
 
 Canvas {
     property var ops: []
+    // How many pixels one pixel of the picture takes.
+    property real zoom: 1
     onOpsChanged: requestPaint()
+    onZoomChanged: requestPaint()
 
     // A rounded rectangle of the radius the core declares, the window of the picture.
     function frame(ctx, x, y, w, h, r) {
@@ -22,6 +25,7 @@ Canvas {
     onPaint: {
         const ctx = getContext("2d");
         ctx.reset();
+        ctx.scale(zoom, zoom);
         ctx.lineJoin = "round";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";

@@ -111,6 +111,9 @@ pub fn initial_focus(surface: &NodeId) -> Option<NodeId> {
 
 /// The footer held at the bottom of a secondary surface, if it has one.
 pub fn anchored_footer(surface: &NodeId) -> Option<NodeId> {
+    if surface == &super::welcome::id() {
+        return Some(super::welcome::answers());
+    }
     (surface == &super::rule_editor::dialog_id(&window_id())).then(|| surface.child(FOOTER_KEY))
 }
 

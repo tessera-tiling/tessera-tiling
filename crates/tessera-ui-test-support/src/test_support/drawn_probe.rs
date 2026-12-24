@@ -308,6 +308,12 @@ pub const DRAWN_PROBE: DrawnValues = DrawnValues {
         gap: Some(842),
         min_height: Some(843),
     },
+    read_row: LookBox {
+        padding_inline: 849,
+        padding_block: 850,
+        gap: Some(851),
+        min_height: Some(852),
+    },
     segmented_gap: Some(848),
     identity: LookBox {
         padding_inline: 844,

@@ -1513,7 +1513,7 @@ fn welcome_window_returns_the_core_button_and_checkbox_events() {
         needs_permission: false,
     };
     assert_eq!(
-        welcome::event(state, &welcome::id().child("login"), Edit::Toggle(false)),
+        welcome::event(state, &welcome::login(), Edit::Toggle(false)),
         Some(welcome::Action::Change(
             PreferencesChange::SetWelcomeStartAtLogin(false)
         ))

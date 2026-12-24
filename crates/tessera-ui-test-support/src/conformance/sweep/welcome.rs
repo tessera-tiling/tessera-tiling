@@ -72,8 +72,11 @@ pub fn welcome_window_tree() -> Tree {
 fn assert_welcome(root: &TreeNode, model: &PreferencesModel) {
     use tessera_ui::preferences::{PreferencesChange as C, WelcomePress as P, welcome};
     let state = model.welcome.unwrap();
-    let footer = root.children.last().unwrap();
-    let later = footer.id.child("later");
+    let answers = root.children.last().unwrap();
+    let [login, footer] = answers.children.as_slice() else {
+        panic!("the login choice stands over the two buttons");
+    };
+    let later = welcome::later_button();
     let main = welcome::main_button();
     assert_eq!(footer.children.len(), 2);
     assert_eq!(footer.children[0].id, later);
@@ -83,7 +86,7 @@ fn assert_welcome(root: &TreeNode, model: &PreferencesModel) {
     } else {
         &later
     };
-    assert_eq!(welcome::initial_focus(footer), expected);
+    assert_eq!(welcome::initial_focus(answers), expected);
     assert_eq!(
         welcome::event(state, &later, Edit::Press),
         Some(welcome::Action::Change(C::PressWelcome(P::NotNow)))
@@ -96,8 +99,7 @@ fn assert_welcome(root: &TreeNode, model: &PreferencesModel) {
         None
     };
     assert_eq!(welcome::event(state, &main, Edit::Press), action);
-    let login = &root.children[root.children.len() - 2];
-    assert_eq!(login.id, root.id.child("login"));
+    assert_eq!(login.id, welcome::login());
     assert_eq!(
         welcome::event(state, &login.id, Edit::Toggle(false)),
         state

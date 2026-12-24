@@ -25,11 +25,16 @@ fn welcome_window_uses_one_scroll_body_and_a_fixed_footer() {
         needs_permission: false,
     });
     let (body, footer, ..) = parts(welcome::tree(&model).unwrap());
-    assert!(
-        body.nodes()
-            .any(|n| n.kind == tessera_ui::toolkit::component::NodeKind::Switch)
-    );
-    assert!(footer.nodes().any(|n| n.id == welcome::main_button()));
+    assert!(body.nodes().any(|n| n.id == welcome::id().child("picture")));
+    // A low window still shows the login choice and both buttons.
+    for id in [
+        welcome::login(),
+        welcome::later_button(),
+        welcome::main_button(),
+    ] {
+        assert!(footer.nodes().any(|n| n.id == id), "{id}");
+        assert!(body.nodes().all(|n| n.id != id), "{id}");
+    }
 }
 
 /// The content, the answers, the margin around both and the space between them.
@@ -85,8 +90,8 @@ impl Host {
         if slot.is_none() {
             let window = gtk4::ApplicationWindow::builder()
                 .application(&self.app)
-                .default_width(640)
-                .default_height(540)
+                .default_width(welcome::WIDTH as i32)
+                .default_height(welcome::HEIGHT as i32)
                 .build();
             let close = services.on_change().clone();
             window.connect_close_request(move |win| {
@@ -166,7 +171,6 @@ impl Host {
             widget.set_margin_end(margin);
         }
         content.set_margin_top(margin);
-        answers.set_halign(gtk4::Align::End);
         answers.set_margin_top(gap);
         answers.set_margin_bottom(margin);
         // Unparenting a button cancels GTK's pending keyboard activation.

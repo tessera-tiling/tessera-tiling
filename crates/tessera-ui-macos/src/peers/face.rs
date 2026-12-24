@@ -6,7 +6,9 @@ use std::rc::Rc;
 
 use objc2::rc::Retained;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
-use objc2_app_kit::{NSAppearanceCustomization, NSButton, NSPopUpButton, NSView};
+use objc2_app_kit::{
+    NSAppearanceCustomization, NSButton, NSColor, NSPopUpButton, NSTextAlignment, NSView,
+};
 use objc2_core_foundation::CGSize;
 use objc2_foundation::{NSEdgeInsets, NSString};
 use tessera_ui::toolkit::drawn::{ControlFace, DrawnValues, SchemeValues};
@@ -32,6 +34,15 @@ define_class!(
             let _: () = unsafe { msg_send![super(self), viewDidChangeEffectiveAppearance] };
             paint_face(self, self.ivars());
         }
+
+        // Without a bezel the system leaves no room beside the title.
+        #[unsafe(method(intrinsicContentSize))]
+        fn intrinsic_content_size(&self) -> CGSize {
+            // SAFETY: `intrinsicContentSize` is NSView's own method and takes no arguments.
+            let own: CGSize = unsafe { msg_send![super(self), intrinsicContentSize] };
+            let room = 2.0 * f64::from(self.ivars().drawn.button_padding_inline);
+            CGSize::new(own.width + room, own.height)
+        }
     }
 );
 
@@ -41,8 +52,12 @@ impl FaceButton {
         // SAFETY: `this` is a freshly allocated `NSButton` subclass.
         let this: Retained<Self> = unsafe { msg_send![super(this), init] };
         this.setTitle(&NSString::new());
-        // The system bezel shows only under the pointer: the face is what rests.
-        this.setShowsBorderOnlyWhileMouseInside(true);
+        // The system bezel would cover the face, and a bezel that shows only under the pointer
+        // draws the title as if the button were off.
+        this.setBordered(false);
+        this.setAlignment(NSTextAlignment::Center);
+        // The system still dims this ink when the button is off.
+        this.setContentTintColor(Some(&NSColor::labelColor()));
         this.setWantsLayer(true);
         paint_face(&this, this.ivars());
         this
@@ -65,7 +80,7 @@ fn paint_face(view: &NSView, ivars: &FaceIvars) {
         .performAsCurrentDrawingAppearance(&block2::RcBlock::new(|| {
             layer.setBackgroundColor(Some(&spec_color(face.fill).CGColor()));
             layer.setBorderColor(Some(&spec_color(face.border).CGColor()));
-            layer.setShadowColor(Some(&objc2_app_kit::NSColor::shadowColor().CGColor()));
+            layer.setShadowColor(Some(&NSColor::shadowColor().CGColor()));
         }));
     layer.setCornerRadius(f64::from(radius));
     layer.setBorderWidth(face.border_width);
