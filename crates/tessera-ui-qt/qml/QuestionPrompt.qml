@@ -140,7 +140,7 @@ Kirigami.PromptDialog {
             required property var modelData
             readonly property string nodeId: modelData.id
             objectName: prompt.actionPrefix + "-" + modelData.name
-            text: Ui.text(modelData)
+            text: Ui.text(modelData).replace(/&/g, "&&")
             icon.name: Ui.symbol(modelData.symbol)
             onTriggered: prompt.answered(modelData.name)
         }

@@ -27,7 +27,7 @@ RowLayout {
         wrapMode: Text.Wrap
     }
 
-    QQC2.Button {
+    LiteralButton {
         objectName: "style-relaunch"
         text: Ui.tr("ui-button-relaunch-now")
         onClicked: restart.rows.relaunch()

@@ -36,7 +36,9 @@ Item {
     readonly property string anchor: node ? (node.key ?? "") : ""
     readonly property string owner: spec.owner ?? ""
     // An item that draws its node with everything in it. The core takes its height, so what follows stands below it.
-    readonly property bool whole: ["note", "status", "line", "box", "integration"].includes(kind) || (node?.kind === "Info" && (kind === "text" || kind === "heading"))
+    readonly property bool trailingSwitch: formed && formControls.length === 1 && formControls[0].kind === "Switch"
+    readonly property bool whole: chosen === modifierPart || (chosen === formPart && (spec.listed === true || trailingSwitch))
+        || (kind === "actions" && spec.listed === true) || ["note", "status", "line", "box", "integration"].includes(kind) || (node?.kind === "Info" && (kind === "text" || kind === "heading"))
     readonly property string nodeId: (kind === "row" || whole) && node ? node.id : ""
     // The title of a group whose other parts are items of their own.
     readonly property string titleOf: kind === "text" && !whole && node ? node.id : ""
@@ -87,9 +89,16 @@ Item {
         id: levelsPart
         ColumnLayout {
             readonly property bool flow: false
-            QQC2.Button {
+            LiteralButton {
+                id: subject
                 flat: true
                 text: Ui.text(cell.heading)
+                readonly property bool flush: cell.heading?.flushButton === true
+                Binding on leftPadding { when: subject.flush; value: 0 }
+                Binding on rightPadding { when: subject.flush; value: 0 }
+                Binding on topPadding { when: subject.flush; value: 0 }
+                Binding on bottomPadding { when: subject.flush; value: 0 }
+                Binding on implicitWidth { when: subject.flush; value: subject.contentItem?.implicitWidth ?? 0 }
                 onClicked: cell.controller.press(cell.heading.id)
             }
             QQC2.Label {
@@ -303,7 +312,7 @@ Item {
             wrapMode: Text.Wrap
             text: Ui.text(cell.node)
             font: Kirigami.Theme.smallFont
-            color: Kirigami.Theme.disabledTextColor
+            color: Ui.mutedText
             Accessible.name: text
         }
     }
@@ -355,7 +364,7 @@ Item {
                 Repeater {
                     model: cell.spec.buttons ?? []
 
-                    QQC2.Button {
+                    LiteralButton {
                         required property var modelData
                         readonly property string nodeId: modelData.id
                         objectName: "settings-action-" + (modelData.key ?? cell.anchor + "-" + modelData.name)
@@ -476,105 +485,8 @@ Item {
     Component {
         id: modifierPart
 
-        Item {
-            id: row
-            objectName: "settings-row-" + cell.anchor
-            implicitHeight: line.implicitHeight + 2 * padBlock
-            height: Math.max(implicitHeight, cell.height)
-            readonly property real padInline: cell.drawn && cell.drawn.card ? cell.drawn.card.paddingInline : 0
-            readonly property real padBlock: cell.drawn && cell.drawn.card ? cell.drawn.card.paddingBlock : 0
-
-            CardSegment {
-                parent: row
-                position: cell.slot
-                card: cell.drawn ? cell.drawn.card : null
-                visible: cell.ownCard
-            }
-
-            RowLayout {
-                readonly property string nodeId: cell.keys?.id ?? ""
-                id: line
-                x: row.padInline
-                y: row.padBlock
-                width: row.width - 2 * row.padInline
-                spacing: Translation.values.spacingTight
-
-                QQC2.Label {
-                    textFormat: Text.PlainText
-                    readonly property string nodeId: Ui.part(cell.keys, "label")?.id ?? ""
-                    text: Ui.text(cell.keys ? cell.keys.children.find(child => child.kind === "Info") : null)
-                    Accessible.name: text
-                }
-
-                Repeater {
-                    model: cell.keys ? cell.keys.children.filter(child => child.keycap).map(key => Ui.text(key)) : []
-
-                    RowLayout {
-                        required property int index
-                        required property string modelData
-                        readonly property var cap: cell.drawn.keycap
-                        spacing: cap.gap
-
-                        QQC2.Label {
-                            textFormat: Text.PlainText
-                            readonly property string nodeId: Ui.parts(cell.keys, "join")[index - 1]?.id ?? ""
-                            visible: index > 0
-                            text: "+"
-                            color: Qt.alpha(Ui.textColor, Translation.opacityDescription)
-                        }
-
-                        // The key cap the shortcut recorder draws (`kbd`).
-                        QQC2.Label {
-                            textFormat: Text.PlainText
-                            readonly property string nodeId: Ui.parts(cell.keys, "key")[index]?.id ?? ""
-                            objectName: "mouse-drag-keycap-" + index
-                            text: modelData
-                            font.pointSize: Translation.fontPointSizeBody * cap.textPercent / 100
-                            font.weight: Font.Medium
-                            color: Ui.textColor
-                            leftPadding: cap.paddingInline
-                            rightPadding: cap.paddingInline
-                            topPadding: cap.paddingBlock
-                            bottomPadding: cap.paddingBlock
-                            background: Rectangle {
-                                objectName: "mouse-drag-keycap-face-" + index
-                                radius: cap.radius
-                                color: Ui.surfaceBackground
-                                border.width: cap.borderWidth
-                                border.color: Ui.borderColor
-                                Rectangle {
-                                    objectName: "mouse-drag-keycap-bottom-" + index
-                                    anchors.left: parent.left
-                                    anchors.right: parent.right
-                                    anchors.bottom: parent.bottom
-                                    anchors.margins: cap.borderWidth
-                                    height: cap.bottomBorderWidth - cap.borderWidth
-                                    color: Ui.borderColor
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Item {
-                    Layout.fillWidth: true
-                }
-
-                QQC2.ToolButton {
-                    readonly property string nodeId: cell.keyLink?.id ?? ""
-                    objectName: row.objectName + "-link"
-                    text: Ui.text(cell.keyLink)
-                    flat: true
-                    Accessible.name: text
-                    onClicked: cell.controller.press(cell.keyLink.id)
-                }
-
-                Kirigami.Icon {
-                    source: "go-next"
-                    implicitWidth: Kirigami.Units.iconSizes.small
-                    implicitHeight: implicitWidth
-                }
-            }
+        ModifierRow {
+            cell: slotLoader.parent
         }
     }
 
@@ -601,7 +513,7 @@ Item {
 
             GridLayout {
                 id: line
-                readonly property bool across: cell.node.axis === "horizontal" && !(Ui.compact && cell.node.stack)
+                readonly property bool across: cell.node.axis === "horizontal" && (cell.trailingSwitch || !(Ui.compact && cell.node.stack))
                 columns: across ? cell.formLead.length + 1 + cell.formControls.length : 1
                 x: row.padInline
                 y: row.padBlock
@@ -748,7 +660,7 @@ Item {
         Item {
             implicitHeight: plain.implicitHeight
 
-            QQC2.Button {
+            LiteralButton {
                 id: plain
                 readonly property string nodeId: cell.node?.id ?? ""
                 objectName: "settings-button-" + cell.anchor
@@ -763,7 +675,7 @@ Item {
     Component {
         id: formButton
 
-        QQC2.Button {
+        LiteralButton {
             readonly property var entry: parent ? parent.entry : null
             readonly property string nodeId: entry?.id ?? ""
             objectName: "settings-row-" + cell.anchor + "-" + (entry ? entry.name : "")
@@ -1022,7 +934,7 @@ Item {
                         Repeater {
                             model: cell.formats.length
 
-                            QQC2.Button {
+                            LiteralButton {
                                 required property int index
                                 readonly property var chip: cell.formats[index] ?? null
                                 objectName: row.objectName + "-format-" + (chip ? chip.key : "")
@@ -1060,7 +972,7 @@ Item {
                         }
                     }
 
-                    QQC2.Button {
+                    LiteralButton {
                         id: copyButton
                         objectName: row.objectName + "-copy"
                         visible: cell.copy !== null
@@ -1157,7 +1069,7 @@ Item {
                             cell.controller.press(buttonNode.id);
                     }
 
-                    QQC2.Button {
+                    LiteralButton {
                         readonly property string nodeId: footerItem.buttonNode?.id ?? ""
                         id: footerButton
 

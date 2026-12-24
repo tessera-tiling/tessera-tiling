@@ -182,8 +182,15 @@ QQC2.ScrollView {
         // The rows of a list the core draws as one card (`rowList`) each paint their part of it.
         const listed = {};
         const lists = node => {
-            if (node.rowList)
-                node.children.forEach((row, at) => { listed[row.id] = { position: at, count: node.children.length }; });
+            if (node.rowList) {
+                // Actions and notes interrupt the frame between two painted rows.
+                const rows = node.children;
+                rows.forEach((row, at) => {
+                    const before = rows[at - 1]?.kind === "ListRow" ? 1 : 0;
+                    const after = rows[at + 1]?.kind === "ListRow" ? 1 : 0;
+                    listed[row.id] = { position: before, count: before + 1 + after };
+                });
+            }
             node.children.forEach(lists);
         };
         lists(tree);
@@ -544,7 +551,7 @@ QQC2.ScrollView {
                         }
                     }
                 }
-                QQC2.Button {
+                LiteralButton {
                     visible: parent.part?.kind === "Fold"
                     text: Ui.text(parent.part)
                     checked: parent.part?.checked === true

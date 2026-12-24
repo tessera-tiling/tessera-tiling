@@ -205,7 +205,7 @@ crate::support::qt_tests! {
             return;
         }
         tessera_ui::register_sections(&SECTIONS).unwrap();
-        let sections: Vec < Arc < dyn SectionContribution>> = vec![Arc::new(Section)];
+        let sections: Vec<Arc<dyn SectionContribution>> = vec![Arc::new(Section)];
         let open = OpenWindow::builder().sections(sections).open();
         open.show(SECTION);
         for width in ["640", "430"] {
@@ -215,12 +215,12 @@ crate::support::qt_tests! {
             let [left, top, _, high] = rect("settings-row-tool-tool");
             assert!(left >= x + w && top < y + h && top + high > y);
             let [_, y, _, h] = rect("settings-row-first-card");
-            let gap = rect("settings-row-second-card")[1]-y - h;
+            let gap = rect("settings-row-second-card")[1] - y - h;
             assert!((0.0..=1.0).contains(&gap), "card gap {gap}");
             for name in ["settings-line-home-card", "settings-line-work-card"] {
                 assert_eq!(open.text(name, "position"), "only");
             }
-            assert!(contrast(&open)>=4.5);
+            assert!(contrast(&open) >= 4.5);
         }
     }
 

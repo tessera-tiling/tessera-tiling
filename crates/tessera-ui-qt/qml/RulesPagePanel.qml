@@ -149,7 +149,7 @@ QQC2.ScrollView {
             visible: root.newRule !== null
 
             // The filled accent button of the title row (`.btn.primary`): tinted blue, with its plus.
-            QQC2.Button {
+            LiteralButton {
                 id: newButton
                 objectName: "rules-new"
                 readonly property string nodeId: root.newRule ? root.newRule.id : ""
@@ -361,7 +361,7 @@ QQC2.ScrollView {
                         color: Ui.mutedText
                         text: Ui.text(Ui.part(block.empty, "hint"))
                     }
-                    QQC2.Button {
+                    LiteralButton {
                         objectName: "rules-" + block.modelData.name + "-empty-action"
                         Layout.alignment: Qt.AlignHCenter
                         readonly property var actionNode: Ui.part(block.empty, "action")

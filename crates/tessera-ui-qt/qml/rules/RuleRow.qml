@@ -382,7 +382,7 @@ Item {
             Layout.leftMargin: line.compact && line.controlsNode && line.controlsNode.pad ? Ui.space(line.controlsNode.pad) : 0
             spacing: Ui.space(line.controlsNode ? line.controlsNode.gap : "tight")
 
-            QQC2.ToolButton {
+            LiteralToolButton {
                 objectName: line.base + "move-earlier-" + line.index
                 visible: line.earlier !== null
                 Layout.preferredWidth: Translation.values.controlRegular
@@ -400,7 +400,7 @@ Item {
                 QQC2.ToolTip.visible: hovered
                 onClicked: line.controller.press(line.earlier.id)
             }
-            QQC2.ToolButton {
+            LiteralToolButton {
                 objectName: line.base + "move-later-" + line.index
                 visible: line.later !== null
                 Layout.preferredWidth: Translation.values.controlRegular
@@ -445,7 +445,7 @@ Item {
                     restoreMode: Binding.RestoreNone
                 }
             }
-            QQC2.ToolButton {
+            LiteralToolButton {
                 objectName: line.base + "edit-" + line.index
                 readonly property string nodeId: line.editButton ? line.editButton.id : ""
                 // A rule written by hand is not the editor's to rewrite: the tree has no button for it.
@@ -466,7 +466,7 @@ Item {
                     line.editAsked();
                 }
             }
-            QQC2.ToolButton {
+            LiteralToolButton {
                 objectName: line.base + "remove-" + line.index
                 Layout.preferredWidth: Translation.values.controlRegular
                 Layout.preferredHeight: Translation.values.measureControlHeight

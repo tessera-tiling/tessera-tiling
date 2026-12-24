@@ -81,7 +81,7 @@ QQC2.Dialog {
         Repeater {
             model: sheet.buttons
 
-            QQC2.Button {
+            LiteralButton {
                 required property var modelData
 
                 Layout.margins: Translation.values.spacingRelated

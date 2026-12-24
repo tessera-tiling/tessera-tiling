@@ -5,7 +5,6 @@
 // is a property set from the card the core declares (`DrawnValues.hud`); this file holds none of
 // its own.
 import QtQuick
-import QtQuick.Controls as Controls
 import org.kde.kirigami as Kirigami
 
 Kirigami.ShadowedRectangle {
@@ -177,7 +176,7 @@ Kirigami.ShadowedRectangle {
                     id: buttonList
                     // Primary and secondary keep their delegates when only text changes.
                     model: card.labels.length
-                    Controls.Button {
+                    LiteralButton {
                         required property int index
                         objectName: card.namePrefix + "hudButton" + index
                         text: card.labels[index] ?? ""

@@ -14,7 +14,7 @@ use tessera_ui::toolkit::component::{
 };
 use tessera_ui::toolkit::drawn::{DrawnValues, NavBadgeValues};
 use tessera_ui::toolkit::id::NodeId;
-use tessera_ui::toolkit::layout::{Anchor, Compact, SizeRule, child_form, container_form};
+use tessera_ui::toolkit::layout::{Anchor, Compact, Inset, SizeRule, child_form, container_form};
 use tessera_ui::toolkit::names::ControlSize;
 
 mod picture;
@@ -173,6 +173,7 @@ pub fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Val
         "lead": child.lead.map(|lead| word(&lead)),
         // The note a fold shows beside its title.
         "summary": record.summary,
+        "flushButton": node.kind == Kind::Button && flush_button(node.look, container.pad),
         "pad": container.pad_name.map(|pad| word(&pad)),
         // The measure the node names for its extent, and for the least height of a dialog
         // ([`LayoutSpec::size`], [`LayoutSpec::min_height`]): the name, so the QML maps it to
@@ -482,10 +483,21 @@ fn symbol_word(symbol: Symbol) -> String {
     }
 }
 
+fn flush_button(look: Look, pad: Option<Inset>) -> bool {
+    look == Look::Borderless
+        && matches!(
+            pad,
+            Some(Inset::Drawn {
+                inline: 0,
+                block: 0,
+                top: 0
+            })
+        )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tessera_ui::toolkit::layout::Inset;
 
     #[test]
     fn only_explicitly_flush_borderless_buttons_drop_style_padding() {

@@ -250,7 +250,7 @@ QQC2.ScrollView {
                             Accessible.role: Accessible.StaticText
                         }
                     }
-                    QQC2.Button {
+                    LiteralButton {
                         id: swapButton
                         objectName: "shortcuts-swap-" + row.modelData.key
                         readonly property string nodeId: row.swap ? row.swap.id : ""
@@ -471,7 +471,7 @@ QQC2.ScrollView {
                         }
                     }
 
-                    QQC2.Button {
+                    LiteralButton {
                         readonly property string nodeId: row.change?.id ?? ""
                         id: alterButton
                         objectName: "shortcuts-alter-" + row.modelData.key
@@ -492,7 +492,7 @@ QQC2.ScrollView {
                         onClicked: recorder.startCapturing()
                     }
 
-                    QQC2.Button {
+                    LiteralButton {
                         readonly property string nodeId: row.cancel?.id ?? ""
                         id: cancelButton
                         objectName: "shortcuts-cancel-" + row.modelData.key
@@ -526,7 +526,7 @@ QQC2.ScrollView {
     }
 
     // One box of a base combination.
-    component BaseKey: QQC2.CheckBox {
+    component BaseKey: LiteralCheckBox {
         required property var node
         objectName: "shortcuts-combination-key-" + node.key
         text: node.text
@@ -581,7 +581,7 @@ QQC2.ScrollView {
             Repeater {
                 model: ["cheat-sheet", "copy-markdown"]
 
-                delegate: QQC2.Button {
+                delegate: LiteralButton {
                     id: headButton
                     required property string modelData
                     objectName: "shortcuts-" + modelData
