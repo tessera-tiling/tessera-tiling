@@ -245,7 +245,7 @@ impl<Message> canvas::Program<Message> for Mark {
         // Each square reaches under its neighbour: on a scale like 1.25 their soft edges would let
         // the card through as thin lines.
         let side = step + 0.5;
-        for (index, pixel) in pixels.chunks_exact(4).enumerate() {
+        for (index, pixel) in pixels.as_chunks::<4>().0.iter().enumerate() {
             let index = index as u32;
             if pixel[3] > 0 {
                 frame.fill_rectangle(
