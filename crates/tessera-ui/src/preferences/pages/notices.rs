@@ -220,9 +220,9 @@ pub(super) fn layout_suggestion_band(
     band
 }
 
-/// `page` with the failure bands of `notices` at the end of the page head, under the
-/// description: the one way a band enters a
-/// page. The layout suggestion joins it on the Layouts page only. The rest of the page stands a banner gap under the band (`.banner`'s
+/// The configuration fault follows the title. Other bands follow the description.
+/// The layout suggestion joins them on the Layouts page only.
+/// The rest of the page stands a banner gap under the band (`.banner`'s
 /// `margin-bottom`), where it stands a page-head gap under a head with no band. The library
 /// builds the page shown with it and every other page with the plain tree, so the window has
 /// each band once.
@@ -242,7 +242,20 @@ pub fn with_band(page: &Tree, notices: &NoticesState) -> Tree {
             {
                 next.layout.lead = Some(Spacing::Banner);
             }
-            node.children[at].children.extend(bands);
+            let description = super::shell::page_head_line(&node.id);
+            let head = &mut node.children[at];
+            for band in bands {
+                if band.id.key("banner") == Some("configuration")
+                    && let Some(line) = head
+                        .children
+                        .iter()
+                        .position(|child| child.id == description)
+                {
+                    head.children.insert(line, band);
+                } else {
+                    head.children.push(band);
+                }
+            }
             return true;
         }
         node.children.iter_mut().any(|child| place(child, notices))
@@ -298,8 +311,14 @@ fn configuration_band(parent: &NodeId, fault: &crate::preferences::Configuration
             .with_text(TextRef::new(UI_FEEDBACK_RETRY)),
     );
     band_shape(&mut band, true);
+    band.layout.axis = Axis::Vertical;
+    band.layout.align = Align::Start;
+    band.children[1].prominent = true;
     if fault.code.is_some() {
-        band.children[0].children[3].look = Look::Command;
+        let code = &mut band.children[0].children[3];
+        code.kind = NodeKind::Info;
+        code.look = Look::Command;
+        code.layout.wrap = true;
     }
     band
 }

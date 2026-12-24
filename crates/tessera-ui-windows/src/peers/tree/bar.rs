@@ -111,10 +111,11 @@ impl Painter<'_, '_> {
                     if line.heading.is_some() {
                         text = text.font_weight(FontWeight::SEMI_BOLD);
                     }
-                    lines.push(KeyedView::new(
-                        line.id.to_string(),
-                        self.named(line, text.into()),
-                    ));
+                    let mut view: View = text.into();
+                    if line.look == Look::Command {
+                        view = self.card_frame(Border::new().content(view)).into();
+                    }
+                    lines.push(KeyedView::new(line.id.to_string(), self.named(line, view)));
                 }
             }
             let leading: View = if let Some(preview) = node
@@ -131,6 +132,7 @@ impl Painter<'_, '_> {
                     .vertical_alignment(VerticalAlignment::Center)
                     .into()
             };
+            let stacked = node.layout.axis == Axis::Vertical;
             let mut cells = vec![
                 KeyedView::new("icon", leading),
                 KeyedView::new(
@@ -149,7 +151,8 @@ impl Painter<'_, '_> {
                 cells.push(KeyedView::new(
                     "action",
                     Border::new()
-                        .grid_column(2)
+                        .grid_column(if stacked { 1 } else { 2 })
+                        .grid_row(i32::from(stacked))
                         .vertical_alignment(VerticalAlignment::Center)
                         .content(
                             StackPanel::new()
@@ -193,6 +196,8 @@ impl Painter<'_, '_> {
                 .content(
                     Grid::new()
                         .columns([GridLength::Auto, GridLength::Star(1.0), GridLength::Auto])
+                        .rows([GridLength::Auto, GridLength::Auto])
+                        .row_spacing(if stacked { self.gap(node) } else { 0.0 })
                         .column_spacing(f64::from(drawn.banner_icon_gap))
                         .keyed_children(cells),
                 )
