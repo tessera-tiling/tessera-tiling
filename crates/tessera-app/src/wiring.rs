@@ -338,10 +338,9 @@ struct ShortcutState {
     returning_focus: Option<(WindowId, Instant)>,
     pending: bool,
     notice_decided: bool,
-    /// What the last registration reported: `None` when no registration
-    /// succeeded (never ran, unsupported, denied, failed), the collisions of
-    /// the grabs in force otherwise. The Shortcuts section shows them beside
-    /// their actions, and tells the two apart.
+    /// Accepted registrations can still hold grabs after a failed replacement.
+    release_due: bool,
+    /// Last collision report for Preferences, absent on failure or before registration.
     registration: Option<Vec<tessera_backend::BindingCollision>>,
     /// Set when the controller started (it asked for the global shortcuts) and
     /// cleared when it shuts down: a backend re-opened in between starts

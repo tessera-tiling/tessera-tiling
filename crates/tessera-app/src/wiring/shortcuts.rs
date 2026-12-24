@@ -34,6 +34,7 @@ impl App {
         let previous = self.shortcuts.registration.clone();
         self.shortcuts.pending = false;
         let registered = self.request_shortcut_registration();
+        self.shortcuts.release_due |= registered.is_ok();
         self.shortcuts.registration = match &registered {
             Ok(Some(collisions)) => Some(collisions.clone()),
             Ok(None) => previous.or_else(|| Some(Vec::new())),
@@ -74,13 +75,16 @@ impl App {
 
     /// Unregisters shortcut bindings from the backend so keys are released on shutdown.
     pub(super) fn unregister_shortcuts(&mut self) -> Result<(), AppError> {
+        if !self.shortcuts.release_due {
+            return Ok(());
+        }
         let facet = self
             .backend
             .hotkey_unregister()
             .map_err(AppError::backend_operation)?;
         let result = facet.unregister().map_err(AppError::backend_operation)?;
         applied_shortcut_result("unregister", result)?;
-        // The grabs are released: nothing is registered any more.
+        self.shortcuts.release_due = false;
         self.shortcuts.registration = None;
         Ok(())
     }

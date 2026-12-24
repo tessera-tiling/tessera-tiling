@@ -77,6 +77,7 @@ impl App {
                 self.restore_workspace_numbers();
                 self.state.validity.validate();
                 self.backend_reopened = true;
+                self.shortcuts.release_due = false;
                 self.shortcuts.registration = None;
                 // A new session never announces the snapshot that ends a disconnection, so its
                 // hotkey facet answers instead.
