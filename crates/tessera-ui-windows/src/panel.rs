@@ -17,8 +17,9 @@ use windows::Win32::UI::{
 };
 use windows_reactor::{
     Border, Button, Canvas, Color, Component, ComponentContext, ComponentTimer, ElementRef,
-    KeyEventInfo, RoutedCallback, ScreenPoint, ScrollBarVisibility, ScrollViewer, TextBlock,
-    TextWrapping, Thickness, VerticalAlignment, View, ViewContext, WindowVisuals,
+    HorizontalAlignment, KeyEventInfo, RoutedCallback, ScreenPoint, ScrollBarVisibility,
+    ScrollViewer, TextAlignment, TextBlock, TextWrapping, Thickness, VerticalAlignment, View,
+    ViewContext, WindowVisuals,
 };
 
 #[cfg(test)]
@@ -207,9 +208,17 @@ impl Component for Window {
                 .vertical_alignment(VerticalAlignment::Center)
                 .foreground(color(c.ink))
                 .font_size(c.size.into());
+            let text = if c.fill.is_some() && !c.text.is_empty() {
+                text.text_alignment(TextAlignment::Center)
+            } else {
+                text
+            };
             let tile = if c.edit {
                 tile.content(
                     Button::new()
+                        .horizontal_alignment(HorizontalAlignment::Stretch)
+                        .vertical_alignment(VerticalAlignment::Stretch)
+                        .horizontal_content_alignment(HorizontalAlignment::Center)
                         .content(text)
                         .on_click(ctx.callback(|()| Message::Change)),
                 )
@@ -270,5 +279,54 @@ mod tests {
                 accent: Some(([0xd6, 0xb4, 0xfd], [0x2b, 0x1f, 0x52])),
             }
         );
+    }
+
+    #[test]
+    fn panel_centers_caps_and_stretches_the_edit_button() {
+        use windows_reactor::{
+            component,
+            test::{
+                ComponentHost, ObjectType, PropertyId, PropertyValue, RecordingAdapter, RelationId,
+            },
+        };
+        let scene = tessera_ui_test_support::conformance::guide::fixture().scene(&[]);
+        let caps = scene
+            .cells
+            .iter()
+            .filter(|c| c.fill.is_some() && !c.text.is_empty() && !c.edit)
+            .count();
+        assert!(caps > 0);
+        let input = Input {
+            scene,
+            title: String::new(),
+            result: Arc::default(),
+            area: None,
+        };
+        let host = ComponentHost::mount(
+            RecordingAdapter::new(),
+            [component::<Window>("panel", input)],
+        );
+        let graph = host.runtime().graph();
+        let aligned = |id, property, value: &str| {
+            graph.properties(id).unwrap_or_default().iter().any(|p| {
+                p.id == property
+                    && matches!(&p.value, PropertyValue::Enum {variant,..} if *variant == value)
+            })
+        };
+        let button = graph
+            .objects()
+            .find(|&id| graph.kind(id) == Some(ObjectType::Button))
+            .unwrap();
+        assert!(aligned(button, PropertyId::HorizontalAlignment, "Stretch"));
+        let label = graph.child(button, RelationId::Content).unwrap();
+        assert!(aligned(label, PropertyId::TextAlignment, "Center"));
+        let centered = graph
+            .objects()
+            .filter(|&id| {
+                graph.kind(id) == Some(ObjectType::TextBlock)
+                    && aligned(id, PropertyId::TextAlignment, "Center")
+            })
+            .count();
+        assert_eq!(centered, caps + 1);
     }
 }

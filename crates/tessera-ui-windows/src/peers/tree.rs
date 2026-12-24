@@ -41,9 +41,9 @@ use windows_reactor::{
     FlyoutPlacement, FontIcon, FontWeight, Grid, GridLength, HorizontalAlignment, HyperlinkButton,
     Image, InfoBar, InfoBarSeverity, InputModifiers, Key, KeyEventInfo, KeyedView, ListView,
     ListViewSelectionMode, Menu, MenuExt, MenuItem, NumberBox, NumberBoxSpinButtonPlacementMode,
-    Orientation, PointerEventInfo, RadioButton, ResourceOverrides, RoutedCallback, ScrollViewer,
-    Slider, StackPanel, Stretch, TextAlignment, TextBlock, TextBox, TextTrimming, TextWrapping,
-    ThemeBrush, Thickness, ToggleSwitch, VerticalAlignment, View, ViewContext,
+    Orientation, RadioButton, ResourceOverrides, RoutedCallback, ScrollViewer, Slider, StackPanel,
+    Stretch, TextAlignment, TextBlock, TextBox, TextTrimming, TextWrapping, ThemeBrush, Thickness,
+    ToggleSwitch, VerticalAlignment, View, ViewContext,
 };
 
 mod bar;
@@ -282,8 +282,22 @@ impl Painter<'_, '_> {
         }
         node.text
             .as_ref()
-            .map(|text| text.resolve(self.localizer))
+            .map(|text| self.resolve(text))
             .unwrap_or_default()
+    }
+
+    fn resolve(&self, text: &tessera_ui::toolkit::component::TextRef) -> String {
+        use tessera_core::actions::keys::BaseModifier;
+        use tessera_ui::preferences::modifier_label;
+
+        let line = text.resolve(self.localizer);
+        // Both recorder pages use this catalog sentence with the generic key embedded.
+        if text.id == tessera_i18n::ids::UI_SHORTCUT_NEEDS_MODIFIER.as_str() {
+            let name = |names| modifier_label(BaseModifier::Super.name(), names, self.localizer);
+            line.replacen(&name(ModifierNames::Super), &name(ModifierNames::Win), 1)
+        } else {
+            line
+        }
     }
 
     fn send(&self, id: &NodeId, edit: Edit) -> Message {

@@ -446,3 +446,6 @@ impl PreferencesWindow {
         self.page_dialog_open = dialog_now;
     }
 }
+
+#[cfg(test)]
+mod modifier_hint;
