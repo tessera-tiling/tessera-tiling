@@ -1638,6 +1638,10 @@ mod adapter_semantics {
             ..window(41, None)
         });
 
+        assert_eq!(
+            session.snapshot().unwrap().elsewhere,
+            Known(vec![hwnd.to_window_id()])
+        );
         let found =
             unreadable_frame_violations(&session, session.inspection(), hwnd.to_window_id());
         assert!(found.is_empty(), "{found:#?}");
@@ -2426,18 +2430,53 @@ fn an_output_without_a_display_name_is_named_by_its_device_alone() {
 fn elsewhere_tracks_cloaked_destroyed_and_unknown_windows() {
     let (client, _, session) = setup_test_session();
     let handle = Hwnd::new(444);
-    client.hidden.lock().unwrap().push(handle);
-    assert_eq!(
-        session.snapshot().unwrap().elsewhere,
-        Known(vec![handle.to_window_id()])
-    );
-    client.hidden.lock().unwrap().clear();
-    assert_eq!(session.snapshot().unwrap().elsewhere, Known(vec![]));
+    let id = handle.to_window_id();
+    let desktop = DesktopGuid::new([2; 16]);
+    client.insert_window(window(1, Some(DesktopGuid::new([1; 16]))));
+    client.set_foreground(Some(Hwnd::new(1)));
+    client.insert_window(window(handle.raw(), Some(desktop)));
+    let visible = session.snapshot().unwrap();
+    let workspace = session.get_or_register_desktop(desktop);
+    assert!(visible.window(id).is_some());
+    assert_eq!(visible.elsewhere, Known(vec![]));
+
+    client
+        .windows
+        .lock()
+        .unwrap()
+        .get_mut(&handle)
+        .unwrap()
+        .is_visible = false;
+    let cloaked = session.snapshot().unwrap();
+    assert!(cloaked.window(id).is_none());
+    assert_eq!(cloaked.elsewhere, Known(vec![id]));
+    assert!(cloaked.workspaces.contains(&workspace));
+
+    client.windows.lock().unwrap().remove(&handle);
+    let destroyed = session.snapshot().unwrap();
+    assert!(destroyed.window(id).is_none());
+    assert_eq!(destroyed.elsewhere, Known(vec![]));
     client.desktop_read_failed.store(true, Ordering::Relaxed);
     assert_eq!(
         session.snapshot().unwrap().elsewhere,
         Unknown(Unobserved::Unread)
     );
+}
+
+#[test]
+fn an_unread_desktop_does_not_erase_a_cloaked_windows_place() {
+    let (client, _, session) = setup_test_session();
+    client.insert_window(window(1, Some(DesktopGuid::new([1; 16]))));
+    let other = DesktopGuid::new([2; 16]);
+    let workspace = session.get_or_register_desktop(other);
+    client.insert_window(Win32WindowRecord {
+        is_visible: false,
+        desktop_id: Unknown(Unobserved::Unread),
+        ..window(2, None)
+    });
+    let snapshot = session.snapshot().unwrap();
+    assert_eq!(snapshot.elsewhere, Unknown(Unobserved::Unread));
+    assert!(snapshot.workspaces.contains(&workspace));
 }
 
 #[test]
