@@ -100,26 +100,9 @@ QQC2.ScrollView {
         shortcuts.choose(id, index);
     }
 
-    // The combination as `KeySequenceItem` reads it (`TextCatalog.sequence`); what it records goes back
-    // as the row's text (`TextCatalog.accelerator`), the same a typed combination would send.
+    // The combination as `KeySequenceItem` reads it (`TextCatalog.sequence`).
     function sequenceOf(node) {
         return TextCatalog.sequence(node && node.value ? node.value : "");
-    }
-
-    function keycapsOf(sequence) {
-        const value = String(sequence || "");
-        const accelerator = value === "" ? "" : TextCatalog.accelerator(value);
-        return TextCatalog.keycapTitles(accelerator);
-    }
-
-    // The change a recording hands over: the combination, or nothing for a press that is no
-    // combination (the control shows the row's combination again). The empty text is the
-    // control's clear button: the shortcut is off.
-    function recorded(id, sequence) {
-        const accelerator = sequence === "" ? "" : TextCatalog.accelerator(String(sequence));
-        if (sequence !== "" && accelerator === "")
-            return;
-        shortcuts.edit(id, accelerator);
     }
 
     ShortcutsController {
@@ -298,15 +281,6 @@ QQC2.ScrollView {
                         // wrap takes the width the box of a recording needs.
                         width: implicitWidth
 
-                        // The recorder's combination in `PortableText`: String(keySequence) is the
-                        // native text, which Qt's own catalog translates ("Espaço"), and the core reads
-                        // the portable names.
-                        Shortcut {
-                            id: portable
-                            enabled: false
-                            sequence: recorder.keySequence
-                        }
-
                         // KDE's recorder: stays enabled so focus and keyboard grab keep working; it is drawn invisible.
                         KQuickControls.KeySequenceItem {
                             id: recorder
@@ -388,15 +362,6 @@ QQC2.ScrollView {
                                     shortcuts.toggle(recorderWrap.nodeId, recorder.helper.isRecording);
                                 }
                             }
-                            onKeySequenceModified: {
-                                // KDE's recorder last announced the chord with the still-held modifiers
-                                // appended ("Ctrl+T, Ctrl+") and ends without announcing the clean one
-                                // (it is already the stored value), so `portable` is stale: bind it again.
-                                portable.sequence = Qt.binding(() => recorder.keySequence);
-                                root.recorded(node.id, portable.portableText);
-                                // The recording replaced the binding: the control shows the row's combination.
-                                keySequence = desiredSequence;
-                            }
                         }
 
                         // `.rec-field`: a dashed accent rule round the prompt. The native recorder
@@ -443,7 +408,8 @@ QQC2.ScrollView {
                             anchors.left: parent.left
                             anchors.verticalCenter: parent.verticalCenter
                             spacing: Translation.values.spacingTight
-                            readonly property var keys: root.keycapsOf(portable.portableText)
+                            // The row's own value: Qt spells a sequence in the names of its catalog ("Espaço").
+                            readonly property var keys: TextCatalog.keycapTitles(row.recorder?.value ?? "")
                             Repeater {
                                 // A keycap is made with the core's keycap values: none until
                                 // `row.cap` holds them (the list's first data creates the row first).

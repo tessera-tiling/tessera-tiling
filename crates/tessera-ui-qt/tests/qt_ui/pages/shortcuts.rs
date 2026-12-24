@@ -4,7 +4,7 @@
 //! recorder listens for as long as the page says that the row records, and no longer.
 
 use crate::support;
-use crate::support::fixtures::{KEY_ESCAPE, OpenWindow, Probe, Shortcut};
+use crate::support::fixtures::{ALT, CONTROL, KEY_ESCAPE, KEY_U, OpenWindow, Probe, Shortcut};
 use tessera_ui::SectionId;
 use tessera_ui::preferences::PreferencesChange;
 use tessera_ui::preferences::sections::{ShortcutFilter, describe_shortcuts};
@@ -47,7 +47,7 @@ fn focus_main(refuse: Option<&'static str>) -> Shortcut {
 
 fn record_and_listen(row: &Shortcut) -> Vec<(Politeness, String)> {
     shim::record_announcements(true);
-    row.record("Ctrl+Alt+U");
+    row.record(KEY_U, CONTROL | ALT);
     let heard = shim::take_announcements();
     shim::record_announcements(false);
     heard
@@ -92,7 +92,7 @@ crate::support::qt_tests! {
         let row = focus_main(None);
         let description = || row.open.root.accessible_description(&row.part("shortcuts-alter"));
         assert_eq!(description().as_deref(), Some("Alt+J"));
-        row.record("Ctrl+Alt+U");
+        row.record(KEY_U, CONTROL | ALT);
         assert_eq!(description().as_deref(), Some("Ctrl+Alt+U"));
     }
 
