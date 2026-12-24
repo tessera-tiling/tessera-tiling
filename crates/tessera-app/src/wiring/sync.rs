@@ -197,7 +197,7 @@ pub(super) fn write_atomic(file: &Path, bytes: &[u8]) -> Result<(), SyncError> {
     let mut temp = tempfile::NamedTempFile::new_in(dir).map_err(file_error(dir))?;
     temp.write_all(bytes).map_err(file_error(file))?;
     temp.as_file().sync_all().map_err(file_error(file))?;
-    tessera_config::replace_file(temp, file).map_err(file_error(file))
+    local::finish_write(temp, file, None)
 }
 
 fn to_json<T: Serialize>(value: &T) -> Option<serde_json::Value> {
