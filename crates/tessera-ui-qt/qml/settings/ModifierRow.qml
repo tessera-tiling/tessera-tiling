@@ -33,6 +33,7 @@ Item {
 
         RowLayout {
             id: keys
+            readonly property string nodeId: cell.keys?.id ?? ""
             Layout.alignment: Qt.AlignLeft | Qt.AlignVCenter
             spacing: line.columnSpacing
             QQC2.Label {
