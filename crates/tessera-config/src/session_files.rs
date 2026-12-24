@@ -161,12 +161,12 @@ pub fn rename_session(
     from: &SessionName,
     to: &SessionName,
 ) -> Result<(), SessionFileError> {
-    copy_session(dir, from, to)?;
-    let source = session_path(dir, from);
-    std::fs::remove_file(&source).map_err(|source_error| SessionFileError::Io {
-        path: source,
-        source: source_error,
-    })
+    let staged = stage_session_rename(dir, from, to)?;
+    if let Err(error) = staged.finish() {
+        staged.cancel()?;
+        return Err(error);
+    }
+    Ok(())
 }
 
 /// Stages a rename without removing the source, preserving unknown fields.
@@ -178,13 +178,69 @@ pub fn copy_session(
     from: &SessionName,
     to: &SessionName,
 ) -> Result<(), SessionFileError> {
+    stage_session_rename(dir, from, to).map(drop)
+}
+
+/// The exact files involved while a shortcut moves to the new session name.
+pub struct StagedSessionRename {
+    source: PathBuf,
+    original: Vec<u8>,
+    destination: PathBuf,
+    published: Vec<u8>,
+}
+
+impl StagedSessionRename {
+    /// Removes the original only while both files still match the copy.
+    ///
+    /// # Errors
+    /// Returns a file error if either file changed or removal failed.
+    pub fn finish(&self) -> Result<(), SessionFileError> {
+        unchanged(&self.destination, &self.published)?;
+        unchanged(&self.source, &self.original)?;
+        std::fs::remove_file(&self.source).map_err(|error| io_error(&self.source, error))
+    }
+
+    /// Removes the staged copy after a failed rename.
+    ///
+    /// # Errors
+    /// Returns a file error if the copy changed or removal failed.
+    pub fn cancel(self) -> Result<(), SessionFileError> {
+        unchanged(&self.destination, &self.published)?;
+        std::fs::remove_file(&self.destination).map_err(|error| io_error(&self.destination, error))
+    }
+}
+
+fn unchanged(path: &Path, expected: &[u8]) -> Result<(), SessionFileError> {
+    if read_bytes(path)? != expected {
+        return Err(io_error(path, io::ErrorKind::InvalidData.into()));
+    }
+    Ok(())
+}
+
+/// Copies a session and keeps the bytes needed to finish or cancel the rename.
+///
+/// # Errors
+/// Returns the source read error or the exclusive destination write error.
+pub fn stage_session_rename(
+    dir: &Path,
+    from: &SessionName,
+    to: &SessionName,
+) -> Result<StagedSessionRename, SessionFileError> {
     let source = session_path(dir, from);
-    let mut raw = read_raw(&source)?;
+    let original = read_bytes(&source)?;
+    let mut raw = parse_raw(&source, &original)?;
     decode(&source, raw.clone())?;
     if let Value::Object(fields) = &mut raw {
         fields.insert("name".into(), Value::String(to.as_str().to_owned()));
     }
-    write_raw(&session_path(dir, to), &raw, false)
+    let destination = session_path(dir, to);
+    let published = write_copy(&destination, &raw, false)?;
+    Ok(StagedSessionRename {
+        source,
+        original,
+        destination,
+        published,
+    })
 }
 
 /// Deletes a session file; a file that cannot be read is deleted only with `force`.
@@ -203,6 +259,14 @@ pub fn delete_session(dir: &Path, name: &SessionName, force: bool) -> Result<(),
 }
 
 pub(crate) fn read_raw(path: &Path) -> Result<Value, SessionFileError> {
+    parse_raw(path, &read_bytes(path)?)
+}
+
+fn parse_raw(path: &Path, bytes: &[u8]) -> Result<Value, SessionFileError> {
+    serde_json::from_slice(bytes).map_err(|_| SessionFileError::Corrupt(path.to_owned()))
+}
+
+fn read_bytes(path: &Path) -> Result<Vec<u8>, SessionFileError> {
     let file = std::fs::File::open(path).map_err(|source| io_error(path, source))?;
     let mut bytes = Vec::new();
     file.take(SESSION_FILE_MAX_BYTES + 1)
@@ -211,7 +275,7 @@ pub(crate) fn read_raw(path: &Path) -> Result<Value, SessionFileError> {
     if bytes.len() as u64 > SESSION_FILE_MAX_BYTES {
         return Err(SessionFileError::TooLarge(path.to_owned()));
     }
-    serde_json::from_slice(&bytes).map_err(|_| SessionFileError::Corrupt(path.to_owned()))
+    Ok(bytes)
 }
 
 fn decode(path: &Path, raw: Value) -> Result<SavedSession, SessionFileError> {
@@ -235,6 +299,10 @@ fn decode(path: &Path, raw: Value) -> Result<SavedSession, SessionFileError> {
 
 /// `tempfile` creates the temporary file with mode 0600 on Unix, so the session keeps it.
 pub(crate) fn write_raw(path: &Path, raw: &Value, replace: bool) -> Result<(), SessionFileError> {
+    write_copy(path, raw, replace).map(drop)
+}
+
+fn write_copy(path: &Path, raw: &Value, replace: bool) -> Result<Vec<u8>, SessionFileError> {
     let bytes =
         serde_json::to_vec_pretty(raw).map_err(|_| SessionFileError::Corrupt(path.into()))?;
     if bytes.len() as u64 > SESSION_FILE_MAX_BYTES {
@@ -247,7 +315,8 @@ pub(crate) fn write_raw(path: &Path, raw: &Value, replace: bool) -> Result<(), S
     temp.write_all(&bytes).map_err(failed)?;
     temp.as_file().sync_all().map_err(failed)?;
     if replace {
-        return crate::replace_file(temp, path).map_err(failed);
+        crate::replace_file(temp, path).map_err(failed)?;
+        return Ok(bytes);
     }
     match publish_new(temp, path, &bytes, |temp| {
         temp.persist_noclobber(path)
@@ -257,7 +326,7 @@ pub(crate) fn write_raw(path: &Path, raw: &Value, replace: bool) -> Result<(), S
         Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
             Err(SessionFileError::Exists(path.to_owned()))
         }
-        published => published.map_err(failed),
+        published => published.map_err(failed).map(|()| bytes),
     }
 }
 

@@ -157,13 +157,15 @@ impl App {
         to: &SessionName,
     ) -> Result<(), AppError> {
         self.require(Feature::WINDOW_SESSIONS)?;
-        session_files::copy_session(dir, from, to).map_err(|error| match error {
-            SessionFileError::Exists(_) => session_error(error, to),
-            error => session_error(error, from),
-        })?;
+        let staged =
+            session_files::stage_session_rename(dir, from, to).map_err(|error| match error {
+                SessionFileError::Exists(_) => session_error(error, to),
+                error => session_error(error, from),
+            })?;
         // Registration needs the destination to exist. Keep the original until it succeeds.
-        if let Err(error) = self.remove_bound_session(dir, from, Some(to), false) {
-            session_files::delete_session(dir, to, false)
+        if let Err(error) = self.remove_bound_session(from, Some(to), || staged.finish()) {
+            staged
+                .cancel()
                 .map_err(|cleanup| session_error(cleanup, to))?;
             return Err(error);
         }
@@ -177,21 +179,21 @@ impl App {
         name: &SessionName,
         force: bool,
     ) -> Result<(), AppError> {
-        self.remove_bound_session(dir, name, None, force)
+        self.remove_bound_session(name, None, || {
+            session_files::delete_session(dir, name, force)
+        })
     }
 
     fn remove_bound_session(
         &mut self,
-        dir: &Path,
         name: &SessionName,
         destination: Option<&SessionName>,
-        force: bool,
+        remove: impl FnOnce() -> Result<(), SessionFileError>,
     ) -> Result<(), AppError> {
         let previous = self.store.config.clone();
-        let result = self.move_binding(name, destination).and_then(|()| {
-            session_files::delete_session(dir, name, force)
-                .map_err(|error| session_error(error, name))
-        });
+        let result = self
+            .move_binding(name, destination)
+            .and_then(|()| remove().map_err(|error| session_error(error, name)));
         if let Err(error) = result {
             if self.store.config.session_shortcuts() != previous.session_shortcuts() {
                 // The old name stays in memory when this save fails too, and is saved later.
