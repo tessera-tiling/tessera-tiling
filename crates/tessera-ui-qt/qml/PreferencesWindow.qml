@@ -38,6 +38,8 @@ QQC2.ApplicationWindow {
     // The padding of a page (`Spacing::Page`, the compact inset when the window is compact): the
     // chrome above the rows draws it; a page drawn from its tree (`panel` "settings") pads itself.
     readonly property real compactPageInset: Translation.values.measureCompactInset
+    // A band made by a Repeater would read its own `rows` property under that name.
+    readonly property var pageRows: rows
     readonly property int leadingBands: JSON.parse(rows.bands || "[]").filter(b => b.beforeDescription).length
     // `.page-head p { margin-top: 4px }`: the gap between the stacked parts of a page head.
     readonly property real pageGap: Translation.spacingBand
@@ -677,7 +679,7 @@ QQC2.ApplicationWindow {
                     FailureBand {
                         required property int index
                         place: index
-                        rows: rows
+                        rows: window.pageRows
                         inset: window.pageInset
                         panelOpen: window.panelOpen
                     }
@@ -704,7 +706,7 @@ QQC2.ApplicationWindow {
                     FailureBand {
                         required property int index
                         place: window.leadingBands + index
-                        rows: rows
+                        rows: window.pageRows
                         inset: window.pageInset
                         panelOpen: window.panelOpen
                     }
