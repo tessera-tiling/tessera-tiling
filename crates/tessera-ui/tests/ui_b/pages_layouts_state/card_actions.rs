@@ -7,14 +7,16 @@ use tessera_ui::toolkit::layout::{Axis, Compact, Weight};
 use tessera_ui_test_support::assert_eq;
 
 #[test]
-fn layout_in_use_line_marks_success_without_choosing_ink() {
-    // The success level is semantic; ink stays with the library.
+fn layout_in_use_line_marks_success_in_the_ink_of_the_accent() {
     let session = Session::new();
     let state = session.state();
     let line = node(&state, &card(LayoutId::Tall).child("copy").child("in-use"))
         .expect("the active layout says where it is used");
     assert_eq!(line.level, tessera_ui::toolkit::component::Level::Success);
-    assert_eq!(line.layout.ink, None);
+    assert_eq!(
+        line.layout.ink,
+        Some(tessera_ui::toolkit::names::Color::Accent)
+    );
     assert_eq!(line.look.ink(), None);
 }
 

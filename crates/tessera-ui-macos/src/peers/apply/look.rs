@@ -133,7 +133,7 @@ impl AppKitPeer {
         {
             let values = &node.drawn.card;
             card.setCornerRadius(f64::from(values.radius));
-            if node.look == Look::RowList
+            if matches!(node.look, Look::RowList | Look::Boxed)
                 && let Some(layer) = card.layer()
             {
                 layer.setCornerRadius(f64::from(values.radius));

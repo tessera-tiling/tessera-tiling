@@ -187,6 +187,7 @@ pub(super) fn cycle_row(
                 // One line, cut at its tail; the whole text is the accessible name.
                 lines: Some(std::num::NonZeroU8::MIN),
                 size: SizeRule::Fill,
+                ink: Some(crate::toolkit::names::Color::Accent),
                 ..LayoutSpec::of(NodeKind::Info)
             })
     });

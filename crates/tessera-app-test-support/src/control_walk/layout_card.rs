@@ -66,12 +66,18 @@ impl LayoutCard {
     pub fn apply(&self, change: &PreferencesChange) -> PreferencesModel {
         let mut session = self.0.borrow_mut();
         let before = session.bench.saved();
+        let frames = session.desk.frames();
         session.bench.pick_elsewhere(change.clone());
         assert_ne!(
             session.bench.saved(),
             before,
             "{change:?} did not write settings"
         );
+        if let PreferencesChange::OnOutput { change, .. } = change
+            && let PreferencesChange::SetMainPaneCount(_) = **change
+        {
+            assert_ne!(session.desk.frames(), frames, "{change:?} moved no window");
+        }
         let live = session.bench.model();
         let saved = Bench::open(&session.desk, SectionId::Layouts).model();
         for model in [&live, &saved] {
