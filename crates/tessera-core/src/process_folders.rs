@@ -63,15 +63,16 @@ fn create_in(root: &Path, prefix: &str) -> io::Result<Folder> {
     Ok(Folder { path, lock })
 }
 
-/// Removes the folders of `prefix` in `root` whose lock nobody holds. One without a lock is not
-/// from here, or its process is making it now. The directory may be shared: a link, or a folder
-/// of another user than the one of `own`, stays.
+/// Removes the folders of `prefix` in `root` whose lock nobody holds. One with a name that
+/// [`create_in`] does not give, or without a lock, is not from here, or its process is making it
+/// now. The directory may be shared: a link, or a folder of another user than the one of `own`,
+/// stays.
 fn remove_left(root: &Path, prefix: &str, own: &fs::Metadata) {
     let Ok(entries) = fs::read_dir(root) else {
         return;
     };
     for entry in entries.flatten() {
-        if entry.file_name().to_string_lossy().starts_with(prefix)
+        if is_given_name(&entry.file_name().to_string_lossy(), prefix)
             && let path = entry.path()
             && fs::symlink_metadata(&path)
                 .is_ok_and(|found| found.is_dir() && same_owner(&found, own))
@@ -80,6 +81,14 @@ fn remove_left(root: &Path, prefix: &str, own: &fs::Metadata) {
             let _ = remove(&path);
         }
     }
+}
+
+/// Whether `name` is `prefix`, the number of a process, a dash and a number.
+fn is_given_name(name: &str, prefix: &str) -> bool {
+    let number = |part: &str| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit());
+    name.strip_prefix(prefix)
+        .and_then(|rest| rest.split_once('-'))
+        .is_some_and(|(process, turn)| number(process) && number(turn))
 }
 
 #[cfg(unix)]

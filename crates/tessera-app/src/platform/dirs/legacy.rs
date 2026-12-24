@@ -27,8 +27,9 @@ pub enum ConfigMigration {
 const MIGRATION_LOCK: &str = ".migration.lock";
 
 /// Moves every entry of `legacy` into `native`, once: only while `legacy` has a
-/// configuration file and `native` has none. An entry `native` already has is replaced by
-/// the legacy one, `instance.lock` included. The configuration file moves last: its move
+/// configuration file and `native` has none. Nothing in `native` is deleted: a folder both
+/// have is joined, and any other entry both have stays under a backup name while the legacy
+/// one takes its name ([`place`]). The configuration file moves last: its move
 /// is the commit point, so a run that stops half way resumes on the next start. A link,
 /// at any depth, that names a file outside the legacy folder (a relative one that leaves
 /// it, or an absolute one) is re-created pointing at the same file, and one that names a
@@ -38,7 +39,7 @@ const MIGRATION_LOCK: &str = ".migration.lock";
 /// that holds such a link below it (or is a link to the native folder itself), and any
 /// legacy entry that holds a link into a native entry the move replaces, a link to a
 /// folder searched too, is an `InvalidInput` error before anything moves, since
-/// replacing the native entry would delete what the link names. A run takes an exclusive
+/// replacing the native entry would take away what the link names. A run takes an exclusive
 /// lock and checks both preconditions again under it: of
 /// two racing processes the second finds nothing to do.
 ///
@@ -91,33 +92,15 @@ pub fn migrate_config_dir(legacy: &Path, native: &Path) -> std::io::Result<Confi
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
             Err(error) => return Err(error),
         };
-        // A legacy link into the native entry: the target is what it reaches.
-        if kind.is_symlink() && reaches_into(&source, &target) {
-            if !linked {
-                std::fs::remove_file(&source)?;
-            }
-            moved.push(target);
-            continue;
-        }
-        // Remove-then-rename is not atomic: a stop in between leaves the legacy entry in
-        // place, and the next run moves it.
-        if present(&target) {
-            remove_entry(&target)?;
-        }
-        if linked {
-            relink(&source, &target)?;
-        } else if kind.is_dir() {
+        if !linked && kind.is_dir() {
             moving.pin_links(&source, 1)?;
-            std::fs::rename(&source, &target)?;
-        } else {
-            if kind.is_symlink() {
-                let link = std::fs::read_link(&source)?;
-                if let Some(pointed) = moving.pointed(&root, 0, &link) {
-                    pin(&source, &pointed)?;
-                }
+        } else if !linked && kind.is_symlink() && !reaches_into(&source, &target) {
+            let link = std::fs::read_link(&source)?;
+            if let Some(pointed) = moving.pointed(&root, 0, &link) {
+                pin(&source, &pointed)?;
             }
-            std::fs::rename(&source, &target)?;
         }
+        place(&source, &target, linked)?;
         moved.push(target);
     }
     // Only an emptied folder goes; one that kept an entry stays.
@@ -125,6 +108,67 @@ pub fn migrate_config_dir(legacy: &Path, native: &Path) -> std::io::Result<Confi
         let _ = std::fs::remove_dir(legacy);
     }
     Ok(ConfigMigration::Moved(moved))
+}
+
+/// Moves the legacy entry `source` to `target`, or links it from there when `linked`. A folder
+/// both sides have is joined entry by entry; any other entry at `target` is set aside first.
+fn place(source: &Path, target: &Path, linked: bool) -> std::io::Result<()> {
+    let kind = source.symlink_metadata()?;
+    // A legacy link into the native entry: the target is what it reaches.
+    if kind.is_symlink() && reaches_into(source, target) {
+        return if linked {
+            Ok(())
+        } else {
+            std::fs::remove_file(source)
+        };
+    }
+    // An earlier run that stopped linked it already.
+    if linked && same_file(source, target) {
+        return Ok(());
+    }
+    if kind.is_dir() && target.symlink_metadata().is_ok_and(|found| found.is_dir()) {
+        let names = std::fs::read_dir(source)?
+            .map(|entry| entry.map(|entry| entry.file_name()))
+            .collect::<std::io::Result<Vec<_>>>()?;
+        for name in names {
+            place(&source.join(&name), &target.join(&name), linked)?;
+        }
+        return if linked {
+            Ok(())
+        } else {
+            std::fs::remove_dir(source)
+        };
+    }
+    // A stop after this leaves the legacy entry in place, and the next run moves it.
+    if present(target) {
+        set_aside(target)?;
+    }
+    if linked {
+        relink(source, target)
+    } else {
+        std::fs::rename(source, target)
+    }
+}
+
+/// Renames `path` to a backup name that nothing holds. The ending keeps a layout from being
+/// loaded twice.
+fn set_aside(path: &Path) -> std::io::Result<()> {
+    let mut backup = path.as_os_str().to_owned();
+    backup.push(".before-move");
+    let mut free = PathBuf::from(&backup);
+    let mut turn = 2;
+    while present(&free) {
+        let mut next = backup.clone();
+        next.push(format!("-{turn}"));
+        free = next.into();
+        turn += 1;
+    }
+    std::fs::rename(path, free)
+}
+
+/// Whether both paths reach the same file or folder.
+fn same_file(a: &Path, b: &Path) -> bool {
+    matches!((std::fs::canonicalize(a), std::fs::canonicalize(b)), (Ok(a), Ok(b)) if a == b)
 }
 
 /// Whether `path` or any folder above it is a link.
@@ -150,11 +194,7 @@ fn settled(legacy: &Path, native: &Path) -> Option<ConfigMigration> {
     if !present(&new) {
         return None;
     }
-    let same = matches!(
-        (std::fs::canonicalize(&old), std::fs::canonicalize(&new)),
-        (Ok(old), Ok(new)) if old == new
-    );
-    Some(if same {
+    Some(if same_file(&old, &new) {
         ConfigMigration::NotNeeded
     } else {
         ConfigMigration::KeptNative
@@ -273,7 +313,7 @@ fn reaches_into(source: &Path, target: &Path) -> bool {
 }
 
 /// The move would replace the native entry `target`, and `entry`, inside a legacy entry,
-/// is a link that needs it: the replacement would delete the file the link names or leave
+/// is a link that needs it: the replacement would take the file the link names away or leave
 /// the link pointing at itself.
 #[derive(Debug, thiserror::Error)]
 #[error("{} links into {}, which the move would replace", entry.display(), target.display())]
@@ -285,8 +325,8 @@ struct LinkIntoReplaced {
 /// A native entry the move replaces.
 struct Replaced<'a> {
     name: &'a OsString,
-    /// Its canonical path: what removing it deletes. `None` when it is itself a link, where
-    /// only the link goes.
+    /// Its canonical path. `None` when it is itself a link, where only the link gets the
+    /// backup name.
     real: Option<PathBuf>,
     /// Where a link chain that passes through the entry names it: the canonical native
     /// folder and the entry's name.
@@ -471,15 +511,6 @@ fn escapes(depth: i32, link: &Path) -> bool {
 /// Whether anything is there, a dangling link included.
 fn present(path: &Path) -> bool {
     path.symlink_metadata().is_ok()
-}
-
-/// Removes a file, a link or a whole folder, without following a link.
-fn remove_entry(path: &Path) -> std::io::Result<()> {
-    if path.symlink_metadata()?.is_dir() {
-        std::fs::remove_dir_all(path)
-    } else {
-        std::fs::remove_file(path)
-    }
 }
 
 #[cfg(unix)]
