@@ -272,10 +272,9 @@ fn cycle_layouts_independent_per_output() {
         ArrangementMode::IndependentPerOutput
     );
 
-    // Cycling with no active window in independent mode must fail with NoActiveWindow.
+    // Cycling with no active window in independent mode acts on the primary output.
     apply_command(&mut state, Command::SetActiveWindow(None)).unwrap();
-    let err = apply_command(&mut state, Command::CycleLayout { forward: true }).unwrap_err();
-    assert_eq!(err, CoreError::NoActiveWindow);
+    assert_eq!(state.command_output(), Some(OUTPUT_0));
 
     // Focus window on Output 0 and cycle forward 3 times.
     apply_command(&mut state, Command::SetActiveWindow(Some(WindowId::new(1)))).unwrap();
