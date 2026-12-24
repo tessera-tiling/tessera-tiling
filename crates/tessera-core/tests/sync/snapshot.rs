@@ -381,10 +381,19 @@ fn machine_folders_accept_only_portable_names_and_known_files() {
         file_name(machine, "shared.yml"),
         "Tessera/machines/0123456789abcdef0123456789abcdef/shared.yml"
     );
-    assert_eq!(folder_cap("manifest.json").unwrap(), 8_388_608);
-    assert_eq!(folder_cap("shared.yml").unwrap(), 1_048_576);
-    assert_eq!(folder_cap("layouts/a.js").unwrap(), 262_144);
-    assert!(check_paths(["shared.yml".to_owned(), "../private".to_owned()].iter()).is_err());
+    assert_eq!(
+        folder_cap("manifest.json", FileNames::Any).unwrap(),
+        8_388_608
+    );
+    assert_eq!(folder_cap("shared.yml", FileNames::Any).unwrap(), 1_048_576);
+    assert_eq!(folder_cap("layouts/a.js", FileNames::Any).unwrap(), 262_144);
+    assert!(
+        check_paths(
+            ["shared.yml".to_owned(), "../private".to_owned()].iter(),
+            FileNames::Any
+        )
+        .is_err()
+    );
 }
 
 #[test]

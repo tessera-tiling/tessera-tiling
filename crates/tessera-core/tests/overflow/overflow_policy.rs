@@ -871,6 +871,8 @@ fn the_window_taken_out_is_the_largest_in_the_dimension_that_fails() {
 
 #[test]
 fn a_readmitted_window_can_schedule_another_retile() {
+    use tessera_core::overflow::OverflowDrain;
+
     let mut state = Session::default();
     let output = OutputId::new(0);
     state.set_work_area(output, rect(0, 0, 1000, 800));
