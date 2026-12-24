@@ -73,7 +73,7 @@ impl App {
         self.change_license(LicenseChange::Remove)
     }
 
-    fn change_license(&mut self, change: LicenseChange<'_>) -> Result<(), AppError> {
+    pub(super) fn change_license(&mut self, change: LicenseChange<'_>) -> Result<(), AppError> {
         let changed = self.license().change(self.platform, change);
         if !matches!(change, LicenseChange::Remove) || changed.is_ok() {
             self.reload_license();

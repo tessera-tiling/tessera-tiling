@@ -64,6 +64,10 @@ impl SeatStore for OnFirstUse {
         self.store().load()
     }
 
+    fn backup(&self, date: &str, bytes: &[u8]) -> Result<(), SeatStoreError> {
+        self.store().backup(date, bytes)
+    }
+
     fn save(&self, bytes: &[u8]) -> Result<(), SeatStoreError> {
         self.store().save(bytes)
     }
@@ -180,6 +184,23 @@ impl SeatStore for KeyringStore {
         }
     }
 
+    fn backup(&self, date: &str, bytes: &[u8]) -> Result<(), SeatStoreError> {
+        let store = native_store().ok_or(SeatStoreError::Unavailable)?;
+        for index in 0_u32.. {
+            let account = format!("{ACCOUNT}-{date}-{index}");
+            let entry = store
+                .build(SERVICE, &account, None)
+                .map_err(|error| keyring_error(&error))?;
+            let copy = Self(Arc::new(entry));
+            match copy.load()? {
+                Some(saved) if saved == bytes => return Ok(()),
+                Some(_) => continue,
+                None => return copy.save(bytes),
+            }
+        }
+        Err(SeatStoreError::Unavailable)
+    }
+
     fn save(&self, bytes: &[u8]) -> Result<(), SeatStoreError> {
         self.0
             .set_secret(bytes)
@@ -198,6 +219,29 @@ impl SeatStore for FileStore {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(_) => Err(SeatStoreError::Unavailable),
         }
+    }
+
+    fn backup(&self, date: &str, bytes: &[u8]) -> Result<(), SeatStoreError> {
+        let dir = self.0.parent().ok_or(SeatStoreError::Unavailable)?;
+        for index in 0_u32.. {
+            let path = dir.join(format!("seat-{date}-{index}.json"));
+            if let Some(saved) = Self(path.clone()).load()? {
+                if saved == bytes {
+                    return Ok(());
+                }
+                continue;
+            }
+            let mut file =
+                tempfile::NamedTempFile::new_in(dir).map_err(|_| SeatStoreError::Unavailable)?;
+            file.write_all(bytes)
+                .and_then(|()| file.as_file().sync_all())
+                .map_err(|_| SeatStoreError::Unavailable)?;
+            return file
+                .persist_noclobber(path)
+                .map(|_| ())
+                .map_err(|_| SeatStoreError::Unavailable);
+        }
+        Err(SeatStoreError::Unavailable)
     }
 
     fn save(&self, bytes: &[u8]) -> Result<(), SeatStoreError> {
@@ -390,3 +434,25 @@ mod tests {
 
 #[cfg(test)]
 mod live;
+
+#[cfg(test)]
+mod backup {
+    use super::*;
+    use tessera_backend_test_support::assert_eq;
+
+    #[test]
+    fn a_dated_copy_keeps_the_original_bytes_private() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = FileStore(dir.path().join("seat.json"));
+        store.save(b"original").unwrap();
+        store.backup("2026-12-24", b"original").unwrap();
+        store.save(b"next").unwrap();
+        let copy = dir.path().join("seat-2026-12-24-0.json");
+        assert_eq!(std::fs::read(&copy).unwrap(), b"original");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(copy.metadata().unwrap().permissions().mode() & 0o077, 0);
+        }
+    }
+}

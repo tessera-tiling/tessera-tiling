@@ -9,7 +9,7 @@ use tessera_i18n::{Message, ids};
 use tessera_pro::i18n::ids as pro_ids;
 use tessera_pro::seat::{IssuerError, REFRESH_AFTER, SeatStoreError};
 
-use crate::seat_fakes::{IAT, LICENSE, LIFETIME, Script, rig};
+use crate::seat_fakes::{IAT, LICENSE, LIFETIME, Rig, Script, rig};
 
 const DAY: u64 = 86_400;
 
@@ -320,13 +320,6 @@ fn a_lease_for_another_installation_is_refused() {
     assert_eq!(rig.lease(), Err(pro_ids::ERROR_LEASE_SEAT_MISMATCH));
 }
 
-#[test]
-fn an_unreadable_stored_value_is_a_lost_seat() {
-    let rig = rig();
-    *rig.store.bytes.lock().unwrap() = Some(b"not json".to_vec());
-    assert_eq!(rig.lease(), Err(pro_ids::ERROR_LEASE_PENDING));
-}
-
 #[rstest]
 #[case::locked(SeatStoreError::Locked, pro_ids::ERROR_SEAT_STORE_LOCKED)]
 #[case::unavailable(SeatStoreError::Unavailable, ids::ERROR_ACCESS_STORE_UNAVAILABLE)]
@@ -414,4 +407,90 @@ fn the_trusted_time_is_not_written_while_another_process_holds_the_lock() {
     drop(other);
     rig.seats.advance_floor().unwrap();
     assert_ne!(*rig.store.bytes.lock().unwrap(), before);
+}
+
+#[test]
+fn damaged_bytes_wait_for_confirmation() {
+    tessera_pro::i18n::register();
+    let rig = rig();
+    let bytes = b"not json".to_vec();
+    *rig.store.bytes.lock().unwrap() = Some(bytes.clone());
+    assert_eq!(rig.lease(), Err(pro_ids::ERROR_SEAT_DAMAGED));
+    assert!(rig.seats.advance_floor().is_err());
+    assert!(rig.seats.refresh(LICENSE).is_err());
+    assert!(rig.seats.deactivate(LICENSE).is_err());
+    assert_eq!(
+        rig.seats
+            .activate("key", LICENSE, || Ok(()))
+            .unwrap_err()
+            .message_id(),
+        pro_ids::ERROR_SEAT_CONFIRM
+    );
+    assert_eq!(*rig.store.bytes.lock().unwrap(), Some(bytes));
+    assert!(rig.store.copies.lock().unwrap().is_empty());
+    assert!(rig.issuer.routes().is_empty());
+}
+
+/// What a write that stopped in front of the lease leaves: the credential is whole.
+fn cut_before_the_lease(rig: &Rig) -> Vec<u8> {
+    let mut stored = rig.store.bytes.lock().unwrap();
+    let bytes = stored.clone().unwrap();
+    let cut = bytes
+        .windows(7)
+        .position(|part| part == br#""lease""#)
+        .unwrap();
+    *stored = Some(bytes[..cut].to_vec());
+    bytes[..cut].to_vec()
+}
+
+#[test]
+fn a_partial_record_renews_the_same_installation() {
+    tessera_pro::i18n::register();
+    let rig = rig().activated();
+    let bytes = rig.store.bytes.lock().unwrap().clone().unwrap();
+    let stored: Value = serde_json::from_slice(&bytes).unwrap();
+    let partial = cut_before_the_lease(&rig);
+    assert_eq!(rig.lease(), Err(pro_ids::ERROR_SEAT_DAMAGED));
+    assert_eq!(*rig.store.bytes.lock().unwrap(), Some(partial.clone()));
+    rig.issuer.then(Script::Grant);
+    rig.seats.activate("key", LICENSE, || Ok(())).unwrap();
+    assert_eq!(
+        *rig.store.copies.lock().unwrap(),
+        [("2027-01-03".to_owned(), partial)]
+    );
+    assert_eq!(rig.issuer.routes(), ["activate", "refresh"]);
+    assert_eq!(rig.issuer.last()["installation"], stored["installation"]);
+    assert_eq!(rig.issuer.last()["secret"], stored["seats"][0]["secret"]);
+    assert_eq!(rig.lease(), Ok(Some(IAT + LIFETIME)));
+}
+
+#[test]
+fn an_older_record_keeps_its_lease() {
+    let rig = rig().activated();
+    let mut bytes = rig.store.bytes.lock().unwrap();
+    let stored: Value = serde_json::from_slice(bytes.as_ref().unwrap()).unwrap();
+    let old = json!({"installation": stored["installation"], "seats": stored["seats"]});
+    *bytes = Some(serde_json::to_vec(&old).unwrap());
+    drop(bytes);
+    assert_eq!(rig.lease(), Ok(Some(IAT + LIFETIME)));
+    assert_eq!(
+        *rig.store.bytes.lock().unwrap(),
+        Some(serde_json::to_vec(&old).unwrap())
+    );
+    assert!(rig.store.copies.lock().unwrap().is_empty());
+    assert_eq!(rig.issuer.routes(), ["activate"]);
+}
+
+#[test]
+fn a_failed_copy_stops_activation() {
+    tessera_pro::i18n::register();
+    let rig = rig().activated();
+    let partial = cut_before_the_lease(&rig);
+    rig.store
+        .fail_backup
+        .store(true, std::sync::atomic::Ordering::Relaxed);
+    let error = rig.seats.activate("key", LICENSE, || Ok(())).unwrap_err();
+    assert_eq!(error.message_id(), ids::ERROR_ACCESS_STORE_UNAVAILABLE);
+    assert_eq!(*rig.store.bytes.lock().unwrap(), Some(partial));
+    assert_eq!(rig.issuer.routes(), ["activate"]);
 }

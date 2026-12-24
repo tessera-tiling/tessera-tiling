@@ -211,6 +211,7 @@ fn area_of(change: &PreferencesChange) -> Area {
         | C::SetAutostart(_)
         | C::OpenAutostartSettings => Area::Autostart,
         C::ActivateLicense(_)
+        | C::ConfirmInstallation(_)
         | C::RemoveLicense
         | C::DeactivateSeat
         | C::OpenConfigFolder

@@ -198,7 +198,7 @@ fn permissions(mode: McpMode) -> C {
 /// The changes that write no setting: commands, windows, folders and the licence. Three more
 /// have their own answer: the system keeps the start at login, a contributed page its own state, and
 /// the first question tells a failed save in its own notice.
-const NO_SETTING: [&str; 33] = [
+const NO_SETTING: [&str; 34] = [
     "CheckNewVersion",
     "WelcomeShown",
     "SetWelcomeStartAtLogin",
@@ -228,6 +228,7 @@ const NO_SETTING: [&str; 33] = [
     "MoveWindowToArea",
     "MoveWindowToMonitor",
     "ActivateLicense",
+    "ConfirmInstallation",
     "RemoveLicense",
     "DeactivateSeat",
     "SetAutostart",

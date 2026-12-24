@@ -161,6 +161,7 @@ impl NoticesState {
         if matches!(
             change,
             PreferencesChange::ActivateLicense(_)
+                | PreferencesChange::ConfirmInstallation(_)
                 | PreferencesChange::RemoveLicense
                 | PreferencesChange::DeactivateSeat
                 | PreferencesChange::Contributed {

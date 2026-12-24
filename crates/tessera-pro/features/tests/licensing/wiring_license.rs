@@ -557,6 +557,51 @@ mod renewal {
     const RETRY: Duration = Duration::from_secs(15 * 60);
 
     #[test]
+    fn a_locked_store_at_startup_is_read_again() {
+        tessera_pro::i18n::register();
+        let dir = tempfile::tempdir().unwrap();
+        let rig = rig().activated();
+        let clock = FakeClock::new();
+        let original = rig.store.bytes.lock().unwrap().clone();
+        *rig.store.failure.lock().unwrap() = Some(tessera_pro::seat::SeatStoreError::Locked);
+        let mut app = renewing(dir.path(), &rig, &clock);
+        assert_eq!(
+            app.license_report().unwrap()["reason"],
+            "error-seat-store-locked"
+        );
+        *rig.store.failure.lock().unwrap() = None;
+        clock.advance(RETRY);
+        app.handle(Input::Tick).result.unwrap();
+        assert_eq!(granted(&app).valid_until(), Some(IAT + LIFETIME));
+        assert_eq!(*rig.store.bytes.lock().unwrap(), original);
+        assert_eq!(rig.issuer.routes(), ["activate"]);
+    }
+
+    #[test]
+    fn unlocking_the_store_resumes_the_held_lease() {
+        tessera_pro::i18n::register();
+        let dir = tempfile::tempdir().unwrap();
+        let rig = rig().activated();
+        let clock = FakeClock::new();
+        let mut app = renewing(dir.path(), &rig, &clock);
+        let original = rig.store.bytes.lock().unwrap().clone();
+        *rig.store.failure.lock().unwrap() = Some(tessera_pro::seat::SeatStoreError::Locked);
+        app.reload_license();
+        assert_eq!(granted(&app).valid_until(), Some(IAT + LIFETIME));
+        app.handle(Input::Tick).result.unwrap();
+        assert_eq!(*rig.store.bytes.lock().unwrap(), original);
+        assert_eq!(rig.issuer.routes(), ["activate"]);
+        *rig.store.failure.lock().unwrap() = None;
+        rig.clock.set(IAT + REFRESH_AFTER);
+        rig.issuer.then(Script::Grant);
+        clock.advance(RETRY);
+        ticked_until(&mut app, |app| {
+            granted(app).valid_until() == Some(IAT + REFRESH_AFTER + LIFETIME)
+        });
+        assert_eq!(rig.issuer.routes(), ["activate", "refresh"]);
+    }
+
+    #[test]
     fn the_daemon_renews_the_seat_a_week_after_issue() {
         let dir = tempfile::tempdir().unwrap();
         let rig = rig().activated();
