@@ -1,5 +1,4 @@
 #include "shim.h"
-#include "colour_scheme.h"
 
 #include <QtCore/QByteArray>
 #include <QtCore/QCoreApplication>
@@ -7,6 +6,7 @@
 #include <QtCore/QFile>
 #include <QtCore/QEvent>
 #include <QtCore/QStandardPaths>
+#include <QtCore/QTemporaryDir>
 #include <QtCore/QMetaObject>
 #include <QtCore/QObject>
 #include <QtCore/QSocketNotifier>
@@ -573,12 +573,44 @@ static void restore_native_palette() {
 static void publish_window_roles(const QPalette &palette) {
     const QColor face = palette.color(QPalette::Window);
     const QColor ink = palette.color(QPalette::WindowText);
+    const QColor highlight = palette.color(QPalette::Highlight);
+    const QColor highlightedText = palette.color(QPalette::HighlightedText);
     if (face == g_startup_palette.color(QPalette::Window) &&
         ink == g_startup_palette.color(QPalette::WindowText)) {
         qApp->setProperty("KDE_COLOR_SCHEME_PATH", g_theme_scheme);
     } else {
-        const QString path = write_colour_scheme(palette);
-        if (!path.isEmpty()) {
+        // One file per set of roles: KSharedConfig keeps a file it opened by its name, so a
+        // refreshed accent gets a fresh file instead of the cached one.
+        // The folder is open to this user only and goes at the end of the program.
+        static const QTemporaryDir folder;
+        const QString path = folder.filePath(
+            QStringLiteral("tessera-scheme-%1-%2-%3-%4-%5.colors")
+                .arg(face.name().mid(1), ink.name().mid(1), highlight.name().mid(1),
+                     highlightedText.name().mid(1), palette.color(QPalette::Link).name().mid(1)));
+        const auto triple = [](const QColor &color) {
+            return QStringLiteral("%1,%2,%3").arg(color.red()).arg(color.green()).arg(color.blue());
+        };
+        QFile file(path);
+        if (file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+            // Every set Kirigami draws an accent-painted widget from is named here: a set the
+            // file leaves out falls back to the Breeze defaults, which is where teal highlight
+            // and light cards under forced dark came from.
+            const auto group = [&](const char *name, const QColor &background,
+                                   const QColor &foreground) {
+                file.write(QStringLiteral("[%1]\nBackgroundNormal=%2\nForegroundNormal=%3\n")
+                               .arg(QString::fromLatin1(name), triple(background), triple(foreground))
+                               .toUtf8());
+            };
+            const QString link =
+                QStringLiteral("ForegroundLink=%1\n").arg(triple(palette.color(QPalette::Link)));
+            group("Colors:Window", face, ink);
+            file.write(link.toUtf8());
+            group("Colors:View", palette.color(QPalette::Base), palette.color(QPalette::Text));
+            file.write(link.toUtf8());
+            group("Colors:Button", palette.color(QPalette::Button), palette.color(QPalette::ButtonText));
+            file.write(link.toUtf8());
+            group("Colors:Selection", highlight, highlightedText);
+            file.close();
             qApp->setProperty("KDE_COLOR_SCHEME_PATH", path);
         }
     }

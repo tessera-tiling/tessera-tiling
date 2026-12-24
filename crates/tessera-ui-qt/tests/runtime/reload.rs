@@ -517,9 +517,9 @@ crate::support::qt_tests! {
         assert!(first.symlink_metadata().expect("scheme").is_file());
         let contents = std::fs::read(&first).expect("published file");
         shim::set_window_background(face);
-        let second = shim::scheme_path();
-        assert_ne!(first, second);
-        assert_eq!(std::fs::read(second).expect("fresh file"), contents);
+        // The same roles keep their file: a new name would make the desktop theme read it again.
+        assert_eq!(shim::scheme_path(), first);
+        assert_eq!(std::fs::read(&first).expect("published file"), contents);
         tessera_ui::plugin::notify_scheme(SchemeChoice::System);
         support::settle();
         close(window);
