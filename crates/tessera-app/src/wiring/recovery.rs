@@ -26,6 +26,11 @@ pub(super) struct Recovery {
 impl Recovery {
     pub(super) fn load(path: Option<PathBuf>) -> Self {
         let read = path.as_deref().map(first_frames::load).transpose();
+        // After an I/O failure the file may still be intact. Leave it for the next start.
+        let path = match &read {
+            Err(tessera_config::SessionFileError::Io { .. }) => None,
+            _ => path,
+        };
         let written = read
             .map(Option::unwrap_or_default)
             .inspect_err(|error| tracing::warn!(%error, "first-frames.json"))
@@ -366,9 +371,11 @@ mod tests {
     fn first_frame_failed_delete_backs_off_then_retries() {
         let home = tempfile::tempdir().unwrap();
         let path = home.path().join("first-frames.json");
-        std::fs::create_dir(&path).unwrap();
+        first_frames::save(&path, &[entry()]).unwrap();
         let mut recovery = Recovery::load(Some(path.clone()));
-        recovery.written = Some(vec![entry()]);
+        recovery.waiting.clear();
+        std::fs::remove_file(&path).unwrap();
+        std::fs::create_dir(&path).unwrap();
         let now = Instant::now();
         recovery.flush(&Session::default(), now, false);
         std::fs::remove_dir(&path).unwrap();
