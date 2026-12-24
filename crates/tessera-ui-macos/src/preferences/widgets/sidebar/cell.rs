@@ -51,25 +51,49 @@ fn separator_metrics(spacing: f64) -> (f64, f64, f64) {
     (above, thickness, below)
 }
 
-/// The line that sets the untitled last group of the source list apart: the system separator
-/// box, out of the accessibility tree, across the row inset the captions keep. The cell
-/// supplies only the space the table has not already put between rows.
+define_class!(
+    // SAFETY: NSTableCellView supports subclassing. This class adds no stored state.
+    #[unsafe(super(NSTableCellView, NSView, NSResponder, NSObject))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "TesseraSidebarSeparatorCell"]
+    struct SeparatorCell;
+
+    impl SeparatorCell {
+        #[unsafe(method(viewDidMoveToSuperview))]
+        fn moved_to_row(&self) {
+            // SAFETY: The superclass callback takes and returns nothing.
+            let () = unsafe { msg_send![super(self), viewDidMoveToSuperview] };
+            // SAFETY: AppKit owns the hierarchy throughout this main-thread callback.
+            let Some(row) = (unsafe { self.superview() }) else {
+                return;
+            };
+            let Some(line) = self.subviews().firstObject() else {
+                return;
+            };
+            // A source list indents the cell. The divider spans the row instead.
+            let inset = f64::from(DrawnValues::for_design(Design::MacOs).sidebar_separator.inset);
+            activate(&[
+                line.leadingAnchor().constraintEqualToAnchor_constant(&row.leadingAnchor(), inset),
+                line.trailingAnchor().constraintEqualToAnchor_constant(&row.trailingAnchor(), -inset),
+            ]);
+        }
+    }
+);
+
+/// The final group divider extends beyond the indented cell to the row's margins.
 pub(crate) fn separator_cell(mtm: MainThreadMarker, spacing: f64) -> Retained<NSTableCellView> {
     let (above, thickness, below) = separator_metrics(spacing);
-    let cell = NSTableCellView::new(mtm);
+    // SAFETY: The subclass inherits NSTableCellView's designated initialization.
+    let cell: Retained<SeparatorCell> = unsafe { msg_send![SeparatorCell::alloc(mtm), init] };
+    let cell = Retained::into_super(cell);
+    cell.setClipsToBounds(false);
     cell.setAccessibilityElement(false);
     let line = NSBox::new(mtm);
     line.setBoxType(NSBoxType::Separator);
     line.setAccessibilityElement(false);
     line.setTranslatesAutoresizingMaskIntoConstraints(false);
-    // The box hugs its own width harder than the table holds the cell to the width of the row.
-    line.setContentHuggingPriority_forOrientation(1.0, NSLayoutConstraintOrientation::Horizontal);
     cell.addSubview(&line);
     activate(&[
-        line.leadingAnchor()
-            .constraintEqualToAnchor_constant(&cell.leadingAnchor(), heading_indent()),
-        line.trailingAnchor()
-            .constraintEqualToAnchor_constant(&cell.trailingAnchor(), -heading_indent()),
         line.topAnchor()
             .constraintEqualToAnchor_constant(&cell.topAnchor(), above),
         line.heightAnchor().constraintEqualToConstant(thickness),
