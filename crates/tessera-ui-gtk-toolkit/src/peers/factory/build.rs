@@ -89,7 +89,18 @@ pub(super) fn banner_strip(node: &ResolvedNode) -> Built {
     body.set_hexpand(true);
     content.add_css_class(super::super::BANNER_BODY_CLASS);
     root.append(&body);
-    Built::new(&root, TextSink::Label(label)).hosting(Slots::Flow(content), None)
+    let slots = if node.id.key("banner") == Some("configuration") {
+        let buttons = flow(gtk4::Orientation::Horizontal);
+        buttons.set_halign(gtk4::Align::Start);
+        body.append(&buttons);
+        Slots::Alert {
+            flow: content,
+            buttons,
+        }
+    } else {
+        Slots::Flow(content)
+    };
+    Built::new(&root, TextSink::Label(label)).hosting(slots, None)
 }
 
 /// The factory calls update on creation too. Keep the label, image and body in place.

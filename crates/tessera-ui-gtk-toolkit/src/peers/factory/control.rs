@@ -34,7 +34,9 @@ impl GtkFactory {
         if node.look == Look::AddRow {
             built.root.add_css_class("tessera-add-row");
         }
-        if node.prominent {
+        if node.prominent
+            || (node.id.key("banner") == Some("configuration") && node.id.name() == Some("action"))
+        {
             built.root.add_css_class("suggested-action");
         }
         // No bezel, with a text as with a glyph alone (`.btn.ghost`).

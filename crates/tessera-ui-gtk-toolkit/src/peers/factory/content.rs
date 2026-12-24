@@ -114,6 +114,9 @@ impl GtkFactory {
     }
 
     pub(super) fn realize_note(&mut self, node: &ResolvedNode) -> GtkControl {
+        if node.look == Look::Command && node.id.key("banner") == Some("configuration") {
+            return self.realize_info(node);
+        }
         let label = secondary_line();
         if node.level == Level::Failure {
             // A refusal is an error, not a hint: the error ink instead of the dim secondary
