@@ -722,8 +722,13 @@ QQC2.ScrollView {
                                     color: row.checked ? Ui.selectionColor : (row.hovered ? Qt.alpha(Kirigami.Theme.textColor, Translation.opacityHover) : "transparent")
                                     border.width: row.visualFocus ? Translation.values.measureCardBorder : 0
                                     border.color: Kirigami.Theme.highlightColor
+                                    // The fill and the ring of the first row follow the corners of the box.
+                                    topLeftRadius: row.index === 0 ? galleryFrame.background.radius : 0
+                                    topRightRadius: topLeftRadius
 
                                     Kirigami.Separator {
+                                        // The line would cover the lower side of the ring.
+                                        visible: !row.visualFocus
                                         anchors.left: parent.left
                                         anchors.right: parent.right
                                         anchors.bottom: parent.bottom
