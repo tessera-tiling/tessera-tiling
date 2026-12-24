@@ -15,6 +15,7 @@ mod test_env;
 mod app_glyph;
 mod box_only_number;
 mod button_one_line;
+mod chip_and_color;
 mod form_row_group;
 mod help_limit;
 mod overlays;

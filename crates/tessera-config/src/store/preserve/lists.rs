@@ -295,3 +295,18 @@ pub(super) fn lines_of(list: &Sequence, text: &str) -> Option<Vec<Lines>> {
     }
     Some(entries)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::with_list_of;
+
+    #[test]
+    fn undo_of_a_middle_rule_keeps_the_blank_line_below_the_list() {
+        let source = "floating:\n  - one\n\n  - two\n\n  - three\n\nother: true\n";
+        let removed = source.replace("  - two\n", "");
+        assert_eq!(
+            with_list_of(&removed, source, "floating").as_deref(),
+            Some(source)
+        );
+    }
+}

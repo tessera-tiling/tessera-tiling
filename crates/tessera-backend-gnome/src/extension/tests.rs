@@ -276,3 +276,28 @@ fn escapes_are_read_and_written_as_gvariant_does() {
     assert_eq!(parse_string_list(r"['a\qb']"), None);
     assert_eq!(parse_string_list(r"['a\'"), None);
 }
+
+#[test]
+fn turning_on_again_keeps_local_extension_entries() {
+    let data = tempfile::tempdir().unwrap();
+    let dir = extension_dir(data.path());
+    let install = || install_files_with_home(data.path(), data.path()).unwrap();
+    install();
+    std::fs::write(dir.join("notes"), b"mine").unwrap();
+    std::fs::create_dir(dir.join("local")).unwrap();
+    std::os::unix::fs::symlink("../notes", dir.join("local/link")).unwrap();
+    std::fs::write(dir.join(EXTENSION_FILE), b"old").unwrap();
+    install();
+    assert_eq!(
+        std::fs::read(dir.join("notes")).as_deref().ok(),
+        Some(b"mine".as_slice())
+    );
+    assert_eq!(
+        std::fs::read_link(dir.join("local/link")).unwrap(),
+        Path::new("../notes")
+    );
+    assert_eq!(
+        inspect_with_home(data.path(), data.path()),
+        Installed::Current
+    );
+}
