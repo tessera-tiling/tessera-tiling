@@ -267,7 +267,7 @@ fn the_layout_submenu_checks_the_layout_in_use_and_only_it() {
     let plan = plan_menu(&items, &mut actions, &Localizer::with_locale("en"), &|_| {
         None
     });
-    let MenuEntry::Popup { plan: group, .. } = &plan.entries[2] else {
+    let MenuEntry::Popup { plan: group, .. } = &plan.entries[3] else {
         panic!("the layout submenu: {:?}", plan.entries);
     };
     let checked: Vec<bool> = group

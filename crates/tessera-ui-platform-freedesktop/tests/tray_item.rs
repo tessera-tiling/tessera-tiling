@@ -117,7 +117,7 @@ fn the_menu_maps_every_entry_faithfully() {
     assert!(organize.enabled);
     assert!(organize.checked);
 
-    let MenuItem::SubMenu(layouts) = &menu[2] else {
+    let MenuItem::SubMenu(layouts) = &menu[3] else {
         panic!("layouts must be a submenu");
     };
     assert_eq!(layouts.label, items[2].label);
@@ -163,7 +163,7 @@ fn the_organize_entry_publishes_the_configured_shortcut_as_the_dbusmenu_property
     };
     assert_eq!(organize.shortcut, vec![["Control", "Alt", "Shift", "T"]]);
     // No other standard entry carries a hint.
-    for index in [3, 6, 7] {
+    for index in [2, 4, 6, 7] {
         assert!(matches!(&menu[index], MenuItem::Standard(i) if i.shortcut.is_empty()));
     }
 
@@ -178,7 +178,7 @@ fn the_organize_entry_publishes_the_configured_shortcut_as_the_dbusmenu_property
 fn the_reevaluate_entry_is_named_as_the_shortcuts_page_names_the_command() {
     let localizer = Localizer::with_locale("en");
     let menu = published(&model(), |_| {}).menu();
-    let MenuItem::Standard(entry) = &menu[3] else {
+    let MenuItem::Standard(entry) = &menu[4] else {
         panic!("reevaluate must be a standard item");
     };
     let command = tessera_ui::preferences::command_label(
@@ -199,7 +199,7 @@ fn every_entry_reports_its_action_to_the_app_callback() {
         panic!("organize must be a checkmark item");
     };
     (organize.activate)(&mut item);
-    let MenuItem::SubMenu(layouts) = &menu[2] else {
+    let MenuItem::SubMenu(layouts) = &menu[3] else {
         panic!("layouts must be a submenu");
     };
     let MenuItem::RadioGroup(group) = &layouts.submenu[0] else {
