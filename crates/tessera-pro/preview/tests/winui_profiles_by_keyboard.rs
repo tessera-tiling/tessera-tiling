@@ -17,7 +17,7 @@ use tessera_i18n::Localizer;
 use tessera_pro::preferences::profiles;
 use tessera_pro::preferences::profiles_pane::{ProfileChange, ProfileRow, ProfilesPaneModel};
 use tessera_ui::extension::{contributed_of, set_page_state};
-use tessera_ui::preferences::navigation::{SectionId, preferences_page_action};
+use tessera_ui::preferences::navigation::{SectionId, build_search_index, preferences_page_action};
 use tessera_ui::preferences::{OpenWindows, PreferencesModel};
 use tessera_ui::{ActionBus, ChangeFailure, PreferencesHost};
 use tessera_ui_windows::{Win32RuntimeAdapter, platform};
@@ -29,7 +29,9 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY, VK_RETURN,
     VK_SPACE, VK_TAB,
 };
-use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, InternalGetWindowText};
+use windows::Win32::UI::WindowsAndMessaging::{
+    GetDesktopWindow, GetForegroundWindow, InternalGetWindowText,
+};
 use windows::core::Interface as _;
 
 #[path = "../../../tessera-ui-windows/tests/common/mod.rs"]
@@ -92,6 +94,25 @@ fn the_profiles_page_works_with_the_keyboard_only() {
         (keys.typed().as_deref() == Some(query)).then_some(())
     })
     .unwrap_or_else(|| panic!("typed {query:?}, the search holds {:?}", keys.typed()));
+    let first = build_search_index(&localizer)
+        .offered(&held.borrow())
+        .search(query)
+        .into_iter()
+        .next()
+        .map(|hit| {
+            let page = hit.entry.section.title(&localizer);
+            format!("{} \u{b7} {page}", hit.entry.label)
+        })
+        .expect("the search knows the page");
+    // The list is a window of its own, so the desktop root is the tree that holds it.
+    // SAFETY: the desktop window is always live.
+    let desktop = unsafe { GetDesktopWindow() };
+    wait_until(WAIT, || has_named_element(desktop, &first).then_some(())).unwrap_or_else(|| {
+        panic!(
+            "the list has no {first:?}, the search holds {:?}",
+            keys.typed()
+        )
+    });
     keys.press(VK_RETURN);
     wait_until(WAIT, || has_named_element(window, &new).then_some(())).unwrap_or_else(|| {
         panic!(
