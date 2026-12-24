@@ -585,3 +585,61 @@ fn broken_configuration_walk_allows_only_disable_in_sync() {
     }
     assert!(disabled);
 }
+
+fn sync_text(page: &SyncPageState) -> String {
+    tessera_pro::i18n::register();
+    let locale = Localizer::with_locale("en");
+    page.tree()
+        .nodes()
+        .filter_map(|n| n.text.as_ref().map(|text| text.resolve(&locale)))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+#[test]
+fn turning_off_keeps_the_folder_choice_without_promising_delivery() {
+    crate::registered();
+    tessera_pro::i18n::register();
+    for unreachable in [false, true] {
+        let data = SyncPaneModel {
+            enabled: false,
+            unreachable,
+            folder: Some("/home/ana/Sync".into()),
+            ..Default::default()
+        };
+        let index = build_search_index(&Localizer::with_locale("en")).offered(&model(data.clone()));
+        assert!(
+            index
+                .entries()
+                .iter()
+                .all(|entry| entry.anchor != "sync.now")
+        );
+        let page = state(data);
+        let id = page.page_id();
+        assert!(page.tree().get(&sync::choose_id(&id)).unwrap().enabled);
+        assert!(page.tree().get(&sync::now_id(&id)).is_none());
+        let text = sync_text(&page);
+        for absent in [
+            "Up to date",
+            "What you change goes to the folder when it returns",
+            "Try again",
+        ] {
+            assert!(!text.contains(absent), "{text}");
+        }
+    }
+}
+
+#[test]
+fn the_first_exchange_shows_the_error_until_it_succeeds() {
+    let mut data = SyncPaneModel {
+        enabled: true,
+        folder: Some("/home/ana/Sync".into()),
+        last_error: Some("Folder unavailable".into()),
+        ..Default::default()
+    };
+    let text = sync_text(&state(data.clone()));
+    assert!(text.contains("Folder unavailable"), "{text}");
+    assert!(!text.contains("Up to date"), "{text}");
+    data.last_error = None;
+    assert!(sync_text(&state(data)).contains("Up to date"));
+}
