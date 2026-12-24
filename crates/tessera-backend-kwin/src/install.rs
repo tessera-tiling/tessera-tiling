@@ -183,19 +183,46 @@ impl KwinScript {
         })
     }
 
-    /// Removes the whole script package directory; an absent directory is already gone.
+    /// Turns the script off and removes its files.
     fn remove_using(&self, control: &dyn Control) -> std::io::Result<RemoveReport> {
         let cleanup_failures = [control.unload(), control.disable()]
             .into_iter()
             .filter_map(Result::err)
             .collect();
-        match std::fs::remove_dir_all(self.dir()) {
-            Ok(()) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => return Err(error),
-        }
+        remove_files(&self.data_home)?;
         Ok(RemoveReport { cleanup_failures })
     }
+}
+
+/// Deletes the two files Tessera wrote, and each directory of the package when nothing else is in
+/// it; an absent one is already removed. A link in the place of the package goes, the files behind
+/// it stay.
+pub(crate) fn remove_files(data_home: &Path) -> io::Result<()> {
+    use io::ErrorKind::{DirectoryNotEmpty, NotFound};
+    let dir = script_dir(data_home);
+    if dir.is_symlink() {
+        return fs::remove_file(dir);
+    }
+    let main_js = installed_main_js(data_home);
+    for file in [&dir.join("metadata.json"), &main_js] {
+        match fs::remove_file(file) {
+            Err(error) if error.kind() != NotFound => return Err(error),
+            _ => {}
+        }
+    }
+    for folder in main_js
+        .ancestors()
+        .skip(1)
+        .take_while(|folder| folder.starts_with(&dir))
+    {
+        match fs::remove_dir(folder) {
+            Err(error) if !matches!(error.kind(), NotFound | DirectoryNotEmpty) => {
+                return Err(error);
+            }
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 fn stage(path: &Path, source: &mut dyn Read) -> io::Result<NamedTempFile> {
@@ -305,6 +332,24 @@ mod tests {
         script
             .remove_using(&control_tests::Fake::default())
             .expect("an absent script is already removed");
+    }
+
+    #[test]
+    fn removing_the_script_keeps_local_entries() {
+        let home = tempfile::tempdir().unwrap();
+        let script = KwinScript::new(home.path().to_owned());
+        let control = control_tests::Fake::default();
+        script.install_using(&control).expect("installs");
+        let own = ["notes", "contents/code/own.js"].map(|name| script.location().join(name));
+        for path in &own {
+            std::fs::write(path, b"mine").unwrap();
+        }
+        script.remove_using(&control).expect("removes");
+        for path in &own {
+            assert_eq!(std::fs::read(path).unwrap(), b"mine");
+        }
+        assert!(!script.location().join("metadata.json").exists());
+        assert_eq!(script.state(), IntegrationState::Absent);
     }
 
     #[test]
