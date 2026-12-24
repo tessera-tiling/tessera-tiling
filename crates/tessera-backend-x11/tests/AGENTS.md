@@ -1,7 +1,7 @@
 # crates/tessera-backend-x11/tests
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 Integration tests of the xfwm4 adapter. Some are pure (keymap, chords, codec, EWMH decoding, fake-server contracts); the `*_live.rs`, `live_*.rs` and `*_contract.rs` suites that need a real X server and xfwm4 run only inside the isolated display harness.
@@ -24,10 +24,9 @@ Integration tests of the xfwm4 adapter. Some are pure (keymap, chords, codec, EW
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
-| `smoke_x11/` | Modules of the `smoke_x11` target (see `smoke_x11/AGENTS.md`) |
-| `src_units/` | Modules of the `src_units` target (see `src_units/AGENTS.md`) |
-| `contract/` | Modules of the `contract` target (see `contract/AGENTS.md`) |
-| `common/` | Shared helpers of the live tests (see `common/AGENTS.md`) |
+| `smoke_x11/` | Modules of the live `smoke_x11` target; `live_pick*.rs` belong to `smoke_x11_pick`. All need a real X server, and all but `reread_contract.rs` need xfwm4 |
+| `contract/` | Modules of the `contract` target: the backend conformance kit over the `Xfwm4Session` |
+| `common/` | Plain helpers shared by the live X tests. A live test never waits a fixed time for xfwm4: it waits for the state it needs up to a deadline and reports what it waited for and what it last saw |
 
 ## For AI Agents
 
@@ -35,6 +34,10 @@ Integration tests of the xfwm4 adapter. Some are pure (keymap, chords, codec, EW
 - Never run a live suite on the user's display; use the isolated harness (the `x11` live session; `x11-dummy` for the RandR dummy tests, run with `-- --ignored`).
 - A live test waits for the state it needs up to a deadline and reports what it last saw; it never sleeps a fixed time for xfwm4.
 - Test fixtures stay here; the scripted X server is in `src/scripted_x.rs` behind `test-doubles`, which `dependency_rules` keeps out of every shipped build.
+- `common/`: Included by each test binary with `mod common;`, so unused items are expected (`#![allow(dead_code, unused_imports)]` in `test_env.rs`). Do not read the process environment outside the live-session guard.
+- `contract/`: `contract.rs` declares these modules and also takes `src_units/scripted_x.rs`.
+- `smoke_x11/`: Add a new module to `smoke_x11.rs`. Never run these on the user's display, and never wait a fixed time for xfwm4.
+- `src_units/`: `scripted_x.rs` is also compiled into the `contract` target. No display is needed.
 
 ### Testing Requirements
 - Pure: `cargo nextest run --locked -p tessera-backend-x11 --test x11_behavior`

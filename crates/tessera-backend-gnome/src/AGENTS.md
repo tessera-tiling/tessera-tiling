@@ -1,7 +1,7 @@
 # crates/tessera-backend-gnome/src
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 The GNOME Shell Wayland adapter: IPC over a local Unix socket to the user-installed extension, the session driver with its facets, hotkeys, the indicator channel and the extension drift check. `lib.rs` is gated by `#![cfg(target_os = "linux")]`.
@@ -24,12 +24,14 @@ The GNOME Shell Wayland adapter: IPC over a local Unix socket to the user-instal
 | `extension.rs` | Where the extension files live under the user data directory, how they are written and compared, and the `gnome-extensions` / `gsettings` helpers |
 | `integrity.rs` | Read-only drift check (`ExtensionIntegrity`, `IntegrityFault`) |
 | `doubles/` (declared inline in `lib.rs`) | Extension doubles behind the non-default `test-doubles` feature |
+| `protocol/events.rs` | `GnomeEvent`: the events the extension pushes, with the sequence number and effect of each |
+| `protocol/policy.rs` | The operations, limits and window types the Shell extension is generated with (`extension_policy`, `extension_policy_module`) |
 
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
 | `doubles/` | Extension doubles behind the `test-doubles` feature (see `doubles/AGENTS.md`) |
-| `protocol/` | Pushed events and the extension policy (see `protocol/AGENTS.md`) |
+| `protocol/` | Parts of the wire protocol beside `protocol.rs`: pushed events and the extension policy |
 | `client/` | Link, snapshot, submission, bridge client, hotkey and indicator exchanges (see `client/AGENTS.md`) |
 
 ## For AI Agents
@@ -38,6 +40,7 @@ The GNOME Shell Wayland adapter: IPC over a local Unix socket to the user-instal
 - Fail closed while the extension is absent, disabled, disconnected or of a protocol outside `ACCEPTED_PROTOCOL_VERSIONS`; an extension that only differs from the shipped one is degraded, not refused; `Applied` only after the settled observation under the active epoch and token.
 - Never read `std::env` for peer-admission decisions; never install or enable the extension.
 - Reconnect retry lives in `GnomeSessionDriver::tick` over `tessera_core::backoff::Backoff`, not in the connector.
+- `protocol/`: `../extension/policy.js` is generated from this policy; do not edit that block by hand. The `js_ops` tests keep the two equal. Tests: `cargo nextest run --locked -p tessera-backend-gnome --test gnome_behavior --run-ignored only js_` (needs `node`).
 
 ### Testing Requirements
 `cargo nextest run --locked -p tessera-backend-gnome --lib`; more targets in `../AGENTS.md`.

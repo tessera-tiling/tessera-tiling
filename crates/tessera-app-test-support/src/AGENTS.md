@@ -29,7 +29,6 @@ The library sources of the application test support crate.
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
-| `harness/` | The shared test harness (see `harness/AGENTS.md`) |
 | `control_walk/` | Parts of the Preferences control walk (see `control_walk/AGENTS.md`) |
 
 ## For AI Agents

@@ -1,11 +1,17 @@
 # tessera-ui-gtk
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Responsibility
 
 This crate is the plain GTK 4 provider of `tessera-ui`: `GtkProvider` registers the provider id, probes for a display and opens the application over the plain look. Everything drawn with GTK (preferences window, HUD, peers, runtime, `GtkLook`, `PlainLook`) lives in `tessera-ui-gtk-toolkit`; this crate decides only which provider serves.
+
+## Key Files
+| File | Description |
+|---|---|
+| `src/lib.rs` | Crate root; declares `provider` and re-exports `GtkProvider`. |
+| `src/provider.rs` | `GtkProvider` (`UiProviderFactory`): id, platforms, priority, probe, runtime version and the application it opens. |
 
 ## Owns
 
@@ -22,7 +28,7 @@ Both conformance targets live here because each provider owns its own conformanc
 
 | Directory | Purpose |
 |---|---|
-| `src/` | Provider source (see `src/AGENTS.md`) |
+| `src/` | Source of the plain GTK 4 provider |
 | `tests/` | Probe and conformance tests (see `tests/AGENTS.md`) |
 
 ## Must not
@@ -36,6 +42,7 @@ Both conformance targets live here because each provider owns its own conformanc
 - Provider id, probe, priority and the application the provider opens: here.
 - GTK widgets, looks, peers, the HUD and the runtime: `tessera-ui-gtk-toolkit`.
 - Libadwaita: `tessera-ui-adwaita`.
+- `src/`: Widgets, looks, peers and window behaviour belong in `tessera-ui-gtk-toolkit`, not here. No `unsafe`. Obey the crate charter (`AGENTS.md`).
 
 ## Allowed dependencies
 

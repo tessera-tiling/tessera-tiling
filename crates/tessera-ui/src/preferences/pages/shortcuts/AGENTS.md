@@ -17,7 +17,6 @@ Shortcuts page helpers: anchors that searches and native controls answer to, key
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
-| `state/` | Handlers of `ShortcutsPageState` (see `state/AGENTS.md`) |
 
 ## For AI Agents
 

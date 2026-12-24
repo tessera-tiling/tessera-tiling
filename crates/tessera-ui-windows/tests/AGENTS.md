@@ -1,7 +1,7 @@
 # crates/tessera-ui-windows/tests
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 Integration tests of the WinUI provider. Two kinds: host-neutral tests (pure peers, page layout, contracts) that run on any host, and live-window tests that open the real WinUI window, tray popup or HUD and need a Windows desktop session. Live files start with `#![cfg(windows)]`, so they are empty (UNRUN) elsewhere.
@@ -28,9 +28,9 @@ Integration tests of the WinUI provider. Two kinds: host-neutral tests (pure pee
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
-| `common/` | Shared fixtures, included with `mod common;` (see `common/AGENTS.md`) |
-| `smoke_winui/` | Modules of `smoke_winui.rs` (see `smoke_winui/AGENTS.md`) |
-| `src_units/` | Public API tests split out of `src/` (see `src_units/AGENTS.md`) |
+| `common/` | Fixtures the integration tests share, included by `mod common;` in the test targets under `tests/` (not a test target itself). Each test binary uses a subset, hence `#![allow(dead_code)]` |
+| `smoke_winui/` | Live Windows tests of WinUI, UI Automation, HUD and tray. `smoke_winui.rs` builds them as one binary |
+| `src_units/` | Test binary for behaviour of the crate modules through its public API |
 
 ## For AI Agents
 
@@ -39,6 +39,8 @@ Integration tests of the WinUI provider. Two kinds: host-neutral tests (pure pee
 - A test that needs a desktop must be `#![cfg(windows)]` and state in its header that off Windows it is UNRUN; do not mark it passing elsewhere.
 - The test programs have no manifest: a live window needs the Windows App Runtime framework package that `RUNTIME_VERSION` of `windows-reactor-pre` names, or a newer one, installed on the machine. Without it an error box waits and the test hangs; the profile `tier3` stops it after three minutes.
 - Each top-level `*.rs` here is its own test target.
+- `common/`: Keep Win32 helpers behind `#[cfg(windows)]` in `mod.rs`. Restore any system setting a helper changes (the work area) when the guard drops.
+- `smoke_winui/`: Declare a new module in `smoke_winui.rs`. Needs a Windows desktop session: `cargo nextest run --locked --profile tier4 --run-ignored only -p tessera-ui-windows --test smoke_winui`.
 
 ### Testing Requirements
 `cargo nextest run --locked -p tessera-ui-windows` (host-neutral part on any host). A single target: `cargo nextest run --locked -p tessera-ui-windows --test <file-stem>`.

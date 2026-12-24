@@ -1,7 +1,7 @@
 # tessera-ui-qt
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Responsibility
 
@@ -45,6 +45,7 @@ Obeys `tessera-ui` (`AGENTS.md`, *UI rules for `tessera-ui` and `tessera-ui-*`*)
 
 - QML views, Kirigami delegates, `cxx-qt` `QObject` bridge glue, and Qt C++ shim calls: here.
 - Screen policy, rule-form state machines, layout gallery view models, area destination rules, tokens, and localized message IDs: `tessera-ui` and `tessera-i18n`.
+- `examples/`: This is a test/preview harness: it may read the process environment. It must use the real window and provider, not a mock of them. Build it with the `probe` feature, as the harness does. Tests: `cargo build -p tessera-ui-qt --features probe --example preferences_preview` (needs Qt 6). Its unit test (every page the capture scripts name is listed): `cargo nextest run --locked -p tessera-ui-qt --features probe --example preferences_preview`.
 
 ## Allowed dependencies
 
@@ -89,12 +90,13 @@ Obeys `tessera-ui` (`AGENTS.md`, *UI rules for `tessera-ui` and `tessera-ui-*`*)
 |`qml/Translation.qml`|The one QML place with native design values.|
 |`tests/qt_ui/`|Offscreen tests: components, window, pages, provider, HUD.|
 |`tests/runtime/`, `tests/x11/`|Tests through `QtRuntime` (`undo.rs` over the session of KDE Plasma) and on the xcb platform.|
+| `examples/preferences_preview.rs` | Qt/KDE preferences preview; build with `--features probe` so the event loop settles |
 
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
 | `cpp/` | C++ shim and test probe behind the C ABI (see `cpp/AGENTS.md`) |
-| `examples/` | Preferences preview example for capture evidence (see `examples/AGENTS.md`) |
+| `examples/` | A single example that opens the real Preferences window on one page and hands its window id to a capture script, for screenshot evidence |
 | `qml/` | Qt Quick Controls, Kirigami and Kirigami Addons views (see `qml/AGENTS.md`) |
 | `src/` | Rust sources: provider, runtime, bridges, peers, window state, HUD (see `src/AGENTS.md`) |
 | `tests/` | Qt test binaries, support and QML test fixtures (see `tests/AGENTS.md`) |

@@ -1,7 +1,7 @@
 # crates/tessera-ui-iced/src
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-23 · **Updated:** 2026-12-23
+**Generated:** 2026-12-23 · **Updated:** 2026-12-24
 
 ## Purpose
 The sources of the iced provider. The crate description is in `../AGENTS.md`.
@@ -31,11 +31,12 @@ The sources of the iced provider. The crate description is in `../AGENTS.md`.
 | `picture.rs` | Paints the core picture plans (mouse, layout, spacing, areas) on an iced canvas. |
 | `surface_draw.rs` | The painter of every surface except the HUD. |
 | `a11y.rs` | The AccessKit tree of a pane window. |
+| `a11y/adapter.rs` | Serves each pane tree over AT-SPI, UI Automation or NSAccessibility, on the event-loop thread. |
 
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
-| `a11y/` | OS accessibility adapter (see `a11y/AGENTS.md`) |
+| `a11y/` | Accessibility of the pane windows; the pure tree builder is `a11y.rs` |
 | `preferences/` | Measuring and off-screen rendering (see `preferences/AGENTS.md`) |
 | `shell/` | Daemon shared state and row drag (see `shell/AGENTS.md`) |
 | `surface_draw/` | Draw plan and row drag state (see `surface_draw/AGENTS.md`) |
@@ -43,6 +44,7 @@ The sources of the iced provider. The crate description is in `../AGENTS.md`.
 ## For AI Agents
 - `view()` reads only the mirror. Sizes, colours and order come from `tessera-ui`.
 - `cargo nextest run --locked -p tessera-ui-iced`.
+- `a11y/`: The macOS adapter needs `unsafe` with a valid `NSView`, on the main thread.
 
 ## Manual Notes
 

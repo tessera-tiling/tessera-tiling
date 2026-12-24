@@ -1,7 +1,7 @@
 # tessera-ui-plugin-qt
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-12 · **Updated:** 2026-12-12
+**Generated:** 2026-12-12 · **Updated:** 2026-12-24
 
 ## Responsibility
 
@@ -22,7 +22,7 @@ Why a crate of its own: only plugin libraries are `cdylib` (`cargo nextest run -
 
 | Directory | Purpose |
 |---|---|
-| `src/` | The single `lib.rs` with the `export_ui_plugin!` call (see `src/AGENTS.md`) |
+| `src/` | The whole crate: `lib.rs` invokes `tessera_ui::export_ui_plugin!` for the Qt provider factory and carries the in-process tests that the exported header validates and the language function is exported |
 
 ## Must not
 
@@ -41,6 +41,7 @@ Why a crate of its own: only plugin libraries are `cdylib` (`cargo nextest run -
 - Only the `export_ui_plugin!` registration of the Qt provider belongs here.
 - QML, `cxx-qt` bridges, the Qt runtime and the provider: `tessera-ui-qt`.
 - Plugin ABI contract changes: `crates/tessera-ui/src/plugin/`.
+- `src/`: Only the macro registration belongs here; QML, widgets, rules and strings stay in `tessera-ui-qt` and `tessera-ui`. Do not export other C symbols or declare a `#[global_allocator]`. The test uses `#[allow(unsafe_code)]` for the one in-process `ValidatedPlugin::validate` call.
 
 ## Allowed dependencies
 

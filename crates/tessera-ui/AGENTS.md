@@ -1,7 +1,7 @@
 # tessera-ui
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Responsibility
 
@@ -54,7 +54,7 @@
 | Directory | Purpose |
 |---|---|
 | `assets/` | Tessera's own artwork: icons, layout SVGs, tray and menu-bar images (see `assets/AGENTS.md`) |
-| `examples/` | `generate_layout_svgs` example (see `examples/AGENTS.md`) |
+| `examples/` | Holds the single example binary of the crate |
 | `src/` | The crate source (see `src/AGENTS.md`) |
 | `tests/` | Integration tests, one target per top-level file or per directory with `main.rs` (see `tests/AGENTS.md`) |
 
@@ -97,6 +97,7 @@ Rule stated once in (`AGENTS.md`, *UI rules for `tessera-ui` and `tessera-ui-*`*
 - Any rule that decides what a user sees or edits (section order, offer rules, control validation, HUD tokens, layout previews, WCAG contrast): here, as a pure function of values.
 - OS or window-manager presentation facts: pass them in as capability values from `tessera-app`, never as platform branches in this crate.
 - Native widgets, styling, and platform mechanisms: place them in the provider crate (`tessera-ui-gtk`, `tessera-ui-gtk-toolkit`, `tessera-ui-adwaita`, `tessera-ui-qt`, `tessera-ui-macos`, `tessera-ui-windows`, or `tessera-ui-platform-freedesktop`).
+- `examples/`: The example only calls public `tessera_ui` items (`preview::build_scene`, `preview::svg::render_svg`, `preferences::layout_preview_slug`, `toolkit::drawn::DrawnValues`); keep it that way. It writes under `assets/layouts/`. Tests: `cargo run -p tessera-ui --example generate_layout_svgs`; the output is checked by `cargo nextest run --locked -p tessera-ui -E '(binary(=ui_c) and test(/^layout_svgs::/))'`.
 
 ## Allowed dependencies
 

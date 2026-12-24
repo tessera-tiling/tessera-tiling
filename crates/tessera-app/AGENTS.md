@@ -1,7 +1,7 @@
 # tessera-app
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Responsibility
 
@@ -35,6 +35,7 @@ Paths are relative to `crates/tessera-app/`.
 | `src/extensions/mcp_listener.rs` | The MCP listener port of one session (`McpListenerPort`) and its Null Object `NoMcpListener`, which shows an enabled listener as unavailable in the public build. The listener itself is in the Pro extension, which also contributes the MCP tools the preferences offer (`Extensions::with_mcp_tools`; the core build offers none). |
 | `src/control.rs`, `src/control/` | Session side of the daemon control channel: `ControlJob` and `PendingOps` (the jobs the session runs); `control/facts.rs` holds the `SessionFacts` the port reads. |
 | `tests/` | Integration tests, one file or directory per topic. The shared drivers and fixtures live in `tessera-app-test-support` (`harness`). |
+| `examples/generate_cli_assets.rs` | Writes the completions and manpage from `cli::CliArgs` into `crates/tessera-app/data/` using `build/cli_assets.rs`; run it from the repository root. |
 
 ## Subdirectories
 
@@ -42,9 +43,8 @@ Paths are relative to `crates/tessera-app/`.
 |---|---|
 | `build/` | Build-script helpers: CLI asset generation and Windows App Runtime staging (see `build/AGENTS.md`) |
 | `data/` | Shipped desktop, service, manifest, manpage and completion files (see `data/AGENTS.md`) |
-| `examples/` | The `generate_cli_assets` example (see `examples/AGENTS.md`) |
+| `examples/` | The `generate_cli_assets` example |
 | `src/` | Library and binary sources (see `src/AGENTS.md`) |
-| `tests/` | Integration tests and their shared harness (see `tests/AGENTS.md`) |
 
 ## Owns
 
@@ -75,6 +75,7 @@ Paths are relative to `crates/tessera-app/`.
 - A new environment read: read it once in `src/platform.rs` into the session environment value and pass that value down.
 - A new CLI verb: add the `clap` grammar in `src/cli/args.rs`, a thin handler here and the logic in the owning crate.
 - A new error id: add the `From` conversion in `src/error/app_error.rs` and the `message_ids` constant in `src/error/ids.rs`, with a catalog entry in `tessera-i18n`.
+- `examples/`: Includes `src/cli.rs` and `build/cli_assets.rs` with `#[path]`, so it compiles only the grammar, not the library. Tests: `cargo run -p tessera-app --example generate_cli_assets`.
 
 ## Session budget
 

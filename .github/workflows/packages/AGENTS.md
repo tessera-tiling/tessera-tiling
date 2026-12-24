@@ -1,7 +1,7 @@
 # .github/workflows/packages
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 Packaging recipes and scripts for every distribution channel: Debian, RPM, Arch, Flatpak, AppImage and tarball, macOS, Windows, Homebrew and winget. The repository-root `packages` is a symlink to this directory, so paths `packages/...` and `.github/workflows/packages/...` are the same files. Scripts and recipes refer to each other by the `.github/workflows/packages/...` path.
@@ -19,20 +19,30 @@ Packaging recipes and scripts for every distribution channel: Debian, RPM, Arch,
 | `assert-native-install.sh` | Asserts the installed base binary links no UI toolkit and can load a UI plugin; shared by the deb, rpm and arch install legs |
 | `check-edition.sh` | Checks an installed `core` or `official` program: the `tessera-layout-worker` companion and the license commands in `--help` must match the edition |
 | `test-edition.sh` | Self-test of `check-edition.sh` with fake programs |
+| `arch/PKGBUILD.bin` | Installs the portable Linux tarballs of the release (x86_64, aarch64) and the release's `tessera.service`; splits into `tessera-tiling-bin`, `tessera-tiling-ui-gtk-bin` and `tessera-tiling-ui-qt-bin`; the release workflow replaces the `SKIP` checksums and generates `.SRCINFO`; publishing to the AUR is manual |
+| `arch/PKGBUILD.worktree` | Builds from a local checkout named by `TESSERA_SOURCE_DIR`, no tarball; the CI `makepkg` job copies it as `PKGBUILD` |
+| `flatpak/app.tesseratiling.Tessera.yml` | Flatpak manifest; `linux/package-portable.sh` stages the payload and runs `flatpak-builder` |
+| `homebrew/tessera.rb` | Cask template; the release workflow fills `@VERSION@` and `@DMG_SHA256@` |
+| `homebrew/README.md` | Tap README, including the unsigned-app note |
+| `rpm/tessera-source.spec` | Compiles the workspace from a source tarball of a checkout; used by the CI `rpmbuild` job and `semantic-release` |
+| `rpm/tessera-prebuilt.spec` | Repackages an already staged payload and compiles nothing; used by `package.py rpm --output DIR` |
+| `winget/TesseraTiling.Tessera.yaml` | Version manifest |
+| `winget/TesseraTiling.Tessera.installer.yaml` | Installer manifest (WiX `.msi`) |
+| `winget/TesseraTiling.Tessera.locale.en-US.yaml` | Default-locale manifest |
 
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
-| `arch/` | `PKGBUILD.bin` (AUR, prebuilt binaries) and `PKGBUILD.worktree` (local checkout) (see `arch/AGENTS.md`) |
+| `arch/` | Arch Linux package recipes. The installed program is `tessera`; the AUR package name is `tessera-tiling-bin` (prebuilt binaries, no source build; the source repository is private) |
 | `debian/` | `debian/` source tree for `dpkg-buildpackage` (see `debian/AGENTS.md`) |
-| `flatpak/` | Flatpak manifest (see `flatpak/AGENTS.md`) |
+| `flatpak/` | Flatpak recipe that repackages the staged payload written by `portable.py stage flatpak` (next to this file as `payload/`). Permissions are minimal: no `--filesystem`, `--device`, session or system bus socket, or network share |
 | `flathub/` | Flathub manifest template: the release tarball as extra-data, filled by `release/fill-manifests.sh` |
-| `homebrew/` | Homebrew cask template and README (see `homebrew/AGENTS.md`) |
+| `homebrew/` | Review copy of the Homebrew cask and README for the tap `tessera-tiling/homebrew-tessera-tiling`. The app is not signed with a Developer ID and not notarized. Nothing is published from here |
 | `linux/` | Linux packaging and portable build scripts, launcher, AppImage runtime notice (see `linux/AGENTS.md`) |
 | `macos/` | App bundle, signing, `.zip`/`.dmg` scripts, `Info.plist`, icon; the `*.lproj` folders hold localized `InfoPlist.strings` (data, no AGENTS.md) (see `macos/AGENTS.md`) |
-| `rpm/` | Source and prebuilt RPM spec files (see `rpm/AGENTS.md`) |
+| `rpm/` | Source and prebuilt RPM spec files |
 | `windows/` | Windows `.zip`/`.msi` packaging, pinned runtime, WiX source (see `windows/AGENTS.md`) |
-| `winget/` | winget manifest templates (see `winget/AGENTS.md`) |
+| `winget/` | winget manifest templates (version, installer, `en-US` default locale). The `@VERSION@` placeholder and checksums are replaced by the release workflow; the `.msi` is not Authenticode-signed |
 | `release/` | Scripts of the release workflow steps (see `release/AGENTS.md`) |
 
 ## For AI Agents

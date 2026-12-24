@@ -1,7 +1,7 @@
 # tessera-ui-adwaita
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Responsibility
 
@@ -43,6 +43,7 @@ Obeys `tessera-ui` (`AGENTS.md`, *UI rules for `tessera-ui` and `tessera-ui-*`*)
 - Runtime `libadwaita-1.so.0` symbol bindings, `ADW_CONTRACT` entries, `AdwLook` widget wrappers, and `AdwStyleManager` synchronization: here.
 - Generic GTK 4 widgets and layout shared by both looks: `tessera-ui-gtk-toolkit`.
 - Neutral appearance policy, file-trust rules, design tokens, and section models: `tessera-ui`.
+- `examples/`: This is a preview harness, so it may read its own `TESSERA_PREVIEW_*` variables (the root rules exempt test and preview harnesses from the environment ban). Keep it on the same snapshot path the parity tests use; do not add rendering logic that the provider does not have. Tests: it only under a private X server and session bus, with `TESSERA_PREVIEW_OUT` set: `xvfb-run -a dbus-run-session -- cargo run -p tessera-ui-adwaita --example preferences_preview`. It is not a `cargo test` target.
 
 ## Allowed dependencies
 
@@ -86,11 +87,12 @@ Obeys `tessera-ui` (`AGENTS.md`, *UI rules for `tessera-ui` and `tessera-ui-*`*)
 |`tests/parity/`|Parity with the plain GTK look.|
 |`tests/theme/`|Light, dark and portal color scheme tests.|
 |`tests/loader/`|Loader and library trust tests.|
+| `examples/preferences_preview.rs` | Capture driver configured by `TESSERA_PREVIEW_OUT`, `TESSERA_PREVIEW_PAGE`, `TESSERA_PREVIEW_APPEARANCE`, `TESSERA_PREVIEW_SIZE`, `TESSERA_LANG` and `TESSERA_PREVIEW_STATE`. |
 ## Subdirectories
 
 | Directory | Purpose |
 |---|---|
-| `examples/` | `preferences_preview` capture driver (see `examples/AGENTS.md`) |
+| `examples/` | Holds the `preferences_preview` example, a coarse capture driver that opens the libadwaita Preferences window on one section and writes the rendered widget snapshot to a PNG. It uses the same rendering path as the parity tests (`tests/parity/paintable_snapshots.rs`) |
 | `src/` | Crate sources: provider, loader, contract, peers, preferences chrome and widgets (see `src/AGENTS.md`) |
 | `tests/` | Live-session test targets and shared support (see `tests/AGENTS.md`) |
 

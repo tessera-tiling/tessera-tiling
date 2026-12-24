@@ -33,7 +33,6 @@ Paths are relative to `crates/tessera-settings/`.
 | Directory | Purpose |
 |---|---|
 | `src/` | Settings snapshot, preferences, limits, floating models and shortcuts (see `src/AGENTS.md`) |
-| `tests/` | The `settings` and `profiles` test targets (see `tests/AGENTS.md`) |
 
 ## Owns
 

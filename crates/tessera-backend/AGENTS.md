@@ -45,7 +45,6 @@
 | Directory | Purpose |
 |---|---|
 | `src/` | The port: facets, capabilities, driver, confirmation engine, events, session contract (see `src/AGENTS.md`) |
-| `tests/` | Behaviour and contract tests of the port, plus `dependency_rules` (see `tests/AGENTS.md`) |
 
 ## 2. Owns
 

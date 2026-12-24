@@ -1,7 +1,7 @@
 # crates/tessera-app/src/wiring
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 Session assembly: the `App` controller that connects the neutral crates (core state, backend facets, UI facade, configuration) and executes the effects the reducer returns. `../wiring.rs` defines `App`, `UiBinding`, `Announcement`; every input from outside enters through `input.rs`.
@@ -35,25 +35,27 @@ Session assembly: the `App` controller that connects the neutral crates (core st
 | `wakeup.rs` | What the controller loop sleeps on. |
 | `sync.rs` | Folder sync follower: export 5 s after a save, poll at start, on reload and every 60 s, import the newest complete snapshot, merge, apply, reload once, conflict records, incomplete-snapshot counter. Tests in `crates/tessera-pro/features/tests/licensing/wiring_sync.rs`. |
 | `window_sessions.rs` | Window session restore: claims open windows, launches missing applications, sends one placement step at a time, confirms from observation, times out on the session clock and reports. |
+| `placement/open_windows.rs` | The open windows the rule editors offer (`open_windows_model`) and the wording of a backend error the editors show. |
+| `workspace/assignments.rs` | Assignment rules: the workspace a new window belongs to. Unit tests in `assignments/tests/rule.rs`. |
 
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
 | `config_store/` | Unit tests of the configuration store (see `config_store/AGENTS.md`) |
 | `decorations/` | Window-decorations policy, apply and restore (see `decorations/AGENTS.md`) |
-| `diagnostics/` | Unit tests of diagnostics (see `diagnostics/AGENTS.md`) |
+| `diagnostics/` | Unit tests for `diagnostics.rs`: what the session could not observe or restore, kept for the Debug tab |
 | `effects/` | Effect execution, conciliation and geometry feedback (see `effects/AGENTS.md`) |
 | `events/` | Backend event reconciliation and drop handling (see `events/AGENTS.md`) |
 | `frame_conciliation/` | Frame plan, capture, owed relayout and trace (see `frame_conciliation/AGENTS.md`) |
 | `lifecycle/` | Session accessors and commands (see `lifecycle/AGENTS.md`) |
 | `observe/` | Snapshot translation, outputs and windows (see `observe/AGENTS.md`) |
-| `placement/` | HUD origin and open-windows listing (see `placement/AGENTS.md`) |
+| `placement/` | HUD origin and open-windows listing |
 | `preferences/` | Preferences change handlers and the model snapshot (see `preferences/AGENTS.md`) |
-| `shortcuts/` | Unit tests of shortcut wiring (see `shortcuts/AGENTS.md`) |
+| `shortcuts/` | Unit tests for `shortcuts.rs`, the registration of shortcut bindings with the backend |
 | `sync/` | The parts of the folder sync follower (see `sync/AGENTS.md`) |
 | `layout_suggestions/`, `tray/` | Unit tests of `layout_suggestions.rs` and `tray.rs` |
 | `startup/` | UI bridge, first-run autostart and startup tests (see `startup/AGENTS.md`) |
-| `workspace/` | Workspace assignment rules and scheduled return (see `workspace/AGENTS.md`) |
+| `workspace/` | Workspace assignment rules and scheduled return |
 
 ## For AI Agents
 
@@ -63,6 +65,8 @@ Session assembly: the `App` controller that connects the neutral crates (core st
 - Charter known deviations apply in `crates/tessera-app/src/wiring/`: overflow rule, float verdict, hide-tiled and natural-size memory, availability matrix and the custom-layout evaluation state machine are to move to neutral crates; add no new policy here.
 - No `std::env` reads and no platform `cfg` here; values come from `../platform/`. Test-only gates in unit-test files are exempt (charter, known deviations).
 - Nothing on `App` is `#[doc(hidden)]`. Tests reach the session through `App::handle(Input)` (`Input::Command` carries a core command), the read accessors and the injection points whose fakes live in `tessera-app-test-support`. A test that needs a crate-private item lives inline under `src/` (`#[cfg(test)]`).
+- `placement/`: HUD geometry is computed in `tessera-core`; keep only the call here. Tests: `cargo nextest run --locked -p tessera-app --test preferences ui_and_parity::` (`hud_placement`, `hud_place_wm`, `hud_window_count`); `cargo nextest run --locked -p tessera-app --test commands commands_and_focus::` (`open_windows_model`).
+- `workspace/`: Rule sets and `workspace_ref_for` come from `tessera_core::rules`; this directory applies the verdicts through backend facets. Tests: `cargo nextest run --locked -p tessera-app --test layouts workspace_layouts::`; `cargo nextest run --locked -p tessera-app --test layouts tiling_geometry::` (`workspace_assignment`, `workspace_return_failure`).
 
 ### Testing Requirements
 `cargo nextest run --locked -p tessera-app --lib -E 'test(/^wiring::/)'` for unit tests; integration tests drive the session through `App::handle` and the `tessera_app_test_support::harness` fixtures (`cargo nextest run --locked -p tessera-app --test commands -E 'test(/^commands_dispatch::/)'`, `--test preferences -E 'test(/^preferences_flow::/)'`, `--test layouts -E 'test(/^tiling_geometry::/)'`).

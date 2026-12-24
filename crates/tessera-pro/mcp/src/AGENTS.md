@@ -1,7 +1,7 @@
 # crates/tessera-pro/mcp/src
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 Source of the embedded MCP server: the `rmcp` handler, the static tool registry, read-only resources, bundled skills, the policy gates, the `ControlPort` the server reaches the daemon through, the Unix socket listener helpers and the stdio bridge.
@@ -18,11 +18,13 @@ Source of the embedded MCP server: the `rmcp` handler, the static tool registry,
 | `port.rs` | `ControlPort` and `SessionChangeTopic`; the request vocabulary is `tessera-control`. |
 | `ipc.rs` | Unix socket bind, `0700` directory, endpoint check, `IpcError`. |
 | `bridge.rs` | stdio-to-socket relay: `run`, `run_as`, `Trust`, `BridgeError`. |
+| `server/render.rs` | Runs tool and resource calls, turns port responses into MCP results and errors (JSON-RPC refusal mapping), and writes the audit line of each call. |
+| `server/transport.rs` | Connection transport: frame cap, handshake and idle deadlines, and the loop that serves one peer. |
 
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
-| `server/` | Call rendering/audit and connection transport (see `server/AGENTS.md`) |
+| `server/` | Submodules of `server.rs`: running and auditing calls, and the per-connection transport |
 | `tools/` | The static tool registry (see `tools/AGENTS.md`) |
 
 ## For AI Agents
@@ -33,6 +35,7 @@ Source of the embedded MCP server: the `rmcp` handler, the static tool registry,
 - Never expose a window title; `WindowView` has no title field.
 - No `std::env` reads; the runtime directory is passed in.
 - Pure mode, token bucket and reject-code rules belong in `tessera-core` (`mcp.rs`).
+- `server/`: Refusals map to `tessera_core::mcp::RejectCode` through `port::reject_text`. Every call leaves an audit event. Tests: `cargo nextest run --locked -p tessera-mcp --test mcp_behavior server_protocol:: audit:: session_limits:: policy::`.
 
 ### Testing Requirements
 `cargo nextest run --locked -p tessera-mcp` (tests are in `../tests/`).

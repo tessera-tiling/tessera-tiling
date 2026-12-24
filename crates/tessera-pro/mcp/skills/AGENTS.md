@@ -9,9 +9,9 @@ The agent skill documents Tessera serves as `skill://` resources. They are embed
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
-| `tessera-layout-authoring/` | Writing and debugging custom JavaScript layouts (see `tessera-layout-authoring/AGENTS.md`) |
-| `tessera-rules-and-troubleshooting/` | Window rules, misbehaving windows and tuning (see `tessera-rules-and-troubleshooting/AGENTS.md`) |
-| `tessera-window-management/` | Inspecting the window tree and moving, focusing, floating, sticking and swapping windows (see `tessera-window-management/AGENTS.md`) |
+| `tessera-layout-authoring/` | Writing and debugging custom JavaScript layouts |
+| `tessera-rules-and-troubleshooting/` | Window rules, misbehaving windows and tuning |
+| `tessera-window-management/` | Inspecting the window tree and moving, focusing, floating, sticking and swapping windows |
 
 ## For AI Agents
 

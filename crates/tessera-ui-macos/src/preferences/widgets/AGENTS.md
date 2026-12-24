@@ -1,7 +1,7 @@
 # crates/tessera-ui-macos/src/preferences/widgets
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 The native `objc2-app-kit` controls and layout helpers of the Preferences and consent windows.
@@ -29,6 +29,7 @@ The native `objc2-app-kit` controls and layout helpers of the Preferences and co
 | Directory | Purpose |
 |---|---|
 | `window/` | Dialog content view, opening a dialog, the split view (see `window/AGENTS.md`) |
+| `controls/` | The parts of `controls.rs`, the controls wired to Rust closures |
 
 ## For AI Agents
 

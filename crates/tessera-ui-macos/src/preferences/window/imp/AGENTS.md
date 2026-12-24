@@ -1,7 +1,7 @@
 # crates/tessera-ui-macos/src/preferences/window/imp
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-23 · **Updated:** 2026-12-23
+**Generated:** 2026-12-23 · **Updated:** 2026-12-24
 
 ## Purpose
 The parts of `../imp.rs`, the AppKit half of the Preferences window, built only on macOS.
@@ -18,11 +18,13 @@ The parts of `../imp.rs`, the AppKit half of the Preferences window, built only 
 | `picks.rs` | The window picker, search hits, closing and the size the window fits to. |
 | `question.rs` | The question sheet, focus, the search field, and the texts and lists shown again after a change. |
 | `search.rs` | The search box, the list of its hits and what opening a hit does. |
+| `build/header.rs` | The organization header of a page: its parts, the compact picker, where the head goes and the organization state. |
+| `build/sidebar.rs` | The sidebar of the window: its width, the selected row and the column it sizes. |
 
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
-| `build/` | Page header and sidebar builders (see `build/AGENTS.md`) |
+| `build/` | The parts of `build.rs`, which builds the pages and the window controls |
 
 ## For AI Agents
 

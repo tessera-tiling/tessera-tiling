@@ -26,7 +26,6 @@ Paths are relative to `crates/tessera-control/`.
 | Directory | Purpose |
 |---|---|
 | `src/` | The contract (see `src/AGENTS.md`) |
-| `tests/` | View wire shapes and the peer check (see `tests/AGENTS.md`) |
 
 ## Owns
 

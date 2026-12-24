@@ -1,7 +1,7 @@
 # tessera-config
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Responsibility
 
@@ -38,15 +38,16 @@ Paths are relative to `crates/tessera-config/`.
 | `src/layouts/` | Custom layout script discovery (`src/layouts.rs`) and per-output, per-workspace layout memory (`workspace_layouts/`). |
 | `examples/generate_schema.rs` | Prints the JSON Schema derived from `CONFIG_KEYS`. |
 | `tests/` | One `config_behavior` test binary with a module per topic: `persistence`, `preferences`, `bindings`, `windows_rules`, `workspaces`, `projection`, `schema`, `sync_projection`. `tests/support/mod.rs` holds shared fixtures. |
+| `examples/tessera.yml` | Complete, commented example configuration; `tests/schema/example.rs` saves and reloads it. |
+| `schema/tessera.schema.json` | JSON Schema (draft 2020-12, `additionalProperties: true`) rendered from `CONFIG_KEYS`. |
 
 ## Subdirectories
 
 | Directory | Purpose |
 |---|---|
 | `src/` | Crate source: codec, store, schema, layouts, window rules, projection (see `src/AGENTS.md`) |
-| `tests/` | One integration test module per topic (see `tests/AGENTS.md`) |
-| `examples/` | `generate_schema` example and the commented example `tessera.yml` (see `examples/AGENTS.md`) |
-| `schema/` | Committed JSON Schema output (see `schema/AGENTS.md`) |
+| `examples/` | Cargo example and the commented sample configuration shipped with the crate |
+| `schema/` | Holds the committed JSON Schema of `tessera.yml`. It is generated output, kept in the repository because its `$id` is a published raw-GitHub URL |
 
 ## Owns
 
@@ -76,6 +77,8 @@ Paths are relative to `crates/tessera-config/`.
 - A new preference: define the neutral type, default and bounds in `tessera-settings` first. Then add the key in `src/schema/keys.rs`, the typed field and conversion in `src/preferences.rs` and `src/settings.rs`, and update `tests/preferences/flags.rs` and `tests/schema/schema_parity.rs`. Read it through `AppConfig::preferences` or a typed accessor, never raw `extra`.
 - A default that is also a tiling rule: keep the constant in `tessera-core` and reference it here.
 - Config load, merge and atomic write mechanics: `src/store/persistence.rs`, `src/store.rs` (merge) and `src/store/preserve.rs`. When to reload or save belongs in `tessera-app`.
+- `examples/`: The committed `schema/tessera.schema.json` is exactly the output of `generate_schema`; regenerate it with `cargo run -p tessera-config --example generate_schema > crates/tessera-config/schema/tessera.schema.json` after changing `src/schema/keys/`. Keep `tessera.yml` valid against the key table in `src/schema/keys/`; the example is exercised by the `schema` test target. Tests: `cargo nextest run --locked -p tessera-config --test config_behavior schema::`
+- `schema/`: Do not edit `tessera.schema.json` by hand. Regenerate it: `cargo run -p tessera-config --example generate_schema > crates/tessera-config/schema/tessera.schema.json`. The source of truth is the key table in `src/schema/keys/` and the renderer in `src/schema/json.rs`.
 
 ## Testing and focal command
 

@@ -1,7 +1,7 @@
 # tessera-ui-platform-freedesktop
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Responsibility
 
@@ -31,6 +31,8 @@
 | `tests/autostart_contract.rs`, `tests/tray_peer.rs`, `tests/peer_factory.rs` | Port contract tests that need no session bus. |
 | `tests/smoke_tray.rs` | Live StatusNotifierWatcher and bus resilience tests (ignored; isolated D-Bus harness). |
 |`Cargo.toml`|Manifest; every dependency is Linux only.|
+| `examples/tray_preview.rs` | Publishes the real tray item and its menu and keeps it there until the file named by `TESSERA_PREVIEW_DONE` appears. |
+| `examples/notification_preview.rs` | Posts the real layout notice through the session bus notification service and stays alive until `TESSERA_PREVIEW_DONE` appears. |
 
 ## Owns
 
@@ -45,7 +47,7 @@
 
 | Directory | Purpose |
 |---|---|
-| `examples/` | Tray and notification previews for capture (see `examples/AGENTS.md`) |
+| `examples/` | Preview binaries that put the real tray item and the real notification on the session bus for screen capture. Linux only; they are fixtures, not part of the shipped application |
 | `src/` | Adapter source (see `src/AGENTS.md`) |
 | `tests/` | Contract and live tests (see `tests/AGENTS.md`) |
 
@@ -74,6 +76,7 @@ Obeys `tessera-ui` (`AGENTS.md`, *UI rules for `tessera-ui` and `tessera-ui-*`*)
 - `StatusNotifierItem` D-Bus mechanism, `org.freedesktop.Notifications` delivery, XDG `.desktop` entry parsing, `systemctl --user` execution, and atomic file writes on Linux: here.
 - Neutral tray menu models, layout thumbnail raster math, and the neutral autostart state and port traits: `tessera-ui`. The FreeDesktop autostart policy (`src/autostart/entry.rs`, `src/autostart/provider.rs`) stays here.
 - Composition root wiring, CLI service verbs, and error localization: `tessera-app`.
+- `examples/`: Preview harnesses may read environment variables (`TESSERA_PREVIEW_DONE`); production code in `src/` must not. Run only against a private session bus, never the owner's. Tests: `cargo check -p tessera-ui-platform-freedesktop --examples`.
 
 ## Allowed dependencies
 

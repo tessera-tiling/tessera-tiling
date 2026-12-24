@@ -16,7 +16,6 @@ State of the Rules page and its editor: the rules the session holds, the window 
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
-| `state/` | Handlers of `RulesPageState` (see `state/AGENTS.md`) |
 
 ## For AI Agents
 

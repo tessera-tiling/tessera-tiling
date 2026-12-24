@@ -1,7 +1,7 @@
 # crates/tessera-core/tests
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 Integration tests of `tessera-core`. The crate sets `autotests = false`; `Cargo.toml` declares three targets, and every other top-level `tests/*.rs` file is a module of one of them (through `#[path]`).
@@ -19,18 +19,18 @@ Integration tests of `tessera-core`. The crate sets `autotests = false`; `Cargo.
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
-| `conciliation/` | Conciliator behaviour against a simulated window manager (see `conciliation/AGENTS.md`) |
-| `geometry/` | Geometry primitives, coordinate spaces, scale, frame margins (see `geometry/AGENTS.md`) |
-| `layout/` | Per-layout semantics (see `layout/AGENTS.md`) |
-| `layouts/` | Layout family behaviour (see `layouts/AGENTS.md`) |
-| `model/` | Session model and runtime semantics (see `model/AGENTS.md`) |
-| `native_commands/` | Command dispatch and multi-output behaviour (see `native_commands/AGENTS.md`) |
-| `native_layout/` | Geometry invariants every layout must satisfy (see `native_layout/AGENTS.md`) |
-| `overflow/` | Windows that do not fit (see `overflow/AGENTS.md`) |
-| `sync/` | Configuration folder sync: key classification, snapshot manifest, three-way merge (see `sync/AGENTS.md`) |
-| `resize/` | Pointer-drag resizes (see `resize/AGENTS.md`) |
-| `rules/` | Window rules (see `rules/AGENTS.md`) |
-| `support/` | Shared fixtures included with `#[path]` (see `support/AGENTS.md`) |
+| `conciliation/` | Conciliator tests: orders, retries, deadlines, late answers and generations, run against a simulated window manager (`support/sim_wm.rs`) |
+| `geometry/` | Tests of geometry primitives, coordinate spaces, output scale, HUD origin and window frame margins |
+| `layout/` | Per-layout semantics: master/stack partition, ratios, split boundaries, layout identity, switching and stress cycles |
+| `layouts/` | Layout family behaviour: constraints, ceilings, main/secondary pane splits, column layouts and floating/BSP/maximized |
+| `model/` | Session model and runtime semantics: window lifecycle, focus, stacking, minimization, floating exceptions, limits, intent confirmation and layout memory |
+| `native_commands/` | Command dispatch, action resolution, reconciliation, error surface, MCP policy and multi-monitor placement |
+| `native_layout/` | Geometry invariants every layout must satisfy: area conservation, bounds, non-overlap, rounding, padding and margin symmetry, determinism and degenerate inputs. One file per invariant |
+| `overflow/` | Windows that do not fit: minimum-size floors in every layout, overflow policy, natural size and per-output arbitration |
+| `sync/` | Configuration folder sync: key classification, snapshot manifest, three-way merge |
+| `resize/` | Pointer-drag resizes: BSP split position, line weights, main-pane ratio recommendation and size limits |
+| `rules/` | Window rules: identity matching, float and unmanaged verdicts, workspace assignment, precedence and tie-breaks |
+| `support/` | Test-only fixtures and helpers shared between test modules through `#[path = "support/<file>.rs"]`. Not test targets |
 
 ## For AI Agents
 
@@ -38,6 +38,8 @@ Integration tests of `tessera-core`. The crate sets `autotests = false`; `Cargo.
 - Charter rules apply: no display server, child process, network or temporary files; test only Tessera behaviour, never source text, `Cargo.toml` or documentation.
 - A new test file must be declared in its module root (`<topic>.rs`), and a new top-level module in `core_behavior.rs` or `core_geometry.rs`; otherwise it is not compiled.
 - Property tests use `proptest`.
+- `support/`: A module includes only the helpers it needs, with `#[path = "support/<file>.rs"] mod <name>;` in its root file. Keep helpers pure and deterministic.
+- `sync/`: Modules are declared in `sync.rs` with `#[path]`. `cargo nextest run --locked -p tessera-core --test core_behavior` (module `sync`).
 
 ### Testing Requirements
 `cargo nextest run --locked -p tessera-core`, or `cargo nextest run --locked -p tessera-core --test core_behavior` / `--test core_geometry` / `--test profiles`.

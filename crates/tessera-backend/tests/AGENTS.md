@@ -1,7 +1,7 @@
 # crates/tessera-backend/tests
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 Integration tests of the port: operation outcome classification, queue overflow, capability gating, registry and tracker state, facet contracts, the shared conformance kit (from `tessera-backend-test-support`), and three workspace-level ratchets (`dependency_rules`, `test_architecture_rules`, `module_organization_rules`).
@@ -29,7 +29,7 @@ Integration tests of the port: operation outcome classification, queue overflow,
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
-| `port_units/` | The `port_units` target: port types through the public API (see `port_units/AGENTS.md`) |
+| `port_units/` | The `port_units` target: unit-level behaviour of the backend port types, through the public API |
 
 ## For AI Agents
 
@@ -37,6 +37,7 @@ Integration tests of the port: operation outcome classification, queue overflow,
 - Use `FakeClock`; no `thread::sleep`. No live window managers, host packages or source-text reads.
 - Do not raise a count in `test_architecture_allowlist.txt` or `module_organization_allowlist.txt`; the debt may only shrink.
 - A topology finding is fixed at its root, not excepted in `dependency_rules.rs` (only a dated, reasoned `ACCEPTED_DEVIATIONS` entry that fails once the finding is gone). A new crate gets its role in `crate_roles.rs` in the same commit.
+- `port_units/`: Time is passed in or moved by a fake clock; never sleep.
 
 ### Testing Requirements
 `cargo nextest run --locked -p tessera-backend --all-targets`. Dependency rules alone: `cargo nextest run --locked -p tessera-backend --test dependency_rules`.

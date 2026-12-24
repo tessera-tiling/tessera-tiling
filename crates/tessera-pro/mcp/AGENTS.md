@@ -32,7 +32,6 @@ Paths are relative to `crates/tessera-pro/mcp/`.
 |---|---|
 | `src/` | Server, tools, resources, skills, policy, port, IPC and bridge (see `src/AGENTS.md`) |
 | `skills/` | Bundled `skill://` agent skill documents (see `skills/AGENTS.md`) |
-| `tests/` | Behaviour tests by topic (see `tests/AGENTS.md`) |
 
 ## Owns
 

@@ -1,7 +1,7 @@
 # crates/tessera-backend-bridge/src
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 What the GNOME and KWin extension backends share: serde wire types, one session driver implementing every facet over a `CompositorPlatform`, the paged snapshot and resync core, the mutation transport and judging, event and hotkey routing, and the wire policy both compositor scripts enforce.
@@ -22,11 +22,13 @@ What the GNOME and KWin extension backends share: serde wire types, one session 
 | `policy.rs` | `ExtensionPolicy`: the wire policy Rust owns, with its two renderers |
 | `prelude.rs`, `prelude.js` | The DTO helpers both compositor scripts share (state facts, size-limit sentinel), as a plain script or an ES module |
 | `window_type.rs` | `WireWindowType` and its mapping to `tessera-core` |
+| `driver/platform.rs` | The `CompositorPlatform` trait: the bridge client, declared operations, clock, outputs, workspaces, hotkeys and picker |
+| `driver/facets.rs` | The backend facet traits implemented once for `BridgeSessionDriver<P>` |
 
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
-| `driver/` | `CompositorPlatform` and the facet implementations (see `driver/AGENTS.md`) |
+| `driver/` | Parts of the shared `BridgeSessionDriver`: what a compositor supplies, and the facet implementations. The driver itself is in `driver.rs` |
 
 ## For AI Agents
 
@@ -35,6 +37,7 @@ What the GNOME and KWin extension backends share: serde wire types, one session 
 - Every wire struct and enum denies unknown fields.
 - A value both scripts enforce goes in `policy.rs`; both scripts get it by rendering, never by hand.
 - `driver.rs` names `unix` and `target_os = "linux"`, as the charter records.
+- `driver/`: A compositor difference goes in an item of `CompositorPlatform`, never a branch on a name.
 
 ### Testing Requirements
 `cargo nextest run --locked -p tessera-backend-bridge`

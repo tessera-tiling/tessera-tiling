@@ -1,7 +1,7 @@
 # crates/tessera-pro/worker/tests
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 Integration tests of `tessera-worker`, split into three test binaries, one per area, plus shared fixtures. Each binary is a folder with a `main.rs` that declares its modules and includes only the support files it uses by `#[path]`.
@@ -9,15 +9,17 @@ Integration tests of `tessera-worker`, split into three test binaries, one per a
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
-| `engine/` | Test target `engine`: QuickJS evaluation, limits, timeouts and error recovery (see `engine/AGENTS.md`) |
+| `engine/` | Test target `engine`: drives `LayoutEngine` directly, without a sidecar process, for evaluation, limits, timeouts and error recovery |
 | `service/` | Test target `service`: `CustomLayoutService` against the real sidecar (see `service/AGENTS.md`) |
 | `sandbox/` | Test target `sandbox`: OS sandbox and environment scrubbing (see `sandbox/AGENTS.md`) |
-| `support/` | Shared builders, request helper and service helper (see `support/AGENTS.md`) |
+| `support/` | Fixtures shared by the `engine`, `service` and `sandbox` test binaries. Not a test target: each binary includes the files it needs with `#[path = "../support/<file>.rs"]` |
 
 ## For AI Agents
 
 ### Working In This Directory
-A new test goes in a module of one of the three binaries and is declared in that binary's `main.rs`. Do not add a top-level `tests/<name>.rs`.
+- A new test goes in a module of one of the three binaries and is declared in that binary's `main.rs`. Do not add a top-level `tests/<name>.rs`.
+- `engine/`: Tests are gated with `#![cfg(feature = "sidecar")]` where they use `LayoutEngine`. Keep deadlines short only in tests whose subject is the timeout.
+- `support/`: Include a helper only from the binaries that use it so `allow(dead_code)` is never needed. Do not add a `tests/support.rs` target.
 
 ### Testing Requirements
 `cargo nextest run --locked -p tessera-worker --test engine`, `--test service`, `--test sandbox`.

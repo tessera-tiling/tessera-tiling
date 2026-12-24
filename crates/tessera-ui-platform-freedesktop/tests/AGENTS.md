@@ -1,7 +1,7 @@
 # crates/tessera-ui-platform-freedesktop/tests
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 Integration tests of the FreeDesktop adapter. Most need no session bus; the live ones are `#[ignore]` and run in an isolated D-Bus harness.
@@ -19,14 +19,16 @@ Integration tests of the FreeDesktop adapter. Most need no session bus; the live
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
-| `support/` | Fakes and locks shared by `#[path]` includes (see `support/AGENTS.md`) |
-| `smoke_tray/` | Cases of `smoke_tray.rs` (see `smoke_tray/AGENTS.md`) |
+| `support/` | Helpers shared by the test targets through `#[path = "support/..."]` includes (not test targets themselves) |
+| `smoke_tray/` | Live StatusNotifierItem cases, included by `smoke_tray.rs`. They run on a private session bus with a fake watcher |
 
 ## For AI Agents
 
 ### Working In This Directory
 - Tests drive adapter behaviour and D-Bus contracts, never production source text or packaging files.
 - Live tests claim `org.kde.StatusNotifierWatcher`; they take the cross-process lock from `support/watcher_lock.rs` and must run only on a private bus.
+- `smoke_tray/`: `cargo nextest run --locked -p tessera-ui-platform-freedesktop --test smoke_tray --run-ignored only` in the `dbus-no-watcher` harness.
+- `support/`: Each test crate uses a subset, hence `#![allow(dead_code)]` in some files. Fakes talk plain D-Bus on the private bus; never the owner's.
 
 ### Testing Requirements
 `cargo nextest run --locked -p tessera-ui-platform-freedesktop`; live: run `cargo nextest run --locked -p tessera-ui-platform-freedesktop --test smoke_tray --run-ignored only` in the `dbus-no-watcher` test harness.

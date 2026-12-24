@@ -1,7 +1,7 @@
 # crates/tessera-ui-qt/qml
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 The QML module `app.tesseratiling.tessera`: the Preferences window, the HUD and every row, panel, card and prompt they are made of, in Qt Quick Controls, Kirigami and Kirigami Addons. Top-level files are the window shell, the row delegates and shared controls; page-specific pieces sit in subfolders.
@@ -23,13 +23,16 @@ The QML module `app.tesseratiling.tessera`: the Preferences window, the HUD and 
 | `ChoiceBox.qml, OutlineButton.qml, PillSwitch.qml, PrototypeOutline.qml` | Drop-down box, outlined button, on/off switch and the dark-scheme outline of controls |
 | `GroupHeading.qml, Pill.qml, HiddenBadge.qml, Keycap.qml` | Group title with rule, small outlined label, the "+N" of hidden windows and one shortcut key |
 | `PaintedPicture.qml`, `RowDiagram.qml` | Canvas that replays a picture painted by the core; the diagram of a Mouse switch on it |
+| `areas/AreaCard.qml` | One card of the board: miniature, name, text, layout |
+| `areas/AreaRow.qml` | One window of the list: grip, check box, name, state, "Move to" and rule button |
+| `layouts/WhereToUse.qml` | Switches that put layouts in use, and the table of areas and monitors |
 
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
 | `about/` | About page pieces: identity, health, session, problems, help folds, integration, reset prompt (see `about/AGENTS.md`) |
-| `areas/` | Area board card and window row (see `areas/AGENTS.md`) |
-| `layouts/` | Layout gallery card and the "where to use" group (see `layouts/AGENTS.md`) |
+| `areas/` | Pieces of the Areas page board |
+| `layouts/` | Layout gallery card and the "where to use" group |
 | `prefs/` | Window chrome pieces: page header, page list, compact band, panel buttons, shortcuts header, style restart (see `prefs/AGENTS.md`) |
 | `rules/` | Rules page rule row, editor and tester (see `rules/AGENTS.md`) |
 | `settings/` | Settings page cell and spacing preview (see `settings/AGENTS.md`) |
@@ -37,7 +40,8 @@ The QML module `app.tesseratiling.tessera`: the Preferences window, the HUD and 
 ## For AI Agents
 
 ### Working In This Directory
-QML renders typed properties from the Rust bridge and sends user edits back; it holds no business or configuration policy, no hardcoded user-facing strings and no new visual literal (native design values live in `Translation.qml` or come from `tessera-ui`). Use native Qt Quick Controls, Kirigami and Kirigami Addons controls first. Use no Qt or Kirigami API newer than Qt 6.11.2 / Kirigami 6.29. `build.rs` builds these files into the QML module `app.tesseratiling.tessera`; check how it lists files before adding one. Known deviations (rule-editing policy and hardcoded control anchors in `RowDelegate.qml`, `Sidebar.qml`, `RulesPagePanel.qml`, `LayoutGalleryPanel.qml`, `AboutPanel.qml`) are listed in the crate charter; do not add more.
+- QML renders typed properties from the Rust bridge and sends user edits back; it holds no business or configuration policy, no hardcoded user-facing strings and no new visual literal (native design values live in `Translation.qml` or come from `tessera-ui`). Use native Qt Quick Controls, Kirigami and Kirigami Addons controls first. Use no Qt or Kirigami API newer than Qt 6.11.2 / Kirigami 6.29. `build.rs` builds these files into the QML module `app.tesseratiling.tessera`; check how it lists files before adding one. Known deviations (rule-editing policy and hardcoded control anchors in `RowDelegate.qml`, `Sidebar.qml`, `RulesPagePanel.qml`, `LayoutGalleryPanel.qml`, `AboutPanel.qml`) are listed in the crate charter; do not add more.
+- `areas/`: Area destination logic still partly lives in QML (crate charter, Known deviations); do not extend it.
 
 ### Testing Requirements
 QML views are exercised through the real QML engine by the offscreen `qt_ui` binary: `env QT_QPA_PLATFORM=offscreen cargo test -p tessera-ui-qt --test qt_ui` (opt-in, `harness = false`; exits 3 when a prerequisite is missing). Never write tests that read `.qml` files as text. Targeted: `env QT_QPA_PLATFORM=offscreen cargo test -p tessera-ui-qt --test qt_ui -- qt_ui::components::rows_conform`.

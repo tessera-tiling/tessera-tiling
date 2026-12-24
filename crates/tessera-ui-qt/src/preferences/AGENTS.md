@@ -1,7 +1,7 @@
 # crates/tessera-ui-qt/src/preferences
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 The Preferences window on the Rust side: state with no Qt type, the rich panels and their sections, and the pictures handed to QML.
@@ -18,18 +18,22 @@ The Preferences window on the Rust side: state with no Qt type, the rich panels 
 | `toast.rs` | The toast node and style the core gives a change |
 | `window.rs` | Sections, page trees and search |
 | `navigation.rs` | The rich panels (rules editor, layout gallery, diagnostics) and the section of each |
+| `app/driver.rs` | Posts input to the controller, redraws the page, follows the live session and runs integration jobs, clipboard and native commands |
+| `app/notices.rs` | Page notice and head, order hint, feedback band with its retry button, and the question JSON |
+| `pictures/diagram.rs` | Picture beside a Mouse switch: the core paints onto a `VectorPainter`, this records it as text |
 
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
-| `pictures/` | Rich-control bindings and the Mouse diagram (see `pictures/AGENTS.md`) |
-| `app/` | Window driver and page notices (see `app/AGENTS.md`) |
-| `pages/` | Per-page reads of the Qt window (see `pages/AGENTS.md`) |
+| `pictures/` | Pictures of the Preferences pages, handed to QML as text or `data:` URLs |
+| `app/` | Two parts of `QtApp` (`app.rs`): how the window runs and what it shows beside the rows |
 
 ## For AI Agents
 
 ### Working In This Directory
-State here has no Qt type so tests can drive it directly; keep it so. Which pages exist and in what order is declared by `tessera-ui`.
+- State here has no Qt type so tests can drive it directly; keep it so. Which pages exist and in what order is declared by `tessera-ui`.
+- `app/`: Screen policy and text come from `tessera-ui`; here only pass them on.
+- `pictures/`: The core paints; here only record and encode. `pictures.rs` is listed in the crate charter's Known deviations for layout cycle-order splitting; do not add policy to it.
 
 ### Testing Requirements
 `env QT_QPA_PLATFORM=offscreen cargo test -p tessera-ui-qt --test qt_ui` (`tests/qt_ui/window/`); `cargo nextest run --locked -p tessera-ui-qt` for the pure state tests.

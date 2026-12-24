@@ -1,7 +1,7 @@
 # crates/tessera-ui-macos/tests
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 Integration tests of the provider. Top-level targets are `native_views` and `native_loop` (both `harness = false`, `test = false`), `provider_core_values`, four single-file targets declared in `Cargo.toml`, and the autodiscovered `parity_fill_column` and `src_units`. Every subdirectory except `src_units/` holds modules that a target pulls in with `#[path]`, or the file of a single-file target.
@@ -17,36 +17,39 @@ Integration tests of the provider. Top-level targets are `native_views` and `nat
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
-| `a11y/` | Accessibility checks (see `a11y/AGENTS.md`) |
-| `appearance/` | Colours and spacing (see `appearance/AGENTS.md`) |
-| `appkit/` | Run-loop timer and readable (see `appkit/AGENTS.md`) |
-| `areas/` | Areas page live refresh (see `areas/AGENTS.md`) |
-| `common/` | Shared helpers (see `common/AGENTS.md`) |
-| `dialogs/` | Secondary surfaces (see `dialogs/AGENTS.md`) |
-| `escape/` | Escape in text boxes (see `escape/AGENTS.md`) |
-| `factory/` | Peer conformance (see `factory/AGENTS.md`) |
-| `hud/` | HUD card (see `hud/AGENTS.md`) |
-| `layouts/` | Layouts page (see `layouts/AGENTS.md`) |
-| `narrow/` | Narrow window (see `narrow/AGENTS.md`) |
-| `notices/` | Notices (see `notices/AGENTS.md`) |
-| `pages/` | Per-page checks (see `pages/AGENTS.md`) |
-| `parity/` | Parity with the core tree (see `parity/AGENTS.md`) |
-| `parts/` | Probe (see `parts/AGENTS.md`) |
-| `permission/` | Permission page (see `permission/AGENTS.md`) |
-| `rows/` | Row updates and conformance (see `rows/AGENTS.md`) |
-| `rules/` | Rules page and editor (see `rules/AGENTS.md`) |
-| `shortcuts/` | Shortcuts page (see `shortcuts/AGENTS.md`) |
-| `sidebar/` | Sidebar (see `sidebar/AGENTS.md`) |
-| `src_units/` | Public-API behaviour of the `src/` modules (see `src_units/AGENTS.md`) |
-| `status_item/` | Status item and tray menu (see `status_item/AGENTS.md`) |
+| `a11y/` | Accessibility checks of the Preferences window |
+| `appearance/` | Colour and spacing checks on live views |
+| `appkit/` | Run-loop behavior of the provider's runtime adapter |
+| `areas/` | The Areas and windows page |
+| `common/` | Helpers shared by the native test targets |
+| `dialogs/` | Secondary surfaces of the Preferences window |
+| `escape/` | Escape in text boxes |
+| `factory/` | Peer conformance of `AppKitFactory` |
+| `hud/` | The HUD card |
+| `layouts/` | The Layouts page |
+| `narrow/` | The Preferences window at narrow widths |
+| `notices/` | The notices of the Preferences window |
+| `pages/` | Per-page checks of the Preferences window |
+| `parity/` | Realized pages compared with the core's declaration |
+| `parts/` | The probe |
+| `permission/` | The permissions page |
+| `rows/` | Row updates and conformance |
+| `rules/` | The Rules page and the rule editor |
+| `shortcuts/` | The Shortcuts page |
+| `sidebar/` | The Preferences sidebar |
+| `src_units/` | The `src_units` test target: behaviour of the crate's modules through its public API, split out of `src/` |
+| `status_item/` | The status item and tray menu |
 | `undo/` | Case `undo_live` of `native_loop`: Undo of the gap over a real session with two fake windows |
-| `toast/` | Toast and failure band (see `toast/AGENTS.md`) |
-| `window/` | Preferences window behavior (see `window/AGENTS.md`) |
+| `toast/` | The toast and failure band |
+| `window/` | Preferences window behavior |
 
 ## For AI Agents
 
 ### Working In This Directory
-A new case is a module with `pub fn run` in the matching subdirectory, registered in `native_views.rs` or `native_loop.rs` through a `#[cfg(target_os = "macos")] #[path = ...] mod` entry. A single-file target in a subdirectory needs a `[[test]]` entry in `Cargo.toml`. Every harness-less test that builds an `AppKitRuntimeAdapter` calls `common::grant(&adapter)` before `configure_preferences`. Never run bare binaries that ask for Accessibility. Tests check Tessera behavior only.
+- A new case is a module with `pub fn run` in the matching subdirectory, registered in `native_views.rs` or `native_loop.rs` through a `#[cfg(target_os = "macos")] #[path = ...] mod` entry. A single-file target in a subdirectory needs a `[[test]]` entry in `Cargo.toml`. Every harness-less test that builds an `AppKitRuntimeAdapter` calls `common::grant(&adapter)` before `configure_preferences`. Never run bare binaries that ask for Accessibility. Tests check Tessera behavior only.
+- `common/`: These modules are `mod`-ed by `native_views`, `native_loop` and `provider_core_values`; keep them free of test cases. Call `grant` rather than the real `AXIsProcessTrusted`.
+- `factory/`: Position tolerance is `1` point and may not pass `PEER_TOLERANCE_CEILING`.
+- `src_units/`: Run with `cargo nextest run --locked -p tessera-ui-macos --test src_units`.
 
 ### Testing Requirements
 `cargo nextest run --locked -p tessera-ui-macos` (cross-platform tests). Native cases: `cargo test -p tessera-ui-macos --test native_views -- <case> --exact`; runs that need Accessibility trust use the `app.tesseratiling.Smoke` bundle under `/tmp/tessera-mac-ax.lock` (see the crate charter). Single-file targets: `hud_accent_color`, `rule_editor_save`, `rows_conform`, `preferences_open_failures`, `provider_core_values`.

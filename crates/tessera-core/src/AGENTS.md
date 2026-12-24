@@ -1,7 +1,7 @@
 # crates/tessera-core/src
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 Source of `tessera-core`, the protocol-neutral tiling domain. `lib.rs` lists the modules and re-exports; the crate charter in `../AGENTS.md` lists the owned types, the `Must not` rules and the session-half invariants.
@@ -32,6 +32,8 @@ Source of `tessera-core`, the protocol-neutral tiling domain. `lib.rs` lists the
 | `own_processes.rs` | The pids of helper processes that Tessera starts, and the check for a process that runs its own executable; their windows are not tiled. |
 | `process_folders.rs` | Temporary folders that a process keeps while it runs, each with a lock file that shows it is in use. |
 | `profiles.rs` | Context profiles: `ProfileName` and the `Condition` grammar; submodules in `profiles/`. |
+| `profiles/select.rs` | Context facts, the `NetworkSource` port, condition evaluation (unknown is false) and the pure `select` with precedence and settle times. |
+| `profiles/clock.rs` | The `WallClock` port and `next_change_after` for `time` conditions. |
 
 ## Subdirectories
 | Directory | Purpose |
@@ -44,7 +46,7 @@ Source of `tessera-core`, the protocol-neutral tiling domain. `lib.rs` lists the
 | `geometry/` | Scale, coordinate space, edges, fractional frames, monitors (see `geometry/AGENTS.md`) |
 | `observed/` | Intents and observation (see `observed/AGENTS.md`) |
 | `rules/` | Window evaluator (placement verdict, eligibility), float decision, window kinds, patterns, workspace rules (see `rules/AGENTS.md`) |
-| `profiles/` | Profile selection and the wall-clock port (see `profiles/AGENTS.md`) |
+| `profiles/` | Submodules of `profiles.rs`: which context profile applies, and when to check again |
 | `saved_session/` | Matcher, planner, launcher port and restore run (see `saved_session/AGENTS.md`) |
 | `sync/` | Sync folder port, snapshot manifest and merge (see `sync/AGENTS.md`) |
 
@@ -55,6 +57,7 @@ Source of `tessera-core`, the protocol-neutral tiling domain. `lib.rs` lists the
 - `#![forbid(unsafe_code)]` is set in `lib.rs`.
 - Errors are `thiserror` enums; never return `AppError` or `Result<_, String>`.
 - Placement of new code by kind: see the table "Where new code goes" in `../AGENTS.md`.
+- `profiles/`: Time and network state come through ports or parameters. Tests: `cargo nextest run --locked -p tessera-core --test profiles` (`../tests/profiles.rs`).
 
 ### Testing Requirements
 `cargo nextest run --locked -p tessera-core` (targets `core_behavior`, `core_geometry` and `profiles`, see `../tests/AGENTS.md`). Several modules also carry inline `#[cfg(test)]` tests.

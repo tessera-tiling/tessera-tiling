@@ -1,7 +1,7 @@
 # crates/tessera-config/src
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 Source of `tessera-config`: the YAML codec, the store (load, merge, atomic save, comment-preserving edit), the schema key table, and the conversions between the stored `AppConfig` and the neutral values of `tessera-settings` and `tessera-core`. The crate charter in `../AGENTS.md` lists responsibilities and prohibitions.
@@ -24,6 +24,8 @@ Source of `tessera-config`: the YAML codec, the store (load, merge, atomic save,
 | `sync.rs` | Folder-sync projection: Shared keys minus `sync-local-keys`, the `shared.yml` codec and `apply_shared`; imports the core `ConfigKey` as `SyncKey`. |
 | `sync_state.rs` | `SyncState`: `settings.json`, `machine-id`, `base/`, `conflicts/` under `<state>/sync/`, written atomically. |
 | `layouts.rs`, `windows_rules.rs` | Module roots of the layout and window-rule data. |
+| `windows_rules/floating.rs` | Validated source templates for nested `floating` extensions. |
+| `windows_rules/workspace_assignments.rs` | Window-to-workspace assignment rules (`WINDOW_WORKSPACES_KEY`). |
 
 ## Subdirectories
 | Directory | Purpose |
@@ -32,7 +34,7 @@ Source of `tessera-config`: the YAML codec, the store (load, merge, atomic save,
 | `store/` | Load, three-way merge, atomic save, path loading (see `store/AGENTS.md`) |
 | `schema/` | Validation and JSON Schema rendering of `CONFIG_KEYS` (see `schema/AGENTS.md`) |
 | `layouts/` | Presets, custom layout discovery, per-workspace layout memory (see `layouts/AGENTS.md`) |
-| `windows_rules/` | Floating rules, their undo, workspace assignments (see `windows_rules/AGENTS.md`) |
+| `windows_rules/` | Window rules stored in the configuration: `floating` templates, window-to-workspace assignments, and the undo of a floating-rule removal. Rules are converted to `tessera-core` rule values |
 
 ## For AI Agents
 
@@ -40,6 +42,7 @@ Source of `tessera-config`: the YAML codec, the store (load, merge, atomic save,
 - Charter rules apply: no `std::env` reads, no platform `cfg`, no `serde_yaml`, no direct write to the target file, no dropping of unknown keys or comments.
 - Error types are `thiserror` enums; load problems are `ConfigDiagnostic` values with an `error-config-*` message id.
 - A new preference follows the order in the charter's "Where new code goes".
+- `windows_rules/`: Matching policy (identity, precedence) lives in `tessera-core::rules`; this directory only decodes, validates and stores. Per-rule `enabled` switch applies to both `floating` and `workspace-assignments`. Tests: `cargo nextest run --locked -p tessera-config --test config_behavior windows_rules::` and `--test config_behavior workspaces::` (`workspace_assignments.rs`).
 
 ### Testing Requirements
 `cargo nextest run --locked -p tessera-config` (test targets are listed in `../tests/AGENTS.md`).

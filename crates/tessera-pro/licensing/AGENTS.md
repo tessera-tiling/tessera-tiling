@@ -28,7 +28,6 @@ Paths are relative to `crates/tessera-pro/licensing/`.
 | Directory | Purpose |
 |---|---|
 | `src/` | Key verification and holder-name sanitising (see `src/AGENTS.md`) |
-| `tests/` | Verification, trust list, display, vector and staging tests (see `tests/AGENTS.md`) |
 
 ## Owns
 

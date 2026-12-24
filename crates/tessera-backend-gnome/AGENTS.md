@@ -38,7 +38,6 @@ Integration is strictly opt-in. The user explicitly installs and enables the ext
 
 | Directory | Purpose |
 |---|---|
-| `extension/` | Shipped GNOME Shell extension (see `extension/AGENTS.md`) |
 | `src/` | IPC client, session driver, integrity check (see `src/AGENTS.md`) |
 | `tests/` | Fake-socket, Node and live tests (see `tests/AGENTS.md`) |
 

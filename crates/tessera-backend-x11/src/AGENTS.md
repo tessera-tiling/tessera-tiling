@@ -22,7 +22,7 @@ Crate entry of the xfwm4 / X11 adapter, laid out in the canonical backend roles.
 | Directory | Purpose |
 |---|---|
 | `session/` | `driver.rs` (`SessionDriver`, settle), `drain.rs` (event drain), `inventory.rs` (managed clients, root reads), `mouse_focus.rs` (focus-follows-mouse hysteresis); see `session/AGENTS.md`. The scripted-server tests of the drain, settle, sticky, inspection and output cache live in `tests/src_units/` |
-| `client/` | See `client/AGENTS.md`. `batch.rs` + `batch/` (batched reads, read cache, transport; see `client/batch/AGENTS.md`), `controller.rs` + `controller/` (geometry reconciliation; see `client/controller/AGENTS.md`) |
+| `client/` | See `client/AGENTS.md`. `batch.rs` + `batch/` (batched reads, read cache, transport; see `client/batch/AGENTS.md`), `controller.rs` + `controller/` (geometry reconciliation) |
 | `contracts/` | `focus.rs`, `geometry.rs`, `workspace.rs`, `outputs.rs`, `picker.rs`: one facet family per file (see `contracts/AGENTS.md`) |
 | `hotkeys/` | `inventory.rs` (`xfconf-query`), `worker.rs` (shortcut worker thread), `keymap.rs` (keymap and lock masks); see `hotkeys/AGENTS.md` |
 | `scripted_x.rs`, `scripted_x/server.rs` | The scripted X server the session tests drive (`server.rs` holds the server state and its replies), behind the non-default `test-doubles` feature; only this crate's dev-dependency on itself enables it |

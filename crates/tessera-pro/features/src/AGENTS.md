@@ -1,7 +1,7 @@
 # crates/tessera-pro/features/src
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-23 · **Updated:** 2026-12-23
+**Generated:** 2026-12-23 · **Updated:** 2026-12-24
 
 ## Purpose
 The source of `tessera-pro`: the parts `extensions()` adds to the core. `../AGENTS.md` says what each module does.
@@ -23,18 +23,26 @@ The source of `tessera-pro`: the parts `extensions()` adds to the core. `../AGEN
 | `presets.rs` | Named layout presets |
 | `preferences.rs` | The Pro sections of the Preferences window |
 | `i18n.rs` | Registers the Pro Fluent catalogs |
+| `profiles/context/network_manager.rs` | Linux: `NetworkManagerSource` over the system bus; it reads again on each change signal and never polls; no service reads `Unknown(ServiceAbsent)` |
+| `profiles/context/system_configuration.rs` | macOS: `SystemConfigurationSource` watches the dynamic store on its own run loop thread; the SSID reads `Unknown(PermissionMissing)` |
+| `mcp/listener.rs` | The listener thread with its own Tokio runtime: one socket, a few connections, one shared bridge; each peer is checked with `verify_peer`, and dropping the host removes the socket |
+| `mcp/listener/follower.rs` | The registry of live session-change subscribers and `McpFollower` |
+| `mcp/port.rs` | `McpPort`: the listener of one session behind the listener port of the core |
 
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
 | `custom_layout/` | The custom-layout engine (see `custom_layout/AGENTS.md`) |
-| `mcp/` | The MCP listener (see `mcp/AGENTS.md`) |
+| `mcp/` | The MCP listener of the daemon on a Unix socket. The job bridge is in `mcp.rs` |
 | `preferences/` | Pages and their state machines (see `preferences/AGENTS.md`) |
-| `profiles/` | `context.rs`, the facts for profile conditions, and the network sources (see `profiles/context/AGENTS.md`) |
+| `profiles/` | `context.rs`, the facts for profile conditions, and the network sources |
+| `profiles/context/` | The network source of each OS for context-profile conditions. `profiles/context.rs` selects one |
 
 ## For AI Agents
 - Each source file starts with the Elastic-2.0 SPDX line.
 - `cargo nextest run --locked -p tessera-pro`.
+- `profiles/context/`: Do not add polling.
+- `mcp/`: Do not run listener work on the GLib loop.
 
 ## Manual Notes
 

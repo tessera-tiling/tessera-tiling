@@ -1,7 +1,7 @@
 # tessera-ui-plugin-gtk
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Responsibility
 
@@ -20,7 +20,7 @@ Why a crate of its own: the two providers do not depend on each other, so neithe
 
 | Directory | Purpose |
 |---|---|
-| `src/` | The single `lib.rs` with the `export_ui_plugin!` call (see `src/AGENTS.md`) |
+| `src/` | The whole crate: `lib.rs` invokes `tessera_ui::export_ui_plugin!` for the GTK and Libadwaita provider factory and carries one in-process test that the exported header validates |
 
 ## Owns
 
@@ -53,6 +53,7 @@ Obeys `tessera-ui` (`AGENTS.md`, *UI rules for `tessera-ui` and `tessera-ui-*`*)
 - GTK 4 widgets and runtime adapter logic go to `tessera-ui-gtk`.
 - Libadwaita dynamic loading and widgets go to `tessera-ui-adwaita`.
 - Plugin ABI contract changes go to `crates/tessera-ui/src/plugin/`.
+- `src/`: Only the macro registration belongs here; widgets, rules and strings stay in the provider crates. Do not export other C symbols or declare a `#[global_allocator]`. The test uses `#[allow(unsafe_code)]` for the one in-process `ValidatedPlugin::validate` call.
 
 ## Allowed dependencies
 

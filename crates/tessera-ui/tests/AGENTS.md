@@ -1,7 +1,7 @@
 # crates/tessera-ui/tests
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 Integration tests of `tessera-ui`. Four test targets, `ui_a` to `ui_d`, hold every test as a module: a file, or a directory with a `mod.rs`. The `main.rs` of the target declares it. They run on any host with no display, no toolkit and no real OS service: providers are fakes, and surfaces are checked as node trees. `common/` holds modules shared by several targets through `#[path = "../common/mod.rs"]`.
@@ -30,19 +30,30 @@ Integration tests of `tessera-ui`. Four test targets, `ui_a` to `ui_d`, hold eve
 | Directory | Purpose |
 |---|---|
 | `ui_a/snapshots/`, `ui_b/snapshots/`, `ui_c/snapshots/`, `ui_d/snapshots/` | `insta` snapshots of page and surface trees (data, no AGENTS.md) |
-| `common/` | Modules shared by several targets, not a target itself (see `common/AGENTS.md`) |
-| `ui_c/action_catalog/` | Action catalog: names, shortcuts, requests, validation (see `action_catalog/AGENTS.md`) |
-| `ui_b/diagnostics/` | Debug summary and divergence sentences (see `diagnostics/AGENTS.md`) |
-| `ui_c/general_page/` | General, Layouts, Shortcuts and narrow-window pages against the GTK tab structure (see `general_page/AGENTS.md`) |
-| `ui_a/pages_about/`, `ui_b/pages_areas/`, `ui_b/pages_layouts/`, `ui_b/pages_layouts_state/` | Page and page-state modules (see each `AGENTS.md`) |
-| `ui_c/pages_rows/`, `ui_d/pages_rules/`, `ui_b/pages_rules_state/`, `ui_a/pages_settings/`, `ui_d/pages_shell/`, `ui_d/pages_shortcuts/` | Page and page-state modules (see each `AGENTS.md`) |
-| `ui_c/preferences_navigation/`, `ui_a/preferences_sections/` | Navigation, search and per-section promises (see each `AGENTS.md`) |
-| `ui_d/preview/` | Preview palette and widget model (see `preview/AGENTS.md`) |
-| `ui_b/rich_page_state/`, `ui_d/rules_state/` | Rich-page and Rules-page state (see each `AGENTS.md`) |
-| `ui_c/toolkit_factory/`, `ui_a/toolkit_layout/` | Factory/realizer and layout resolver (see each `AGENTS.md`); `toolkit_layout/golden/` holds golden text data |
-| `ui_c/tray_menu/` | Status tray menu (see `tray_menu/AGENTS.md`) |
-| `ui_d/ui_provider_registry/` | UI provider registry (see `ui_provider_registry/AGENTS.md`) |
-| `ui_c/src_units/` | Module behaviour split out of `src/` (see `src_units/AGENTS.md`) |
+| `common/` | Test modules shared by several targets via `#[path = "../common/mod.rs"] mod common;`. Not a test target itself |
+| `ui_c/action_catalog/` | The action catalog: the names it gives, the shortcuts it binds, the actions it requests and the input it validates, without a display |
+| `ui_b/diagnostics/` | The debug summary a session shows and the divergence sentences when a window did not follow |
+| `ui_c/general_page/` | The General, Layouts, Spacing, AI agents and Shortcuts pages of the neutral model against the structure of the GTK tab: same groups, same controls in the same order, and search anchors that reach a control |
+| `ui_b/pages_layouts_state/` | State of the Layouts page: every neutral event it takes, the tree it answers with and what it asks the session for |
+| `ui_b/pages_layouts/` | The Layouts page declared once: the cycle gallery, the add choice, cycle keys and the "Where to use" table |
+| `ui_b/pages_areas/` | The Areas and windows page declared once from `AreasState`: board, filter, windows of the card shown, selection bar and last-move notice |
+| `ui_a/pages_about/` | The About page declared once: identity card, Session card of the snapshot, session warnings and the action group, in every shipped locale |
+| `ui_d/pages_shortcuts/` | The Shortcuts page declared once: filter chips, search entry, one row per command with a recorder leaf, conflict banner and the hint above the base combinations |
+| `ui_d/pages_shell/` | The Preferences shell tree: stable ids, one navigation item per offered section in navigation order, frames at window size and in the compact form, and the shell state |
+| `ui_d/pages_rules/` | The Rules page and the rule editor declared as trees: stable ids, spacing names, one dialog size no form state can shrink, catalog ids read by every node |
+| `ui_c/pages_rows/` | The generic rows of a Preferences page: a group per run of controls, a row per control with the node its kind asks for, ids by control id, spacing by name |
+| `ui_b/pages_rules_state/` | State of the Rules page and its editor: every neutral event the page and dialog take, the trees they answer with and what they ask the session for |
+| `ui_a/pages_settings/` | The settings pages (Application, Appearance, Mouse), the permission consent and the integration group, pinned by id, order, kind and `LayoutSpec` with the frames they solve to, then every state transition their state object owns |
+| `ui_c/preferences_navigation/` | Headless coverage of the navigation shell and local search: which sections exist, what the search matches, which control a hit belongs to and where a selection lands |
+| `ui_a/preferences_sections/` | Headless coverage of the per-section promises: which adjustments are saved in the configuration, which hold only for the session and which are unavailable |
+| `ui_d/preview/` | The neutral preview model: the palette the toolkits paint with, the scene they draw and the pose of every window in it |
+| `ui_d/rules_state/` | The Rules page: the list of rules and the edits it takes, the verdict for a window, the areas it groups and the windows it offers to pick |
+| `ui_b/rich_page_state/` | Toolkit-independent state of the rich preference pages (layout gallery, rules editor, diagnostics), so it runs on every CI leg |
+| `ui_c/toolkit_factory/` | The abstract factory and the realizer: a tree becomes one peer per node, and a changed tree changes the existing peers instead of rebuilding the surface |
+| `ui_a/toolkit_layout/` | The layout resolver: structure declared in the tree plus a table of native values gives frames that never overlap, stay inside the viewport and mirror exactly in right-to-left |
+| `ui_c/tray_menu/` | The status tray menu: its order, the state line, the exclusive layout choice and the localized texts |
+| `ui_d/ui_provider_registry/` | The UI provider registry with fake providers only (no toolkit, no display): the selection chain, forced choices, the reasons recorded for each provider passed over, and the last-resort rule |
+| `ui_c/src_units/` | Behaviour of the crate's modules through its public API, split out of `src/` |
 
 ## For AI Agents
 
@@ -52,6 +63,9 @@ Integration tests of `tessera-ui`. Four test targets, `ui_a` to `ui_d`, hold eve
 - Tests open no window; no display or session bus is needed here; a test that did open a window would have to run under `xvfb-run -a dbus-run-session -- cargo nextest run --locked …`.
 - Shared fakes and conformance suites come from the dev-only `tessera-ui-test-support` crate; design value tables from `tessera-ui-tables`.
 - Snapshots under `snapshots/` change only when the declared tree changes on purpose.
+- `ui_c/general_page/`: `narrow.rs` reads `narrow_430.jsonl`; regenerate it only from a new measurement.
+- `ui_c/src_units/`: `cargo nextest run --locked -p tessera-ui -E 'binary(=ui_c) and test(/^src_units::/)'`
+- `common/`: Helpers only, `#![allow(dead_code)]` because each target uses a subset. A change here affects every target that includes it: `action_catalog`, `pages_rows`, `pages_settings`, `pages_shell`, `pages_shortcuts`, `rich_page_state`, `rules_state`, `tray_menu`, `ui_provider_registry`, and the top-level `plugin_abi`, `provider_selection`, `rules_edit`, `rules_undo`, `tray_menu_localization` and `neutral_ui_model_and_provider_registry_parity`.
 
 ### Testing Requirements
 - All: `cargo nextest run --locked -p tessera-ui --all-features`.
