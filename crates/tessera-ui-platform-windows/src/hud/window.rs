@@ -216,8 +216,8 @@ fn card_window(title: &str) -> Option<windows::Win32::Foundation::HWND> {
             let mut process = 0u32;
             GetWindowThreadProcessId(hwnd, Some(&raw mut process));
             process == GetCurrentProcessId()
-                && IsWindowVisible(hwnd).as_bool()
                 && has_title(hwnd, &search.title)
+                && IsWindowVisible(hwnd).as_bool()
         };
         if matches {
             search.found = Some(hwnd);
