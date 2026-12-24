@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-use crate::wiring::{Input, session_helpers::session_with_config};
+use crate::wiring::{Clock, Input, session_helpers::session_with_config};
 use std::{fs, time::Duration};
 use tessera_backend_test_support::FakeClock;
 use tessera_ui::PreferencesChange;

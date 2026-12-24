@@ -160,7 +160,7 @@ pub(super) fn apply_guide(
 
 pub(crate) fn guide_view<M: Clone + 'static>(g: &GuideWindow, change: M) -> Element<'_, M> {
     render(g, change, |cell| match &cell.picture {
-        Some(picture) => iced::widget::canvas(crate::picture::CardPicture(picture.clone()))
+        Some(picture) => iced::widget::canvas(crate::picture::CardPicture((**picture).clone()))
             .width(iced::Fill)
             .height(iced::Fill)
             .into(),

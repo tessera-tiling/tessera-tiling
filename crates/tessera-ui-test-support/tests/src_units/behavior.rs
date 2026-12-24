@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use tessera_i18n::Localizer;
 use tessera_ui::accent::{AccentPart, AccentUptake, accent_in_force};
-use tessera_ui::hud::{HUD_CARD, HudDriver, HudParts, HudWindowLayer, spoken_text, texts};
+use tessera_ui::hud::{HUD_CARD, HudDriver, HudWindowLayer, spoken_text, texts};
 use tessera_ui::plugin::connect_accent_changed;
 use tessera_ui::preferences::SessionTerms;
 use tessera_ui::preferences::chord::{ChordKey, ChordMods, NamedKey, RecordedChord, record_chord};
@@ -22,6 +22,7 @@ use tessera_ui::preferences::window_controller::{
 };
 use tessera_ui::toolkit::component::{NodeKind, Symbol, Tree};
 use tessera_ui::toolkit::drawn::DrawnValues;
+use tessera_ui::toolkit::hud::HudParts;
 use tessera_ui::toolkit::id::{NodeId, Surface};
 use tessera_ui::toolkit::profile::{Profile, RoleSite};
 use tessera_ui_test_support::adapters::FakeSystemAppearance;
