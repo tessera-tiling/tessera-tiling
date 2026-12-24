@@ -66,19 +66,42 @@ pub(crate) const fn keeps_press(transition: &CaptureTransition) -> bool {
     )
 }
 
-/// The edit the recorder reports for `transition` on `event`: a chord or a clear is the new
-/// value, a cancel or a leave ends the recording, and a press without a modifier goes to the core
-/// as the bare key, which the core refuses under the row while the recording goes on.
-pub(crate) fn edit_of(transition: CaptureTransition, event: &Win32KeyEvent) -> Option<Edit> {
-    match transition {
+/// What the recorder reports to the window.
+#[derive(Debug, PartialEq)]
+pub(crate) enum Report {
+    Edit(Edit),
+    /// The core ends the recording and names the place of the focus.
+    Escape,
+}
+
+/// What the recorder reports for `transition` on `event`: a chord or a clear is the new value, a
+/// cancel is the Escape key, a leave ends the recording, and a press without a modifier goes to
+/// the core as the bare key, which the core refuses under the row while the recording goes on.
+pub(crate) fn report_of(transition: CaptureTransition, event: &Win32KeyEvent) -> Option<Report> {
+    let edit = match transition {
+        CaptureTransition::Cancelled => return Some(Report::Escape),
         CaptureTransition::Committed(text) => Some(Edit::Text(text)),
         CaptureTransition::Cleared => Some(Edit::Text(String::new())),
-        CaptureTransition::Cancelled | CaptureTransition::Left => Some(Edit::Toggle(false)),
+        CaptureTransition::Left => Some(Edit::Toggle(false)),
         CaptureTransition::RejectedNeedsModifier => Win32KeyCaptureTranslator
             .translate(event)
             .and_then(|stroke| accelerator_of(stroke.mods, stroke.key))
             .map(Edit::Text),
         CaptureTransition::PreviewModifiers(_) | CaptureTransition::Ignored => None,
+    };
+    edit.map(Report::Edit)
+}
+
+/// The input of the core for `report` of the recorder `id`, while `recording` listens. An Escape
+/// that comes after its recording ended is dropped: it would close the window.
+pub(crate) fn input_of(
+    id: NodeId,
+    report: Report,
+    recording: Option<&NodeId>,
+) -> Option<WindowInput> {
+    match report {
+        Report::Edit(edit) => Some(WindowInput::Edit(id, edit)),
+        Report::Escape => (recording == Some(&id)).then_some(WindowInput::Escape),
     }
 }
 
@@ -213,6 +236,13 @@ mod tests {
         NodeId::root(Surface::Preferences).child("recorder")
     }
 
+    fn edit_of(transition: CaptureTransition, event: &Win32KeyEvent) -> Option<Edit> {
+        match report_of(transition, event)? {
+            Report::Edit(edit) => Some(edit),
+            Report::Escape => panic!("Escape is not an edit"),
+        }
+    }
+
     #[test]
     fn a_letter_without_a_modifier_goes_to_the_core_as_the_bare_key() {
         let mut capture = RecorderCapture::default();
@@ -258,7 +288,19 @@ mod tests {
             keeps_press(&transition),
             "Escape does not also close the window"
         );
-        assert_eq!(edit_of(transition, &escape), Some(Edit::Toggle(false)));
+        assert_eq!(report_of(transition, &escape), Some(Report::Escape));
+        assert!(matches!(
+            input_of(recorder(), Report::Escape, Some(&recorder())),
+            Some(WindowInput::Escape)
+        ));
+    }
+
+    #[test]
+    fn a_late_escape_of_a_recorder_does_not_reach_the_window() {
+        let other = recorder().child("other");
+        for recording in [None, Some(&other)] {
+            assert!(input_of(recorder(), Report::Escape, recording).is_none());
+        }
     }
 
     #[cfg(windows)]
@@ -289,10 +331,10 @@ mod tests {
                             },
                         )
                     };
-                    row.receive(
-                        &id,
-                        edit_of(capture.step(&id, &key), &key).expect("captured key"),
-                    );
+                    match report_of(capture.step(&id, &key), &key).expect("captured key") {
+                        Report::Edit(edit) => row.receive(&id, edit),
+                        Report::Escape => row.receive(&id, Edit::Toggle(false)),
+                    }
                 }
             }
             (recording_recorder(&row.node()).is_some(), row.observed().1)

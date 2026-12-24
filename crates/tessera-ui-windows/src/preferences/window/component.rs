@@ -214,7 +214,7 @@ pub(crate) enum Message {
     Section(Option<String>),
     Search(String),
     Control(NodeId, Edit),
-    RecorderStep(NodeId, Option<Edit>),
+    RecorderStep(NodeId, Option<Report>),
     /// A Win chord the shell hook swallowed, stepped here on the UI thread.
     ShellChord(tessera_ui_platform_windows::Win32KeyEvent),
     /// The opening row asks for focus again, after the row is realized.

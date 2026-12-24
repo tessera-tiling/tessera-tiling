@@ -85,6 +85,7 @@ pub(super) fn run(card_only: bool) {
     let witness = if card_only {
         let Some(witness) = FocusWindow::open(&mut windows) else {
             drop(windows);
+            platform::leave_integrations();
             unavailable(name);
         };
         Some(witness)
@@ -146,6 +147,8 @@ pub(super) fn run(card_only: bool) {
     );
     app.lifecycle().run(&[]);
     drop(windows);
+    // The KWin script keeps a session nobody left for 30 seconds, and the next run waits only 10.
+    platform::leave_integrations();
     match outcome.get() {
         Some(Ok(())) => {}
         Some(Err(FocusError::Unavailable)) => unavailable(name),
