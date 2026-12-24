@@ -17,7 +17,7 @@ use tokio::sync::oneshot;
 
 use crate::session::licensed_session_with_config;
 
-fn ask(session: &mut App, request: Request) -> Value {
+pub(super) fn ask(session: &mut App, request: Request) -> Value {
     let (reply, mut receiver) = oneshot::channel();
     PendingOps::default().submit(
         session,

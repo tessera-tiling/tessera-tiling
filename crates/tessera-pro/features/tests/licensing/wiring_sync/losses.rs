@@ -1028,3 +1028,75 @@ fn sync_conflict_value_is_checked_before_use(#[case] remote: serde_json::Value) 
     }
     assert!(!path.try_exists().unwrap());
 }
+
+fn status_key(machine: &mut Machine, key: &str) -> String {
+    use tessera_control::{LocalRequest, Request};
+    let status = crate::control_sync::ask(&mut machine.app, Request::Local(LocalRequest::ReadSync));
+    let conflict = &status["sync"]["conflicts"][0];
+    assert_eq!(conflict["key"], key);
+    conflict["answer_key"].as_str().unwrap_or(key).to_owned()
+}
+
+fn answer_from_status(machine: &mut Machine, key: String) -> serde_json::Value {
+    use tessera_control::{LocalRequest, Request};
+    crate::control_sync::ask(
+        &mut machine.app,
+        Request::Local(LocalRequest::ResolveSyncConflict {
+            key,
+            take_remote: true,
+        }),
+    )
+}
+
+#[rstest::rstest]
+fn a_file_saved_since_status_stays_here(
+    #[values("layouts/grid.js", "sessions/work.json")] name: &str,
+    #[values(false, true)] another_reader: bool,
+) {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut desk, mut laptop) = pair(dir.path());
+    let [other, first, later] = versions(name);
+    desk.write(name, &other);
+    laptop.write(name, &first);
+    rounds(&mut [&mut desk, &mut laptop]);
+    let key = status_key(&mut laptop, name);
+    laptop.write(name, &later);
+    if another_reader {
+        status_key(&mut laptop, name);
+    }
+    let refused = answer_from_status(&mut laptop, key);
+    assert_eq!(
+        refused["error_id"],
+        tessera_i18n::ids::ERROR_CONFIG_CHANGED_DURING_SAVE.as_str()
+    );
+    assert_eq!(std::fs::read(laptop.file(name)).unwrap(), later.as_bytes());
+    let current = status_key(&mut laptop, name);
+    assert_eq!(answer_from_status(&mut laptop, current)["ok"], true);
+    assert_eq!(laptop.text(name), Some(other));
+}
+
+#[rstest::rstest]
+fn a_setting_saved_since_status_stays_here(#[values(false, true)] another_reader: bool) {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut desk, mut laptop) = pair(dir.path());
+    desk.edit("hud-duration-ms: 2500\n");
+    laptop.edit("hud-duration-ms: 1500\n");
+    let name = "hud-duration-ms";
+    let key = status_key(&mut laptop, name);
+    laptop.edit("hud-duration-ms: 1700\n");
+    let saved = laptop.config_text();
+    if another_reader {
+        status_key(&mut laptop, name);
+    }
+    for old in [key, name.to_owned()] {
+        let refused = answer_from_status(&mut laptop, old);
+        assert_eq!(
+            refused["error_id"],
+            tessera_i18n::ids::ERROR_CONFIG_CHANGED_DURING_SAVE.as_str()
+        );
+        assert_eq!(laptop.config_text(), saved);
+    }
+    let current = status_key(&mut laptop, name);
+    assert_eq!(answer_from_status(&mut laptop, current)["ok"], true);
+    assert!(laptop.config_text().contains("hud-duration-ms: 2500"));
+}
