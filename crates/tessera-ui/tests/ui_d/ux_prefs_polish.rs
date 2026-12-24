@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Behavioral tests for Preferences visual polish: spacing highlights,
-//! Monitor Box sides, rules precedence/shadowing, categorized layout picker
-//! and shortcuts base summary / internal swap.
+//! Monitor Box sides, rules precedence/shadowing, categorized layout picker,
+//! ratio preset chips, and shortcuts base summary / internal swap.
 
 use std::rc::Rc;
 
 use tessera_core::layout::LayoutId;
 use tessera_i18n::Localizer;
 use tessera_ui::preferences::pages::dialogs;
-use tessera_ui::preferences::pages::layouts::{self, Refusals};
+use tessera_ui::preferences::pages::layouts::{self, RATIO_PRESETS, Refusals};
 use tessera_ui::preferences::pages::rule_editor::{self, EditorView};
 use tessera_ui::preferences::pages::rules;
 use tessera_ui::preferences::pages::shortcuts::{self};
@@ -19,7 +19,9 @@ use tessera_ui::preferences::{
     CycleState, OpenWindowRow, OpenWindows, PreferencesModel, RulesState, WorkspaceAssignmentRow,
 };
 use tessera_ui::preview::{PreviewColor, PreviewPalette, WindowColors, spacing_plan};
-use tessera_ui::toolkit::component::{NodeKind, PreviewSpacing, SpacingHighlight, TreeNode};
+use tessera_ui::toolkit::component::{
+    NodeKind, NodeState, PreviewSpacing, SpacingHighlight, TreeNode,
+};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::id::{NodeId, Surface};
 use tessera_ui::toolkit::layout::Weight;
@@ -247,7 +249,7 @@ fn rules_shadowing_verdict_chain_and_editor_reach_cap() {
 }
 
 #[test]
-fn the_sheet_of_layouts_groups_them_by_family() {
+fn layouts_categorized_sheet_and_ratio_presets() {
     let window = NodeId::root(Surface::Preferences).child("window");
     let outside = [
         LayoutId::Tall,
@@ -281,6 +283,28 @@ fn the_sheet_of_layouts_groups_them_by_family() {
             "missing family group {key}"
         );
     }
+
+    let localizer = Localizer::with_locale("en");
+    let mut model = PreferencesModel::new(&localizer);
+    model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
+    model.main_pane_ratio_percent = 50;
+    let content = NodeId::root(Surface::Preferences).child("content");
+    let cycle = CycleState::new(&model, &localizer);
+    let page = layouts::page(&content, &cycle, &model, &Refusals::default(), Vec::new());
+    let mut chips = Vec::new();
+    collect_nodes(
+        &page,
+        &|n| n.kind == NodeKind::Chip && n.id.to_string().contains("ratio-presets"),
+        &mut chips,
+    );
+    assert_eq!(chips.len(), RATIO_PRESETS.len());
+    assert!(
+        chips
+            .iter()
+            .any(|c| matches!(c.state, NodeState::Checked(true)))
+    );
 }
 
 #[test]

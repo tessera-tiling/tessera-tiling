@@ -1592,7 +1592,6 @@ ui-layouts-used-notice = { $layout }을(를) { $place }에서 사용 중입니�
 ui-layouts-sample-windows = 샘플 창
 ui-layouts-no-main-pane = 이 레이아웃에는 주 영역이 없습니다. 여기서는 개수와 크기가 아무것도 바꾸지 않습니다.
 ui-layouts-main-pane-not-in-use = 주 영역을 바꾸려면 이 레이아웃을 사용하세요.
-ui-layouts-main-pane-size-value = { $value } %
 ui-layouts-position-changed = { $layout }이(가) { $count }개 중 { $position }번째로 이동했습니다.
 ui-layouts-change-refused = 변경 사항이 적용되지 않았습니다. { $reason }
 ui-layouts-add-title = 순환에 추가

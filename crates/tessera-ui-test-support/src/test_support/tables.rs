@@ -448,7 +448,6 @@ pub fn poisoned(tree: &Tree) -> Tree {
             ("attention", &mut node.attention),
             ("subject", &mut node.subject),
             ("unit", &mut node.unit),
-            ("value", &mut node.value_text),
         ] {
             if slot.is_some() {
                 *slot = Some(say(field));

@@ -32,7 +32,7 @@ use crate::toolkit::id::NodeId;
 use crate::toolkit::layout::{
     Align, Axis, Columns, Compact, LayoutSpec, SharedExtent, SizeRule, Span, Weight,
 };
-use crate::toolkit::names::{Color, Measure, Spacing, Text};
+use crate::toolkit::names::{Measure, Spacing, Text};
 use crate::view_model::LAYOUTS_WHERE_TITLE;
 
 mod behavior;
@@ -138,6 +138,7 @@ pub(super) enum Message {
     Folder,
     Cli(CustomCliCommand),
     Copy,
+    Preset(u32),
     Control,
 }
 

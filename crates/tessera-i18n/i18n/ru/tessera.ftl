@@ -1694,7 +1694,6 @@ ui-layouts-used-notice = { $layout } используется на { $place }. �
 ui-layouts-sample-windows = Примеры окон
 ui-layouts-no-main-pane = В этой раскладке нет главной области: её количество и размер здесь ничего не меняют.
 ui-layouts-main-pane-not-in-use = Используйте эту раскладку, чтобы изменить её главную область.
-ui-layouts-main-pane-size-value = { $value } %
 ui-layouts-position-changed = { $layout } теперь на позиции { $position } из { $count }.
 ui-layouts-change-refused = Изменение не применено. { $reason }
 ui-layouts-add-title = Добавить в цикл

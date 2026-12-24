@@ -1632,7 +1632,6 @@ ui-layouts-used-notice = { $layout } utilisée sur { $place }. L’ordre du cycl
 ui-layouts-sample-windows = Fenêtres d'exemple
 ui-layouts-no-main-pane = Cette disposition n'a pas de zone principale : son nombre et sa taille ne changent rien ici.
 ui-layouts-main-pane-not-in-use = Utilisez cette disposition pour modifier sa zone principale.
-ui-layouts-main-pane-size-value = { $value } %
 ui-layouts-position-changed = { $layout } est passé à la position { $position } sur { $count }.
 ui-layouts-change-refused = Le changement n’a pas été appliqué. { $reason }
 ui-layouts-add-title = Ajouter au cycle

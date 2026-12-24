@@ -1592,7 +1592,6 @@ ui-layouts-used-notice = { $layout } を { $place } で使用中です。サイ�
 ui-layouts-sample-windows = サンプルウィンドウ
 ui-layouts-no-main-pane = このレイアウトにはメインペインがありません。ここでは数とサイズは何も変えません。
 ui-layouts-main-pane-not-in-use = メインペインを変更するには、このレイアウトを使用してください。
-ui-layouts-main-pane-size-value = { $value } %
 ui-layouts-position-changed = { $layout } を { $count } 個中 { $position } 番目に移動しました。
 ui-layouts-change-refused = 変更は適用されませんでした。{ $reason }
 ui-layouts-add-title = サイクルに追加

@@ -1629,7 +1629,6 @@ ui-layouts-used-notice = { $layout } in uso su { $place }. L’ordine del ciclo 
 ui-layouts-sample-windows = Finestre di esempio
 ui-layouts-no-main-pane = Questo layout non ha un riquadro principale: numero e dimensione non cambiano nulla qui.
 ui-layouts-main-pane-not-in-use = Usa questo layout per modificarne il riquadro principale.
-ui-layouts-main-pane-size-value = { $value } %
 ui-layouts-position-changed = { $layout } è ora in posizione { $position } di { $count }.
 ui-layouts-change-refused = La modifica non è stata applicata. { $reason }
 ui-layouts-add-title = Aggiungi al ciclo

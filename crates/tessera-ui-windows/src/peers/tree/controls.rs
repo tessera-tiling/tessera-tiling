@@ -112,21 +112,14 @@ impl Painter<'_, '_> {
                     return self.note(node);
                 };
                 let slider = |id: NodeId| {
-                    // `windows-reactor` gives a slider no text for its value: the help carries it.
-                    let value = node.value_text.as_ref().map(|text| self.resolve(text));
-                    let help: Vec<_> = value
-                        .into_iter()
-                        .chain([self.help(node)])
-                        .filter(|text| !text.is_empty())
-                        .collect();
                     Slider::new()
                         .minimum(f64::from(number.low))
                         .maximum(f64::from(number.high))
                         .step_frequency(f64::from(number.step))
-                        .value(f64::from(number.knob_value()))
+                        .value(f64::from(number.value))
                         .is_enabled(node.enabled)
                         .automation_name(self.spoken(node))
-                        .automation_help_text(help.join(". "))
+                        .automation_help_text(self.help(node))
                         .on_value_changed(self.context.callback(move |value: f64| {
                             Message::Control(id.clone(), Edit::Number(value.round() as u32))
                         }))

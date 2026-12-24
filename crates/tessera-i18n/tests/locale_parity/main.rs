@@ -67,8 +67,6 @@ const SHARED_TEXT_KEYS: &[&str] = &[
     "ui-rules-verdict-chain",
     "ui-section-destination-group",
     "ui-caption-with-unit",
-    // A number and the percent sign.
-    "ui-layouts-main-pane-size-value",
     "ui-form-label",
     "ui-ui-style-adwaita",
     "ui-ui-style-qt",

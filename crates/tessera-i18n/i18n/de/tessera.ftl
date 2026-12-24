@@ -1623,7 +1623,6 @@ ui-layouts-used-notice = { $layout } wird auf { $place } verwendet. Die Reihenfo
 ui-layouts-sample-windows = Beispielfenster
 ui-layouts-no-main-pane = Diese Anordnung hat keinen Hauptbereich: Anzahl und Größe ändern hier nichts.
 ui-layouts-main-pane-not-in-use = Verwenden Sie diese Anordnung, um ihren Hauptbereich zu ändern.
-ui-layouts-main-pane-size-value = { $value } %
 ui-layouts-position-changed = { $layout } ist jetzt an Position { $position } von { $count }.
 ui-layouts-change-refused = Die Änderung wurde nicht übernommen. { $reason }
 ui-layouts-add-title = Zum Zyklus hinzufügen

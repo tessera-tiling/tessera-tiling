@@ -1645,7 +1645,6 @@ ui-layouts-used-notice = { $layout } em uso em { $place }. A ordem do ciclo não
 ui-layouts-sample-windows = Janelas de exemplo
 ui-layouts-no-main-pane = Este layout não tem área principal: a quantidade e o tamanho dela não mudam nada aqui.
 ui-layouts-main-pane-not-in-use = Use este layout para mudar a área principal dele.
-ui-layouts-main-pane-size-value = { $value } %
 ui-layouts-position-changed = { $layout } foi para a posição { $position } de { $count }.
 ui-layouts-change-refused = A alteração não foi aplicada. { $reason }
 ui-layouts-add-title = Adicionar ao ciclo

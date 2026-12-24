@@ -23,7 +23,7 @@ use super::{
     PreferencesModel, RuleSource, SessionTerms, layout_label, length_unit_message_on,
     overflow_policy_option_id, parse_numeric, parse_resize_step, parse_shortcut, uniform_margins,
 };
-use crate::toolkit::component::{ChoiceOption, Look, NodeState, TextArg, TextRef, TreeNode};
+use crate::toolkit::component::{ChoiceOption, TextArg, TextRef};
 use crate::view_model::pages::layouts::every_layout;
 use crate::view_model::{
     SMART_GAPS_CHOICES, THEME_CHOICES, WINDOW_DECORATIONS_CHOICES, notification_overlay_rows_shown,
@@ -45,21 +45,6 @@ pub enum Edit {
     Text(String),
     /// The user acted on a node that carries no value: a button, a chip, a card, a tab.
     Press,
-}
-
-impl Edit {
-    /// This input as the control `target` takes it: the slider of a size stops at its steps.
-    /// `None` when it changes nothing, since the knob did not move.
-    #[must_use]
-    pub fn on_the_steps_of(self, target: &TreeNode) -> Option<Self> {
-        match (&target.state, self) {
-            (NodeState::Number(number), Self::Number(asked)) if target.look == Look::KnobLine => {
-                let step = number.step_toward(asked);
-                (asked != number.knob_value() && step != number.value).then_some(Self::Number(step))
-            }
-            (_, input) => Some(input),
-        }
-    }
 }
 
 /// The notice channels in the order the radio row lists them: the overlay first.

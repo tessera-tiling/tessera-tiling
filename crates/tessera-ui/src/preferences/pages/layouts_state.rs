@@ -21,7 +21,8 @@ use super::awaiting::Awaiting;
 use super::dialogs::DialogRequest;
 use super::driver::PageEffect;
 use super::layouts::{
-    self, Bindings, CycleMove, Message, Refusals, cell_change, detail_id, outside_cycle, page_id,
+    self, Bindings, CycleMove, Message, Refusals, cell_change, detail_id, main_pane_size_id,
+    outside_cycle, page_id,
 };
 use super::rows::RowsError;
 use super::state::{Drafts, Escape, RowsState, Snapshot};
@@ -322,6 +323,11 @@ impl<P: Profile> LayoutsPageState<P> {
                     });
                 }
             }
+            Message::Preset(percent) => {
+                if press {
+                    return self.on_control(&main_pane_size_id(&page), Edit::Number(percent));
+                }
+            }
             Message::Control => return self.on_control(node, input),
         }
         Vec::new()
@@ -370,10 +376,6 @@ impl<P: Profile> LayoutsPageState<P> {
         self.refuse(gallery, None);
         let Some(target) = self.tree.get(node) else {
             return Vec::new();
-        };
-        // A knob that did not move changes nothing.
-        let Some(input) = input.on_the_steps_of(target) else {
-            return vec![PageEffect::RefreshControl(node.clone())];
         };
         match control_change(
             target,

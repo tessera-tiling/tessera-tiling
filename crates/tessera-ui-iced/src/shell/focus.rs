@@ -6,7 +6,6 @@ use super::{
 };
 use crate::{input::IcedInput, surface_draw::Widget};
 use iced::keyboard::key::Named;
-use tessera_ui::toolkit::component::NumberState;
 
 fn ordered(items: &[Item]) -> Vec<&Item> {
     let mut controls: Vec<_> = items.iter().filter(|item| a11y::focusable(item)).collect();
@@ -79,21 +78,13 @@ fn adjust(items: &[Item], id: &NodeId, backwards: bool) -> Option<Msg> {
         .iter()
         .find(|item| item.id == *id && a11y::focusable(item))?;
     let input = match &item.widget {
-        Widget::Slider {
-            value,
-            low,
-            high,
-            step,
-            ..
-        } => {
-            let number = NumberState {
-                value: *value,
-                low: *low,
-                high: *high,
-                step: *step,
-                draft: None,
+        Widget::Slider { value, low, high } => {
+            let next = if backwards {
+                value.saturating_sub(1)
+            } else {
+                value.saturating_add(1)
             };
-            IcedInput::Number(number.key_step(backwards))
+            IcedInput::Number(next.clamp(*low, (*high).max(*low)))
         }
         // Action menus have no current value to adjust.
         Widget::Choice {
@@ -265,28 +256,6 @@ mod tests {
                 adjust(std::slice::from_ref(&item), &item.id, backwards),
                 Some(Msg(item.id.clone(), IcedInput::Choice(index)))
             );
-        }
-    }
-
-    /// A size of the settings file can lie past both ends of the track.
-    #[test]
-    fn arrows_move_a_slider_from_where_its_knob_rests() {
-        for (value, back, on) in [(50, 40, 60), (80, 60, 70), (20, 30, 40)] {
-            let mut item = choice("size", &[], None);
-            item.widget = Widget::Slider {
-                value,
-                low: 30,
-                high: 70,
-                step: 10,
-                spoken: None,
-            };
-            for (backwards, expected) in [(true, back), (false, on)] {
-                assert_eq!(
-                    adjust(std::slice::from_ref(&item), &item.id, backwards),
-                    Some(Msg(item.id.clone(), IcedInput::Number(expected))),
-                    "from {value}"
-                );
-            }
         }
     }
 
