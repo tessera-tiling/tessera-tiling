@@ -373,7 +373,7 @@ impl Painter<'_, '_> {
         node.accessible_name
             .as_ref()
             .or(node.text.as_ref())
-            .map(|text| text.resolve(self.localizer))
+            .map(|text| self.resolve(text))
             .unwrap_or_default()
     }
 
