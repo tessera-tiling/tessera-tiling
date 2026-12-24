@@ -94,6 +94,7 @@ fn pro_pages_follow_grants_and_the_sessions_folder(#[case] folder: bool) {
 fn every_page_is_headed_the_same_by_its_tree_and_for_the_toolkits() {
     use std::rc::Rc;
     use tessera_pro::preferences::sync;
+    use tessera_ui::extension::set_page_state;
     use tessera_ui::preferences::sections::section_header_title;
     use tessera_ui::preferences::window_controller::WindowInput;
     use tessera_ui::toolkit::component::HeadingLevel;
@@ -103,7 +104,8 @@ fn every_page_is_headed_the_same_by_its_tree_and_for_the_toolkits() {
     tessera_pro::i18n::register();
     for locale in ["en", "de"] {
         let words = Rc::new(tessera_i18n::Localizer::with_locale(locale));
-        let model = super::window_sessions::pro();
+        let mut model = super::window_sessions::pro();
+        set_page_state(&mut model, sync::SECTION, &super::sync::pro_with_conflict());
         let mut ui = UiModel::for_locale(locale);
         ui.preferences = model.clone();
         let pages = PreferencesDraft::from_model(ui).pages(&words);

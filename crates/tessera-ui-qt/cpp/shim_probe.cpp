@@ -37,6 +37,10 @@
 
 #include <KLocalizedString>
 
+// Exported by QtGui for QtTest, without a public header: the input path of the platform.
+extern Q_GUI_EXPORT void qt_handleKeyEvent(QWindow *window, QEvent::Type type, int key, Qt::KeyboardModifiers modifiers,
+                                           const QString &text, bool repeated, ushort count);
+
 using tessera_qt::complete_icon_theme;
 using tessera_qt::copy_out;
 using tessera_qt::find;
@@ -322,6 +326,17 @@ int tessera_qt_key(void *root, const char *object_name, int key, int modifiers, 
     event.setAccepted(true);
     QCoreApplication::sendEvent(object, &event);
     return event.isAccepted() ? 1 : 0;
+}
+
+int tessera_qt_type_key(void *root, int key, int modifiers, const char *text) {
+    auto *window = qobject_cast<QWindow *>(static_cast<QObject *>(root));
+    if (!window || !window->isActive()) {
+        return 0;
+    }
+    for (const auto type : {QEvent::KeyPress, QEvent::KeyRelease}) {
+        qt_handleKeyEvent(window, type, key, Qt::KeyboardModifiers(modifiers), QString::fromUtf8(text), false, 1);
+    }
+    return 1;
 }
 
 void tessera_qt_key_release(void *root, int key, int modifiers) {

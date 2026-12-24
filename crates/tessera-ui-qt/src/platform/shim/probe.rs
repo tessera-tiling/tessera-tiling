@@ -113,6 +113,12 @@ unsafe extern "C" {
         modifiers: c_int,
         text: *const c_char,
     ) -> c_int;
+    fn tessera_qt_type_key(
+        root: *mut c_void,
+        key: c_int,
+        modifiers: c_int,
+        text: *const c_char,
+    ) -> c_int;
     fn tessera_qt_icon_resolves(name: *const c_char) -> c_int;
     fn tessera_qt_process_events(ms: c_int);
     fn tessera_qt_record_announcements(on: c_int);
@@ -361,6 +367,14 @@ impl Root {
     pub fn release_key(self, key: i32, modifiers: i32) {
         // SAFETY: as `emit`; the root is a live window.
         unsafe { tessera_qt_key_release(self.0, key, modifiers) }
+    }
+    /// Types a key into this window as the platform does: a shortcut that takes the press keeps it
+    /// from the focus item, while [`Self::press_key`] gives one press to both. `false` when the
+    /// window is not active.
+    pub fn type_key(self, key: i32, modifiers: i32, text: &str) -> bool {
+        let text = c_string(text);
+        // SAFETY: the string lives through the synchronous delivery to the live root.
+        unsafe { tessera_qt_type_key(self.0, key, modifiers, text.as_ptr()) != 0 }
     }
 
     /// Sends a complete left click to this window alone, at the centre of its named item.
