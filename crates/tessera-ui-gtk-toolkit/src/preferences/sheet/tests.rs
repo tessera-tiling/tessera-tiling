@@ -522,3 +522,25 @@ fn a_handler_that_presents_while_an_owner_sheet_closes_leaves_it_closed() {
         window.destroy();
     });
 }
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn an_owner_sheet_keeps_only_the_late_card_title_and_surface() {
+    require_display("an_owner_sheet_keeps_only_the_late_card_title_and_surface");
+    gtk4::test_synced(|| {
+        gtk4::init().expect("GTK display is available");
+        let body = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+        let dialog = PlainDialog::new_mode(&node(), "", "test.sheet", body.upcast_ref(), true)
+            .expect("owner sheet");
+        let card = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+        let title = gtk4::Label::new(Some("New profile"));
+        let close = gtk4::Button::new();
+        card.append(&title);
+        card.append(&close);
+        dialog.set_title("New profile");
+        body.append(&card);
+        assert!(dialog.owner_title.is_none());
+        assert!(!dialog.column.has_css_class("background"));
+        assert!(title.is_visible() && close.is_visible());
+    });
+}
