@@ -328,10 +328,10 @@ mod tests {
                     ..label(72, 62, 280, &panel.close)
                 },
                 Cell {
-                    radius: 8,
-                    fill: Some([64, 64, 70]),
+                    height: 36,
+                    ink: panel.accent,
                     edit: true,
-                    ..label(850, 62, 246, &panel.change)
+                    ..label(850, 58, 246, &panel.change)
                 },
             ],
         };

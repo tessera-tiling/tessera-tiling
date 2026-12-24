@@ -403,3 +403,42 @@ fn native_failure_announcements() {
     common::uia::pump_for(Duration::from_millis(800));
     events.check(Some("Broken file"));
 }
+
+#[test]
+fn native_toast_announcements() {
+    let adapter = Win32RuntimeAdapter::new();
+    let localizer = Localizer::with_locale("en");
+    let mut model = PreferencesModel::new(&localizer);
+    model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
+    model.tiling_enabled = true;
+    let held = Rc::new(RefCell::new(model.clone()));
+    let confirmed = Rc::clone(&held);
+    adapter.configure_preferences(
+        model,
+        Rc::new(move || held.borrow().clone()),
+        Rc::new(|| OpenWindows::Unsupported),
+        None,
+        Rc::new(move |change| {
+            if let PreferencesChange::SetTilingEnabled(on) = change {
+                confirmed.borrow_mut().tiling_enabled = on;
+            }
+            Ok(())
+        }),
+    );
+    adapter.activate_action(PREFERENCES_ACTION);
+    let window = wait_until(APPEAR, process_window).unwrap();
+    let switch = localizer.text("ui-header-tiling-switch");
+    let mut events = tessera_ui_test_support::conformance::NoticeEvents::listen();
+    assert!(
+        wait_until(APPEAR, || toggle_named_switch(window, &switch)
+            .then_some(()))
+        .is_some()
+    );
+    let saved = format!("{switch}: on → off.");
+    assert!(wait_until(APPEAR, || has_named_element(window, &saved).then_some(())).is_some());
+    common::uia::pump_for(Duration::from_millis(800));
+    events.check(Some(&saved));
+    adapter.activate_action(tessera_ui::PREFERENCES_RELOADED_ACTION);
+    common::uia::pump_for(Duration::from_millis(600));
+    events.check(None);
+}

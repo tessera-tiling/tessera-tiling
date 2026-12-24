@@ -109,3 +109,66 @@ fn tab_passes_a_limited_help_between_two_buttons() {
         );
     });
 }
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn tab_reaches_each_button_once_after_an_owner_sheet_closes() {
+    gtk4::test_synced(|| {
+        gtk4::init().expect("GTK display is available");
+        let app = application();
+        let page = NodeId::root(Surface::Preferences).child("page");
+        let group = page.child("actions");
+        let edit = group.child("edit");
+        let down = group.child("down");
+        let actions = |enabled| {
+            let buttons = TreeNode::new(group.clone(), NodeKind::Group)
+                .with_layout(LayoutSpec {
+                    axis: Axis::Horizontal,
+                    wrap: true,
+                    ..LayoutSpec::of(NodeKind::Group)
+                })
+                .with_children([
+                    TreeNode::new(edit.clone(), NodeKind::Button)
+                        .with_text(TextRef::verbatim("Edit")),
+                    TreeNode::new(down.clone(), NodeKind::Button)
+                        .with_text(TextRef::verbatim("Move down"))
+                        .with_enabled(enabled),
+                ]);
+            Tree::new(TreeNode::new(page.clone(), NodeKind::Group).with_child(buttons))
+                .expect("unique button ids")
+        };
+        let mut peers = realizer(&app);
+        realize(&mut peers, &actions(false), "en");
+        let body = peers.factory().native(&page).expect("page");
+        let window = gtk4::Window::new();
+        window.set_child(Some(&body));
+        window.present();
+        support::settle();
+        peers.refresh(&down);
+        let cell = peers
+            .factory()
+            .native(&down)
+            .expect("down")
+            .ancestor(gtk4::FlowBoxChild::static_type())
+            .expect("wrapped button");
+        assert!(cell.is_focusable(), "disabled-only cell remains reachable");
+
+        // Saving the second profile updates the page before its sheet goes away.
+        body.set_sensitive(false);
+        peers.refresh(&edit);
+        realize(&mut peers, &actions(true), "en");
+        body.set_sensitive(true);
+        support::settle();
+        let first = peers.factory().native(&edit).expect("edit");
+        let last = peers.factory().native(&down).expect("down");
+        assert!(first.grab_focus());
+        for (direction, expected) in [
+            (gtk4::DirectionType::TabForward, last),
+            (gtk4::DirectionType::TabBackward, first),
+        ] {
+            assert!(window.child_focus(direction));
+            assert_eq!(gtk4::prelude::RootExt::focus(&window), Some(expected));
+        }
+        window.destroy();
+    });
+}

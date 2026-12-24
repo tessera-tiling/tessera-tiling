@@ -508,7 +508,8 @@ fn agents_approved_permissions() {
 #[test]
 fn agents_layout_invariants() {
     use tessera_ui::toolkit::drawn::DrawnValues;
-    use tessera_ui::toolkit::layout::{Direction, Size, Viewport, solve};
+    use tessera_ui::toolkit::layout::{Direction, Size, TranslationTable, Viewport, solve};
+    use tessera_ui::toolkit::names::Spacing;
     use tessera_ui_test_support::test_support::TestTable;
     let tree = tree_in(McpMode::Control, &[]);
     for (width, dark) in [(430, false), (430, true), (1120, false), (1120, true)] {
@@ -565,6 +566,27 @@ fn agents_layout_invariants() {
             .find(|f| f.id.name() == Some("result"))
             .unwrap()
             .rect;
+        let rect = |id: &NodeId| frames.iter().find(|f| &f.id == id).unwrap().rect;
+        let card = agents::page_id(&content())
+            .keyed("group", "ui-mcp-tools-title")
+            .child("card");
+        assert_eq!(
+            rect(&card).y,
+            result.y + result.height + TestTable.spacing(Spacing::Related)
+        );
+        for subject in ["windows", "layouts", "places", "settings"] {
+            let copy = card.keyed("row", subject).child("copy");
+            let title = copy.child("title");
+            assert!(
+                tree.get(&title).unwrap().layout.flush,
+                "{subject} title inherits native button padding"
+            );
+            assert_eq!(
+                rect(&title).x,
+                rect(&copy.child("description")).x,
+                "{subject}"
+            );
+        }
         assert!(result.width > 0 && result.x + result.width <= width);
         assert!(chips.iter().all(|f| result.y + result.height <= f.rect.y));
     }

@@ -129,3 +129,63 @@ fn every_control_of_the_card_sends_its_change_and_shows_the_answer() {
         held.borrow().selected_layout != LayoutId::Tall
     });
 }
+
+#[test]
+#[ignore = "requires an isolated Windows VM desktop"]
+fn enter_and_space_show_the_focused_layout() {
+    use windows::Win32::UI::Accessibility::{TreeScope_Descendants, UIA_ListItemControlTypeId};
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VK_RETURN, VK_SPACE, keybd_event,
+    };
+
+    let _live = uia::live_window();
+    let localizer = Localizer::with_locale("en");
+    let mut model = PreferencesModel::new(&localizer);
+    model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
+    model.layouts.active_cycle = vec![LayoutId::Tall, LayoutId::Wide];
+    model.selected_layout = LayoutId::Tall;
+    let adapter = Win32RuntimeAdapter::new();
+    adapter.configure_preferences(
+        model.clone(),
+        Rc::new(move || model.clone()),
+        Rc::new(|| OpenWindows::Listed(Vec::new())),
+        None,
+        Rc::new(|_| Ok(())),
+    );
+    adapter.activate_action(&preferences_page_action(SectionId::Layouts));
+    let wait = Duration::from_secs(30);
+    let window = uia::wait_until(wait, uia::process_window).unwrap();
+    assert!(uia::bring_to_foreground(window));
+    for (key, layout) in [(VK_RETURN, "ui-layout-wide"), (VK_SPACE, "ui-layout-tall")] {
+        let name = localizer.text(layout);
+        uia::wait_until(wait, || {
+            uia::with_uia(window, |automation, root| {
+                // SAFETY: only query descendants of this test window on the automation thread.
+                unsafe {
+                    let all =
+                        root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
+                    for i in 0..all.Length()? {
+                        let row = all.GetElement(i)?;
+                        if row.CurrentControlType()? == UIA_ListItemControlTypeId
+                            && String::from_utf16_lossy(&row.CurrentName()?).ends_with(&name)
+                        {
+                            return row.SetFocus();
+                        }
+                    }
+                }
+                Err(windows::core::Error::empty())
+            })
+        })
+        .expect("focus the requested cycle row");
+        // SAFETY: the isolated desktop has the test window in front, with its row focused.
+        unsafe {
+            keybd_event(key.0 as u8, 0, KEYBD_EVENT_FLAGS(0), 0);
+            keybd_event(key.0 as u8, 0, KEYEVENTF_KEYUP, 0);
+        }
+        let remove = localizer.text_with_pairs("ui-label-remove-layout", &[("name", name)]);
+        uia::wait_until(wait, || {
+            uia::has_named_element(window, &remove).then_some(())
+        })
+        .unwrap_or_else(|| panic!("expected the detail action {remove}"));
+    }
+}

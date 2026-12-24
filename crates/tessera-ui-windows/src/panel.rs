@@ -19,8 +19,9 @@ use windows::Win32::UI::{
 };
 use windows_reactor::{
     Border, Button, Canvas, Color, Component, ComponentContext, ComponentTimer, ElementRef,
-    KeyEventInfo, RoutedCallback, ScreenPoint, ScrollBarVisibility, ScrollViewer, TextBlock,
-    TextWrapping, Thickness, VerticalAlignment, View, ViewContext, WindowVisuals,
+    FontWeight, HorizontalAlignment, KeyEventInfo, RoutedCallback, ScreenPoint,
+    ScrollBarVisibility, ScrollViewer, TextAlignment, TextBlock, TextWrapping, Thickness,
+    VerticalAlignment, View, ViewContext, WindowVisuals,
 };
 
 #[cfg(test)]
@@ -31,13 +32,25 @@ const KEY: &str = "shortcuts";
 struct Input {
     scene: Scene,
     title: String,
+    card_names: Vec<String>,
     result: Arc<AtomicU8>,
     area: Option<Rect>,
     before: isize,
 }
+fn card_names(panel: &Panel) -> Vec<String> {
+    panel
+        .bands
+        .iter()
+        .flat_map(|band| &band.cards)
+        .map(|card| card.accessible.clone())
+        .collect()
+}
+
 impl PartialEq for Input {
     fn eq(&self, other: &Self) -> bool {
-        self.scene == other.scene && Arc::ptr_eq(&self.result, &other.result)
+        self.scene == other.scene
+            && self.card_names == other.card_names
+            && Arc::ptr_eq(&self.result, &other.result)
     }
 }
 /// What the window takes from a work area for its title bar and its frame.
@@ -67,6 +80,7 @@ impl PanelSurface for Guide {
                 &[],
                 tessera_ui_platform_windows::contrast_theme().map(contrast),
             ),
+            card_names: card_names(&panel),
             title: panel.title.clone(),
             result: self.0.clone(),
             area: self.1,
@@ -251,15 +265,30 @@ impl Component for Window {
                     .border_thickness(Thickness::uniform(width.into()))
                     .border_brush(color(line));
             }
-            let text = TextBlock::new()
+            let cap = c.fill.is_some() && !c.text.is_empty();
+            let mut text = TextBlock::new()
                 .text(c.text.clone())
-                .text_wrapping(TextWrapping::Wrap)
+                .text_wrapping(if cap || c.edit {
+                    TextWrapping::NoWrap
+                } else {
+                    TextWrapping::Wrap
+                })
                 .vertical_alignment(VerticalAlignment::Center)
                 .foreground(color(c.ink))
                 .font_size(c.size.into());
+            if cap || c.name == input.title || input.card_names.contains(&c.name) {
+                text = text.font_weight(FontWeight::SEMI_BOLD);
+            }
+            if cap || c.edit {
+                text = text.text_alignment(TextAlignment::Center);
+            }
             let tile = if c.edit {
                 tile.content(
                     Button::new()
+                        .horizontal_alignment(HorizontalAlignment::Stretch)
+                        .vertical_alignment(VerticalAlignment::Stretch)
+                        .horizontal_content_alignment(HorizontalAlignment::Center)
+                        .vertical_content_alignment(VerticalAlignment::Center)
                         .content(text)
                         .on_click(ctx.callback(|()| Message::Change)),
                 )
@@ -342,5 +371,72 @@ mod tests {
                 accent: Some(([0xd6, 0xb4, 0xfd], [0x2b, 0x1f, 0x52])),
             }
         );
+    }
+
+    #[test]
+    fn panel_centers_caps_and_stretches_the_edit_button() {
+        use windows_reactor::{
+            component,
+            test::{
+                ComponentHost, ObjectType, PropertyId, PropertyValue, RecordingAdapter, RelationId,
+            },
+        };
+        let panel = tessera_ui_test_support::conformance::guide::fixture();
+        let scene = panel.scene(&[]);
+        let names = panel.bands.iter().map(|b| b.cards.len()).sum::<usize>();
+        let caps = scene
+            .cells
+            .iter()
+            .filter(|c| c.fill.is_some() && !c.text.is_empty() && !c.edit)
+            .count();
+        assert!(caps > 0);
+        let input = Input {
+            scene,
+            card_names: card_names(&panel),
+            title: panel.title,
+            result: Arc::default(),
+            area: None,
+            before: 0,
+        };
+        let host = ComponentHost::mount(
+            RecordingAdapter::new(),
+            [component::<Window>("panel", input)],
+        );
+        let graph = host.runtime().graph();
+        let aligned = |id, property, value: &str| {
+            graph.properties(id).unwrap_or_default().iter().any(|p| {
+                p.id == property
+                    && matches!(&p.value, PropertyValue::Enum {variant,..} if *variant == value)
+            })
+        };
+        let button = graph
+            .objects()
+            .find(|&id| graph.kind(id) == Some(ObjectType::Button))
+            .unwrap();
+        assert!(aligned(button, PropertyId::HorizontalAlignment, "Stretch"));
+        assert!(aligned(button, PropertyId::VerticalAlignment, "Stretch"));
+        assert!(aligned(
+            button,
+            PropertyId::VerticalContentAlignment,
+            "Center"
+        ));
+        let semibold = graph.objects().filter(|&id| {
+            graph.kind(id) == Some(ObjectType::TextBlock)
+                && graph.properties(id).unwrap_or_default().iter().any(|p| {
+                    p.id == PropertyId::FontWeight && matches!(&p.value,
+                        PropertyValue::FontWeight(weight) if *weight == windows_reactor::FontWeight::SEMI_BOLD)
+                })
+        }).count();
+        assert_eq!(semibold, caps + names + 1);
+        let label = graph.child(button, RelationId::Content).unwrap();
+        assert!(aligned(label, PropertyId::TextAlignment, "Center"));
+        let centered = graph
+            .objects()
+            .filter(|&id| {
+                graph.kind(id) == Some(ObjectType::TextBlock)
+                    && aligned(id, PropertyId::TextAlignment, "Center")
+            })
+            .count();
+        assert_eq!(centered, caps + 1);
     }
 }

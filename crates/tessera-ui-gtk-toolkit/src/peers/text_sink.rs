@@ -80,7 +80,9 @@ pub(super) fn holds_list(widget: &gtk4::Widget) -> bool {
 /// Whether Tab can land on a control inside `widget`: a focusable widget that takes input (a
 /// card is a box that is focusable itself and holds no control of its own).
 pub(super) fn takes_tab(widget: &gtk4::Widget) -> bool {
-    if !widget.is_sensitive() {
+    // An owner sheet temporarily disables the whole page. Only sensitivity
+    // inside this cell determines its Tab stop when the sheet goes away.
+    if !widget.get_sensitive() {
         return false;
     }
     if widget.is_focusable() && !widget.is::<gtk4::Box>() {
@@ -100,6 +102,8 @@ pub(super) fn takes_tab(widget: &gtk4::Widget) -> bool {
 /// into the row it enters with and on to the next one only when that row takes the focus: a
 /// row of disabled controls would keep Tab out of every row after it.
 pub(super) fn mind_row_stop(control: &gtk4::Widget) {
+    const FALLBACK: &str = "tessera-fallback-stop";
+
     // A wrapping box answers Tab the same way a list box does: a child of disabled controls
     // would keep Tab out of every control after it.
     let Some(row) = control
@@ -110,8 +114,8 @@ pub(super) fn mind_row_stop(control: &gtk4::Widget) {
     else {
         return;
     };
-    // A row that is already a stop keeps it: a line of text or a group of rows is one.
-    if row.is_focusable() {
+    // Only reconsider a stop we added. Text and actionable rows keep their own.
+    if row.is_focusable() && !row.has_css_class(FALLBACK) {
         return;
     }
     let child = if let Some(row) = row.downcast_ref::<gtk4::ListBoxRow>() {
@@ -126,7 +130,13 @@ pub(super) fn mind_row_stop(control: &gtk4::Widget) {
     if holds_list(&child) {
         return;
     }
-    row.set_focusable(!takes_tab(&child));
+    let fallback = !takes_tab(&child);
+    if fallback {
+        row.add_css_class(FALLBACK);
+    } else {
+        row.remove_css_class(FALLBACK);
+    }
+    row.set_focusable(fallback);
 }
 
 /// How many parents up `ancestor` sits from `widget`.

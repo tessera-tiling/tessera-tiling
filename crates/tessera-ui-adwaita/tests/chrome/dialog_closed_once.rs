@@ -347,10 +347,19 @@ impl Session {
         {
             focus.grab_focus();
         }
-        let shown = wait_until(|| layer(&window).is_some());
-        assert!(shown, "{label}: the dialog is on screen");
-        // libadwaita ignores a close (Escape, its close button) while the dialog still opens.
-        support::pump_for(Duration::from_millis(800));
+        // AdwDialog maps before it sets its sheet's open property. Until then a
+        // close would set an already false property to false and emit no close.
+        let opened = wait_until(|| {
+            layer(&window).is_some_and(|dialog| {
+                support::widgets_under(&dialog).iter().any(|sheet| {
+                    matches!(sheet.type_().name(), "AdwFloatingSheet" | "AdwBottomSheet")
+                        && sheet.is_mapped()
+                        && sheet.has_property("open")
+                        && sheet.property::<bool>("open")
+                })
+            })
+        });
+        assert!(opened, "{label}: the mapped dialog sheet is open");
         assert!(dialog.is_open(), "{label}: the dialog says it is open");
         assert_eq!(closes.get(), 0, "{label}: nothing closed it yet");
 

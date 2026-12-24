@@ -5,8 +5,20 @@ use super::*;
 use tessera_ui::preferences::pages::areas::drop_edit;
 
 impl PreferencesWindow {
+    fn edit(&mut self, node: NodeId, edit: Edit) {
+        // Entering or leaving the recorder is not a new attempt at a chord.
+        if node.name() != Some("recorder") || matches!(edit, Edit::Text(_)) {
+            self.speech.get_mut().edited = Some(node.clone());
+        }
+        self.app.post(WindowInput::Edit(node, edit));
+    }
+
     pub(super) fn handle_message(&mut self, message: Message) {
         match message {
+            #[cfg(test)]
+            Message::ReadPage(reply) => {
+                let _ = reply.send(self.app.page_tree());
+            }
             Message::Hold(id, pointer, active) => {
                 let (mut over, mut focused) = self
                     .held_notice
@@ -71,7 +83,7 @@ impl PreferencesWindow {
                         self.app.submit(c);
                     }
                 } else {
-                    self.app.post(WindowInput::Edit(node, edit));
+                    self.edit(node, edit);
                 }
             }
             Message::Drop(card, dragged) => {
@@ -79,7 +91,7 @@ impl PreferencesWindow {
                     let tree = Tree::new(root).ok()?;
                     drop_edit(&dragged, &card, tree.nodes())
                 }) {
-                    self.app.post(WindowInput::Edit(node, edit));
+                    self.edit(node, edit);
                 }
             }
             Message::Reorder(node, onto) => {
@@ -90,7 +102,7 @@ impl PreferencesWindow {
             }
             Message::RecorderStep(id, edit) => {
                 if let Some(edit) = edit {
-                    self.app.post(WindowInput::Edit(id, edit));
+                    self.edit(id, edit);
                 }
             }
             Message::FocusNav => {
@@ -143,7 +155,7 @@ impl PreferencesWindow {
                 if let Some(edit) =
                     crate::preferences::window::recorder::edit_of(transition, &event)
                 {
-                    self.app.post(WindowInput::Edit(id, edit));
+                    self.edit(id, edit);
                 }
             }
             Message::Timer(id) => {

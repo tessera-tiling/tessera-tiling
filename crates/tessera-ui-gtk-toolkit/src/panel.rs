@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! GTK and Adwaita share this guide window.
 use crate::preferences::GtkEnvironmentAppearance;
+use gtk4::gdk::{Key, ModifierType as Mask};
 use gtk4::{self as gtk, prelude::*};
 use std::{cell::Cell, rc::Rc};
 use tessera_ui::panel::{Contrast, Panel, PanelEvent, PanelSurface, Scene};
@@ -46,27 +47,58 @@ impl Guide {
             }
         });
         let keys = gtk::EventControllerKey::new();
+        let sides = Rc::new(std::cell::RefCell::new(std::collections::HashSet::new()));
+        let reset = sides.clone();
+        window.connect_hide(move |_| reset.borrow_mut().clear());
         let out = event.clone();
-        keys.connect_key_pressed(move |k, key, _, _| {
-            if key == gtk::gdk::Key::Escape {
+        let update = move |key: Key, mut mods: Mask, pressed: bool| {
+            // X11 names the Alt key Meta while Shift is held.
+            let key = match key {
+                Key::Meta_L => Key::Alt_L,
+                Key::Meta_R => Key::Alt_R,
+                key => key,
+            };
+            // The event mask precedes this key and combines both sides of each pair.
+            let pair = match key {
+                Key::Control_L | Key::Control_R => {
+                    Some((Key::Control_L, Key::Control_R, Mask::CONTROL_MASK))
+                }
+                Key::Alt_L | Key::Alt_R => Some((Key::Alt_L, Key::Alt_R, Mask::ALT_MASK)),
+                Key::Shift_L | Key::Shift_R => Some((Key::Shift_L, Key::Shift_R, Mask::SHIFT_MASK)),
+                Key::Super_L | Key::Super_R => Some((Key::Super_L, Key::Super_R, Mask::SUPER_MASK)),
+                _ => None,
+            };
+            if let Some((left, right, mask)) = pair {
+                let mut down = sides.borrow_mut();
+                if pressed {
+                    down.insert(key);
+                } else {
+                    down.remove(&key);
+                }
+                mods.set(mask, down.contains(&left) || down.contains(&right));
+            }
+            put(
+                &out,
+                PanelEvent::Held(tessera_ui::panel::Held {
+                    ctrl: mods.contains(Mask::CONTROL_MASK),
+                    alt: mods.contains(Mask::ALT_MASK),
+                    shift: mods.contains(Mask::SHIFT_MASK),
+                    meta: mods.contains(Mask::SUPER_MASK),
+                }),
+            );
+        };
+        let release = update.clone();
+        keys.connect_key_released(move |_, key, _, mods| release(key, mods, false));
+        let out = event.clone();
+        keys.connect_key_pressed(move |k, key, _, mods| {
+            if key == Key::Escape {
                 put(&out, PanelEvent::Closed);
                 if let Some(w) = k.widget() {
                     w.set_visible(false);
                 }
                 return gtk::glib::Propagation::Stop;
             }
-            gtk::glib::Propagation::Proceed
-        });
-        let out = event.clone();
-        keys.connect_modifiers(move |_, mods| {
-            use gtk::gdk::ModifierType as M;
-            let held = tessera_ui::panel::Held {
-                ctrl: mods.contains(M::CONTROL_MASK),
-                alt: mods.contains(M::ALT_MASK),
-                shift: mods.contains(M::SHIFT_MASK),
-                meta: mods.contains(M::SUPER_MASK),
-            };
-            put(&out, PanelEvent::Held(held));
+            update(key, mods, true);
             gtk::glib::Propagation::Proceed
         });
         window.add_controller(keys);
@@ -102,6 +134,9 @@ impl PanelSurface for Guide {
         for c in &scene.cells {
             let widget: gtk::Widget = if c.edit {
                 let button = gtk::Button::with_label(&c.text);
+                button.set_accessible_role(gtk::AccessibleRole::Link);
+                button.set_has_frame(false);
+                button.set_cursor_from_name(Some("pointer"));
                 let event = self.event.clone();
                 button.connect_clicked(move |b| {
                     put(&event, PanelEvent::Change);
@@ -196,3 +231,9 @@ mod tests {
         guide.close();
     }
 }
+
+#[cfg(test)]
+mod modifiers;
+
+#[cfg(test)]
+mod appearance;

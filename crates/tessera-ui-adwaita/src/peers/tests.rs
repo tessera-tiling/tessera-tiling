@@ -418,3 +418,5 @@ fn icon_tile_centres_an_ignored_glyph() {
         assert_eq!(icon.accessible_role(), gtk4::AccessibleRole::Presentation);
     });
 }
+
+mod segments;
