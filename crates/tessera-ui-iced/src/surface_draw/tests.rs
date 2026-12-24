@@ -595,3 +595,41 @@ fn drawn_pictures_are_not_placeholders() {
     assert!(matches!(by("board"), Widget::Container));
     let _ = element(&items, true, None, None);
 }
+
+#[test]
+fn accent_roles_and_disabled_button_keep_the_primary_pair() {
+    tessera_ui::plugin::notify_accent(Some([53, 132, 228]));
+    for dark in [false, true] {
+        let native = theme(dark);
+        let primary = accent_button(&native, button::Status::Active);
+        assert_eq!(primary.text_color, role(Color::OnAccent, dark));
+        let disabled = accent_button(&native, button::Status::Disabled);
+        assert_eq!(disabled.background, primary.background);
+        assert_eq!(disabled.text_color, primary.text_color);
+    }
+    tessera_ui::plugin::notify_accent(None);
+}
+
+#[test]
+fn accent_permission_levels_use_the_primary_pair() {
+    tessera_ui::plugin::notify_accent(Some([53, 132, 228]));
+    for dark in [false, true] {
+        let native = theme(dark);
+        let style = Style {
+            levels: Some((DrawnValues::DEFAULT.levels(), true)),
+            ..Style::default()
+        };
+        for status in [
+            button::Status::Active,
+            button::Status::Hovered,
+            button::Status::Pressed,
+            button::Status::Disabled,
+        ] {
+            let level = button_style(&style, &native, status, dark);
+            let primary = accent_button(&native, status);
+            assert_eq!(level.background, primary.background);
+            assert_eq!(level.text_color, primary.text_color);
+        }
+    }
+    tessera_ui::plugin::notify_accent(None);
+}

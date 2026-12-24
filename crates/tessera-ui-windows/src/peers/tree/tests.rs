@@ -641,3 +641,72 @@ fn row_text_wraps_and_trims_at_the_visible_edge() {
         }));
     }
 }
+
+fn primary_colours() -> (Color, Color) {
+    (brand_color(accent()), brand_color(on_accent()))
+}
+
+#[test]
+fn accent_primary_takes_the_shared_ink_and_system_contrast() {
+    tessera_ui::plugin::notify_accent(Some([53, 132, 228]));
+    assert_eq!(primary_colours().1, Color::rgb(250, 250, 254));
+    theme::set_contrast(Some(ON_BLACK));
+    assert_eq!(
+        primary_colours(),
+        (rgb(ON_BLACK.highlight), rgb(ON_BLACK.highlight_text))
+    );
+    theme::set_contrast(None);
+    tessera_ui::plugin::notify_accent(None);
+}
+
+#[test]
+fn accent_primary_states_keep_an_opaque_pair() {
+    tessera_ui::plugin::notify_accent(Some([53, 132, 228]));
+    let (fill, _) = primary_colours();
+    assert_eq!(
+        accent_fill(),
+        ResourceOverrides::new()
+            .set("AccentButtonBackgroundPointerOver", fill)
+            .set("AccentButtonBackgroundPressed", fill)
+            .set("AccentButtonBackgroundDisabled", fill)
+    );
+    tessera_ui::plugin::notify_accent(None);
+}
+
+#[test]
+fn accent_primary_refreshes_both_colours() {
+    for pick in [[53, 132, 228], [30, 170, 70]] {
+        tessera_ui::plugin::notify_accent(Some(pick));
+        let [fill, ink] = {
+            let (fill, ink) = tessera_ui::accent::accent_fill(
+                tessera_ui::accent::accent_in_force(is_dark()).unwrap(),
+            );
+            [fill, ink].map(|[r, g, b]| Color::rgb(r, g, b))
+        };
+        assert_eq!(primary_colours(), (fill, ink));
+    }
+    tessera_ui::plugin::notify_accent(None);
+}
+
+#[test]
+fn accent_tag_reads_on_its_card() {
+    tessera_ui::plugin::notify_accent(Some([53, 132, 228]));
+    for dark in [false, true] {
+        let scheme = if dark {
+            ColorScheme::Dark
+        } else {
+            ColorScheme::Light
+        };
+        let card = Win32Translation::role(Role::Card, dark).to_le_bytes();
+        let [r, g, b] = tessera_ui::accent::legible_text(
+            tessera_ui::accent::accent_in_force(dark).unwrap(),
+            &[[card[0], card[1], card[2]]],
+            scheme,
+        );
+        assert_eq!(
+            tag_paint(Look::Tag(TagTone::Brand), dark).ink,
+            Color::rgb(r, g, b)
+        );
+    }
+    tessera_ui::plugin::notify_accent(None);
+}

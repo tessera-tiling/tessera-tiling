@@ -188,3 +188,85 @@ fn an_illegible_pick_moves_toward_the_text_extreme_of_the_scheme() {
     let dark = rgb(palette.color(Color::Accent, ColorScheme::Dark));
     assert!(dark[0] > 0x24, "lightened on dark: {dark:?}");
 }
+
+fn labelled(palette: &AccentPalette<'_>, scheme: ColorScheme) -> ([u8; 3], [u8; 3]) {
+    (
+        rgb(palette.color(Color::Accent, scheme)),
+        rgb(palette.color(Color::OnAccent, scheme)),
+    )
+}
+
+#[test]
+fn accent_label_shades_the_button_without_shading_focus() {
+    let blue = [53, 132, 228];
+    let palette = AccentPalette::new(&DefaultThemePalette, blue);
+    assert_eq!(
+        labelled(&palette, ColorScheme::Dark),
+        ([45, 112, 194], [250, 250, 254])
+    );
+    assert_eq!(rgb(palette.color(Color::Focus, ColorScheme::Dark)), blue);
+}
+
+#[test]
+fn accent_specs_resolve_again_after_a_report() {
+    use tessera_ui::toolkit::names::ColorSpec;
+    let ring = ColorSpec::role(Color::Focus);
+    let selection = ColorSpec::role(Color::Selection);
+    for pick in [[53, 132, 228], [30, 170, 70]] {
+        report_system_accent(pick);
+        for dark in [false, true] {
+            let accent = tessera_ui::accent::accent_in_force(dark).unwrap();
+            assert_eq!(rgb(ring.resolve(dark)), accent);
+            assert_eq!(
+                rgb(selection.resolve(dark)),
+                tessera_ui::accent::accent_fill(accent).0
+            );
+        }
+    }
+}
+
+fn expected_pair(accent: [u8; 3]) -> ([u8; 3], [u8; 3]) {
+    let ink = [250, 250, 254];
+    for percent in [100, 95, 90, 85, 80, 75] {
+        let fill = accent.map(|c| (f64::from(c) * f64::from(percent) / 100.).round() as u8);
+        if contrast_ratio(f(fill), f(ink)) >= 4.5 {
+            return (fill, ink);
+        }
+    }
+    (accent, [0; 3])
+}
+
+#[test]
+fn accent_grid_and_system_colours_keep_labels_and_marks_legible() {
+    let check = |pick| {
+        let palette = AccentPalette::new(&DefaultThemePalette, pick);
+        for scheme in [ColorScheme::Light, ColorScheme::Dark] {
+            let mark = rgb(palette.color(Color::Focus, scheme));
+            let (fill, ink) = labelled(&palette, scheme);
+            assert_eq!((fill, ink), expected_pair(mark), "{pick:?} {scheme:?}");
+            assert!(contrast_ratio(f(fill), f(ink)) >= 4.5);
+            for ground in [Color::WindowBackground, Color::Card, Color::Field] {
+                assert!(contrast_ratio(f(mark), f(ground.srgb(scheme.is_dark()))) >= 3.);
+            }
+        }
+    };
+    for r in (0..=255).step_by(15) {
+        for g in (0..=255).step_by(15) {
+            for b in (0..=255).step_by(15) {
+                check([r, g, b]);
+            }
+        }
+    }
+    // Every grey includes both neighbours of each transition between shade steps.
+    for grey in 0..=255 {
+        check([grey; 3]);
+    }
+    for hex in [
+        "#3584e4", "#2190a4", "#3a944a", "#c88800", "#ed5b00", "#e62d42", "#d56199", "#9141ac",
+        "#6f8396", "#3daee9", "#398ee7", "#145ba6", "#007aff", "#0a84ff", "#5856d6", "#af52de",
+        "#ff2d55", "#ff3b30", "#ff9500", "#ffcc00", "#34c759", "#8e8e93", "#005fb8", "#60cdff",
+        "#0078d4", "#5865f2",
+    ] {
+        check(parse_hex_rgb(hex).unwrap());
+    }
+}
