@@ -6,7 +6,8 @@
 #   release Info.plist and a valid signature. CODESIGN_IDENTITY set -> the
 #   hardened runtime is required; the LICENSE matches the selected edition
 #   (TESSERA_LICENSE_FILE, the official licence or the core LICENSE); NOTARIZED=true -> Gatekeeper (spctl) must
-#   accept the app and the .dmg, and both must carry a stapled ticket.
+#   accept the app and the .dmg, the .dmg and the app of the .zip carry a stapled ticket, and the ticket of
+#   the .dmg names the app inside, so that this app starts on a Mac without a network.
 # The .dmg is mounted read-only and always detached on exit.
 set -euo pipefail
 
@@ -69,7 +70,6 @@ check_app() {
     fi
     if [ "${NOTARIZED:-false}" = true ]; then
         spctl -a -t exec -vv "$app"
-        xcrun stapler validate "$app"
     fi
     echo "ok $app"
 }
@@ -79,6 +79,7 @@ check_app() {
 
 ditto -x -k "$dist/$stem.zip" "$work/zip"
 check_app "$work/zip/Tessera.app"
+[ "${NOTARIZED:-false}" != true ] || xcrun stapler validate "$work/zip/Tessera.app"
 
 hdiutil verify -quiet "$dist/$stem.dmg"
 if [ -n "${CODESIGN_IDENTITY:-}" ]; then
@@ -93,3 +94,11 @@ hdiutil attach -readonly -nobrowse -noautoopen -quiet -mountpoint "$mnt" "$dist/
 attached=1
 [ "$(readlink "$mnt/Applications")" = /Applications ] || fail "$stem.dmg: no /Applications link"
 check_app "$mnt/Tessera.app"
+if [ "${NOTARIZED:-false}" = true ]; then
+    for arch in arm64 x86_64; do
+        hash=$(codesign -dvvv --arch "$arch" "$mnt/Tessera.app" 2>&1 | sed -n 's/^CDHash=//p')
+        # The content of the .dmg is compressed, so only its ticket can hold the bytes of the hash.
+        python3 -c 'import sys; sys.exit(not sys.argv[2] or bytes.fromhex(sys.argv[2]) not in open(sys.argv[1], "rb").read())' \
+            "$dist/$stem.dmg" "$hash" || fail "$stem.dmg: the ticket does not name the $arch app inside"
+    done
+fi

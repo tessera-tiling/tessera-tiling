@@ -3,7 +3,7 @@
 # Release step "Write the release checksum manifest".
 set -euo pipefail
 shopt -s globstar nullglob
-packages=(artifacts/**/*.deb artifacts/**/*.rpm artifacts/**/tessera-*-linux-*.tar.gz artifacts/**/tessera-*-linux-*.AppImage artifacts/**/tessera-*-linux-*.flatpak artifacts/**/*macos*.dmg artifacts/**/*macos*.zip artifacts/**/*windows*.zip artifacts/**/*windows*.msi release-assets/tessera-*-config.schema.json release-assets/tessera-*-core-source.tar.gz)
+packages=(artifacts/**/*.deb artifacts/**/*.rpm artifacts/**/tessera-*-linux-*.tar.gz artifacts/**/tessera-*-linux-*.AppImage artifacts/**/tessera-*-linux-*.flatpak artifacts/**/*windows*.zip artifacts/**/*windows*.msi release-assets/tessera-*-config.schema.json release-assets/tessera-*-core-source.tar.gz)
 if [ "${#packages[@]}" -eq 0 ]; then
   echo "no package artifacts found to attach" >&2
   exit 1

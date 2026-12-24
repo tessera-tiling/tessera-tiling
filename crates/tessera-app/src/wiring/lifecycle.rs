@@ -228,7 +228,7 @@ impl App {
         }
 
         let mut session = Self {
-            updates: super::new_version::Check::new(env.releases, env.update_state),
+            updates: super::new_version::Check::new(env.platform, env.releases, env.update_state),
             localizer: Localizer::with_locale(locale),
             live_settings: super::live_settings::LiveSettings::of(&store.config),
             store,
