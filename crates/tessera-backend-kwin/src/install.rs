@@ -308,6 +308,24 @@ mod tests {
     }
 
     #[test]
+    fn removing_the_script_keeps_local_entries() {
+        let home = tempfile::tempdir().unwrap();
+        let script = KwinScript::new(home.path().to_owned());
+        let control = control_tests::Fake::default();
+        script.install_using(&control).expect("installs");
+        let own = ["notes", "contents/code/own.js"].map(|name| script.location().join(name));
+        for path in &own {
+            std::fs::write(path, b"mine").unwrap();
+        }
+        script.remove_using(&control).expect("removes");
+        for path in &own {
+            assert_eq!(std::fs::read(path).unwrap(), b"mine");
+        }
+        assert!(!script.location().join("metadata.json").exists());
+        assert_eq!(script.state(), IntegrationState::Absent);
+    }
+
+    #[test]
     fn an_edited_script_is_drift() {
         let home = tempfile::tempdir().unwrap();
         let script = KwinScript::new(home.path().to_owned());
