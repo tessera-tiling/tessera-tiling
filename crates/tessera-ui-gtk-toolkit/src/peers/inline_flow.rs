@@ -460,3 +460,36 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod compact_keys {
+    use super::*;
+
+    #[test]
+    #[ignore = "live session: requires a GTK display"]
+    fn compact_chord_moves_as_one_after_wrapped_text() {
+        gtk4::test_synced(|| {
+            let flow = gtk4::FlowBox::new();
+            InlineFlow::apply(&flow);
+            let text =
+                gtk4::Label::new(Some("A long instruction about moving a row with the keys"));
+            text.set_wrap(true);
+            flow.append(&text);
+            let keys = ["Alt", " + ", "↑"].map(|s| gtk4::Label::new(Some(s)));
+            keys[0].add_css_class(INLINE_RUN);
+            keys[0].add_css_class("keycap");
+            keys[2].add_css_class("keycap");
+            for key in &keys {
+                key.set_size_request(-1, 40);
+                flow.append(key);
+            }
+            for width in [150, 180, 210, 240, 270] {
+                let height = flow.measure(gtk4::Orientation::Vertical, width).1;
+                flow.size_allocate(&gtk4::Allocation::new(0, 0, width, height), -1);
+                let top = |label: &gtk4::Label| label.compute_bounds(&flow).unwrap().y();
+                assert!(top(&keys[0]) >= top(&text) + text.height() as f32);
+                assert!(keys.iter().all(|key| top(key) == top(&keys[0])));
+            }
+        });
+    }
+}
