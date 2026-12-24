@@ -162,7 +162,7 @@ impl<P: CountPage, F: Fn() -> Option<Vec<Rect>>> Scenario<P, F> {
     fn act(&mut self, at: usize) -> Result<bool, String> {
         let (name, act, wanted) = ACTS[at];
         if matches!(act, Act::Type(_)) && !self.page.has_box() {
-            self.line(name, "no box to type in");
+            self.line(name, "no field");
             return Ok(self.next(at));
         }
         if self.page.shown_count() == Some(wanted) {

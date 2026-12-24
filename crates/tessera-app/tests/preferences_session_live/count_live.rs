@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The number of main windows (`tessera_app_test_support::count_live`) under the pointer of a
 //! real desktop: libadwaita on GNOME and plain GTK on Xfce. Both draw minus, the number as text
-//! and plus, so there is no box to type in.
+//! and plus, so there is no field to type in.
 
 use std::rc::Rc;
 
