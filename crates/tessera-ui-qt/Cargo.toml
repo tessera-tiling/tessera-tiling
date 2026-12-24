@@ -57,11 +57,6 @@ name = "qt_ui"
 harness = false
 test = false
 
-[[test]]
-name = "session_shortcut"
-harness = false
-test = false
-
 # `x11`: the xcb platform on the private X server of the `x11` live session.
 [[test]]
 name = "x11"
