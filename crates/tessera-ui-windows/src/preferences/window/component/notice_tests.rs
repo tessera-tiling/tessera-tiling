@@ -45,7 +45,7 @@ fn refusal(section: SectionId, control: impl Fn(&TreeNode) -> bool, input: &str,
     }
     let target = page()
         .nodes()
-        .find(|node| control(node))
+        .find(|node| node.enabled && control(node))
         .unwrap()
         .id
         .clone();
