@@ -111,44 +111,59 @@ impl Base {
 
 impl SyncLink {
     /// The manifest in the folder under the id of this machine.
-    fn own_manifest(&self) -> Option<Manifest> {
-        let bytes = self
-            .folder
-            .as_ref()?
-            .read(&self.machine, MANIFEST_FILE)
-            .ok()??;
-        serde_json::from_slice(&bytes)
+    pub(super) fn own_manifest(&self) -> Result<Option<Manifest>, SyncError> {
+        let Some(folder) = &self.folder else {
+            return Ok(None);
+        };
+        let Some(bytes) = folder.read(&self.machine, MANIFEST_FILE)? else {
+            return Ok(None);
+        };
+        // A cloud program can leave a part of the file. The record tells what was published, so this
+        // computer writes the file again.
+        Ok(serde_json::from_slice(&bytes)
             .ok()
-            .filter(Manifest::generations_in_range)
+            .filter(Manifest::generations_in_range))
     }
 
     /// Whether the files of `manifest` are in the folder, as far as it has a place for them.
-    fn is_complete(&self, manifest: &Manifest) -> bool {
-        let Some(folder) = &self.folder else {
-            return false;
+    fn is_complete(&self, manifest: &Manifest) -> Result<bool, SyncError> {
+        let folder = self.folder.as_ref().ok_or(SyncError::Off)?;
+        let failure = Cell::new(None);
+        let read = |path: &str| {
+            folder.read(&self.machine, path).unwrap_or_else(|error| {
+                failure.set(Some(error));
+                None
+            })
         };
-        let read = |path: &str| folder.read(&self.machine, path).ok()?;
         let one_place = |path: &str, other: &str| {
             folder
                 .is_one_place(&self.machine, path, other)
-                .unwrap_or_default()
+                .unwrap_or_else(|error| {
+                    failure.set(Some(error));
+                    false
+                })
         };
-        !matches!(
-            manifest.verify(read, |path| folder.has_place(path), one_place),
+        let checked = manifest.verify(read, |path| folder.has_place(path), one_place);
+        if let Some(error) = failure.take() {
+            return Err(error.into());
+        }
+        Ok(!matches!(
+            checked,
             Err(SnapshotError::Missing(_) | SnapshotError::Mismatch(_))
-        )
+        ))
     }
 
     /// Whether another machine publishes under the id of this one.
-    pub(super) fn shares_its_id(&self, base: &Base) -> bool {
-        self.own_manifest()
-            .is_some_and(|manifest| base.is_foreign(&manifest))
+    pub(super) fn shares_its_id(&self, base: &Base) -> Result<bool, SyncError> {
+        Ok(self
+            .own_manifest()?
+            .is_some_and(|manifest| base.is_foreign(&manifest)))
     }
 
     /// Takes a new id when another machine publishes under this one: this machine was copied.
     pub(super) fn leave_shared_id(&mut self) -> Result<(), SyncError> {
-        let base = self.recorded();
-        match self.own_manifest().filter(|own| base.is_foreign(own)) {
+        let base = self.recorded()?.base;
+        match self.own_manifest()?.filter(|own| base.is_foreign(own)) {
             Some(other) => self.leave_id(base, &other.lineage()),
             None => Ok(()),
         }
@@ -157,7 +172,7 @@ impl SyncLink {
     /// Takes a new id when `manifest` includes a snapshot under this one that another machine
     /// wrote. After an import, the edits of that one could not be told from those of this one.
     pub(super) fn leave_id_shared_by(&mut self, manifest: &Manifest) -> Result<(), SyncError> {
-        let base = self.recorded();
+        let base = self.recorded()?.base;
         match manifest.included.get(&self.machine) {
             Some(theirs) if base.first_foreign(&self.machine, theirs).is_some() => {
                 self.leave_id(base, theirs)
@@ -171,7 +186,7 @@ impl SyncLink {
             .state
             .new_machine_id(crate::platform::machine_id_bits)?;
         let mine = self
-            .own_manifest()
+            .own_manifest()?
             .filter(|own| base.own.get(&own.generation) == Some(&own.identity()));
         base.leave(&self.machine, &new, theirs);
         if let (Some(own), Some(read)) = (mine, &mut base.read) {
@@ -189,10 +204,14 @@ impl SyncLink {
 
     /// What this machine recorded and the generation it published. A publish whose record
     /// was lost used its generation already.
-    pub(super) fn base(&self) -> Base {
-        let mut base = self.recorded();
-        if let Some(own) = self.own_manifest() {
-            base.published = own.format == FORMAT && base.is_last(&own) && self.is_complete(&own);
+    pub(super) fn base(&self) -> Result<Records, SyncError> {
+        let Records {
+            mut base,
+            conflicts,
+        } = self.recorded()?;
+        if let Some(own) = self.own_manifest()? {
+            base.published =
+                own.format == FORMAT && base.is_last(&own) && self.is_complete(&own)?;
             include(
                 &mut base.seen,
                 &Clock::from([(self.machine.clone(), own.generation)]),
@@ -209,11 +228,11 @@ impl SyncLink {
         // The user chose neither value of an open conflict, so the one here is an edit that no
         // other computer replaces.
         let now = next_generation(base.seen.values().copied());
-        for conflict in self.conflicts() {
+        for conflict in &conflicts {
             base.edits
-                .entry(conflict.key)
+                .entry(conflict.key.clone())
                 .or_insert_with(|| Clock::from([(self.machine.clone(), now)]));
         }
-        base
+        Ok(Records { base, conflicts })
     }
 }
