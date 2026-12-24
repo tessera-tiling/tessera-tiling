@@ -101,6 +101,7 @@ impl PrefsController {
             window.setTitle(&objc2_foundation::NSString::from_str(
                 &model.localizer().text(tessera_i18n::ids::UI_WELCOME_TITLE),
             ));
+            window.setBackgroundColor(Some(&crate::preferences::widgets::page_color(&model.drawn)));
             window.center();
             *slot = Some(Surface { window, body });
             let _ = (self.host.on_change)(Change::WelcomeShown);

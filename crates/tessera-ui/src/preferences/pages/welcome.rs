@@ -271,8 +271,10 @@ fn build(model: &PreferencesModel) -> Option<TreeNode> {
                 })
                 .with_accessible_name(spoken(&l.text(UI_WELCOME_ALL), command::SHOW_SHORTCUTS))
                 .with_child(
-                    TreeNode::new(line.child("label"), Kind::Note)
-                        .with_text(TextRef::new(UI_WELCOME_ALL)),
+                    TreeNode::new(line.child("label"), Kind::Note).with_text(
+                        TextRef::new(UI_FORM_LABEL)
+                            .arg("label", TextArg::Text(TextRef::new(UI_WELCOME_ALL))),
+                    ),
                 )
                 .with_children(caps),
         );

@@ -84,8 +84,7 @@ pub const TITLEBAR_GAP: u32 = 10;
 pub fn font_size(role: Text) -> f64 {
     let body = body_size();
     match role {
-        Text::Title => body * 2.0,
-        Text::Brand | Text::CardTitle | Text::SheetTitle => {
+        Text::Title | Text::Brand | Text::CardTitle | Text::SheetTitle => {
             body * f64::from(role.em_permille()) / 1000.0
         }
         Text::Heading | Text::Body | Text::Mono => body,
