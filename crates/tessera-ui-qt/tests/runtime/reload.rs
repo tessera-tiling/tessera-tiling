@@ -397,12 +397,11 @@ crate::support::qt_tests! {
             _ => (SchemeChoice::Dark, true, "202326", "29,153,243"),
         };
         println!("the test chooses {choice:?}");
-        let since = std::time::SystemTime::now();
         tessera_ui::plugin::notify_accent(Some([0xc2, 0x41, 0x0f]));
         tessera_ui::plugin::notify_scheme(choice);
         support::settle();
         let [red, green, blue] = tessera_ui::accent::accent_in_force(choose_dark).expect("the accent is in force");
-        let published = published_scheme(face, &format!("{red:02x}{green:02x}{blue:02x}"), since);
+        let published = published_scheme(face, &format!("{red:02x}{green:02x}{blue:02x}"));
         assert_eq!(
             published.matches(&format!("\nForegroundLink={link}\n")).count(),
             3,
@@ -460,8 +459,6 @@ crate::support::qt_tests! {
         // The scheme file Kirigami reads must name every set an accent-painted widget draws
         // from: a set it leaves out falls back to the Breeze defaults (teal highlight, light
         // cards under forced dark).
-        // A file an earlier run left in the shared temp folder proves nothing about this one.
-        let since = std::time::SystemTime::now();
         // The accent in force is the request made legible in the scheme the live theme shows
         // (moved toward white under a dark one), so the file keys on that shade, not the request.
         let (red, green, blue) = shim::window_text();
@@ -474,7 +471,7 @@ crate::support::qt_tests! {
         support::settle();
         shim::set_window_background((0x10, 0x20, 0x30));
         support::settle();
-        let published = published_scheme("102030", &format!("{ar:02x}{ag:02x}{ab:02x}"), since);
+        let published = published_scheme("102030", &format!("{ar:02x}{ag:02x}{ab:02x}"));
         assert!(
             published.contains("[Colors:Window]\nBackgroundNormal=16,32,48\n"),
             "the window set went missing from {published}"
@@ -494,7 +491,7 @@ crate::support::qt_tests! {
         tessera_ui::plugin::notify_accent(Some([0x1d, 0x9e, 0x04]));
         support::settle();
         let (hr, hg, hb) = shim::highlight();
-        let published = published_scheme("102030", &format!("{hr:02x}{hg:02x}{hb:02x}"), since);
+        let published = published_scheme("102030", &format!("{hr:02x}{hg:02x}{hb:02x}"));
         assert!(
             published.contains(&format!("[Colors:Selection]\nBackgroundNormal={hr},{hg},{hb}\n")),
             "an accent refresh left the scheme file behind: {published}"
@@ -504,38 +501,39 @@ crate::support::qt_tests! {
         support::settle();
         close(window);
     }
+
+    fn keep_the_colour_scheme_file_in_the_folder_of_the_user() {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        let window = open_on_mouse();
+        let original = shim::window_background();
+        let face = (original.0 ^ 0xff, original.1, original.2);
+        shim::set_window_background(face);
+        let first = shim::scheme_path();
+        let folder = first.parent().expect("scheme folder");
+        let metadata = folder.symlink_metadata().expect("private folder");
+        assert!(metadata.is_dir());
+        assert_eq!(metadata.permissions().mode() & 0o777, 0o700);
+        assert_eq!(metadata.uid(), first.metadata().expect("scheme file").uid());
+        assert!(first.symlink_metadata().expect("scheme").is_file());
+        let contents = std::fs::read(&first).expect("published file");
+        shim::set_window_background(face);
+        let second = shim::scheme_path();
+        assert_ne!(first, second);
+        assert_eq!(std::fs::read(second).expect("fresh file"), contents);
+        tessera_ui::plugin::notify_scheme(SchemeChoice::System);
+        support::settle();
+        close(window);
+    }
 }
 
-/// The scheme file the runtime published for window face `face` and accent `highlight`
-/// (hex digits without `#`): the file named in `KDE_COLOR_SCHEME_PATH` for those roles, written
-/// at or after `since`.
-fn published_scheme(face: &str, highlight: &str, since: std::time::SystemTime) -> String {
-    let prefix = format!("tessera-scheme-{face}-");
-    let keys = format!("-{highlight}-");
-    let mut newest: Option<(std::time::SystemTime, std::path::PathBuf)> = None;
-    for entry in std::fs::read_dir(std::env::temp_dir()).expect("temp dir") {
-        let entry = entry.expect("temp entry");
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if name.starts_with(&prefix) && name.contains(&keys) {
-            let modified = entry
-                .metadata()
-                .expect("scheme metadata")
-                .modified()
-                .expect("scheme mtime");
-            if modified >= since && newest.as_ref().is_none_or(|(mtime, _)| modified > *mtime) {
-                newest = Some((modified, entry.path()));
-            }
-        }
-    }
-    let path = newest
-        .unwrap_or_else(|| {
-            let names: Vec<String> = std::fs::read_dir(std::env::temp_dir())
-                .expect("temp dir")
-                .map(|e| e.expect("temp entry").file_name().to_string_lossy().into_owned())
-                .filter(|n| n.starts_with("tessera-scheme-"))
-                .collect();
-            panic!("no scheme file was published for face {face} and accent {highlight}; temp has {names:?}")
-        })
-        .1;
+/// Read exactly the file the application named for these roles.
+fn published_scheme(face: &str, highlight: &str) -> String {
+    let path = shim::scheme_path();
+    let name = path.file_name().expect("scheme name").to_string_lossy();
+    assert!(
+        name.starts_with(&format!("tessera-scheme-{face}-")),
+        "{name}"
+    );
+    assert!(name.contains(&format!("-{highlight}-")), "{name}");
     std::fs::read_to_string(path).expect("published scheme")
 }

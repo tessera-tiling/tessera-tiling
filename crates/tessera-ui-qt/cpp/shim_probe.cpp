@@ -101,6 +101,10 @@ int tessera_qt_icon_resolves(const char *name) {
     return found ? 1 : 0;
 }
 
+int tessera_qt_scheme_path(char *out, int capacity) {
+    return copy_out(qApp->property("KDE_COLOR_SCHEME_PATH").toString().toUtf8(), out, capacity);
+}
+
 int tessera_qt_clipboard_text(char *out, int capacity) {
     auto *clipboard = QGuiApplication::clipboard();
     return clipboard ? copy_out(clipboard->text().toUtf8(), out, capacity) : -1;
