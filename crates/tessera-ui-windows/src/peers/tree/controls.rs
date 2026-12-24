@@ -304,11 +304,18 @@ impl Painter<'_, '_> {
             &DrawnValues::for_design(Design::Windows),
             self.table.control_size(ControlSize::Regular),
         );
-        let button = if accented || radius.is_some() {
+        let flush = node.look == Look::Borderless
+            && node.layout.pad == Some(tessera_ui::toolkit::layout::Inset::ZERO);
+        let button = if accented || radius.is_some() || flush {
             let (button, resources) = if accented {
                 (button.background(brand_color(accent())), accent_fill())
             } else {
                 (button, ResourceOverrides::new())
+            };
+            let resources = if flush {
+                resources.set("ButtonPadding", Thickness::uniform(0.0))
+            } else {
+                resources
             };
             let resources = match radius {
                 Some(value) => resources.set("ControlCornerRadius", CornerRadius::from(value)),

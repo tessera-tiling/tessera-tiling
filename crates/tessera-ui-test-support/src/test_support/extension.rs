@@ -209,11 +209,7 @@ pub fn fake_page(
             TreeNode::new(fake_submit_id(&id), NodeKind::Button)
                 .with_look(tessera_ui::toolkit::component::Look::Borderless)
                 .with_layout(LayoutSpec {
-                    pad: Some(Inset::Drawn {
-                        inline: 0,
-                        block: 0,
-                        top: 0,
-                    }),
+                    pad: Some(Inset::ZERO),
                     ..LayoutSpec::of(NodeKind::Button)
                 })
                 .with_text(TextRef::verbatim(FAKE_SUBMIT))

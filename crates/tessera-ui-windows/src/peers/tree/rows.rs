@@ -569,16 +569,9 @@ impl crate::preferences::WinUiThemePalette {
         role(color)
     }
 
-    /// The native radio retains the focus, selection and automation behaviour.
+    /// Selection is painted by the radio, leaving the text on the row background.
     #[doc(hidden)]
-    pub fn level_label(text: String, checked: bool) -> Border {
-        let (track, fill, ink) = DrawnValues::for_design(Design::Windows).levels();
-        Border::new()
-            .background(Self::brush(if checked { fill } else { track }))
-            .content(
-                TextBlock::new()
-                    .text(text)
-                    .foreground(Self::brush(if checked { ink } else { Role::Text })),
-            )
+    pub fn level_label(text: String, _checked: bool) -> Border {
+        Border::new().content(TextBlock::new().text(text))
     }
 }

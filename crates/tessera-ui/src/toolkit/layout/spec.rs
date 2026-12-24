@@ -490,6 +490,15 @@ pub enum Inset {
     Start(Spacing),
 }
 
+impl Inset {
+    /// Explicitly remove native padding where text must align with its sibling.
+    pub const ZERO: Self = Self::Drawn {
+        inline: 0,
+        block: 0,
+        top: 0,
+    };
+}
+
 /// What a toolkit with a native container needs to build one for a node.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct ContainerHint {
