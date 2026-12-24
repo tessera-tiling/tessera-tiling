@@ -201,10 +201,13 @@ pub(crate) fn button_style(
     status: button::Status,
     dark: bool,
 ) -> button::Style {
-    if let Some(((track, fill, ink), on)) = style.levels {
+    if let Some(((track, _, _), on)) = style.levels {
+        if on {
+            return accent_button(theme, status);
+        }
         let mut level = button::secondary(theme, status);
-        level.background = Some(role(if on { fill } else { track }, dark).into());
-        level.text_color = role(if on { ink } else { Color::Text }, dark);
+        level.background = Some(role(track, dark).into());
+        level.text_color = role(Color::Text, dark);
         return level;
     }
     // A destructive answer also carries the prominent button's OnAccent ink.
