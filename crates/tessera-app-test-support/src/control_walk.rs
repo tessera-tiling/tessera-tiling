@@ -11,6 +11,7 @@ pub mod actions;
 mod bench;
 mod desk;
 mod inputs;
+pub mod layout_card;
 #[cfg(test)]
 mod problems;
 mod undo;

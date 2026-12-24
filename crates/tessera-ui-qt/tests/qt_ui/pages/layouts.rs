@@ -286,32 +286,14 @@ crate::support::qt_tests! {
         assert!(!hint.is_empty() && !hint.starts_with("ui-"), "{hint:?}");
     }
 
-    /// Each control of the card, used through its item while the page shows monitor 7: the
+    /// Each control of the card, used through its item while the page shows monitor A: the
     /// change goes to the session for that monitor, and the item shows what the session holds.
     fn every_control_of_the_card_sends_its_change_and_shows_the_answer() {
-        let mut model = gallery_model();
-        let ids: Vec<_> = model.layouts.available().iter().map(|e| e.id).collect();
-        model.layout_output = Some(7);
-        model.main_pane_ratio_percent = 50;
+        let card = tessera_app_test_support::control_walk::layout_card::LayoutCard::open(tessera_ui::Platform::Linux);
+        let session = card.clone();
         let window = OpenWindow::builder()
-            .model(model)
-            .follow(|model, change| match change {
-                PreferencesChange::OnOutput { output: 7, change } => match **change {
-                    PreferencesChange::SelectLayout(layout) => model.selected_layout = layout,
-                    PreferencesChange::SetMainPaneCount(count) => model.main_pane_count = count,
-                    PreferencesChange::SetMainPaneRatio(ratio) => {
-                        model.main_pane_ratio_percent = ratio;
-                    }
-                    ref other => panic!("not a change of a monitor: {other:?}"),
-                },
-                PreferencesChange::SetLayoutCycle(cycle) => {
-                    model.layouts.active_cycle.clone_from(cycle);
-                }
-                PreferencesChange::SetWindowResizeStep(step) => {
-                    model.layouts.window_resize_step = *step;
-                }
-                other => panic!("the card asked for {other:?}"),
-            })
+            .model(card.model())
+            .follow(move |model, change| *model = session.apply(change))
             .open();
         window.show(SectionId::Layouts);
 
@@ -335,6 +317,7 @@ crate::support::qt_tests! {
         assert_eq!(window.held.borrow().main_pane_count, 3);
         assert_eq!(window.text(count, "value"), "3");
 
+        let before = card.saved();
         let picture = window.text("layout-detail-preview", "source");
         assert!(window.root.set_text("layout-sample-value", "value", "2"));
         assert!(window.root.emit("layout-sample-value", "valueModified"));
@@ -342,6 +325,7 @@ crate::support::qt_tests! {
         assert_eq!(window.text("layout-sample-value", "value"), "2");
         assert_ne!(window.text("layout-detail-preview", "source"), picture);
 
+        assert_eq!(card.saved(), before);
         let step = "layout-knob-layouts.resize-interval";
         assert!(window.root.set_text(step, "value", "12"), "the resize step is drawn as {step}");
         assert!(window.root.emit(step, "valueModified"));
@@ -354,16 +338,19 @@ crate::support::qt_tests! {
         support::settle();
         assert_eq!(window.held.borrow().layouts.window_resize_step, 15.0, "a typed step");
 
+        assert_eq!(window.text(step, "value"), "15");
         assert!(window.root.emit_int("layout-move", "activated", 0));
         support::settle();
-        assert_eq!(window.held.borrow().layouts.active_cycle, [ids[1], ids[0]]);
+        assert_eq!(window.held.borrow().layouts.active_cycle, [LayoutId::Tall, LayoutId::Wide, LayoutId::Column]);
+        assert!(support::until(|| window.number("layout-card-tall", "y") < window.number("layout-card-wide", "y")));
         window.click("layout-remove", "take the layout out of the cycle");
-        assert_eq!(window.held.borrow().layouts.active_cycle, [ids[0]]);
+        assert_eq!(window.held.borrow().layouts.active_cycle, [LayoutId::Wide, LayoutId::Column]);
+        assert_eq!(window.text("layout-move", "count"), "2");
 
         // The next card is not in use: its main pane is not offered until it is.
         assert_eq!(window.text(slider, "enabled"), "false");
         window.click("layout-use", "use the layout shown");
-        assert_eq!(window.held.borrow().selected_layout, ids[0]);
+        assert_eq!(window.held.borrow().selected_layout, LayoutId::Wide);
         assert_eq!(window.text(slider, "enabled"), "true");
     }
 

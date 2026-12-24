@@ -99,18 +99,17 @@ fn the_use_button_names_the_current_area() {
     });
 }
 
-/// Each control of the card, used through its widget while the page shows monitor 7: the change
+/// Each control of the card, used through its widget while the page shows monitor A: the change
 /// goes to the session for that monitor, and the widget shows what the session then holds.
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn every_control_of_the_card_sends_its_change_and_shows_the_answer() {
     use tessera_ui::preferences::pages::layouts::RATIO_PRESETS;
-    each_page_with(
-        |model| {
-            model.layout_output = Some(7);
-            model.main_pane_ratio_percent = 50;
-        },
-        |page| {
+    each_session(
+        true,
+        |_| {},
+        |page, card| {
+            let card = card.expect("private settings session");
             let style = page.style;
             let session = || page._open.session.borrow();
             // The last change went to the monitor of the page.
@@ -118,7 +117,7 @@ fn every_control_of_the_card_sends_its_change_and_shows_the_answer() {
                 assert_eq!(
                     page.emitted.borrow().last(),
                     Some(&PreferencesChange::OnOutput {
-                        output: 7,
+                        output: card.model().layout_output.unwrap(),
                         change: Box::new(wanted)
                     }),
                     "{style}"
@@ -163,45 +162,37 @@ fn every_control_of_the_card_sends_its_change_and_shows_the_answer() {
 
             row("session.main-pane-count").spin(gtk4::SpinType::StepForward, 1.0);
             settle();
-            on_monitor(PreferencesChange::SetMainPaneCount(
-                session().main_pane_count,
-            ));
-            assert_eq!(
-                row("session.main-pane-count").value(),
-                f64::from(session().main_pane_count),
-                "{style}"
-            );
+            on_monitor(PreferencesChange::SetMainPaneCount(2));
+            assert_eq!(row("session.main-pane-count").value(), 2.0, "{style}");
 
             // The stepper under the picture is the first number field of the card.
+            let before = card.saved();
             let sample = || spin(&page.shown_card());
             assert_eq!(sample().value(), 4.0, "{style}: the sample windows");
             sample().spin(gtk4::SpinType::StepForward, 1.0);
             settle();
             assert_eq!(sample().value(), 5.0, "{style}");
 
+            assert_eq!(card.saved(), before);
             row("layouts.resize-interval").set_value(12.0);
             settle();
             assert_eq!(session().layouts.window_resize_step, 12.0, "{style}");
             assert_eq!(row("layouts.resize-interval").value(), 12.0, "{style}");
 
-            // Wide, the second card, is the layout in use.
+            // Tall starts second. Move it to the start, then remove it.
             let cycle = || session().layouts.active_cycle.clone();
-            let before = cycle();
+            let mut titles = page.card_titles();
+            titles.swap(0, 1);
             let (menu, _) = page.card_controls(1);
             menu.activate_action("menu.pick", Some(&0_u32.to_variant()))
                 .expect("menu.pick activates");
             settle();
-            assert_ne!(cycle(), before, "{style}: the layout moved");
-            let place = cycle()
-                .iter()
-                .position(|id| *id == LayoutId::Wide)
-                .expect("Wide");
-            page.card_controls(place).1.emit_clicked();
+            assert_eq!(cycle(), [LayoutId::Tall, LayoutId::Wide, LayoutId::Column]);
+            assert_eq!(page.card_titles(), titles);
+            page.card_controls(0).1.emit_clicked();
             settle();
-            assert!(
-                !cycle().contains(&LayoutId::Wide),
-                "{style}: the layout left the cycle"
-            );
+            assert_eq!(cycle(), [LayoutId::Wide, LayoutId::Column]);
+            assert_eq!(page.card_titles(), titles[1..]);
 
             // The next card is not in use: its main pane is not offered until it is.
             page.select(0);
