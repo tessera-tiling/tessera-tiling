@@ -71,6 +71,11 @@ test-group = 'live-desktop'
 filter = 'package(/^tessera-ui-windows$/)'
 test-group = 'live-desktop'
 
+# The Windows platform tests create a top-level window for HUD discovery and a native event window.
+[[profile.default.overrides]]
+filter = 'package(/^tessera-ui-platform-windows$/) and (kind(lib) or binary(/^src_units$/))'
+test-group = 'live-desktop'
+
 # The app also opens GTK, iced and native windows outside the smoke binaries.
 [[profile.default.overrides]]
 filter = 'package(/^tessera-app$/) and binary(/^(lifecycle|preferences|preferences_session_live|preferences_window_process_live)$/)'
