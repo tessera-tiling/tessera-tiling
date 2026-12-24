@@ -124,7 +124,9 @@ impl App {
         &self,
         name: &str,
         text: Option<&str>,
+        here: &LocalFiles,
     ) -> Result<Option<PathBuf>, SyncError> {
+        let expected = here.text(name);
         let Some((dir, name)) = self.synced_place(name) else {
             return Ok(None);
         };
@@ -134,7 +136,7 @@ impl App {
             return Ok(text.map(|_| file));
         }
         match text {
-            Some(text) => write_in(&dir, name, names, text.as_bytes())?,
+            Some(text) => finish_write(stage_write(&file, text.as_bytes())?, &file, expected)?,
             None => remove_in(&dir, name, names)?,
         }
         Ok(None)
@@ -157,8 +159,9 @@ impl App {
         base: &mut Base,
         name: String,
         text: String,
+        here: &LocalFiles,
     ) -> Result<(), SyncError> {
-        if self.put_synced_file(&name, Some(&text))?.is_some() {
+        if self.put_synced_file(&name, Some(&text), here)?.is_some() {
             base.displaced.insert(name.clone());
         } else {
             base.displaced.remove(&name);
@@ -344,12 +347,12 @@ impl App {
                 {
                     continue;
                 }
-                self.keep_file(&mut base, name, text)?;
+                self.keep_file(&mut base, name, text, &local)?;
                 restored.insert(dir.display().to_string());
             } else if before.contains(&name)
                 && let Some(path) = self.synced_path(&name).filter(|path| !is_there(path))
             {
-                self.keep_file(&mut base, name, text)?;
+                self.keep_file(&mut base, name, text, &local)?;
                 restored.insert(path.display().to_string());
             }
         }
@@ -535,12 +538,26 @@ fn read_text(file: &Path, cap: u64) -> std::io::Result<String> {
     Ok(text)
 }
 
-pub(super) fn finish_write(
+fn finish_write(
     temp: tempfile::NamedTempFile,
     file: &Path,
-    _expected: Option<&str>,
+    expected: Option<&str>,
 ) -> Result<(), SyncError> {
-    tessera_config::replace_file(temp, file).map_err(file_error(file))
+    let check = || {
+        let unchanged = match expected {
+            Some(text) => read_text(file, FILE_CAP).is_ok_and(|now| now == text),
+            None => !is_there(file),
+        };
+        if unchanged {
+            Ok(())
+        } else {
+            Err(ConfigError::ChangedDuringSave {
+                path: file.to_owned(),
+            }
+            .into())
+        }
+    };
+    tessera_config::replace_checked(temp, file, &check, |error| file_error(file)(error))
 }
 
 #[cfg(test)]
