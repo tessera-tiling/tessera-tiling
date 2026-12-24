@@ -16,7 +16,7 @@ use tessera_ui::notification::{
     NotificationAvailability,
 };
 use tessera_ui::toolkit::component::Tree;
-use tessera_ui::tray::TrayActionCallback;
+use tessera_ui::tray::{TrayAction, TrayActionCallback};
 use tessera_ui::{NotificationError, NotificationStrategy, Notifier};
 
 /// A strategy with a fixed outcome that counts every attempt it receives.
@@ -475,4 +475,29 @@ fn the_system_takes_a_problem_notice_only_once_it_may_show_it(
     assert_eq!(posted.load(std::sync::atomic::Ordering::SeqCst), posts);
     let shown: &[&str] = if posts == 0 { &["words"] } else { &[] };
     assert_eq!(*card.0.borrow(), shown);
+}
+
+#[test]
+fn a_notice_names_the_way_to_each_command_that_a_host_cannot_draw() {
+    use tessera_ui::preferences::navigation::SectionId;
+    use tessera_ui::toolkit::component::TextRef;
+    use tessera_ui::toolkit::tray::{notification_of, notification_text_without_buttons};
+    let body = |action: TrayAction| {
+        let button = tessera_ui::hud::NoticeAction {
+            label: TextRef::verbatim("button"),
+            action,
+        };
+        let notice = HudNotice::from("words").with_actions(button, None, &en());
+        let tree = notification_of("App", notice);
+        notification_text_without_buttons(&tree, &en()).unwrap().1
+    };
+    assert_eq!(
+        body(TrayAction::ArrangeAgain),
+        "words\nIn the tray, choose “Arrange windows”."
+    );
+    assert_eq!(
+        body(TrayAction::OpenPage(SectionId::About)).lines().count(),
+        2
+    );
+    assert_eq!(body(TrayAction::Quit), "words");
 }
