@@ -170,10 +170,9 @@ pub struct Heard {
 pub struct Band {
     /// The lines of the band, one per line.
     pub text: String,
-    /// The same lines: the id of the node, its text and whether it is the title.
-    pub lines: Vec<(String, String, bool)>,
-    /// The line of the file the band quotes; empty for none.
-    pub code: String,
+    /// Node id, text, heading and command style, in reading order.
+    pub lines: Vec<(String, String, bool, bool)>,
+    pub before_description: bool,
     pub buttons: Vec<BandButton>,
 }
 
@@ -181,6 +180,7 @@ pub struct Band {
 #[derive(Clone, Debug)]
 pub struct BandButton {
     pub node: NodeId,
+    pub prominent: bool,
     pub label: String,
     pub enabled: bool,
 }
@@ -188,7 +188,7 @@ pub struct BandButton {
 /// The notices of the window as the failure bands show them.
 #[derive(Clone, Debug, Default)]
 pub struct Feedback {
-    /// The failure bands, the widest failure first.
+    /// The failure bands, in page order.
     pub bands: Vec<Band>,
     /// Whether a look was saved under this window, so it applies from the next start.
     pub restart_pending: bool,

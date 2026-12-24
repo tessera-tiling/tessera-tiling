@@ -741,7 +741,6 @@ ui-permission-benefit-local = Les informations sur les fenêtres restent sur vot
 # Section groups and states
 ui-section-mouse-focus = Focus et pointeur
 ui-section-mouse-movement = Glisser
-ui-section-layouts-session-hint = Le nombre de fenêtres et la proportion de la zone principale ne s’appliquent qu’à cette session. Ils ne sont pas écrits dans le fichier de configuration.
 ui-section-destination-group = { $title } ({ $destination })
 ui-section-general-monitors = Écrans
 ui-section-application-notifications = Avis
@@ -1668,7 +1667,7 @@ ui-areas-move-selected-to = Déplacer les fenêtres sélectionnées vers
 ui-shortcuts-conflict-system-uses = Le système utilise déjà cette combinaison.
 ui-shortcuts-group-label = Afficher
 ui-shortcut-more-for = Plus d’options pour { $action }
-ui-shortcut-needs-modifier = Incluez Ctrl, Alt ou Super dans la combinaison.
+ui-shortcut-needs-modifier = Incluez { $ctrl }, { $alt } ou { $super } dans la combinaison.
 ui-shortcuts-bases-saved = Enregistré. { $count ->
        [one] { $count } raccourci a changé.
        *[other] { $count } raccourcis ont changé.

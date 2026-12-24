@@ -782,7 +782,7 @@ fn session_recorder_tracks_the_row_and_refuses_a_bare_key_before_submit() {
     sessions.handle_event(&other, Edit::Toggle(false));
     assert!(active(&sessions));
     assert!(!sessions.tree().get(&other).unwrap().recording);
-    let refused = TextRef::new(tessera_i18n::ids::UI_SHORTCUT_NEEDS_MODIFIER);
+    let refused = tessera_ui::preferences::pages::recorder::modifier_hint(Default::default());
     assert!(changes(sessions.handle_event(&key, Edit::Text("a".into())).unwrap()).is_empty());
     assert!(has_text(sessions.tree(), &refused));
     assert!(active(&sessions));
@@ -812,4 +812,93 @@ fn session_recorder_tracks_the_row_and_refuses_a_bare_key_before_submit() {
         })]
     );
     assert!(!active(&sessions));
+}
+
+#[test]
+fn bare_key_hint_names_the_session_modifiers() {
+    use tessera_ui::preferences::ModifierNames::{Glyphs, Super, Win};
+    for (names, expected) in [
+        (Win, "Include Ctrl, Alt or Win in the combination."),
+        (Super, "Include Ctrl, Alt or Super in the combination."),
+        (Glyphs, "Include ⌃, ⌥ or ⌘ in the combination."),
+    ] {
+        let mut model = pro();
+        model.general.terms.modifier_names = names;
+        let mut sessions = state(model);
+        let key = window_sessions::key_id(&page(), "work");
+        sessions.handle_event(&key, Edit::Toggle(true));
+        sessions.handle_event(&key, Edit::Text("a".into()));
+        let note = sessions
+            .tree()
+            .get(&page().child("shortcut-refusal"))
+            .unwrap();
+        assert_eq!(
+            note.text
+                .as_ref()
+                .unwrap()
+                .resolve(&Localizer::with_locale("en")),
+            expected
+        );
+    }
+}
+
+#[test]
+fn session_save_requires_a_nonblank_name_even_with_a_window_selected() {
+    let p = page();
+    let mut sessions = state(pro());
+    sessions
+        .handle_event(&window_sessions::choose_id(&p), Edit::Press)
+        .unwrap();
+    for (text, enabled) in [("", false), (" work ", true), ("  ", false)] {
+        sessions
+            .handle_event(&window_sessions::name_field_id(&p), Edit::Text(text.into()))
+            .unwrap();
+        assert_eq!(
+            node(sessions.tree(), &window_sessions::save_id(&p))
+                .unwrap()
+                .enabled,
+            enabled
+        );
+    }
+}
+
+#[test]
+fn saved_keys_precede_the_named_change_button_and_remove() {
+    tessera_pro::i18n::register();
+    registered();
+    let mut model = pro();
+    let mut data = pane();
+    data.shortcuts.insert("work".into(), "<Control>F9".into());
+    set_page_state(&mut model, SECTION, &data);
+    let tree = tree_of(&model);
+    let en = Localizer::with_locale("en");
+    let row = node(&tree, &window_sessions::row_id(&page(), "work")).unwrap();
+    let line = &row.children[0].children[2];
+    let [keys, change, remove] = &line.children[..] else {
+        panic!("keys, Change, Remove")
+    };
+    assert_eq!(keys.text.as_ref().unwrap().resolve(&en), "Ctrl+F9");
+    assert_eq!(change.id, window_sessions::key_id(&page(), "work"));
+    assert_eq!(change.kind, NodeKind::ShortcutRecorder);
+    assert_eq!(change.state, NodeState::Text("<Control>F9".into()));
+    assert!(change.shortcut_action);
+    assert_eq!(change.description.as_ref().unwrap().resolve(&en), "Ctrl+F9");
+    assert_eq!(change.shortcut_empty_text(&en), "Change");
+    assert_eq!(
+        change.accessible_name.as_ref().unwrap().resolve(&en),
+        "Change shortcut for work"
+    );
+    assert_eq!(remove.text.as_ref().unwrap().resolve(&en), "Remove");
+    let empty = node(&tree, &window_sessions::row_id(&page(), "writing")).unwrap();
+    assert_eq!(empty.children[0].children[2].children.len(), 1);
+}
+
+#[test]
+fn matched_profile_explains_that_the_conditions_hold_now() {
+    tessera_pro::i18n::register();
+    let en = Localizer::with_locale("en");
+    assert_eq!(
+        en.text_with_pairs("ui-profiles-reason", &[("reason", "matched".to_owned())]),
+        "Its conditions hold now."
+    );
 }

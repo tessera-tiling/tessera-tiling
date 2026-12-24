@@ -743,7 +743,6 @@ ui-permission-benefit-local = Window information stays on your Mac
 # Section groups and states
 ui-section-mouse-focus = Focus & pointer
 ui-section-mouse-movement = Dragging
-ui-section-layouts-session-hint = The main pane count and size apply to this session only. They are not written to the configuration file.
 ui-section-destination-group = { $title } ({ $destination })
 ui-section-general-monitors = Monitors
 ui-section-application-notifications = Notices
@@ -1675,7 +1674,7 @@ ui-areas-move-selected-to = Move selected windows to
 ui-shortcuts-conflict-system-uses = The system already uses this combination.
 ui-shortcuts-group-label = Show
 ui-shortcut-more-for = More options for { $action }
-ui-shortcut-needs-modifier = Include Ctrl, Alt or Super in the combination.
+ui-shortcut-needs-modifier = Include { $ctrl }, { $alt } or { $super } in the combination.
 ui-shortcuts-bases-saved = Saved. { $count ->
        [one] 1 shortcut changed.
        *[other] { $count } shortcuts changed.

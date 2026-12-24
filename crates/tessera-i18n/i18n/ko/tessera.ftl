@@ -732,7 +732,6 @@ ui-permission-benefit-local = 창 정보는 Mac 안에만 보관됩니다
 # Section groups and states
 ui-section-mouse-focus = 포커스와 포인터
 ui-section-mouse-movement = 끌기
-ui-section-layouts-session-hint = 주 영역 창 개수와 크기는 이번 세션에만 적용됩니다. 설정 파일에는 기록되지 않습니다.
 ui-section-destination-group = { $title }({ $destination })
 ui-section-general-monitors = 디스플레이
 ui-section-application-notifications = 안내
@@ -1628,7 +1627,7 @@ ui-areas-move-selected-to = 선택한 창 이동 위치
 ui-shortcuts-conflict-system-uses = 시스템에서 이미 이 조합을 사용 중입니다.
 ui-shortcuts-group-label = 표시
 ui-shortcut-more-for = { $action }의 추가 옵션
-ui-shortcut-needs-modifier = 조합에 Ctrl, Alt 또는 Super를 포함하세요.
+ui-shortcut-needs-modifier = 조합에 { $ctrl }, { $alt } 또는 { $super }를 포함하세요.
 ui-shortcuts-bases-saved = 저장했습니다. 단축키 { $count }개가 변경되었습니다.
 ui-about-warning-shortcut = 단축키 충돌: { $action }. { $owner }이(가) 이미 이 조합을 사용합니다.
 ui-about-warning-save-failed = 마지막 저장에 실패했습니다. { $detail }

@@ -98,7 +98,7 @@ ui-profiles-invalid = Ungültig: { $reason }
 ui-profiles-row-meta = Priorität { $priority } · Ändert { $keys }
 ui-profiles-reason = { $reason ->
         [manual] Von Hand gewählt.
-        [matched] Seine Bedingungen sind erfüllt.
+        [matched] Seine Bedingungen sind jetzt erfüllt.
         [settling] Ein anderes Profil gilt, sobald die Bedingungen stabil bleiben.
         [held] Ein anderes Profil wartet, bis die fokussierte Anwendung feststeht.
        *[none] Kein Profil erfüllt alle seine Bedingungen.

@@ -732,7 +732,6 @@ ui-permission-benefit-local = ウィンドウの情報は Mac の外に出ませ
 # Section groups and states
 ui-section-mouse-focus = フォーカスとポインター
 ui-section-mouse-movement = ドラッグ
-ui-section-layouts-session-hint = メインペインのウィンドウ数とサイズはこのセッションにのみ適用されます。設定ファイルには書き込まれません。
 ui-section-destination-group = { $title }（{ $destination }）
 ui-section-general-monitors = ディスプレイ
 ui-section-application-notifications = お知らせ
@@ -1628,7 +1627,7 @@ ui-areas-move-selected-to = 選択したウィンドウの移動先
 ui-shortcuts-conflict-system-uses = システムがすでにこの組み合わせを使用しています。
 ui-shortcuts-group-label = 表示
 ui-shortcut-more-for = 「{ $action }」のその他のオプション
-ui-shortcut-needs-modifier = 組み合わせに Ctrl、Alt、Super のいずれかを含めてください。
+ui-shortcut-needs-modifier = 組み合わせに { $ctrl }、{ $alt }、{ $super } のいずれかを含めてください。
 ui-shortcuts-bases-saved = 保存しました。{ $count } 個のショートカットが変更されました。
 ui-about-warning-shortcut = ショートカットの競合：{ $action }。{ $owner } がすでにこの組み合わせを使っています。
 ui-about-warning-save-failed = 直前の保存に失敗しました。{ $detail }

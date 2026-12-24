@@ -63,25 +63,6 @@ pub fn destination_group_title(
     )
 }
 
-/// Where the main pane count and size end up: saved per area while the area memory is on,
-/// for the session otherwise. The one rule the Layouts group and the Areas card both show.
-pub fn main_pane_destination(model: &PreferencesModel) -> AdjustmentDestination {
-    if model.per_workspace_layouts {
-        AdjustmentDestination::SavedInConfiguration
-    } else {
-        AdjustmentDestination::SessionOnly
-    }
-}
-
-/// The title of the main pane settings, with where their values end up.
-pub fn main_pane_group_title(model: &PreferencesModel, localizer: &Localizer) -> String {
-    destination_group_title(
-        &localizer.text("ui-section-main-pane"),
-        main_pane_destination(model),
-        localizer,
-    )
-}
-
 /// The title of the monitor settings, which last for the session.
 pub fn monitors_group_title(localizer: &Localizer) -> String {
     destination_group_title(

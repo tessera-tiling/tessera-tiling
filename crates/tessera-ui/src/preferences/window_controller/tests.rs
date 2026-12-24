@@ -641,6 +641,53 @@ mod with_pages {
     }
 
     #[test]
+    fn the_undo_key_keeps_the_focus_out_of_a_number_field() {
+        for by_key in [true, false] {
+            let words = Rc::new(Localizer::with_locale("en"));
+            let model = Rc::new(RefCell::new(PreferencesModel::new(&words)));
+            model.borrow_mut().general.window_margins = true;
+            let read = model.clone();
+            let mut w = controller_with_snapshot(words, Rc::new(move || read.borrow().clone()));
+            let mut h = Vec::new();
+            w.handle(WindowInput::Open { page: None }, &mut h);
+            w.handle(WindowInput::SectionPicked(SectionId::Spacing), &mut h);
+            let gap = w
+                .finished_page()
+                .unwrap()
+                .nodes()
+                .find(|n| n.kind == NodeKind::Number && n.id.key("row") == Some("tiling.gap"))
+                .unwrap()
+                .id
+                .clone();
+            let old = model.borrow().general.window_margin_size;
+            let change =
+                |n| PreferencesChange::SetMargins(crate::preferences::uniform_margins(true, n));
+            w.handle(
+                WindowInput::Edit(gap.clone(), Edit::Number(old + 1)),
+                &mut h,
+            );
+            assert!(h.contains(&WindowCommand::Submit(change(old + 1))));
+            model.borrow_mut().general.window_margin_size = old + 1;
+            w.handle(WindowInput::ChangeAnswered(change(old + 1), Ok(())), &mut h);
+            h.clear();
+            if by_key {
+                w.handle(WindowInput::Undo, &mut h);
+            } else {
+                let button = w.notices().toast().unwrap().children[0].id.clone();
+                w.handle(WindowInput::Edit(button, Edit::Press), &mut h);
+            }
+            assert!(h.contains(&WindowCommand::Submit(change(old))));
+            model.borrow_mut().general.window_margin_size = old;
+            w.handle(WindowInput::ChangeAnswered(change(old), Ok(())), &mut h);
+            assert_eq!(
+                h.contains(&WindowCommand::Focus(gap)),
+                !by_key,
+                "by key: {by_key}"
+            );
+        }
+    }
+
+    #[test]
     fn an_open_window_shows_the_stop_and_the_broken_file_when_the_session_has_them() {
         let words = Rc::new(Localizer::with_locale("en"));
         let model = Rc::new(RefCell::new(PreferencesModel::new(&words)));

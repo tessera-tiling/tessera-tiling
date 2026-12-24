@@ -380,8 +380,9 @@ fn realized_inventory(realizer: &Realizer<AppKitFactory>, tree: &Tree) -> crate:
             .zip(nav_row)
             .and_then(|(table, row)| table.rowViewAtRow_makeIfNecessary(row, true))
             .map(Retained::into_super);
-        // The solved separator is the line itself. Measure its actual box,
-        // independent of the space the source list reserves around it.
+        // The solved separator is the line itself, as wide as the rows: its height is the one the
+        // box draws, without the room AppKit keeps around it, and its ends are those of its row.
+        // How far the line stands in from them is the subject of `sidebar_separator_width`.
         let line = if record.kind == NodeKind::Separator
             && let Some((table, row)) = table.zip(nav_row)
         {
@@ -405,7 +406,7 @@ fn realized_inventory(realizer: &Realizer<AppKitFactory>, tree: &Tree) -> crate:
         // A text field's frame reaches out of the rectangle Auto Layout places by 2 pt on
         // each side; the place of a label is that rectangle. A row of the table holds the
         // intercell spacing, half above and half under its cell; its place is without it.
-        let bounds = if framed.downcast_ref::<NSTextField>().is_some() {
+        let bounds = if framed.downcast_ref::<NSTextField>().is_some() || line.is_some() {
             framed.alignmentRectForFrame(framed.bounds())
         } else if let Some(table) = table.filter(|_| row_view.is_some() && line.is_none()) {
             let mut bounds = framed.bounds();
@@ -445,7 +446,12 @@ fn realized_inventory(realizer: &Realizer<AppKitFactory>, tree: &Tree) -> crate:
         } else {
             framed.bounds()
         };
-        let frame = content.convertRect_fromView(bounds, Some(framed));
+        let mut frame = content.convertRect_fromView(bounds, Some(framed));
+        if let Some(row) = row_view.as_deref().filter(|_| line.is_some()) {
+            let row = content.convertRect_fromView(row.bounds(), Some(row));
+            frame.origin.x = row.origin.x;
+            frame.size.width = row.size.width;
+        }
         let y = if content.isFlipped() {
             frame.origin.y
         } else {

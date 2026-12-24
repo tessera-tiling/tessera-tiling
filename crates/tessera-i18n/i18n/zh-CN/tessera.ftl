@@ -732,7 +732,6 @@ ui-permission-benefit-local = 窗口信息只保留在您的 Mac 上
 # Section groups and states
 ui-section-mouse-focus = 焦点和指针
 ui-section-mouse-movement = 拖动
-ui-section-layouts-session-hint = 主窗格窗口数和大小仅对本次会话有效，不会写入配置文件。
 ui-section-destination-group = { $title }（{ $destination }）
 ui-section-general-monitors = 显示器
 ui-section-application-notifications = 通知
@@ -1628,7 +1627,7 @@ ui-areas-move-selected-to = 将所选窗口移动到
 ui-shortcuts-conflict-system-uses = 系统已使用该组合键。
 ui-shortcuts-group-label = 显示
 ui-shortcut-more-for = “{ $action }”的更多选项
-ui-shortcut-needs-modifier = 组合中需包含 Ctrl、Alt 或 Super。
+ui-shortcut-needs-modifier = 组合中需包含 { $ctrl }、{ $alt } 或 { $super }。
 ui-shortcuts-bases-saved = 已保存。{ $count } 个快捷键已更改。
 ui-about-warning-shortcut = 快捷键冲突：{ $action }。{ $owner } 已在使用该组合。
 ui-about-warning-save-failed = 上次保存失败。{ $detail }

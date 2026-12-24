@@ -10,7 +10,7 @@ use tessera_ui::extension::{SectionContribution, contributed_change, contributed
 use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::navigation::SectionId;
 use tessera_ui::preferences::pages::driver::{PageEffect, PreferencesPage};
-use tessera_ui::preferences::pages::recorder::{RecordingEdit, record};
+use tessera_ui::preferences::pages::recorder::{RecordingEdit, record_on};
 use tessera_ui::preferences::pages::rows::RowsError;
 use tessera_ui::preferences::pages::unsaved::UnsavedInputs;
 use tessera_ui::preferences::{ChangeFailure, PreferencesChange, PreferencesModel};
@@ -120,7 +120,12 @@ impl WindowSessionsPageState {
         if matches!(input, Edit::Toggle(_) | Edit::Text(_))
             && let Some(name) = of(page::key_id)
         {
-            match record(&mut self.draft.recording, &name, input) {
+            match record_on(
+                &mut self.draft.recording,
+                &name,
+                input,
+                model.general.terms.modifier_names,
+            ) {
                 RecordingEdit::Unchanged => {
                     return Some(Vec::new());
                 }

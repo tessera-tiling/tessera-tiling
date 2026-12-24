@@ -28,8 +28,8 @@ updates:
       prefix: "chore(deps)"
       include: "scope"
 
-  # Digest-pinned base images of the CI and release containers; ci.yml and the public release.yml
-  # read the `FROM` line, so this is the only copy of each digest.
+  # Digest-pinned base images of the CI and release containers; the `images` job of release.yml
+  # reads the `FROM` line, so this is the only copy of each digest.
   - package-ecosystem: "docker"
     target-branch: beta
     directories:

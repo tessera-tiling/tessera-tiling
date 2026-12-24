@@ -242,6 +242,7 @@ mod shortcuts_window {
         let adapter = Win32RuntimeAdapter::new();
         let localizer = Localizer::with_locale("en");
         let mut model = PreferencesModel::new(&localizer);
+        model.general.terms.modifier_names = tessera_ui::preferences::ModifierNames::Win;
         model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
         let snapshot = model.clone();
         let sent: Rc<RefCell<Vec<PreferencesChange>>> = Rc::default();
@@ -285,7 +286,7 @@ mod shortcuts_window {
                 .any(|name| name == tessera_ui::preferences::KEY_JOIN),
             "a resting recorder joins its key caps with \"+\": {names:?}"
         );
-        let needs_modifier = localizer.text("ui-shortcut-needs-modifier");
+        let needs_modifier = "Include Ctrl, Alt or Win in the combination.";
 
         assert!(press_button(window, &recorder), "start recording");
         // Hold the key until the window has drawn the recording prompt.
@@ -310,7 +311,7 @@ mod shortcuts_window {
             ],
         );
         if common::uia::wait_until(timeout, || {
-            common::uia::has_named_element(window, &needs_modifier).then_some(())
+            common::uia::has_named_element(window, needs_modifier).then_some(())
         })
         .is_none()
         {

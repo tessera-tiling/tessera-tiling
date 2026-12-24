@@ -743,7 +743,6 @@ ui-permission-benefit-local = As informações das janelas ficam no seu Mac
 # Grupos e estados das seções
 ui-section-mouse-focus = Foco e ponteiro
 ui-section-mouse-movement = Arrastar
-ui-section-layouts-session-hint = A quantidade de janelas e o tamanho da área principal valem apenas nesta sessão. Não são gravados no arquivo de configuração.
 ui-section-destination-group = { $title } ({ $destination })
 ui-section-general-monitors = Monitores
 ui-section-application-notifications = Avisos
@@ -1681,7 +1680,7 @@ ui-areas-move-selected-to = Mover as janelas selecionadas para
 ui-shortcuts-conflict-system-uses = O sistema já usa a combinação.
 ui-shortcuts-group-label = Mostrar
 ui-shortcut-more-for = Mais opções para { $action }
-ui-shortcut-needs-modifier = Inclua Ctrl, Alt ou Super na combinação.
+ui-shortcut-needs-modifier = Inclua { $ctrl }, { $alt } ou { $super } na combinação.
 ui-shortcuts-bases-saved = Salvo. { $count ->
        [0] { $count } atalhos mudaram.
        [one] { $count } atalho mudou.

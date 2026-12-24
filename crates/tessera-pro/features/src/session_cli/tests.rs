@@ -202,6 +202,32 @@ fn restoring(report: Value) -> [Value; 4] {
 }
 
 #[test]
+fn a_restore_rejects_a_superseded_or_missing_report_before_printing() {
+    crate::i18n::register();
+    for report in [
+        json!({"name":"home","complete":true,"entries":[{"app":"other","outcome":"already_placed"}]}),
+        Value::Null,
+    ] {
+        for json in [false, true] {
+            let run = run(
+                SessionAction::Restore {
+                    name: work(),
+                    no_launch: true,
+                },
+                json,
+                &pro(),
+                &restoring(report.clone()),
+            );
+            assert_eq!(
+                run.result.unwrap_err().message_id(),
+                ids::ERROR_APP_OPERATION_SUPERSEDED
+            );
+            assert_eq!(run.out, "");
+        }
+    }
+}
+
+#[test]
 fn a_restore_waits_for_the_daemon_and_prints_its_report() {
     crate::i18n::register();
     let report = json!({ "name": "work", "complete": true, "entries": [
@@ -330,7 +356,7 @@ fn a_restore_names_what_became_of_each_application() {
     for (outcome, text) in outcomes {
         let mut entry = serde_json::to_value(outcome).unwrap();
         entry["app"] = "gimp".into();
-        let report = json!({ "complete": false, "entries": [entry] });
+        let report = json!({ "name": "work", "complete": false, "entries": [entry] });
         let answers = [
             json!({ "ok": true }),
             json!({ "ok": true, "restoring": false, "sessions": [], "report": report }),

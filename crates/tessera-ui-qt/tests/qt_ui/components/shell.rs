@@ -120,7 +120,66 @@ fn assert_badge_is_the_core_pill(open: &OpenWindow, index: usize) {
     );
 }
 
+fn broken_file() -> OpenWindow {
+    let open = OpenWindow::builder()
+        .edit(|model| {
+            model.configuration_fault = Some(tessera_ui::preferences::ConfigurationFault {
+                title: "Line 14".to_owned(),
+                code: Some("14  window-margin-size: 8px".to_owned()),
+                reason: "Use a whole number.".to_owned(),
+            });
+        })
+        .open();
+    open.show(SectionId::Mouse);
+    open
+}
+
+fn above(open: &OpenWindow, first: &str, second: &str) {
+    let [_, top, _, height] = open.root.item_rect(first).unwrap();
+    let [_, next, _, _] = open.root.item_rect(second).unwrap();
+    assert!(
+        height > 0.0 && top + height <= next + 1.0,
+        "{first} must precede {second}"
+    );
+}
+
 crate::support::qt_tests! {
+    fn the_broken_file_follows_the_title_before_the_description() {
+        let open = broken_file();
+        above(&open, "page-header", "feedback");
+        above(&open, "feedback", "page-description");
+    }
+
+    fn only_open_is_highlighted_for_a_broken_file() {
+        let open = broken_file();
+        assert_eq!(open.text("feedback-retry", "highlighted"), "true");
+        assert_eq!(open.text("feedback-second", "highlighted"), "false");
+        above(&open, "feedback-line-5", "feedback-retry");
+    }
+
+    fn the_boxed_file_line_precedes_the_reason() {
+        let open = broken_file();
+        assert_eq!(open.text("feedback-line-4", "text"), "Use a whole number.");
+        above(&open, "feedback-line-2", "feedback-code");
+        above(&open, "feedback-code", "feedback-line-4");
+        assert_eq!(open.text("feedback-code-box", "visible"), "true");
+        assert!(open.number("feedback-code", "padding") > 0.0);
+    }
+
+    fn the_broken_file_is_announced_once_in_reading_order() {
+        use tessera_ui_qt::platform::shim::{self, Politeness};
+        shim::record_announcements(true);
+        let open = broken_file();
+        let heard = shim::take_announcements();
+        shim::record_announcements(false);
+        let words = ["line-0", "line-1", "line-2", "code", "line-4", "line-5"]
+            .map(|part| open.text(&format!("feedback-{part}"), "text"))
+            .join(" ");
+        assert_eq!(open.root.accessible_name("feedback").as_deref(), Some(words.as_str()));
+        let alerts: Vec<_> = heard.into_iter().filter(|(_, text)| text.contains("Line 14")).collect();
+        assert_eq!(alerts, vec![(Politeness::Assertive, words)]);
+    }
+
     fn the_window_loads_from_its_qrc_url_with_the_catalog_title() {
         let open = OpenWindow::open();
         let title = open.text("preferences", "title");
@@ -221,7 +280,7 @@ crate::support::qt_tests! {
                 {
                     "FieldRow".to_owned()
                 } else if name.starts_with("settings-row-") && has_keys {
-                    "QQuickItem".to_owned()
+                    "ModifierRow".to_owned()
                 } else if name == "settings-row-application.test-notification" {
                     "QQuickFlow".to_owned()
                 } else {
@@ -281,6 +340,7 @@ crate::support::qt_tests! {
         support::settle();
 
         assert_eq!(open.text("feedback", "visible"), "true");
+        above(&open, "page-description", "feedback");
         let hint = localizer.text("ui-feedback-not-saved-detail-hint");
         let text = format!("{title}\n{hint}");
         assert_eq!(
@@ -377,18 +437,8 @@ crate::support::qt_tests! {
     fn the_band_of_a_broken_file_quotes_the_line_and_has_two_buttons() {
         let localizer = tessera_i18n::Localizer::with_locale("en");
         let code = "14  window-margin-size: 8px";
-        let open = OpenWindow::builder()
-            .edit(move |model| {
-                model.configuration_fault = Some(tessera_ui::preferences::ConfigurationFault {
-                    title: "Line 14".to_owned(),
-                    code: Some(code.to_owned()),
-                    reason: "Use a whole number.".to_owned(),
-                });
-            })
-            .open();
-        open.show(SectionId::Mouse);
+        let open = broken_file();
         assert!(open.text("feedback", "text").starts_with("Line 14"));
-        assert!(!open.text("feedback", "text").contains(code));
         assert_eq!(open.text("feedback-code", "text"), code);
         assert_eq!(open.text("feedback-code", "visible"), "true");
         let buttons = [

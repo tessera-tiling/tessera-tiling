@@ -66,6 +66,7 @@ unsafe extern "C" {
     fn tessera_qt_items_painting(root: *mut c_void, prefix: *const c_char, rgb: c_int) -> c_int;
     fn tessera_qt_accessible_expanded(root: *mut c_void, name: *const c_char) -> c_int;
     fn tessera_qt_accessible_selected(root: *mut c_void, name: *const c_char) -> c_int;
+    fn tessera_qt_accessible_press(root: *mut c_void, name: *const c_char) -> c_int;
     fn tessera_qt_item_rect(root: *mut c_void, name: *const c_char, out: *mut f64) -> c_int;
     fn tessera_qt_accessible_role(root: *mut c_void, name: *const c_char) -> c_int;
     fn tessera_qt_set_bool(object: *mut c_void, name: *const c_char, value: c_int) -> c_int;
@@ -105,6 +106,7 @@ unsafe extern "C" {
     fn tessera_qt_activate(root: *mut c_void, name: *const c_char, index: c_int) -> c_int;
     fn tessera_qt_point_at(root: *mut c_void, object_name: *const c_char, down: c_int) -> c_int;
     fn tessera_qt_tab_focus(root: *mut c_void, start: c_int, region: *mut c_int) -> usize;
+    fn tessera_qt_key_release(root: *mut c_void, key: c_int, modifiers: c_int);
     fn tessera_qt_key(
         root: *mut c_void,
         name: *const c_char,
@@ -273,6 +275,14 @@ impl Root {
         })
     }
 
+    /// Presses the child `object_name` as a screen reader does; `false` when it offers no press.
+    pub fn accessible_press(self, object_name: &str) -> bool {
+        on_app_thread();
+        let name = c_string(object_name);
+        // SAFETY: the root and the string remain live throughout this call, on the GUI thread.
+        unsafe { tessera_qt_accessible_press(self.0, name.as_ptr()) != 0 }
+    }
+
     /// Selection reported by the accessible interface of a segment or sidebar row.
     pub fn accessible_selected(self, object_name: &str) -> Option<bool> {
         let name = c_string(object_name);
@@ -362,6 +372,11 @@ impl Root {
         unsafe { tessera_qt_key(self.0, name.as_ptr(), key, modifiers, text.as_ptr()) != 0 }
     }
 
+    /// Delivers the release of `key` to the window, which hands it to its focus item.
+    pub fn release_key(self, key: i32, modifiers: i32) {
+        // SAFETY: as `emit`; the root is a live window.
+        unsafe { tessera_qt_key_release(self.0, key, modifiers) }
+    }
     /// Types a key into this window as the platform does: a shortcut that takes the press keeps it
     /// from the focus item, while [`Self::press_key`] gives one press to both. `false` when the
     /// window is not active.

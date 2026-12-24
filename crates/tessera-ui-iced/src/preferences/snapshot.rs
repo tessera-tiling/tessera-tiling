@@ -9,12 +9,24 @@ use iced::{Pixels, Rectangle, Size};
 use super::*;
 use crate::surface_draw::{element, theme};
 
+mod agents;
+
 /// The RGBA pixels of `items` in a window `size` big.
 pub(crate) fn render(items: &[Item], size: (u32, u32), dark: bool) -> Vec<u8> {
     render_focus(items, size, dark, None)
 }
 
 fn render_focus(items: &[Item], size: (u32, u32), dark: bool, focus: Option<&NodeId>) -> Vec<u8> {
+    render_scaled(items, size, dark, focus, 1)
+}
+
+fn render_scaled(
+    items: &[Item],
+    size: (u32, u32),
+    dark: bool,
+    focus: Option<&NodeId>,
+    scale: u32,
+) -> Vec<u8> {
     let mut renderer = iced::futures::executor::block_on(iced::Renderer::new(
         crate::surface_draw::FONT,
         Pixels(16.0),
@@ -58,7 +70,11 @@ fn render_focus(items: &[Item], size: (u32, u32), dark: bool, focus: Option<&Nod
         mouse::Cursor::Unavailable,
         &Rectangle::with_size(bounds),
     );
-    renderer.screenshot(iced::Size::new(size.0, size.1), 1.0, palette.background)
+    renderer.screenshot(
+        iced::Size::new(size.0 * scale, size.1 * scale),
+        scale as f32,
+        palette.background,
+    )
 }
 
 /// Writes `pixels` as the PAM file `name` in `$TESSERA_ICED_SNAPSHOT_DIR`, when it is set.

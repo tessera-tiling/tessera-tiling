@@ -97,11 +97,27 @@ pub fn assert_spacing_after_resize(open: &super::OpenPreferences) {
         .expect("mapped screen edges heading")
         .downcast::<gtk4::Label>()
         .unwrap();
+        // The page scrolls: bring the heading into the window before its pixels are read.
+        let below = heading.compute_bounds(window).unwrap();
+        let hidden = below.y() + below.height() - window.height() as f32;
+        if hidden > 0.0 {
+            let page = heading
+                .ancestor(gtk4::ScrolledWindow::static_type())
+                .and_downcast::<gtk4::ScrolledWindow>()
+                .expect("the page scrolls");
+            let offset = page.vadjustment();
+            offset.set_value(offset.value() + f64::from(hidden.ceil()));
+            spin(Duration::from_millis(200));
+        }
         let frame = picture.compute_bounds(window).unwrap();
         let bottom = frame.y() + frame.height();
         let text = heading.compute_bounds(window).unwrap();
         assert!(text.y() >= bottom + 9.0 && text.height() > 0.0);
-        assert!(text.y() + text.height() <= window.height() as f32);
+        assert!(
+            text.y() + text.height() <= window.height() as f32,
+            "{width}px: heading {text:?} in a window {}px high",
+            window.height()
+        );
         assert!(!heading.layout().is_ellipsized());
 
         let surface = window

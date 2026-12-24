@@ -23,6 +23,16 @@ use tessera_ui::hud::HudNotice;
 const LOG_SHORTCUTS_ACTION_UNSUPPORTED: &str = "log-warning-shortcuts-action-unsupported";
 const OPEN_SYSTEM_SETTINGS: &str = "ui-permission-open-settings";
 
+/// A partial result, including a timeout, cannot rule out installed grabs.
+pub(super) fn may_hold_keys<T>(result: &OperationResult<T>) -> bool {
+    matches!(
+        result,
+        OperationResult::Applied { .. }
+            | OperationResult::PendingConfirmation { .. }
+            | OperationResult::Partial { .. }
+    )
+}
+
 impl App {
     /// Registers the configured shortcut bindings with the backend.
     ///
@@ -34,7 +44,6 @@ impl App {
         let previous = self.shortcuts.registration.clone();
         self.shortcuts.pending = false;
         let registered = self.request_shortcut_registration();
-        self.shortcuts.release_due |= registered.is_ok();
         self.shortcuts.registration = match &registered {
             Ok(Some(collisions)) => Some(collisions.clone()),
             Ok(None) => previous.or_else(|| Some(Vec::new())),
@@ -49,10 +58,11 @@ impl App {
             .backend
             .hotkey_register()
             .map_err(AppError::backend_operation)?;
-        match facet
+        let result = facet
             .register(&bindings)
-            .map_err(AppError::backend_operation)?
-        {
+            .map_err(AppError::backend_operation)?;
+        self.shortcuts.release_due |= may_hold_keys(&result);
+        match result {
             // The conflict inventory is read on the backend's worker thread:
             // the registration is confirmed by the next tick, which reports
             // the collisions then.

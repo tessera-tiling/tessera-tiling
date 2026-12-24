@@ -741,7 +741,6 @@ ui-permission-benefit-local = Le informazioni sulle finestre restano sul tuo Mac
 # Section groups and states
 ui-section-mouse-focus = Focus e puntatore
 ui-section-mouse-movement = Trascinamento
-ui-section-layouts-session-hint = Il numero di finestre e la proporzione del riquadro principale valgono solo per questa sessione. Non vengono scritti nel file di configurazione.
 ui-section-destination-group = { $title } ({ $destination })
 ui-section-general-monitors = Schermi
 ui-section-application-notifications = Avvisi
@@ -1665,7 +1664,7 @@ ui-areas-move-selected-to = Sposta le finestre selezionate in
 ui-shortcuts-conflict-system-uses = Il sistema usa già questa combinazione.
 ui-shortcuts-group-label = Mostra
 ui-shortcut-more-for = Altre opzioni per { $action }
-ui-shortcut-needs-modifier = Includi Ctrl, Alt o Super nella combinazione.
+ui-shortcut-needs-modifier = Includi { $ctrl }, { $alt } o { $super } nella combinazione.
 ui-shortcuts-bases-saved = Salvato. { $count ->
        [one] 1 scorciatoia è cambiata.
        *[other] { $count } scorciatoie sono cambiate.

@@ -224,14 +224,12 @@ pub fn preference_rows() -> Vec<PreferenceRow> {
         persisted("layouts.layout", |b| {
             C::SelectLayout(if b { LayoutId::Tall } else { LayoutId::Wide })
         }),
-        row(
-            K::MainPaneCount.id(),
-            RowAction::MainPane(Box::new(|b| C::SetMainPaneCount(if b { 2 } else { 3 }))),
-        ),
-        row(
-            K::MainPaneRatio.id(),
-            RowAction::MainPane(Box::new(|b| C::SetMainPaneRatio(if b { 40 } else { 60 }))),
-        ),
+        persisted(K::MainPaneCount.id(), |b| {
+            C::SetMainPaneCount(if b { 2 } else { 3 })
+        }),
+        persisted(K::MainPaneRatio.id(), |b| {
+            C::SetMainPaneRatio(if b { 40 } else { 60 })
+        }),
         PreferenceRow {
             drive: Some(Drive::Text {
                 valid: "25".to_owned(),

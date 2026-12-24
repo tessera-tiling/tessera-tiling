@@ -758,7 +758,6 @@ ui-permission-benefit-local = Сведения об окнах остаются 
 # Section groups and states
 ui-section-mouse-focus = Фокус и указатель
 ui-section-mouse-movement = Перетаскивание
-ui-section-layouts-session-hint = Число окон и размер главной области действуют только в этом сеансе. Они не записываются в файл конфигурации.
 ui-section-destination-group = { $title } ({ $destination })
 ui-section-general-monitors = Дисплеи
 ui-section-application-notifications = Уведомления
@@ -1730,7 +1729,7 @@ ui-areas-move-selected-to = Переместить выбранные окна �
 ui-shortcuts-conflict-system-uses = Система уже использует это сочетание.
 ui-shortcuts-group-label = Показать
 ui-shortcut-more-for = Дополнительно для «{ $action }»
-ui-shortcut-needs-modifier = Добавьте в сочетание Ctrl, Alt или Super.
+ui-shortcut-needs-modifier = Добавьте в сочетание { $ctrl }, { $alt } или { $super }.
 ui-shortcuts-bases-saved = Сохранено. { $count ->
        [one] Изменено { $count } сочетание.
        [few] Изменено { $count } сочетания.

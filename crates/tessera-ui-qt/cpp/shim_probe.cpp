@@ -339,6 +339,11 @@ int tessera_qt_type_key(void *root, int key, int modifiers, const char *text) {
     return 1;
 }
 
+void tessera_qt_key_release(void *root, int key, int modifiers) {
+    QKeyEvent event(QEvent::KeyRelease, key, Qt::KeyboardModifiers(modifiers));
+    QCoreApplication::sendEvent(static_cast<QObject *>(root), &event);
+}
+
 int tessera_qt_point_at(void *root, const char *object_name, int down) {
     auto *window = qobject_cast<QQuickWindow *>(static_cast<QObject *>(root));
     auto *item = qobject_cast<QQuickItem *>(find(root, object_name));
@@ -885,6 +890,18 @@ int tessera_qt_accessible_selected(void *root, const char *object_name) {
         return -1;
     }
     return interface->state().selected ? 1 : 0;
+}
+
+int tessera_qt_accessible_press(void *root, const char *object_name) {
+    auto *object = find(root, object_name);
+    auto *interface = object ? QAccessible::queryAccessibleInterface(object) : nullptr;
+    auto *actions = interface ? interface->actionInterface() : nullptr;
+    const QString press = QAccessibleActionInterface::pressAction();
+    if (!actions || !actions->actionNames().contains(press)) {
+        return 0;
+    }
+    actions->doAction(press);
+    return 1;
 }
 
 int tessera_qt_accessible_expanded(void *root, const char *object_name) {
