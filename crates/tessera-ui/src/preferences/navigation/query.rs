@@ -46,15 +46,14 @@ impl NavigationSearch {
         &self.query
     }
 
-    /// The shortcut capsule stays beside the field whatever is typed
-    /// it: the clear mark ([`search_clear_node`]) comes next to it, never in its place.
+    /// A shortcut with its own slot stays beside the clear action.
     pub fn hint_visible(&self) -> bool {
         true
     }
 
     /// Visibility when the shortcut overlays the native clear action.
     pub fn overlay_hint_visible(&self) -> bool {
-        self.hint_visible()
+        self.query.is_empty()
     }
 
     /// A blank query shows no results and no count.
