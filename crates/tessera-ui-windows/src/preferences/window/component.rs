@@ -54,6 +54,7 @@ mod welcome;
 mod messages;
 #[cfg(test)]
 mod notice_tests;
+mod notices;
 mod search_box;
 mod shell_chord;
 
@@ -134,6 +135,7 @@ pub(crate) struct PreferencesWindow {
     welcome: bool,
     app: Rc<WinUiApp>,
     pending: Rc<PendingEffects>,
+    speech: RefCell<notices::Speech>,
     timers: Vec<(TimerId, ComponentTimer)>,
     scheme: SchemeChoice,
     external_ask: Option<ExternalAsk>,
@@ -336,6 +338,7 @@ impl Component for PreferencesWindow {
             welcome,
             app,
             held_notice: None,
+            speech: RefCell::default(),
             field_focus: false,
             pending,
             timers: Vec::new(),
