@@ -236,9 +236,9 @@ impl<Message> canvas::Program<Message> for Mark {
     ) -> Vec<canvas::Geometry<iced::Renderer>> {
         let mut frame = Frame::new(renderer, bounds.size());
         let rasters = tessera_ui::tray::icon_rgba(tessera_ui::tray::TrayIcon::Enabled);
-        let sizes = tessera_ui::tray::ICON_SIZES.into_iter().zip(rasters);
+        let mut sizes = tessera_ui::tray::ICON_SIZES.into_iter().zip(rasters);
         let raster = sizes.clone().find(|(size, _)| *size as f32 >= bounds.width);
-        let Some((size, pixels)) = raster.or_else(|| sizes.last()) else {
+        let Some((size, pixels)) = raster.or_else(|| sizes.next_back()) else {
             return Vec::new();
         };
         let step = bounds.width / size as f32;
