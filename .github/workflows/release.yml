@@ -10,7 +10,7 @@ name: Checks and release
 #      tags that commit and publishes the release and the assets. The commit changes only
 #      CHANGELOG.md, so the assets match the tag.
 #   5. notarize-macos, publish-macos: Apple checks the signed macOS files, which can take minutes or
-#      days. Then they join the release that is already public. Nothing waits for these two jobs, a
+#      days; the run asks for 6 hours. Then they join the release that is already public. Nothing waits for these two jobs, a
 #      newer push does not stop them, and a refusal of Apple adds nothing to the release. They stand
 #      here and not in a workflow of their own: `schedule`, `workflow_run` and `workflow_dispatch`
 #      need their file on the default branch, which gets it only with a stable release.
@@ -854,9 +854,10 @@ jobs:
           GH_TOKEN: ${{ steps.dispatch.outputs.token }}
         run: bash .github/workflows/packages/release/notify-downstream.sh homepage aur-tessera-tiling pkg-tessera-tiling
 
-  # One part asks Apple for up to 320 minutes, because a job may run for 6 hours. The first part that
-  # gets a result leaves the finished files, and the parts after it end at once. No result in 3 days,
-  # or a refusal, is red and stops the parts after it.
+  # Apple is asked for 15 minutes, then after 1 hour and after 6 hours. A small Linux machine sleeps
+  # between the questions, because `notarytool` needs a Mac and a Mac must not wait. The first part
+  # that gets a result leaves the finished files, and the parts after it end at once. A refusal, or no
+  # result after 6 hours, is red; "Re-run failed jobs" asks again, for 30 days.
   notarize-macos:
     name: Notarize the macOS files (${{ matrix.part }})
     needs: [version, publish]
@@ -865,12 +866,17 @@ jobs:
       fail-fast: true
       max-parallel: 1
       matrix:
-        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
+        include:
+          - { part: ask at once, runs-on: xcode-27 }
+          - { part: sleep until 1 hour, runs-on: ubuntu-24.04, sleep-until: 60 }
+          - { part: ask after 1 hour, runs-on: xcode-27 }
+          - { part: sleep until 6 hours, runs-on: ubuntu-24.04, sleep-until: 360 }
+          - { part: ask after 6 hours, runs-on: xcode-27, last: true }
     concurrency:
       group: notarize-macos-${{ github.ref }}-${{ needs.version.outputs.version }}-${{ strategy.job-index }}
       cancel-in-progress: false
-    runs-on: xcode-27
-    timeout-minutes: 360
+    runs-on: ${{ matrix.runs-on }}
+    timeout-minutes: ${{ matrix.sleep-until && 360 || 60 }}
     permissions:
       contents: read
       # List the artifacts that an earlier part left.
@@ -893,26 +899,36 @@ jobs:
             esac
           done | tee -a "${GITHUB_OUTPUT}"
 
+      - name: Sleep until ${{ matrix.sleep-until }} minutes after the publication
+        if: matrix.sleep-until && steps.done.outputs.ready == 'false'
+        env:
+          SLEEP_UNTIL: ${{ matrix.sleep-until }}
+        run: |
+          set -euo pipefail
+          published=$(gh release view "${RELEASE_VERSION}" --json publishedAt --jq .publishedAt)
+          left=$(($(date -d "${published}" +%s) + SLEEP_UNTIL * 60 - $(date +%s)))
+          if [ "${left}" -gt 0 ]; then sleep "${left}"; fi
+
       - name: Check out the commit that was built
-        if: steps.done.outputs.ready == 'false'
+        if: ${{ !matrix.sleep-until && steps.done.outputs.ready == 'false' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.version.outputs.sha }}
           persist-credentials: false
 
       - name: Prepare official licences and build output
-        if: steps.done.outputs.ready == 'false'
+        if: ${{ !matrix.sleep-until && steps.done.outputs.ready == 'false' }}
         run: bash .github/workflows/packages/release/prepare-official-tree.sh
 
       - name: Download the signed files
-        if: steps.done.outputs.ready == 'false'
+        if: ${{ !matrix.sleep-until && steps.done.outputs.ready == 'false' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: macos-signed-${{ needs.version.outputs.version }}
           path: built
 
       - name: Download the submission id
-        if: steps.done.outputs.ready == 'false' && steps.done.outputs.sent == 'true'
+        if: ${{ !matrix.sleep-until && steps.done.outputs.ready == 'false' && steps.done.outputs.sent == 'true' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: macos-sent-${{ needs.version.outputs.version }}
@@ -921,7 +937,7 @@ jobs:
       # A file with an ad-hoc signature cannot be notarized.
       - name: Send the .dmg to Apple
         id: send
-        if: steps.done.outputs.ready == 'false' && steps.done.outputs.sent == 'false' && env.HAS_MACOS_NOTARY == 'true'
+        if: ${{ !matrix.sleep-until && steps.done.outputs.ready == 'false' && steps.done.outputs.sent == 'false' && env.HAS_MACOS_NOTARY == 'true' }}
         env:
           MACOS_NOTARY_APPLE_ID: ${{ secrets.MACOS_NOTARY_APPLE_ID }}
           MACOS_NOTARY_PASSWORD: ${{ secrets.MACOS_NOTARY_PASSWORD }}
@@ -939,19 +955,20 @@ jobs:
 
       - name: Wait for Apple and staple the ticket
         id: wait
-        if: steps.done.outputs.ready == 'false'
+        if: ${{ !matrix.sleep-until && steps.done.outputs.ready == 'false' }}
         env:
+          LAST_QUESTION: ${{ matrix.last || false }}
           MACOS_NOTARY_APPLE_ID: ${{ secrets.MACOS_NOTARY_APPLE_ID }}
           MACOS_NOTARY_PASSWORD: ${{ secrets.MACOS_NOTARY_PASSWORD }}
           MACOS_NOTARY_TEAM_ID: ${{ secrets.MACOS_NOTARY_TEAM_ID }}
         run: bash .github/workflows/packages/macos/publish-files.sh wait
 
       - name: Verify the macOS files
-        if: steps.done.outputs.ready == 'false' && steps.wait.outputs.waiting != 'true'
+        if: ${{ !matrix.sleep-until && steps.done.outputs.ready == 'false' && steps.wait.outputs.waiting != 'true' }}
         run: bash .github/workflows/packages/macos/publish-files.sh check
 
       - name: Keep the finished files
-        if: steps.done.outputs.ready == 'false' && steps.wait.outputs.waiting != 'true'
+        if: ${{ !matrix.sleep-until && steps.done.outputs.ready == 'false' && steps.wait.outputs.waiting != 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: macos-ready-${{ needs.version.outputs.version }}

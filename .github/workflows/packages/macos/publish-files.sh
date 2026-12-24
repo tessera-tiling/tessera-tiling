@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The macOS files join a release that is already public. Steps of the job notarize-macos of release.yml:
 #   send    send the .dmg to Apple; writes the submission id to notary/id
-#   wait    ask Apple, then staple the .dmg and the app of the .zip; writes waiting=true without a result
+#   wait    ask Apple, then staple the .dmg and the app of the .zip; writes waiting=true without a result;
+#           with LAST_QUESTION=true that is an error
 #   check   verify the files
 # Steps of the job publish-macos:
 #   sums    write the checksum file of the macOS files
@@ -16,8 +17,6 @@ version=${RELEASE_VERSION:?}
 stem="tessera-$version-macos-universal"
 dmg="built/dist/$stem.dmg"
 zip="built/dist/$stem.zip"
-# How long Apple may take, counted from the publication of the release.
-last_day=$((3 * 86400))
 
 case ${1:?usage: publish-files.sh send|wait|check|sums|upload} in
 send)
@@ -27,20 +26,13 @@ send)
     ;;
 wait)
     [ -f notary/id ] || exit 0
-    now=$(date +%s)
-    published=$(gh release view "$version" --json publishedAt --jq .publishedAt)
-    end=$(($(date -j -u -f %Y-%m-%dT%H:%M:%SZ "$published" +%s) + last_day))
-    # One part of the job may run for 6 hours. A part that starts late still asks for half an hour.
-    until=$((now + 320 * 60))
-    [ "$until" -lt "$end" ] || until=$end
-    [ "$until" -gt $((now + 1800)) ] || until=$((now + 1800))
     code=0
-    NOTARY_UNTIL=$until bash "$here/notarize.sh" wait "$dmg" notary/id || code=$?
-    if [ "$code" -eq 75 ] && [ "$(date +%s)" -lt "$end" ]; then
+    NOTARY_UNTIL=$(($(date +%s) + 900)) bash "$here/notarize.sh" wait "$dmg" notary/id || code=$?
+    if [ "$code" -eq 75 ] && [ "${LAST_QUESTION:-false}" != true ]; then
         echo "waiting=true" >> "$GITHUB_OUTPUT"
         exit 0
     fi
-    [ "$code" -ne 75 ] || echo "::error::Apple gave no result in 3 days. The macOS files of $version are not published. Run the failed jobs again to ask once more." >&2
+    [ "$code" -ne 75 ] || echo "::error::Apple gave no result in 6 hours. $version is public without its macOS files. Choose \"Re-run failed jobs\" later to ask again." >&2
     [ "$code" -eq 0 ] || exit 1
     app=$(mktemp -d)
     ditto -x -k "$zip" "$app"
