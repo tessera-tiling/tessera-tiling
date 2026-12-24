@@ -277,7 +277,7 @@ jobs:
 
   build:
     name: Build (${{ matrix.distro.name }}, ${{ matrix.distro.arch }})
-    needs: [commits, lint, version, images]
+    needs: [commits, lint, version, images, tests]
     runs-on: ${{ matrix.distro.runner }}
     concurrency:
       group: build-${{ github.event_name }}-${{ github.ref }}-${{ strategy.job-index }}
@@ -420,7 +420,7 @@ jobs:
 
   build-macos:
     name: Build (macos-universal)
-    needs: [commits, lint, version, images]
+    needs: [commits, lint, version, images, tests]
     runs-on: xcode-27
     concurrency:
       group: build-macos-${{ github.event_name }}-${{ github.ref }}
@@ -501,7 +501,7 @@ jobs:
 
   build-windows:
     name: Build (windows-${{ matrix.arch }})
-    needs: [commits, lint, version, images]
+    needs: [commits, lint, version, images, tests]
     runs-on: ${{ matrix.runner }}
     concurrency:
       group: build-windows-${{ github.event_name }}-${{ github.ref }}-${{ strategy.job-index }}
@@ -581,7 +581,7 @@ jobs:
   # the installation test: `publish` does not download it.
   build-arch:
     name: Build (archlinux, x86_64)
-    needs: [commits, lint, version, images]
+    needs: [commits, lint, version, images, tests]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     concurrency:
