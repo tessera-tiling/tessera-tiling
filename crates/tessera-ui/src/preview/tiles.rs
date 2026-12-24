@@ -183,3 +183,21 @@ fn scaled(rect: PreviewRect, size: (f64, f64), edge: f64, drawn: &DrawnValues) -
         height: rect.height / height * span_y,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn adaptive_thumbnails_match_the_desktop_card() {
+        assert_eq!(
+            engine_frames(LayoutId::AdaptiveColumns, 4),
+            [
+                (0., 0., 0.5, 0.5, true),
+                (0., 0.5, 0.5, 0.5, false),
+                (0.5, 0., 0.5, 0.5, false),
+                (0.5, 0.5, 0.5, 0.5, false)
+            ]
+        );
+    }
+}

@@ -170,3 +170,20 @@ pub(super) fn monitor_selector(
             )
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn monitor_card_has_no_outer_margin() {
+        let tabs = MonitorTabs {
+            monitors: vec![(1, "A".into()), (2, "B".into())],
+            current: Some(1),
+        };
+        let model = PreferencesModel::new(&tessera_i18n::Localizer::with_locale("en"));
+        let page = NodeId::root(crate::toolkit::id::Surface::Preferences);
+        let card = monitor_selector(&mut Bindings::default(), &page, &tabs, &model).unwrap();
+        assert!(card.layout.flush);
+    }
+}

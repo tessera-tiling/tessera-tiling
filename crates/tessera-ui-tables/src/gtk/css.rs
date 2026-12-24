@@ -226,3 +226,21 @@ pub(super) fn hex(role: Color) -> String {
     let [r, g, b] = role.srgb(false);
     format!("#{r:02x}{g:02x}{b:02x}")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn high_contrast_xfce_headings_and_state_use_full_theme_text() {
+        let css = high_contrast_rules();
+        for target in ["label.tessera-group-title", "label.tessera-tiling-state"] {
+            assert!(css.split('}').any(|rule| rule.contains(target)
+                && rule.contains("color: @theme_fg_color")
+                && rule.contains("opacity: 1")));
+        }
+        for (text, background) in [(0., 253.), (255., 51.)] {
+            assert!(tessera_ui::wcag::contrast_ratio([text; 3], [background; 3]) >= 7.);
+        }
+    }
+}

@@ -341,3 +341,23 @@ pub(super) fn health_strip(
             auto_symbol,
         ))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn health_card_has_no_outer_margin() {
+        let strip = NodeId::root(crate::toolkit::id::Surface::Preferences);
+        let card = health_card(
+            &strip,
+            "autostart",
+            tessera_i18n::ids::UI_ABOUT_HEALTH_AUTOSTART,
+            tessera_i18n::ids::UI_ABOUT_HEALTH_OK,
+            Level::Success,
+            Symbol::StatusGranted,
+        );
+        assert!(card.layout.flush);
+        assert_eq!(card.layout.pad, Some(Spacing::Related));
+    }
+}

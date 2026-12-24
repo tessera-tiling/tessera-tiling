@@ -15,15 +15,20 @@ fn an_update_without_prompt_text_leaves_no_old_prompt() {
     }
     gtk4::test_synced(|| {
         gtk4::init().expect("gtk4::init");
-        let (_button, recording) =
+        let (button, recording) =
             GtkRecorder::button(Rc::new(Localizer::with_locale("en")), Rc::new(|_| {}));
-        let node = |text: Option<tessera_i18n::Message>| {
+        let node = |text: Option<tessera_i18n::Message>, action: bool| {
             let mut tree = TreeNode::new(
                 NodeId::root(Surface::Preferences),
                 NodeKind::ShortcutRecorder,
             );
             if let Some(text) = text {
                 tree = tree.with_text(TextRef::new(text));
+            }
+            if action {
+                tree = tree
+                    .with_shortcut_action(TextRef::verbatim("Change"))
+                    .with_state(NodeState::Text(String::new()));
             }
             ResolvedNode::of(
                 &tree,
@@ -52,12 +57,22 @@ fn an_update_without_prompt_text_leaves_no_old_prompt() {
                 Rc::new(DrawnValues::DEFAULT),
             )
         };
-        recording.take(&node(Some(
-            tessera_i18n::ids::UI_SHORTCUTS_RECORDING_PROMPT,
-        )));
+        recording.take(&node(
+            Some(tessera_i18n::ids::UI_SHORTCUTS_RECORDING_PROMPT),
+            false,
+        ));
         assert!(!recording.prompt.borrow().is_empty());
-        recording.take(&node(None));
+        recording.take(&node(None, false));
         assert_eq!(*recording.prompt.borrow(), "");
+        recording.take(&node(None, true));
+        recording.show();
+        assert_eq!(button.label().as_deref(), Some("Change"));
+        assert!(!button.has_css_class("flat"));
+        button.emit_clicked();
+        assert_eq!(
+            button.label().as_deref(),
+            Some(recording.prompt.borrow().as_str())
+        );
     });
 }
 
