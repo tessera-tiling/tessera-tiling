@@ -52,6 +52,11 @@ impl NavigationSearch {
         true
     }
 
+    /// Visibility when the shortcut overlays the native clear action.
+    pub fn overlay_hint_visible(&self) -> bool {
+        self.hint_visible()
+    }
+
     /// A blank query shows no results and no count.
     pub fn is_blank(&self) -> bool {
         self.query.trim().is_empty()
