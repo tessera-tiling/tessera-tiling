@@ -93,7 +93,7 @@ mod tests {
             view.labels = vec!["Open".into(), "Copy".into()];
             let card = card_geometry(&view, work).expect("the card fits");
             let mut drawn: iced::Element<'_, ()> =
-                card_element(&view, std::time::Duration::from_secs(1), |_| ());
+                card_element(&view, work, std::time::Duration::from_secs(1), |_| ());
             let mut state = iced::advanced::widget::Tree::new(&drawn);
             let size = iced::Size::new(card.width() as f32, card.height() as f32);
             let node = drawn.as_widget_mut().layout(

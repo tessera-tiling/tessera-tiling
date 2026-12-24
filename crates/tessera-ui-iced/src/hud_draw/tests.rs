@@ -11,7 +11,8 @@ fn progress_keeps_the_cancel_button_when_detail_appears() {
     use std::rc::Rc;
     let mut card = view("Starting", None);
     card.labels.push("Cancel".into());
-    let render = |card: &HudView| card_element(card, Duration::ZERO, |_| ());
+    let work = Rect::new(0, 0, 1280, 720).expect("rect");
+    let render = |card: &HudView| card_element(card, work, Duration::ZERO, |_| ());
     let mut widgets = Tree::new(render(&card));
     let marker = Rc::new(());
     let lines = widgets.children.last_mut().unwrap();
@@ -44,7 +45,7 @@ fn wide_letters_leave_every_button_its_height() {
     card.labels = vec!["Try again".into(), "Cancel".into()];
     let work = Rect::new(0, 0, 1280, 720).expect("rect");
     let rect = card_geometry(&card, work).expect("the card fits");
-    let mut element: Element<'_, ()> = card_element(&card, Duration::ZERO, |_| ());
+    let mut element: Element<'_, ()> = card_element(&card, work, Duration::ZERO, |_| ());
     let mut tree = Tree::new(&element);
     let size = Size::new(rect.width() as f32, rect.height() as f32);
     let node = element.as_widget_mut().layout(
@@ -99,7 +100,12 @@ fn the_thumbnail_stands_before_the_lines() {
         }),
         ..view("Main on left", Some("Work"))
     };
-    let mut card: Element<'_, ()> = card_element(&view, Duration::from_secs(1), |_| ());
+    let mut card: Element<'_, ()> = card_element(
+        &view,
+        Rect::new(0, 0, 1280, 720).expect("rect"),
+        Duration::from_secs(1),
+        |_| (),
+    );
     let mut tree = Tree::new(&card);
     let node = card.as_widget_mut().layout(
         &mut tree,

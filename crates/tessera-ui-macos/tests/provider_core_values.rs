@@ -1231,8 +1231,8 @@ impl RealizedHud for MacHud {
             if view.downcast_ref::<NSImageView>().is_some() && size.width == size.height {
                 let name = view.identifier().map(|name| name.to_string());
                 let symbol = match name.as_deref() {
-                    Some("exclamationmark.triangle.fill") => Symbol::Level(Level::Warning),
-                    Some("exclamationmark.circle.fill") => Symbol::Level(Level::Failure),
+                    Some("Warning") => Symbol::Level(Level::Warning),
+                    Some("Failure") => Symbol::Level(Level::Failure),
                     _ => Symbol::BrandMark,
                 };
                 symbols.push((symbol, size.width as u32));

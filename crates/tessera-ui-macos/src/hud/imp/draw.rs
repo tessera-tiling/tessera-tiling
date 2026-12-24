@@ -4,10 +4,11 @@
 use super::*;
 use objc2::AnyThread;
 use objc2_app_kit::{
-    NSImageScaling, NSImageSymbolConfiguration, NSMutableParagraphStyle,
-    NSParagraphStyleAttributeName, NSUserInterfaceItemIdentification,
+    NSImageScaling, NSMutableParagraphStyle, NSParagraphStyleAttributeName,
+    NSUserInterfaceItemIdentification,
 };
 use objc2_foundation::NSMutableAttributedString;
+use tessera_ui::toolkit::paint::{RectF, paint_level_sign};
 
 pub(super) fn realize(
     realizer: &mut Realizer<AppKitFactory>,
@@ -118,25 +119,28 @@ fn show_sign(title: &NSTextField, level: Option<Level>, card: &HudCard, mtm: Mai
             old.removeFromSuperview();
         }
     }
-    let (name, color) = match level {
-        Some(Level::Warning) => ("exclamationmark.triangle.fill", card.warning),
-        Some(Level::Failure) => ("exclamationmark.circle.fill", card.failure),
-        _ => return,
-    };
-    let ink = thumbnail::color(card.background.alpha(100));
+    let Some(level) = level else { return };
+    let (card, side) = (*card, f64::from(card.sign));
     let sign = picture(mtm);
-    let palette = NSArray::from_retained_slice(&[ink, thumbnail::color(color)]);
-    sign.setImage(
-        crate::preferences::widgets::system_symbol(name)
-            .and_then(|image| {
-                image.imageWithSymbolConfiguration(
-                    &NSImageSymbolConfiguration::configurationWithPaletteColors(&palette),
-                )
-            })
-            .as_deref(),
-    );
-    sign.setIdentifier(Some(&NSString::from_str(name)));
-    pin_over(&sign, title, title, (0.0, 1.0), card.sign);
+    sign.setImage(Some(&thumbnail::drawn((side, side), false, move |rect| {
+        paint_level_sign(
+            &mut crate::hud::AppKitVectorPainter::new(),
+            &card,
+            level,
+            RectF {
+                x: rect.origin.x,
+                y: rect.origin.y,
+                width: rect.size.width,
+                height: rect.size.height,
+            },
+            &|spec| spec.resolve(true),
+        );
+    })));
+    sign.setIdentifier(Some(&NSString::from_str(&format!("{level:?}"))));
+    let line = title.font().map_or(side, |font| {
+        font.ascender() - font.descender() + font.leading()
+    });
+    pin_over(&sign, title, title, (0.0, card.sign_top(line)), card.sign);
 
     let shown = NSMutableAttributedString::initWithAttributedString(
         NSMutableAttributedString::alloc(),

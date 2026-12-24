@@ -145,6 +145,18 @@ impl HudCard {
         (self.thumbnail_width * 10 + 8) / 16
     }
 
+    /// Whether the mark of Tessera stands at the top of what is beside it, the lines and the
+    /// buttons together `text_height` high; else it stands beside its middle.
+    pub fn mark_at_top(&self, text_height: u32) -> bool {
+        text_height > self.mark
+    }
+
+    /// How far under the top of the first line of the title, `line_height` high, its sign starts:
+    /// the sign stands in the middle of that line.
+    pub fn sign_top(&self, line_height: f64) -> f64 {
+        (line_height - f64::from(self.sign)) / 2.0
+    }
+
     /// The fade-in curve's control points `[x1, y1, x2, y2]` as unit fractions.
     /// Read them through [`HudCard::fade_in_ease`].
     pub fn fade_in_points(&self) -> [f64; 4] {
@@ -270,6 +282,15 @@ mod tests {
                 assert!(ratio >= least, "{name}: {ratio:.2}:1");
             }
         }
+    }
+
+    #[test]
+    fn the_mark_goes_to_the_top_of_a_taller_text_and_the_sign_to_the_middle_of_its_line() {
+        assert!(!HUD_CARD.mark_at_top(HUD_CARD.mark));
+        assert!(HUD_CARD.mark_at_top(HUD_CARD.mark + 1));
+        assert_eq!(HUD_CARD.sign_top(f64::from(HUD_CARD.sign)), 0.0);
+        assert_eq!(HUD_CARD.sign_top(f64::from(HUD_CARD.sign) + 3.0), 1.5);
+        assert_eq!(HUD_CARD.sign_top(f64::from(HUD_CARD.sign) - 1.0), -0.5);
     }
 
     #[test]

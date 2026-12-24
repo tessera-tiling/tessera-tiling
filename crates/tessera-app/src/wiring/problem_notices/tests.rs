@@ -688,7 +688,7 @@ fn a_file_with_every_retired_key_starts_without_a_notice() {
 fn an_unknown_setting_is_told_once_and_not_at_every_start() {
     let state = tempfile::tempdir().unwrap();
     let file = state.path().join("state").join("told-settings.json");
-    let mut start = |text: &str| {
+    let start = |text: &str| {
         let (_home, mut app) = session_with_config(text);
         let clock = FakeClock::new();
         app.set_clock(Box::new(clock.clone()));

@@ -584,14 +584,14 @@ fn view(state: &State, window: window::Id) -> Element<'_, Message> {
         )
         .into();
     }
-    let Some(slot) = state
+    let slot = state
         .windows
         .get(&window)
-        .and_then(|id| state.slots.get(id))
-    else {
+        .and_then(|id| state.slots.get(id));
+    let Some((slot, area)) = slot.and_then(|slot| Some((slot, slot.area?))) else {
         return iced::widget::text("").into();
     };
-    hud_draw::card_element(&slot.view, slot.shown.elapsed(), |index| {
+    hud_draw::card_element(&slot.view, area, slot.shown.elapsed(), |index| {
         Message::Press(window, slot.view.press.clone(), index)
     })
 }
