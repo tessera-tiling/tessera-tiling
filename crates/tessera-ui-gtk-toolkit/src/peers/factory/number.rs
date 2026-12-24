@@ -2,6 +2,7 @@
 //! Realizing a number: the spin button, its slider and the unit beside it.
 
 use super::*;
+use tessera_ui::toolkit::component::NodeState;
 
 impl GtkFactory {
     pub(super) fn realize_number(&mut self, node: &ResolvedNode) -> GtkControl {

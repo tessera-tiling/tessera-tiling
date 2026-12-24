@@ -116,7 +116,7 @@ impl ShortcutsPageState {
 
     /// The node of [`tree`](Self::tree) that takes the focus after the last input: the
     /// recorder of the row it ended (a recording ends with a combination, a refused one
-    /// too, and so does the menu choice). The next input replaces it. `None`: the focus stays
+    /// too, with Escape, and so does the menu choice). The next input replaces it. `None`: the focus stays
     /// where it is.
     pub const fn focus_return(&self) -> Option<&NodeId> {
         self.focus_return.as_ref()
@@ -142,6 +142,8 @@ impl ShortcutsPageState {
     /// refreshes, so it shows the core value again. With nothing left the answer is
     /// [`Escape::Pass`], and the window closes.
     pub fn on_escape(&mut self) -> Escape {
+        self.announcement = None;
+        self.focus_return = None;
         if let Some(command) = self.state.recording.take()
             && let Some(recorder) = self.recorder(&command)
         {
@@ -153,6 +155,7 @@ impl ShortcutsPageState {
             {
                 self.state.refused = None;
             }
+            self.focus_return = Some(recorder.clone());
             self.rebuild();
             return Escape::Refresh(recorder);
         }

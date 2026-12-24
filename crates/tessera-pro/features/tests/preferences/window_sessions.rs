@@ -789,6 +789,13 @@ fn session_recorder_tracks_the_row_and_refuses_a_bare_key_before_submit() {
     assert_eq!(sessions.handle_escape(), [PageEffect::Realize]);
     assert!(!active(&sessions));
     assert!(!has_text(sessions.tree(), &refused));
+    assert_eq!(
+        sessions.focus_return(),
+        Some(key.clone()),
+        "the focus stays in the row"
+    );
+    assert_eq!(sessions.handle_escape(), [PageEffect::PassEscape]);
+    assert_eq!(sessions.focus_return(), None, "the next input replaces it");
     for leave in [false, true] {
         sessions.handle_event(&key, Edit::Toggle(true));
         assert!(active(&sessions));

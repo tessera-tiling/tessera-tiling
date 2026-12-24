@@ -579,7 +579,7 @@ impl PreferencesWindow {
                 let keep = keeps_press(&transition);
                 if sender.send(Message::RecorderStep(
                     id.clone(),
-                    edit_of(transition, &event),
+                    report_of(transition, &event),
                 )) && leave
                 {
                     leave_recorder.leave_recorder.set(true);

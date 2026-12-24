@@ -149,6 +149,8 @@ impl<P: Profile> LayoutsPageState<P> {
     /// under its row for one of the generic rows, and the answer is the node the library
     /// refreshes. With no draft left the answer is [`Escape::Pass`], and the window closes.
     pub fn on_escape(&mut self) -> Escape {
+        self.announcement = None;
+        self.focus_return = None;
         let page = page_id(&self.content);
         let Some(node) = self.drafts.latest_held(|node| {
             self.unsaved.shown(node) || self.rows.holds(&layouts::setting_of(&page, node))

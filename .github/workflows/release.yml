@@ -420,7 +420,8 @@ jobs:
     concurrency:
       group: build-macos-${{ github.event_name }}-${{ github.ref }}
       cancel-in-progress: true
-    timeout-minutes: 60
+    # Two waits for Apple of at most 120 minutes each (macos/notarize.sh), and the build.
+    timeout-minutes: 300
     env:
       RELEASE_VERSION: ${{ needs.version.outputs.version }}
       # Signing and notarization run only when these secrets exist; otherwise the bundle
@@ -816,6 +817,9 @@ jobs:
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: ${{ runner.temp }}/SHA256SUMS
+
+      - name: Say on the release page how the macOS files are signed
+        run: python3 .github/workflows/packages/release/macos-text.py "artifacts/tessera-${RELEASE_VERSION}-macos-universal/BUILD-INFO.txt"
 
       # semantic-release 25 needs Node.js 22.14 or newer.
       - name: Set up Node.js

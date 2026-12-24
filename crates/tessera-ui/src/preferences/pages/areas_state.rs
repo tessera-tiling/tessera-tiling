@@ -148,6 +148,7 @@ impl AreasPageState {
     /// library refreshes, so it shows the empty text. With no search left the answer is
     /// [`Escape::Pass`], and the window closes.
     pub fn on_escape(&mut self) -> Escape {
+        self.focus_return = None;
         if self.state.query().is_empty() {
             return Escape::Pass;
         }
