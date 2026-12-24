@@ -53,8 +53,9 @@ fn a_folder_behind_a_link_is_refused_on_both_ends() {
 fn the_folder_of_a_login_is_accepted_and_the_rest_of_it_stays() {
     use std::os::unix::fs::PermissionsExt;
     let login = tempfile::tempdir().expect("a folder");
+    let private = std::fs::Permissions::from_mode(0o700);
+    std::fs::set_permissions(login.path(), private).unwrap();
     let mode = || login.path().metadata().unwrap().permissions().mode() & 0o777;
-    assert_eq!(mode(), 0o700);
     let bus = login.path().join("bus");
     let _bus = UnixListener::bind(&bus).expect("the socket of another program");
 
