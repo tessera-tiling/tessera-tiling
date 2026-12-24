@@ -536,6 +536,7 @@ fn drag(gap: bool) {
         let _ = read_frame(peer);
     });
     let driver = GnomeSessionDriver::new(Arc::new(Mutex::new(client)));
+    assert!(!driver.reports_mouse_resize());
     let id = WindowId::new(7);
 
     driver.snapshot().expect("first page");
@@ -574,6 +575,55 @@ fn drag(gap: bool) {
     }
     assert!(driver.held_windows().is_empty());
 
+    drop(driver);
+    server.join().unwrap();
+}
+
+#[test]
+fn mouse_resize_tracks_frames_and_releases_on_event_loss() {
+    let (client, server) = ScriptedPeer::answering(|ack| {
+        let event = tessera_backend_bridge::POINTER_RESIZE_EVENT;
+        assert!(!ack.supported_operations.iter().any(|name| name == event));
+        ack.supported_operations.push(event.into());
+    })
+    .connect(|peer, epoch| {
+        for (seq, event, width) in [
+            (1, "window_resize_started", 300),
+            (2, "window_frame_changed", 350),
+            (3, "window_resize_finished", 400),
+            (4, "window_resize_started", 400),
+            (6, "window_resize_finished", 450),
+        ] {
+            read_frame(peer).unwrap();
+            let wire = serde_json::json!({"event":event, "payload":{
+                "seq":seq,"epoch":epoch,"window_id":7,
+                "frame":{"x":10,"y":20,"width":width,"height":200}
+            }});
+            write_frame(peer, &serde_json::to_vec(&wire).unwrap()).unwrap();
+            write_frame(peer, &cache_probe_page(epoch, vec![window_dto(7)])).unwrap();
+        }
+        let _ = read_frame(peer);
+    });
+    let driver = GnomeSessionDriver::new(Arc::new(Mutex::new(client)));
+    assert!(driver.reports_mouse_resize());
+    let window = WindowId::new(7);
+    for (width, held) in [(300, true), (350, true), (400, false), (400, true)] {
+        driver.snapshot().unwrap();
+        assert_eq!(
+            driver.events().unwrap(),
+            vec![BackendEvent::WindowResizedByMouse {
+                window,
+                frame: r(10, 20, width, 200)
+            }]
+        );
+        assert_eq!(driver.held_windows().contains(&window), held);
+    }
+    driver.snapshot().unwrap();
+    assert!(matches!(
+        driver.events().unwrap().as_slice(),
+        [BackendEvent::SessionInvalidated { .. }]
+    ));
+    assert!(driver.held_windows().is_empty());
     drop(driver);
     server.join().unwrap();
 }

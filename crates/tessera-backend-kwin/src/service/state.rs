@@ -90,6 +90,7 @@ pub(crate) struct State {
     /// Monotonic counter; bumped by every accepted `Hello`.
     pub(crate) epoch: u64,
     pub(crate) session: Option<Arc<Session>>,
+    pub(crate) reports_mouse_resize: bool,
     /// What the script announced in its `Hello`, as canonical operations.
     pub(crate) announced: OperationSet,
     /// Classification of the windows of the latest complete snapshot, replaced whole with it.
@@ -126,6 +127,7 @@ impl State {
         Self {
             epoch: 0,
             session: None,
+            reports_mouse_resize: false,
             announced: OperationSet::empty(),
             metadata: HashMap::new(),
             pids: HashMap::new(),
@@ -388,6 +390,7 @@ pub(crate) fn close_session(state: &mut State) {
     state.gate.restart(true);
     state.awaiting = false;
     state.watch = None;
+    state.reports_mouse_resize = false;
     state.announced = OperationSet::empty();
     state.metadata.clear();
     state.pids.clear();
