@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Elastic-2.0
 //! macOS, live: the session moves two windows of the test, and no window of anybody else. Each case
-//! reads the places from the system, not from the session. A window of a second program of the test
-//! stands beside them: its place, its title and its process stay the same in every case.
+//! reads the places from the system, not from the session. Two windows of a second program of the
+//! test stand beside them: their places, titles and process stay the same in every case.
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -22,6 +22,8 @@ use tessera_ui::tray::TrayAction;
 use tessera_worker::CustomLayoutError;
 use tessera_worker::engine::LayoutEngine;
 
+/// The titles of the windows that no rule arranges.
+const BESIDE: [&str; 2] = ["tessera-beside-a", "tessera-beside-b"];
 const STEP: Duration = Duration::from_secs(40);
 const TURN: Duration = Duration::from_millis(100);
 /// How many equal looks make the windows stand still.
@@ -59,7 +61,7 @@ pub fn write_rows(dir: &std::path::Path) {
     std::fs::write(dir.join("layouts/rows.js"), ROWS).expect("the layout");
 }
 
-/// One place, title and process: what no case may change in the window beside.
+/// One place, title and process: what no case may change in a window beside.
 type Seen = (Rect, String, Option<u32>);
 
 struct Desk {
@@ -68,7 +70,7 @@ struct Desk {
     windows: Vec<WindowId>,
     /// Where the windows stood before the session started.
     first: Vec<Rect>,
-    beside: (WindowId, Seen),
+    beside: [(WindowId, Seen); 2],
     _own: OwnWindows,
     _dir: tempfile::TempDir,
 }
@@ -82,21 +84,19 @@ impl Desk {
     fn open(config: &str, first_question: bool) -> Self {
         let client = SystemAxClient::new();
         let mut own = OwnWindows::default();
-        let (pid, other) = (own.open(&TITLES), own.open(&["tessera-beside"]));
+        let (pid, other) = (own.open(&TITLES), own.open(&BESIDE));
         let deadline = Instant::now() + STEP;
         let (windows, beside) = loop {
             let all = client.windows().expect("the windows of the system");
-            let id = |pid: u32, title: &str| {
+            let id = |(pid, title): (u32, &str)| {
                 all.iter()
                     .find(|w| w.pid == Some(pid) && w.title == title)
                     .map(|w| w.window_id)
             };
-            if let (Some(a), Some(b), Some(beside)) = (
-                id(pid, TITLES[0]),
-                id(pid, TITLES[1]),
-                id(other, "tessera-beside"),
-            ) {
-                break (vec![a, b], beside);
+            let mine = [(pid, TITLES[0]), (pid, TITLES[1])].map(id);
+            let others = BESIDE.map(|title| id((other, title)));
+            if let ([Some(a), Some(b)], [Some(c), Some(d)]) = (mine, others) {
+                break (vec![a, b], [c, d]);
             }
             assert!(
                 Instant::now() < deadline,
@@ -121,7 +121,7 @@ impl Desk {
             ..StartupEnv::hermetic()
         };
         let frames = windows.iter().map(|id| seen(&client, *id).0).collect();
-        let beside = (beside, seen(&client, beside));
+        let beside = beside.map(|id| (id, seen(&client, id)));
         let (mut app, _) =
             App::load_with_registry_and_env(file, "en", &registry, Box::new(SystemClock), env)
                 .expect("the session loads");
@@ -179,14 +179,12 @@ impl Desk {
         }
     }
 
-    /// The window of the other program is the same, and so ends the case.
+    /// The windows of the other program are the same, and so ends the case.
     fn end(self) {
-        assert_eq!(
-            seen(&self.client, self.beside.0),
-            self.beside.1,
-            "the window beside changed"
-        );
-        println!("beside: {:?}", self.beside.1);
+        for (id, before) in &self.beside {
+            assert_eq!(seen(&self.client, *id), *before, "a window beside changed");
+            println!("beside: {before:?}");
+        }
     }
 }
 
@@ -255,7 +253,7 @@ fn reorganize() {
     desk.end();
 }
 
-/// The window of another program keeps its place while the layout and the gap change.
+/// The windows of another program keep their places while the layout and the gap change.
 fn other_program() {
     let mut desk = Desk::open("layouts: [tall, column]\n", false);
     desk.settled("side by side", beside);
