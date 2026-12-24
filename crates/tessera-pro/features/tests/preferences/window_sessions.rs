@@ -860,7 +860,9 @@ fn saved_keys_precede_the_named_change_button_and_remove() {
     assert_eq!(keys.text.as_ref().unwrap().resolve(&en), "Ctrl+F9");
     assert_eq!(change.id, window_sessions::key_id(&page(), "work"));
     assert_eq!(change.kind, NodeKind::ShortcutRecorder);
-    assert_eq!(change.state, NodeState::Text(String::new()));
+    assert_eq!(change.state, NodeState::Text("<Control>F9".into()));
+    assert!(change.shortcut_action);
+    assert_eq!(change.description.as_ref().unwrap().resolve(&en), "Ctrl+F9");
     assert_eq!(change.shortcut_empty_text(&en), "Change");
     assert_eq!(
         change.accessible_name.as_ref().unwrap().resolve(&en),

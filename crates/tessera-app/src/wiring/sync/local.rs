@@ -535,11 +535,38 @@ fn read_text(file: &Path, cap: u64) -> std::io::Result<String> {
     Ok(text)
 }
 
+pub(super) fn finish_write(
+    temp: tempfile::NamedTempFile,
+    file: &Path,
+    _expected: Option<&str>,
+) -> Result<(), SyncError> {
+    tessera_config::replace_file(temp, file).map_err(file_error(file))
+}
+
 #[cfg(test)]
 mod tests {
     use tessera_app_test_support::assert_eq;
 
     use super::*;
+
+    #[test]
+    fn a_save_after_the_temporary_file_is_written_keeps_the_new_bytes() {
+        use std::io::Write;
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("grid.js");
+        std::fs::write(&file, "listed").unwrap();
+        let listed = std::fs::read_to_string(&file).unwrap();
+        let mut temp = tempfile::NamedTempFile::new_in(dir.path()).unwrap();
+        temp.write_all(b"remote").unwrap();
+        temp.as_file().sync_all().unwrap();
+        std::fs::write(&file, "edited").unwrap();
+        let result = finish_write(temp, &file, Some(&listed));
+        assert!(
+            matches!(result, Err(SyncError::Config(ConfigError::ChangedDuringSave { ref path })) if path == &file),
+            "{result:?}"
+        );
+        assert_eq!(std::fs::read(file).unwrap(), b"edited");
+    }
 
     #[test]
     fn recorded_entries_stay_beside_the_ones_added_since_the_loss() {

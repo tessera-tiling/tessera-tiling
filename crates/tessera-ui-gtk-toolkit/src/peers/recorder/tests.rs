@@ -3,14 +3,15 @@ use super::*;
 
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
-fn an_update_without_prompt_text_leaves_no_old_prompt() {
+fn saved_shortcut_describes_the_action_after_a_prompt_update() {
     use tessera_ui::toolkit::component::{NodeKind, TextRef, TreeNode};
     use tessera_ui::toolkit::drawn::DrawnValues;
     use tessera_ui::toolkit::factory::Position;
     use tessera_ui::toolkit::id::{NodeId, Surface};
     use tessera_ui::toolkit::layout::{Align, Axis, ContainerHint};
-    if !crate::preferences::display_available("an_update_without_prompt_text_leaves_no_old_prompt")
-    {
+    if !crate::preferences::display_available(
+        "saved_shortcut_describes_the_action_after_a_prompt_update",
+    ) {
         return;
     }
     gtk4::test_synced(|| {
@@ -28,7 +29,7 @@ fn an_update_without_prompt_text_leaves_no_old_prompt() {
             if action {
                 tree = tree
                     .with_shortcut_action(TextRef::verbatim("Change"))
-                    .with_state(NodeState::Text(String::new()));
+                    .with_state(NodeState::Text("<Control>F9".into()));
             }
             ResolvedNode::of(
                 &tree,
@@ -66,6 +67,11 @@ fn an_update_without_prompt_text_leaves_no_old_prompt() {
         assert_eq!(*recording.prompt.borrow(), "");
         recording.take(&node(None, true));
         recording.show();
+        assert_eq!(recording.combination_text(), "Ctrl+F9");
+        assert!(gtk4::test_accessible_has_property(
+            &button,
+            gtk4::AccessibleProperty::Description
+        ));
         assert_eq!(button.label().as_deref(), Some("Change"));
         assert!(!button.has_css_class("flat"));
         button.emit_clicked();

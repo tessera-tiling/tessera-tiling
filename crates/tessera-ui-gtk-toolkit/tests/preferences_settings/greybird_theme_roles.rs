@@ -31,6 +31,34 @@ fn under_theme(name: &str) -> ([u8; 3], [u8; 3], [u8; 3], [u8; 3]) {
             .lookup_color("theme_fg_color")
             .expect("theme_fg_color"),
     );
+    let css = tessera_ui_gtk_toolkit::preferences::style::rules::xfce_rules();
+    let provider = gtk4::CssProvider::new();
+    provider.load_from_data("@define-color session_sidebar shade(@theme_bg_color, 1.07);");
+    context.add_provider(&provider, gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION);
+    let card = rgb8(&context.lookup_color("theme_base_color").unwrap());
+    let sidebar = rgb8(&context.lookup_color("session_sidebar").unwrap());
+    for (selector, ground) in [
+        ("label.dim-label", theme_bg),
+        ("label.tessera-secondary", card),
+        ("list > label.tessera-group-title", sidebar),
+    ] {
+        let alpha: f64 = css
+            .split('}')
+            .find(|line| line.contains(selector) && line.contains("alpha(@theme_fg_color, "))
+            .unwrap()
+            .split_once("alpha(@theme_fg_color, ")
+            .unwrap()
+            .1
+            .split_once(')')
+            .unwrap()
+            .0
+            .parse()
+            .unwrap();
+        let bg = ground.map(f64::from);
+        let ink = std::array::from_fn(|i| bg[i] + alpha * (f64::from(theme_fg[i]) - bg[i]));
+        let ratio = tessera_ui::wcag::contrast_ratio(ink, bg);
+        assert!(ratio >= 4.5, "{name} {selector} {ground:?}: {ratio}");
+    }
     // An allocated, mapped window has no render node until its first frame draws it, and a
     // `WidgetPaintable` of it snapshots nothing until then.
     let mut painted = None;
