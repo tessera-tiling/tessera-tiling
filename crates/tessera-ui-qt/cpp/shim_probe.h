@@ -12,7 +12,8 @@ extern "C" {
 #endif
 
 // Text calls follow the rule of `shim.h`: the length of the text, or -1 when there is none.
-// The clipboard text.
+// The published desktop colour scheme path and the clipboard text.
+int tessera_qt_scheme_path(char *out, int capacity);
 int tessera_qt_clipboard_text(char *out, int capacity);
 // What Qt's own catalogs (`context`, `text`) or a KI18n domain's catalog (`domain`, `text`)
 // make of `text` now.

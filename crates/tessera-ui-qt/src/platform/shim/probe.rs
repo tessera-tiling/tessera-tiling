@@ -11,6 +11,15 @@ use tessera_ui::color_scheme::SchemeChoice;
 use super::scheme::Appearance;
 use super::{Root, c_string, copy_text, milliseconds, on_app_thread};
 
+/// The scheme path advertised to the desktop theme.
+pub fn scheme_path() -> std::path::PathBuf {
+    on_app_thread();
+    // SAFETY: the application exists and the buffer holds capacity bytes.
+    copy_text(|out, capacity| unsafe { tessera_qt_scheme_path(out, capacity) })
+        .expect("scheme property")
+        .into()
+}
+
 unsafe extern "C" {
     fn tessera_qt_scheme_on_desktop(
         code: c_int,
@@ -20,6 +29,7 @@ unsafe extern "C" {
         high_contrast: c_int,
         out: *mut c_int,
     );
+    fn tessera_qt_scheme_path(out: *mut c_char, capacity: c_int) -> c_int;
     fn tessera_qt_clipboard_text(out: *mut c_char, capacity: c_int) -> c_int;
     fn tessera_qt_translate_qt(
         context: *const c_char,
