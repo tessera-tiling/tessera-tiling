@@ -70,6 +70,9 @@ pub struct AdwDialogHandle {
     dialog: gtk4::Widget,
     title: gtk4::Widget,
     open: Rc<Cell<bool>>,
+    /// Whether this presentation has shown its content. A window that hides has unmapped it by
+    /// the time it says so.
+    drawn: Rc<Cell<bool>>,
     /// Stops the close-with-window of the presentation that is open.
     release: RefCell<Option<Box<dyn FnOnce()>>>,
     closed: RefCell<Vec<Rc<dyn Fn()>>>,
@@ -231,12 +234,17 @@ impl AdwDialogHandle {
             dialog,
             title,
             open: Rc::default(),
+            drawn: Rc::default(),
             release: RefCell::new(None),
             closed: RefCell::new(Vec::new()),
             escape: RefCell::new(None),
             sizing,
             foot,
         });
+        if let Some(child) = handle.dialog.property::<Option<gtk4::Widget>>("child") {
+            let drawn = Rc::clone(&handle.drawn);
+            child.connect_map(move |_| drawn.set(true));
+        }
         let weak = Rc::downgrade(&handle);
         handle.dialog.connect_local("closed", false, {
             let weak = weak.clone();
@@ -369,6 +377,7 @@ impl AdwDialogHandle {
         if self.open.replace(true) {
             return;
         }
+        self.drawn.set(is_drawn(&self.dialog));
         // The name `open_layer` finds it by, as it finds the layer of the plain look.
         self.dialog.set_widget_name(SHEET_LAYER_NAME);
         let mut refit = None;
@@ -438,7 +447,7 @@ impl AdwDialogHandle {
         if !self.open.get() {
             return;
         }
-        if is_drawn(&self.dialog) {
+        if self.drawn.get() {
             self.adw
                 .close_dialog(self.dialog.upcast_ref::<glib::Object>());
             return;
