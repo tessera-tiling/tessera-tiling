@@ -193,19 +193,30 @@ fn fallback_names_follow_the_window_scheme() {
             // Inspect the fallback itself. A theme can shadow individual names in lookup_color.
             let css = fallback_theme_colors();
             assert!(css.contains("@define-color window_fg_color @theme_fg_color;"));
+            let (fill, ink) = tessera_ui::accent::AccentPaint::new(
+                Color::Accent.srgb(dark),
+                dark,
+                Color::Card.srgb(dark),
+            )
+            .action(true);
+            for (name, rgb) in [
+                ("accent_bg", fill),
+                ("accent_fg", ink),
+                ("theme_selected_fg", ink),
+            ] {
+                let hex = tessera_ui::accent::to_hex(rgb);
+                assert!(css.contains(&format!("@define-color {name}_color {hex};")));
+            }
             for (name, role) in [
                 ("window_bg", Color::WindowBackground),
                 ("view_bg", Color::Field),
                 ("sidebar_bg", Color::Sidebar),
                 ("card_bg", Color::Card),
-                ("accent_bg", Color::Accent),
-                ("accent_fg", Color::OnAccent),
                 ("accent", Color::Focus),
                 ("error", Color::Danger),
                 ("warning", Color::Warning),
                 ("success", Color::Success),
                 ("destructive_fg", Color::OnDanger),
-                ("theme_selected_fg", Color::OnSelection),
             ] {
                 let [r, g, b] = role.srgb(dark);
                 let expected = format!("@define-color {name}_color #{r:02x}{g:02x}{b:02x};");

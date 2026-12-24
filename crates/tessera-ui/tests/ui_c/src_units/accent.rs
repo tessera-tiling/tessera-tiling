@@ -325,3 +325,26 @@ fn accent_tag_text_reads_on_the_composited_custom_ground() {
         assert!(contrast_ratio(f(ink), f(tint)) >= 4.5);
     }
 }
+
+#[test]
+fn accent_roles_keep_native_selection_grounds_separate_from_solid_actions() {
+    let accent = [53, 132, 228];
+    let ground = [208, 219, 230];
+    let paint = tessera_ui::accent::AccentPaint::new(accent, false, ground);
+    assert_eq!(paint.solid_role(Color::Selection), expected_pair(accent).0);
+    assert_eq!(
+        paint.solid_role(Color::OnSelection),
+        expected_pair(accent).1
+    );
+    assert_eq!(paint.tinted_role(Color::Selection), ground);
+    assert_eq!(paint.tinted_role(Color::OnSelection), paint.text());
+}
+
+#[test]
+fn accent_custom_ground_can_be_opposite_to_the_window_scheme() {
+    for (dark, ground) in [(false, [12; 3]), (true, [245; 3])] {
+        let paint = tessera_ui::accent::AccentPaint::new(ground, dark, ground);
+        assert!(contrast_ratio(f(paint.text()), f(ground)) >= 4.5);
+        assert!(contrast_ratio(f(paint.mark()), f(ground)) >= 3.0);
+    }
+}
