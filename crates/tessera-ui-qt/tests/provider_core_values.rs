@@ -722,7 +722,9 @@ Window {
                 support::settle();
                 return RecorderOutcome::StillRecording;
             }
-            if open.text(&recorder, "activeFocus") == "true" {
+            // Escape and Tab both end on Change: the recorder keeps its place in the row only
+            // when the focus did not move on.
+            if open.text(&recorder, "focus") == "true" {
                 RecorderOutcome::Cancelled
             } else {
                 assert!(open.root.emit(&recorder, "forceActiveFocus"));

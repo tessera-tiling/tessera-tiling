@@ -315,6 +315,8 @@ QQC2.ScrollView {
                                 return null;
                             }
                             onDesiredSequenceChanged: if (!helper || !helper.isRecording) keySequence = desiredSequence
+                            // At rest nobody sees this item and it reads no key: Change takes the focus.
+                            onActiveFocusChanged: if (activeFocus && !recording) alterButton.forceActiveFocus(Qt.TabFocusReason)
                             Component.onCompleted: {
                                 helper = findHelper();
                                 keySequence = desiredSequence;
@@ -328,14 +330,14 @@ QQC2.ScrollView {
                                 const next = shortcuts.capture(recorderWrap.nodeId, key, modifiers, pressed);
                                 if (next === "listen")
                                     return true;
-                                if (next !== "leave")
-                                    forceActiveFocus();
                                 stop();
                                 // Cancel goes away with the recording: only now is the next control
                                 // one that stays.
                                 if (next === "leave") {
                                     const forward = (modifiers & Qt.ShiftModifier) === 0;
                                     findButton().nextItemInFocusChain(forward).forceActiveFocus(forward ? Qt.TabFocusReason : Qt.BacktabFocusReason);
+                                } else {
+                                    forceActiveFocus();
                                 }
                                 return true;
                             }
