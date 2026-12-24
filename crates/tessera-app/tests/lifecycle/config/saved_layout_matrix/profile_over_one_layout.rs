@@ -143,6 +143,37 @@ fn a_layout_chosen_during_the_profile_is_the_one_of_all_monitors(
     assert_eq!(layouts(&fx), [Column, Column]);
 }
 
+#[rstest]
+fn a_layout_chosen_during_the_profile_follows_the_new_number_of_its_monitor(
+    #[values(false, true)] areas: bool,
+) {
+    let mut fx = session(areas, 2);
+    follow_profiles_at(&mut fx, 19);
+    let a = output_id(&fx.session, "A");
+    let pick = on_a(&fx, Command::SelectLayout(Column));
+    fx.handle(pick).unwrap();
+    fx.write_scheduled_save();
+
+    let mut desk = fx.shared.inventory.lock().unwrap().clone().unwrap();
+    let mut alone = desk.clone();
+    alone.outputs.remove(0);
+    alone.outputs[0].primary = true;
+    for window in &mut alone.windows {
+        window.output = Some(SCREEN_B);
+    }
+    plug(&mut fx, alone);
+    let new = tessera_backend::OutputId::new(77);
+    desk.outputs[0].output = new;
+    for window in &mut desk.windows {
+        if window.output == Some(SCREEN_A) {
+            window.output = Some(new);
+        }
+    }
+    plug(&mut fx, desk);
+    assert_ne!(output_id(&fx.session, "A"), a);
+    assert_eq!(layouts(&fx), [Column, Column]);
+}
+
 #[test]
 fn the_size_of_the_main_area_changes_only_what_the_profile_shows() {
     let mut fx = session(false, 2);

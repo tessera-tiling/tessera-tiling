@@ -209,6 +209,7 @@ impl App {
         self.flush_scheduled_save(true);
         self.store.set_profile(profile);
         // What the user chose over the profile before counts only until this switch.
+        self.monitors.profile_choices.clear();
         self.state.end_profile_layouts();
         self.project(ProjectionCause::ProfileSwitch)?;
         Ok(())

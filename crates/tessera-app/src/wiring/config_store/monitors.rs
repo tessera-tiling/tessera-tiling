@@ -46,8 +46,11 @@ impl ConfigStore {
             |config| config.set_output_layout_entry(key, entry),
             localizer,
         );
-        let base = std::mem::replace(&mut self.config, in_force);
+        let mut base = std::mem::replace(&mut self.config, in_force);
         if changed {
+            // The ordinary save copies the visible entries. Both names beneath the
+            // profile must already agree when the save removes the overlay.
+            base.keep_entries_with_handle(&self.monitors);
             let covered = match self.overlay() {
                 Some(overlay) => base.with_profile(&overlay),
                 None => base.clone(),
