@@ -444,3 +444,141 @@ fn a_title_rule_opens_in_the_editor_and_saving_replaces_it() {
         }
     });
 }
+
+fn window_picker(
+    style: &str,
+    look: Rc<dyn GtkLook>,
+    id: &str,
+) -> (OpenPreferences, gtk4::Button, gtk4::Widget, gtk4::DropDown) {
+    use tessera_ui::preferences::{OpenWindowRow, OpenWindows};
+
+    let open = OpenPreferences::builder(look)
+        .id(id)
+        .open_windows(OpenWindows::Listed(vec![OpenWindowRow {
+            identity: tessera_core::model::ApplicationIdentity::from_wm_class("Firefox"),
+            app_name: None,
+            size: None,
+            app: "Firefox".into(),
+            instance: "firefox".into(),
+            title: Some("Docs".into()),
+            placement: None,
+            workspace: None,
+        }]))
+        .open();
+    let _page = support::show_section(&open.window, SectionId::Rules, style);
+    let (new, form) = open_editor(&open.window);
+    let picker = support::find_widget(&form, &|w| {
+        w.is::<gtk4::DropDown>() && w.has_css_class("tessera-choice-unset") && w.is_sensitive()
+    })
+    .and_downcast::<gtk4::DropDown>()
+    .expect("open-window picker");
+    assert_eq!(picker.model().unwrap().n_items(), 2);
+    assert_eq!(picker.selected(), 0);
+    assert_eq!(application_field(&form).text(), "");
+    (open, new, form, picker)
+}
+
+#[test]
+#[ignore = "requires a GTK display"]
+fn saving_immediately_uses_the_selected_window() {
+    crate::support::synced(|| {
+        for (style, look) in looks() {
+            let (open, _new, form, picker) =
+                window_picker(style, look, &format!("rules.{style}.immediate"));
+            type_into(&application_field(&form), "Other");
+            let save = button_of(&form, &en("ui-rule-editor-save"));
+            assert!(save.is_sensitive());
+            picker.set_selected(1);
+            save.emit_clicked();
+            settle();
+            assert!(
+                matches!(open.changes.borrow().as_slice(),
+                    [PreferencesChange::AddRule { app, .. }] if app == "Firefox"),
+                "{style}: {:?}",
+                open.changes.borrow()
+            );
+        }
+    });
+}
+
+#[test]
+#[ignore = "requires a GTK display"]
+fn a_window_choice_belongs_to_the_form_that_sent_it() {
+    crate::support::synced(|| {
+        let styles = looks();
+        assert!(styles.iter().any(|(style, _)| *style == "adwaita"));
+        for (style, look) in styles {
+            for cancel in [false, true] {
+                let (open, new, form, picker) =
+                    window_picker(style, look.clone(), &format!("rules.{style}.probe{cancel}"));
+                let close = button_of(&form, &en("ui-rule-editor-cancel"));
+                picker.set_selected(1);
+                if cancel {
+                    close.emit_clicked();
+                    new.emit_clicked();
+                    assert_new_form(&open.window, style);
+                } else {
+                    support::settle_for(25, Duration::from_millis(20));
+                    let current = editor_anywhere(&open.window).expect("current form");
+                    assert_eq!(application_field(&current).text(), "Firefox", "{style}");
+                }
+            }
+        }
+    });
+}
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn hiding_before_the_first_frame_allows_the_same_window_to_reopen_the_editor() {
+    crate::support::synced(|| {
+        let (style, look) = looks()
+            .into_iter()
+            .find(|(style, _)| *style == "adwaita")
+            .expect("requires libadwaita");
+        let (open, _page) = open(style, look, false, None);
+        let new: gtk4::Button =
+            support::named(open.window.upcast_ref(), &support::rules_node(&["new"]));
+        assert!(new.grab_focus());
+        new.emit_clicked();
+        assert!(support::find_named(open.window.upcast_ref(), "rules.editor.cancel").is_some());
+        open.window.hide();
+        open.window.present();
+        assert!(
+            support::wait_until(|| new.is_mapped() && pointer_reaches(&open.window, &new)),
+            "the page accepts clicks after the window returns"
+        );
+        new.emit_clicked();
+        assert!(
+            support::wait_until(|| editor_anywhere(&open.window).is_some()),
+            "New rule reopens a mapped editor in the same window"
+        );
+        assert_new_form(&open.window, style);
+        open.window.destroy();
+    });
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn a_drawn_editor_does_not_show_again_with_the_window_that_hid() {
+    crate::support::synced(|| {
+        let (style, look) = looks()
+            .into_iter()
+            .find(|(style, _)| *style == "adwaita")
+            .expect("requires libadwaita");
+        let (open, _page) = open(style, look, false, None);
+        let (new, _form) = open_editor(&open.window);
+        support::settle_for(25, Duration::from_millis(20));
+        open.window.hide();
+        settle();
+        open.window.present();
+        let shown = std::cell::Cell::new(false);
+        assert!(
+            support::wait_until(|| {
+                shown.set(shown.get() || editor_anywhere(&open.window).is_some());
+                new.is_mapped() && pointer_reaches(&open.window, &new)
+            }),
+            "the page accepts clicks after the window returns"
+        );
+        assert!(!shown.get(), "the closed editor stays away");
+        open.window.destroy();
+    });
+}

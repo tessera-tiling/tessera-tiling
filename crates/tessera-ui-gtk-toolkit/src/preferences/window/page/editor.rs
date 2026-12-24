@@ -135,6 +135,7 @@ impl PageView {
 
     /// Ends the sheet the page holds, for a page that goes.
     pub(in crate::preferences::window) fn end_sheets(&self) {
+        self.editor.choices.clear();
         if let Some(current) = self.editor.sheet.borrow().as_ref() {
             current.active.set(false);
             current.sheet.close();

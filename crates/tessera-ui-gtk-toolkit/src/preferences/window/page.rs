@@ -9,7 +9,7 @@
 //! the key caps of its order hint, and the names the parts of a page are told apart by.
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::rc::{Rc, Weak};
 
 use gtk4::gdk::{Key, ModifierType};
@@ -112,6 +112,33 @@ struct Editor {
     host: Rc<dyn DialogHost>,
     /// The sheet that shows the form while the page has an editor open.
     sheet: RefCell<Option<EditorSheet>>,
+    choices: Rc<EditorChoices>,
+}
+
+/// The sheet and its node ids survive a close. Pending selections belong to one opening.
+#[derive(Default)]
+struct EditorChoices(RefCell<VecDeque<WindowInput>>);
+
+impl EditorChoices {
+    fn defer(self: &Rc<Self>, post: &Post, choice: WindowInput) {
+        let mut pending = self.0.borrow_mut();
+        pending.push_back(choice);
+        if pending.len() == 1 {
+            let (choices, post) = (Rc::clone(self), Rc::clone(post));
+            glib::idle_add_local_once(move || choices.flush(&post));
+        }
+    }
+
+    fn flush(&self, post: &Post) {
+        // Posting can end the sheet and discard any remaining choices.
+        for choice in std::iter::from_fn(|| self.0.borrow_mut().pop_front()) {
+            post(choice);
+        }
+    }
+
+    fn clear(&self) {
+        self.0.borrow_mut().clear();
+    }
 }
 
 struct EditorSheet {
@@ -163,7 +190,7 @@ impl PageView {
         section: SectionId,
     ) -> Rc<Self> {
         let realizing = Rc::new(Cell::new(false));
-        let sink: EventSink = {
+        let sink = |choices: Option<Rc<EditorChoices>>| -> EventSink {
             let (post, realizing) = (Rc::clone(post), Rc::clone(&realizing));
             Rc::new(move |event| {
                 if realizing.get() {
@@ -181,17 +208,30 @@ impl PageView {
                 };
                 // A drop-down reports from inside its own selection: realizing the tree again
                 // then frees the widget GTK is still using.
-                if matches!(input, Edit::Choice(_)) {
+                if let Some(choices) = &choices {
+                    if matches!(input, Edit::Choice(_)) {
+                        choices.defer(&post, WindowInput::Edit(node, input));
+                        return;
+                    }
+                    // A press (in particular Save) must see the preceding selection.
+                    choices.flush(&post);
+                } else if matches!(input, Edit::Choice(_)) {
                     let post = Rc::clone(&post);
                     glib::idle_add_local_once(move || post(WindowInput::Edit(node, input)));
-                } else {
-                    post(WindowInput::Edit(node, input));
+                    return;
                 }
+                post(WindowInput::Edit(node, input));
             })
         };
-        let body = look.realizer(app, session.spoken(), Rc::clone(&sink));
+        let body = look.realizer(app, session.spoken(), sink(None));
+        let choices = Rc::new(EditorChoices::default());
         let editor = Editor {
-            realizer: RefCell::new(look.realizer(app, session.spoken(), sink)),
+            realizer: RefCell::new(look.realizer(
+                app,
+                session.spoken(),
+                sink(Some(Rc::clone(&choices))),
+            )),
+            choices,
             host: look.dialogs(),
             sheet: RefCell::new(None),
         };
