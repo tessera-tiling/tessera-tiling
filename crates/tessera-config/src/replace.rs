@@ -22,7 +22,10 @@ pub fn replace_file(temp: NamedTempFile, path: &Path) -> io::Result<()> {
 }
 
 /// [`replace_file`] that runs `check` before each try, as the file can change while it waits.
-pub(crate) fn replace_checked<E>(
+///
+/// # Errors
+/// Returns the first refusal from `check` or the final replacement error mapped by `failed`.
+pub fn replace_checked<E>(
     mut temp: NamedTempFile,
     path: &Path,
     check: &dyn Fn() -> Result<(), E>,
