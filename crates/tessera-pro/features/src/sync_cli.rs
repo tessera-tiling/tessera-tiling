@@ -211,10 +211,13 @@ impl SyncCli<'_> {
                 ("remote", self.value(&conflict["remote"])),
             ];
             writeln!(out, "{}", self.line(ids::CLI_SYNC_CONFLICT, pairs))?;
-            if let Some(key) = conflict["answer_key"].as_str() {
-                let key = quoted(&shown_name(key));
+            // Another computer chose the name: only the digest is safe to paste into every shell.
+            if let Some((digest, _)) = conflict["answer_key"]
+                .as_str()
+                .and_then(|key| key.split_once(':'))
+            {
                 for side in ["local", "remote"] {
-                    writeln!(out, "  tessera sync resolve {key} --take {side}")?;
+                    writeln!(out, "  tessera sync resolve {digest} --take {side}")?;
                 }
             }
         }
@@ -256,15 +259,6 @@ impl SyncCli<'_> {
         }
         self.localizer.text_with(id.as_str(), &args)
     }
-}
-
-/// `word` as one argument of a shell: another computer chose the name of a file.
-fn quoted(word: &str) -> String {
-    let plain = |c: char| c.is_ascii_alphanumeric() || "._-/:".contains(c);
-    if word.chars().all(plain) {
-        return word.to_owned();
-    }
-    format!("'{}'", word.replace('\'', r"'\''"))
 }
 
 fn request(action: &SyncAction) -> Request {

@@ -525,8 +525,9 @@ impl App {
     ) -> Result<(), SyncError> {
         self.store.refuse_while_broken()?;
         let link = self.sync.link.as_ref().ok_or(SyncError::Off)?;
-        let shown = report::shown_key(answer);
-        let key = shown.unwrap_or(answer);
+        let answer = self.whole_answer(answer)?;
+        let shown = report::shown_key(&answer);
+        let key = shown.unwrap_or(&answer);
         let record = link
             .conflict(key)
             .filter(|record| record.key == key && link.has_place(key));

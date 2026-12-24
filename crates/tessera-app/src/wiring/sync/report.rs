@@ -13,10 +13,14 @@ pub(super) fn answer_key(key: &str, local: Option<&Value>, remote: Option<&Value
 /// The length of the digest in an answer key: short enough to type.
 const STAMP: usize = 16;
 
+fn is_stamp(text: &str) -> bool {
+    text.len() == STAMP && text.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
 /// The key in an answer key, `None` for a plain key.
 pub(super) fn shown_key(answer: &str) -> Option<&str> {
     let (stamp, key) = answer.split_once(':')?;
-    (stamp.len() == STAMP && stamp.bytes().all(|b| b.is_ascii_hexdigit())).then_some(key)
+    is_stamp(stamp).then_some(key)
 }
 
 impl crate::SyncConflict {
@@ -28,6 +32,21 @@ impl crate::SyncConflict {
 }
 
 impl App {
+    /// The whole answer key for a digest alone, which the status prints; another answer as it is.
+    pub(super) fn whole_answer(&self, answer: &str) -> Result<String, SyncError> {
+        if !is_stamp(answer) {
+            return Ok(answer.to_owned());
+        }
+        self.sync_conflicts()
+            .iter()
+            .map(|record| answer_key(&record.key, record.local.as_ref(), record.remote.as_ref()))
+            .find(|key| key.starts_with(answer))
+            .ok_or_else(|| {
+                let path = self.store.path().to_owned();
+                ConfigError::ChangedDuringSave { path }.into()
+            })
+    }
+
     /// What sync is doing, for `ReadSync`.
     pub fn sync_report(&self) -> serde_json::Value {
         let link = self.sync.link.as_ref();
