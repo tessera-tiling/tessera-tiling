@@ -305,6 +305,12 @@ impl<'a> AccentPalette<'a> {
         })
     }
 
+    /// Solid labelled action or selection. Marks keep the unshaded focus colour.
+    #[must_use]
+    pub fn labelled(&self, scheme: ColorScheme) -> ([u8; 3], [u8; 3]) {
+        accent_fill(self.accent_for(scheme))
+    }
+
     fn accent_for(&self, scheme: ColorScheme) -> [u8; 3] {
         let mut surfaces = [Color::WindowBackground, Color::Card, Color::Field]
             .map(|role| self.surface(role, scheme))

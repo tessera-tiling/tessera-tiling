@@ -189,19 +189,12 @@ fn an_illegible_pick_moves_toward_the_text_extreme_of_the_scheme() {
     assert!(dark[0] > 0x24, "lightened on dark: {dark:?}");
 }
 
-fn labelled(palette: &AccentPalette<'_>, scheme: ColorScheme) -> ([u8; 3], [u8; 3]) {
-    (
-        rgb(palette.color(Color::Accent, scheme)),
-        rgb(palette.color(Color::OnAccent, scheme)),
-    )
-}
-
 #[test]
 fn accent_label_shades_the_button_without_shading_focus() {
     let blue = [53, 132, 228];
     let palette = AccentPalette::new(&DefaultThemePalette, blue);
     assert_eq!(
-        labelled(&palette, ColorScheme::Dark),
+        palette.labelled(ColorScheme::Dark),
         ([45, 112, 194], [250, 250, 254])
     );
     assert_eq!(rgb(palette.color(Color::Focus, ColorScheme::Dark)), blue);
@@ -242,7 +235,7 @@ fn accent_grid_and_system_colours_keep_labels_and_marks_legible() {
         let palette = AccentPalette::new(&DefaultThemePalette, pick);
         for scheme in [ColorScheme::Light, ColorScheme::Dark] {
             let mark = rgb(palette.color(Color::Focus, scheme));
-            let (fill, ink) = labelled(&palette, scheme);
+            let (fill, ink) = palette.labelled(scheme);
             assert_eq!((fill, ink), expected_pair(mark), "{pick:?} {scheme:?}");
             assert!(contrast_ratio(f(fill), f(ink)) >= 4.5);
             for ground in [Color::WindowBackground, Color::Card, Color::Field] {
