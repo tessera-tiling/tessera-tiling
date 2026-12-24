@@ -106,6 +106,12 @@ impl Panel {
         layout: &str,
         accent: [u8; 3],
     ) -> Self {
+        // A session can list workspaces without allowing moves between them.
+        let areas = if model.general.workspace_assignments_unsupported.is_some() {
+            0
+        } else {
+            areas
+        };
         let (accent, ink) = colors(accent);
         let mut panel = Self {
             held: Held::default(),

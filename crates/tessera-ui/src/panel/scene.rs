@@ -70,8 +70,15 @@ impl Contrast {
 
 /// `color` as it looks on `under`.
 fn over(color: HudColor, under: [u8; 3]) -> [u8; 3] {
-    let share = u32::from(color.alpha_percent.min(100));
-    let mut seen = [color.red, color.green, color.blue];
+    blend(
+        [color.red, color.green, color.blue],
+        color.alpha_percent.min(100),
+        under,
+    )
+}
+
+fn blend(mut seen: [u8; 3], percent: u8, under: [u8; 3]) -> [u8; 3] {
+    let share = u32::from(percent);
     for (channel, under) in seen.iter_mut().zip(under) {
         *channel =
             ((u32::from(*channel) * share + u32::from(under) * (100 - share) + 50) / 100) as u8;
@@ -98,13 +105,14 @@ struct Colors {
 impl Colors {
     fn of(panel: &Panel, contrast: Option<Contrast>) -> Self {
         let Some(asked) = contrast else {
+            let card = [49, 49, 54];
             return Self {
                 ground: GROUND,
                 text: WHITE,
                 soft: SOFT,
                 key: [66, 66, 72],
-                card: [49, 49, 54],
-                tile: [125, 125, 133],
+                card,
+                tile: blend(panel.accent, 24, card),
                 mark: panel.accent,
                 accent: panel.accent,
                 ink: panel.ink,
@@ -255,14 +263,27 @@ impl Panel {
         });
         let mut y = 62;
         let mut heads = true;
+        let selected = self.bands.iter().position(|band| {
+            if held.is_empty() {
+                self.held != super::Held::default() && self.held == band.chord
+            } else {
+                held == band.modifiers
+            }
+        });
         for (index, b) in self.bands.iter().enumerate() {
             if index != 0 {
                 let divider = s.label(HOLD.0, y - 4, s.scene.width - 2 * HOLD.0, "");
                 divider.height = 1;
                 divider.fill = Some(colors.key);
             }
-            let down = held == b.modifiers
-                || (self.held != super::Held::default() && self.held == b.chord);
+            let start = s.scene.cells.len();
+            let down = selected == Some(index);
+            // Preserve system highlight pairs. In ordinary colors invert the cap on press.
+            let (fill, ink) = match (contrast.is_some(), down) {
+                (true, false) => (colors.ground, colors.text),
+                (false, true) => (colors.ink, colors.accent),
+                _ => (colors.accent, colors.ink),
+            };
             let (left, right, step) = HOLD;
             let mut x = left;
             let mut top = y;
@@ -271,27 +292,31 @@ impl Panel {
                     x = left;
                     top += step;
                 }
-                x += s.cap(
-                    x,
-                    top,
-                    key,
-                    if down { colors.accent } else { colors.ground },
-                    if down { colors.ink } else { colors.mark },
-                );
+                x += s.cap(x, top, key, fill, ink);
             }
             let hold = s.label(left, top + step, right - left, &self.hold);
             hold.height = 36;
             let least = top + step + 36 + 8;
             hold.ink = colors.soft;
             hold.name = format!("{} {}", self.hold, b.modifiers.join(" "));
+            // Share rounding across the gaps so the last card ends at the right margin.
+            let count = b.cards.len() as i32;
+            let span = s.scene.width - 24 - 174 + 8;
+            let edge = |n: i32| 174 + n * span / count;
+            let name_height = if count > 4 { 54 } else { 36 };
+            let card_height = 60 + name_height + 18 + 10;
             for (n, card) in b.cards.iter().enumerate() {
-                let x = 174 + n as i32 * 154;
+                let x = edge(n as i32);
+                let width = edge(n as i32 + 1) - x - 8;
                 let card_index = s.scene.cells.len();
-                let bg = s.label(x, y, 146, "");
-                bg.height = 128;
+                let bg = s.label(x, y, width, "");
+                bg.height = card_height;
                 bg.radius = 12;
                 bg.fill = Some(colors.card);
                 if card.active {
+                    if contrast.is_none() {
+                        bg.fill = Some(blend(colors.accent, 10, colors.card));
+                    }
                     // The frame sits behind the card so it never shrinks its contents.
                     let mut frame = bg.clone();
                     frame.x -= 2;
@@ -307,7 +332,7 @@ impl Panel {
                     .find(|l| card.commands[0] == format!("select-{}-layout", l.key()))
                 {
                     for (r, main) in crate::preview::tiles::hud_tiles_for(layout, 4) {
-                        let sx = 134. / f64::from(PREVIEW_AREA.width());
+                        let sx = f64::from(width - 12) / f64::from(PREVIEW_AREA.width());
                         let sy = 52. / f64::from(PREVIEW_AREA.height());
                         let tile = s.label(
                             x + 6 + (r.x * sx) as i32,
@@ -320,18 +345,27 @@ impl Panel {
                         tile.fill = Some(if main { colors.accent } else { colors.tile });
                     }
                 }
-                s.cap(x + 7, y + 64, &card.keys[0], colors.key, colors.text);
-                let label = s.label(x + 42, y + 56, 101, &card.label);
+                let key = &card.keys[0];
+                s.cap(
+                    x + 7,
+                    y + 60 + (name_height - 28) / 2,
+                    key,
+                    colors.key,
+                    colors.text,
+                );
+                let offset = 7 + cap_width(key) + 7;
+                let room = (width - offset - 4).max(1);
+                let label = s.label(x + offset, y + 60, room, &card.label);
                 label.name = card.accessible.clone();
-                label.height = if card.active { 54 } else { 66 };
+                label.height = name_height;
                 if card.active {
-                    let active = s.label(x + 42, y + 110, 101, &self.active);
+                    let active = s.label(x + offset, y + 60 + name_height, room, &self.active);
                     active.ink = colors.mark;
                     active.height = 18;
                 }
             }
             if !b.cards.is_empty() {
-                y += 140;
+                y += card_height + 12;
             }
             if b.columns.iter().any(|c| !c.is_empty()) {
                 if heads {
@@ -364,11 +398,19 @@ impl Panel {
                 }
                 y = end + 16;
             }
+            if contrast.is_none() && selected.is_some() && !down {
+                let dim = |rgb| blend(rgb, 32, colors.ground);
+                for cell in &mut s.scene.cells[start..] {
+                    cell.ink = dim(cell.ink);
+                    cell.fill = cell.fill.map(dim);
+                }
+            }
             y = y.max(least);
         }
         let w = s.cap(24, y, "Esc", colors.key, colors.text);
         s.label(24 + w, y, 280, &self.close).ink = colors.soft;
-        let edit = s.label(850, y, 246, &self.change);
+        let edit = s.label(850, y - 4, 246, &self.change);
+        edit.height = 36;
         edit.ink = colors.mark;
         edit.edit = true;
         let bg = s.label(0, 0, 1120, "");
