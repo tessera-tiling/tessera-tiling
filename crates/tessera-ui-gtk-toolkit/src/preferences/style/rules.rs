@@ -385,7 +385,12 @@ pub fn xfce_rules() -> String {
     // The compact rule line shrinks the block margin of the row pad: the offset follows the
     // two margins, it is not a number of its own.
     let row_pad_shrink = format!("-{}px", XFCE_ROW_PAD_BLOCK - XFCE_COMPACT_ROW_PAD_BLOCK);
-    let chip_radius = DrawnValues::for_design(Design::Xfce).chip.radius;
+    let drawn = DrawnValues::for_design(Design::Xfce);
+    let chip_radius = drawn.chip.radius;
+    let PreviewColor(r, g, b) = drawn.sheet_backdrop;
+    let opacity = alpha_css(drawn.sheet_backdrop_percent);
+    let detail = super::palette::GtkThemePalette::native_css(drawn.dark_detail_fill)
+        .expect("Xfce detail fill has a GTK theme name");
     let btn_height = format!("{}px", table.control_size(ControlSize::Regular));
     let row_height = format!("{}px", table.metric(Measure::MinRowHeight));
     let entry_w = format!("{}px", table.metric(Measure::EntryMinWidth));
@@ -463,8 +468,8 @@ pub fn xfce_rules() -> String {
 {window} .tessera-sidebar .navigation-sidebar row {{ margin: 0 0 0 0; min-height: {nav_row_inner}; }}
 {window} .tessera-sidebar .navigation-sidebar row > box {{ margin-left: {XFCE_ROW_INSET}; margin-right: {XFCE_ROW_INSET}; }}
 {window}:not(.{SYSTEM_ACCENT_CLASS}) frame.tessera-group-frame {{ background-color: {field}; border-color: {line}; border-radius: {SQUARE_RADIUS}; }}
-{window} .tessera-owner-dialog-backdrop {{ background-color: alpha(black, 0.4); }}
-{window}.{DARK_CLASS} .tessera-drawn-card.tessera-detail {{ background-color: {field}; }}
+{window} .tessera-owner-dialog-backdrop {{ background-color: alpha(rgb({r}, {g}, {b}), {opacity}); }}
+{window}.{DARK_CLASS} .tessera-drawn-card.tessera-detail {{ background-color: {detail}; }}
 {window} {plain_card} {{ background-color: {field}; border: {hairline} solid {line}; border-radius: {SQUARE_RADIUS}; }}
 {window} frame.tessera-group-frame {plain_card} {{ background-color: transparent; border: none; }}
 {window} list.tessera-window-list {{ background-color: {field}; border: {hairline} solid {line}; border-radius: {SQUARE_RADIUS}; }}

@@ -20,6 +20,9 @@ impl DrawnValues {
             ..base.card
         };
         Self {
+            sheet_backdrop: PreviewColor(0, 0, 0),
+            sheet_backdrop_percent: 40,
+            dark_detail_fill: ColorSpec::role(Color::Field),
             card,
             notice_fill_percent: 18,
             notice_outline_percent: 0,
