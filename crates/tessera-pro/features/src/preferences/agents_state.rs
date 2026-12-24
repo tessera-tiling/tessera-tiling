@@ -475,6 +475,7 @@ impl PreferencesPage for AgentsPageState {
         self.sheet.focus.clone()
     }
     fn handle_escape(&mut self) -> Vec<PageEffect> {
+        self.sheet.focus = None;
         if self.sheet.tree.is_some() {
             return self.close_sheet();
         }

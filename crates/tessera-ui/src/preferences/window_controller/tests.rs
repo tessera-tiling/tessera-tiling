@@ -983,6 +983,38 @@ mod with_pages {
     }
 
     #[test]
+    fn escape_in_a_recording_keeps_the_focus_on_the_same_recorder() {
+        use crate::toolkit::component::NodeKind;
+        let (mut window, mut host) = opened_on(SectionId::Shortcuts);
+        let recorder = window
+            .page()
+            .expect("the page is open")
+            .tree()
+            .nodes()
+            .filter(|node| node.kind == NodeKind::ShortcutRecorder)
+            .nth(1)
+            .expect("a second command")
+            .id
+            .clone();
+        window.handle(
+            WindowInput::Edit(recorder.clone(), Edit::Toggle(true)),
+            &mut host,
+        );
+        host.clear();
+        window.handle(WindowInput::Escape, &mut host);
+        assert_eq!(
+            host,
+            vec![
+                WindowCommand::Render,
+                WindowCommand::Refresh(recorder.clone()),
+                WindowCommand::Focus(recorder.clone()),
+            ]
+        );
+        assert_eq!(window.carried().focus, Some(recorder));
+        assert!(window.is_open());
+    }
+
+    #[test]
     fn a_language_change_reopens_the_page_and_keeps_what_the_window_carries() {
         let (mut window, mut host) = opened_on(SectionId::Shortcuts);
         let focus = nav_item_id(SectionId::Shortcuts);
