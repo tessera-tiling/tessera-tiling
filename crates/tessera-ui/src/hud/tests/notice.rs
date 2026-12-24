@@ -248,10 +248,11 @@ fn a_card_shows_and_says_how_bad_its_news_is() {
         assert_eq!(sign(&good), None);
         assert_eq!(sign(&bad), Some(Level::Warning));
         assert_eq!(sign(&worse), Some(Level::Failure));
+        let plain = |text: &str| text.replace(['\u{2068}', '\u{2069}'], "");
         let lead = |notice: &HudNotice| {
-            let spoken = said(notice, &localizer);
+            let spoken = plain(&spoken_text(&Hud::tree(notice), &localizer));
             let lead = spoken
-                .strip_suffix(notice.text.as_str())
+                .strip_suffix(plain(&notice.text).as_str())
                 .unwrap_or_else(|| panic!("{locale}: {spoken}"));
             assert!(lead.starts_with("Tessera"), "{locale}: {spoken}");
             lead.to_owned()

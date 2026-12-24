@@ -491,7 +491,8 @@ fn only_the_root_announces_and_the_lines_and_the_thumbnail_do_not() {
     assert_eq!(role("hud/hud/preview:layout-grid"), Role::Image);
 }
 
-/// The root of the tree reads as the summary of the notice, plain or card. A catalog text reads
+/// The root of the tree reads as the summary of the notice, plain or card; a failure says so
+/// first. A catalog text reads
 /// in other words after a language switch, a finished string stays as it is, and neither asks
 /// for a new tree.
 #[test]
@@ -511,8 +512,11 @@ fn the_root_reads_as_the_summary_and_a_language_switch_needs_no_new_tree() {
                 .map(|(node, text)| (node.id.to_string(), text))
                 .expect("the root carries text")
         };
-        assert_eq!(root(&en), ("hud/hud".to_owned(), notice.text.clone()));
-        assert_eq!(root(&pt).1 != notice.text, translated);
+        let plain = |text: &str| text.replace(['\u{2068}', '\u{2069}'], "");
+        let (id, spoken) = root(&en);
+        assert_eq!(id, "hud/hud");
+        assert!(plain(&spoken).ends_with(&plain(&notice.text)), "{spoken}");
+        assert_eq!(root(&pt).1 != spoken, translated);
         assert_eq!(tree, before);
     }
 }

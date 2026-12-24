@@ -149,11 +149,11 @@ fn the_card_and_the_text_room_follow_the_declared_card_values() {
         Some(area(875, 815, 169, 35)),
         "{look:?}"
     );
-    // Without the thumbnail the text is the tall one: 300 + 16 wide, 40 + 10 high,
-    // (1920 - 316) / 2 = 802 across, 832 - 50 / 2 = 807 down.
+    // Without the thumbnail the text is taller than the mark: 300 + 61 wide, 40 + 10 high,
+    // (1920 - 361) / 2 = 779 across, 832 - 50 / 2 = 807 down.
     assert_eq!(
         fit_card(&look, work, false, Some((300, 40))).card,
-        Some(area(802, 807, 316, 50)),
+        Some(area(779, 807, 361, 50)),
         "{look:?}"
     );
 }
