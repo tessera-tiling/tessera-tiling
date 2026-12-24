@@ -118,8 +118,7 @@ impl Win32Translation {
     }
 
     /// The system inks of the window, `0x00BBGGRR`: primary and secondary text on light,
-    /// the dark theme's field, text, secondary text, the surface of a card on light, and the
-    /// light and dark accents.
+    /// the dark theme's field, text, secondary text, and the surface of a card on light.
     pub const INK_LIGHT: u32 = 0x0000_0000;
     pub const TEXT_LIGHT: u32 = 0x001b_1b1b;
     pub const MUTED_LIGHT: u32 = 0x005a_5a5a;
@@ -127,8 +126,6 @@ impl Win32Translation {
     pub const INK_DARK: u32 = 0x00ff_ffff;
     pub const MUTED_DARK: u32 = 0x00c8_c8c8;
     pub const CARD_LIGHT: u32 = 0x00fb_fbfb;
-    pub const ACCENT_LIGHT: u32 = 0x00b8_5f00;
-    pub const ACCENT_DARK: u32 = 0x00ff_cd60;
 
     /// Live Fluent roles in COLORREF byte order.
     #[must_use]
@@ -163,20 +160,10 @@ impl Win32Translation {
                 | Color::OnSelection,
                 _,
             ) => {
-                let fallback = if dark {
-                    Self::ACCENT_DARK
-                } else {
-                    Self::ACCENT_LIGHT
-                };
-                let [r, g, b, _] = fallback.to_le_bytes();
-                let accent = tessera_ui::accent::accent_in_force(dark).unwrap_or([r, g, b]);
-                let [r, g, b] = match role {
-                    Color::Focus => accent,
-                    Color::OnAccent | Color::OnSelection => {
-                        tessera_ui::accent::accent_fill(accent).1
-                    }
-                    _ => tessera_ui::accent::accent_fill(accent).0,
-                };
+                let accent = tessera_ui::accent::windows_accent(dark);
+                let [r, g, b, _] = Self::role(Color::Card, dark).to_le_bytes();
+                let [r, g, b] =
+                    tessera_ui::accent::AccentPaint::new(accent, dark, [r, g, b]).solid_role(role);
                 u32::from_le_bytes([r, g, b, 0])
             }
             (Color::OnDanger, false) => 0x00ff_ffff,
@@ -210,11 +197,7 @@ impl Win32Translation {
     /// the mix role by its share, then its alpha laid over `under` (GDI fills have no alpha).
     #[must_use]
     pub fn color_over(spec: ColorSpec, dark: bool, under: u32) -> u32 {
-        let mut value = if spec.role == Color::Accent && (spec.mix.is_some() || spec.alpha < 100) {
-            Self::role(Color::Focus, dark)
-        } else {
-            Self::role(spec.role, dark)
-        };
+        let mut value = Self::role(tessera_ui::accent::solid_base(spec), dark);
         if let Some(mix) = spec.mix {
             value = Self::blend(value, Self::role(mix.with, dark), mix.percent);
         }
