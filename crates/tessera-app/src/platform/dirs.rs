@@ -107,6 +107,9 @@ impl PlatformDirs {
                     legacy_config: Some(xdg_config.join(CONFIG_DIRECTORY)),
                     state: Some(folder.clone()),
                     logs: Some(native.home.join("Library/Logs").join(NATIVE_FOLDER)),
+                    // Not `TMPDIR`: a shell can change it, and macOS removes old files there. Here
+                    // the instance lock and the sockets it guards are always in one folder.
+                    runtime: Some(folder.join("Run")),
                     ..plain(folder)
                 }
             }

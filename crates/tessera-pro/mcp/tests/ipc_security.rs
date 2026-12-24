@@ -199,11 +199,15 @@ fn socket_path_joins_a_tmpdir_style_directory_with_a_trailing_slash() {
     assert_eq!(path, Path::new("/var/folders/ab/cd/T/tessera/mcp.sock"));
 }
 
-/// The per-user temp directory macOS hands out must leave the socket path
-/// within `sockaddr_un.sun_path` (104 bytes including the NUL).
-#[cfg(target_os = "macos")]
+/// The runtime folder on macOS leaves the socket path within `sockaddr_un.sun_path` (104 bytes
+/// including the NUL) for a user name of 35 bytes.
+#[cfg(unix)]
 #[test]
-fn socket_path_in_the_macos_temp_dir_fits_sun_path() {
-    let path = socket_path(Some(&std::env::temp_dir())).unwrap();
+fn socket_path_in_the_macos_runtime_folder_fits_sun_path() {
+    let run = format!(
+        "/Users/{}/Library/Application Support/Tessera/Run",
+        "u".repeat(35)
+    );
+    let path = socket_path(Some(Path::new(&run))).unwrap();
     assert!(path.as_os_str().len() < 104, "{path:?}");
 }

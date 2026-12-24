@@ -4,7 +4,7 @@
 **Generated:** 2026-12-11 · **Updated:** 2026-12-11
 
 ## Purpose
-Per-user directories of the running platform: `etcetera`'s native base strategy plus the rules it lacks (app folder, macOS configuration under Application Support, log folder, system configuration directories). The one reader of the directory environment.
+Per-user directories of the running platform: `etcetera`'s native base strategy plus the rules it lacks (app folder, macOS configuration and runtime folder under Application Support, log folder, system configuration directories). The one reader of the directory environment.
 
 ## Key Files
 | File | Description |

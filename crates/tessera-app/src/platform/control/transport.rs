@@ -86,12 +86,28 @@ fn not_reached(error: std::io::Error) -> AppError {
     }
 }
 
+/// Refuses `dir` when it is a link or the folder of another user than `owner`, who could put a
+/// socket of their own there.
+#[cfg(unix)]
+pub(super) fn folder_of(dir: &Path, owner: u32) -> std::io::Result<()> {
+    use std::os::unix::fs::MetadataExt;
+    let seen = std::fs::symlink_metadata(dir)?;
+    if seen.is_dir() && seen.uid() == owner {
+        return Ok(());
+    }
+    Err(std::io::Error::new(
+        std::io::ErrorKind::PermissionDenied,
+        "the runtime folder is not a folder of this user",
+    ))
+}
+
 /// The socket in `runtime_dir`, only when the program behind it runs as this user: a folder that
 /// other users can write to could hold a socket of theirs. It needs no secret.
 #[cfg(unix)]
 pub(super) fn connect(runtime_dir: &Path) -> Result<(ControlStream, Secrets), AppError> {
-    let stream =
-        ControlStream::connect(runtime_dir.join(CONTROL_SOCKET_NAME)).map_err(not_reached)?;
+    let stream = folder_of(runtime_dir, rustix::process::geteuid().as_raw())
+        .and_then(|()| ControlStream::connect(runtime_dir.join(CONTROL_SOCKET_NAME)))
+        .map_err(not_reached)?;
     tessera_control::peer::verify_peer(&stream).map_err(failed)?;
     Ok((stream, Secrets::default()))
 }
@@ -133,17 +149,22 @@ pub(super) fn bind_and_spawn(
     preferences: Arc<AtomicBool>,
     feed: PreferencesFeed,
 ) -> Result<Listening, std::io::Error> {
-    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
     use std::os::unix::net::{UnixListener, UnixStream};
 
-    std::fs::create_dir_all(runtime_dir)?;
-    let _ = std::fs::set_permissions(runtime_dir, std::fs::Permissions::from_mode(0o700));
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(runtime_dir)?;
+    folder_of(runtime_dir, rustix::process::geteuid().as_raw())?;
+    std::fs::set_permissions(runtime_dir, std::fs::Permissions::from_mode(0o700))?;
     let socket_path = runtime_dir.join(CONTROL_SOCKET_NAME);
-    // Bound under another name: under its own one the socket is never seen without its mode.
-    let unnamed = runtime_dir.join("tessera-new.sock");
+    // Bound under another name: under its own one the socket is never seen without its mode. Both
+    // names are equally long, so a path that is too long for a client is refused here.
+    let unnamed = runtime_dir.join("tessera-control.next");
     let _ = std::fs::remove_file(&unnamed);
     let listener = UnixListener::bind(&unnamed)?;
-    let _ = std::fs::set_permissions(&unnamed, std::fs::Permissions::from_mode(0o600));
+    std::fs::set_permissions(&unnamed, std::fs::Permissions::from_mode(0o600))?;
     std::fs::rename(&unnamed, &socket_path)?;
     let port = Port::new(
         Secrets::default(),
