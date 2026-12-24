@@ -85,7 +85,9 @@ impl BackendFactory for Factory {
         Probe::available(if self.workspaces {
             operations
         } else {
-            operations.without(BackendOperation::WorkspaceEnumerate)
+            operations
+                .without(BackendOperation::WorkspaceEnumerate)
+                .without(BackendOperation::WorkspaceObserve)
         })
     }
     fn open(&self, _probe: &Probe) -> Result<Box<dyn SessionDriver>, BackendError> {
@@ -95,13 +97,16 @@ impl BackendFactory for Factory {
             .map(|info| info.window)
             .collect::<Vec<_>>();
         let active_window = self.active_window;
-        Ok(Box::new(
-            common::StaticDriver::new(
-                move || snapshot(active_window),
-                common::OneWorkspace::new(windows, active_window.map(WindowId::new)),
-            )
-            .sticky(),
-        ))
+        let driver = common::StaticDriver::new(
+            move || snapshot(active_window),
+            common::OneWorkspace::new(windows, active_window.map(WindowId::new)),
+        )
+        .sticky();
+        Ok(Box::new(if self.workspaces {
+            driver
+        } else {
+            driver.without_workspaces()
+        }))
     }
 }
 
