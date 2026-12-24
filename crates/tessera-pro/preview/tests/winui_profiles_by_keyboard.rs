@@ -22,12 +22,15 @@ use tessera_ui::preferences::{OpenWindows, PreferencesModel};
 use tessera_ui::{ActionBus, ChangeFailure, PreferencesHost};
 use tessera_ui_windows::{Win32RuntimeAdapter, platform};
 use windows::Win32::Foundation::HWND;
-use windows::Win32::UI::Accessibility::{UIA_ButtonControlTypeId, UIA_EditControlTypeId};
+use windows::Win32::UI::Accessibility::{
+    IUIAutomationValuePattern, UIA_ButtonControlTypeId, UIA_EditControlTypeId, UIA_ValuePatternId,
+};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY, VK_RETURN,
     VK_SPACE, VK_TAB,
 };
 use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, InternalGetWindowText};
+use windows::core::Interface as _;
 
 #[path = "../../../tessera-ui-windows/tests/common/mod.rs"]
 mod common;
@@ -83,9 +86,20 @@ fn the_profiles_page_works_with_the_keyboard_only() {
 
     pump_for(Duration::from_secs(1));
     keys.tab_to(&search);
-    keys.type_text("context profiles");
+    let query = "context profiles";
+    keys.type_text(query);
+    wait_until(WAIT, || {
+        (keys.typed().as_deref() == Some(query)).then_some(())
+    })
+    .unwrap_or_else(|| panic!("typed {query:?}, the search holds {:?}", keys.typed()));
     keys.press(VK_RETURN);
-    keys.shows(&new, "Return in the search opens the page");
+    wait_until(WAIT, || has_named_element(window, &new).then_some(())).unwrap_or_else(|| {
+        panic!(
+            "Return in the search opens the page, the focus is on {:?} and holds {:?}",
+            keys.focused(),
+            keys.typed()
+        )
+    });
 
     for (profile, expected) in [("desk", vec!["desk"]), ("sofa", vec!["sofa", "desk"])] {
         keys.tab_to(&new);
@@ -229,6 +243,20 @@ impl Keys {
                     .display()
                     .to_string()
                     .replace('\r', ""))
+            }
+        })
+    }
+
+    /// The text of the field with the focus.
+    fn typed(&self) -> Option<String> {
+        with_uia(self.0, |automation, _| {
+            // SAFETY: with_uia initializes COM for this read of the focused element.
+            unsafe {
+                let field = automation
+                    .GetFocusedElement()?
+                    .GetCurrentPattern(UIA_ValuePatternId)?
+                    .cast::<IUIAutomationValuePattern>()?;
+                Ok(field.CurrentValue()?.display().to_string())
             }
         })
     }
