@@ -346,15 +346,7 @@ impl Painter<'_, '_> {
             (NodeKind::TextField, _) => Some(self.filter(node)),
             // `.area-card select { width: 100% }`: the layout pop-up of an area card stands
             // alone under the caption, its name spoken but never drawn beside it.
-            (NodeKind::Choice, _) if self.in_area_card.get() => {
-                let lead = spacing(&self.table, self.child_hint(node).lead);
-                Some(
-                    Border::new()
-                        .margin(Thickness::new(0.0, lead, 0.0, 0.0))
-                        .content(self.control(node))
-                        .into(),
-                )
-            }
+            (NodeKind::Choice, _) if self.in_area_card.get() => Some(self.control(node)),
             // The narrow section picker sits under its own caption node: no row title beside it.
             (NodeKind::Choice, _)
                 if node.id == tessera_ui::preferences::pages::nav::selector_id() =>

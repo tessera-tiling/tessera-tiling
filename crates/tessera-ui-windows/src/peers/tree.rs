@@ -481,6 +481,7 @@ impl Painter<'_, '_> {
 
     /// The children of `node`, each aligned across `axis` as the core's layout asks.
     fn aligned_children(&self, node: &TreeNode, axis: Axis, align: Align) -> Vec<KeyedView> {
+        let gap = self.gap(node);
         node.children
             .iter()
             .filter(|child| {
@@ -489,13 +490,14 @@ impl Painter<'_, '_> {
             .enumerate()
             .map(|(index, child)| {
                 let view = self.member(child, &node.children);
+                let hint = self.child_hint(child);
                 let aligned: View = match axis {
-                    Axis::Horizontal => wrapped_cell(view, align, self.child_hint(child).form_span),
+                    Axis::Horizontal => wrapped_cell(view, align, hint.form_span),
                     Axis::Vertical => vertical_cell(
-                        cross_horizontal(align, self.child_hint(child).form_span),
+                        cross_horizontal(align, hint.form_span),
                         index,
-                        self.child_hint(child).lead,
-                        self.gap(node),
+                        hint.lead,
+                        gap,
                     )
                     .content(view)
                     .into(),
@@ -543,11 +545,20 @@ fn wrapped_cell(view: View, align: Align, span: Span) -> View {
 
 fn vertical_cell(
     align: HorizontalAlignment,
-    _index: usize,
-    _lead: Option<Spacing>,
-    _gap: f64,
+    index: usize,
+    lead: Option<Spacing>,
+    gap: f64,
 ) -> Border {
-    Border::new().horizontal_alignment(align)
+    let cell = Border::new().horizontal_alignment(align);
+    if index > 0
+        && let Some(lead) = lead
+    {
+        // StackPanel already inserts its gap between visible children.
+        let top = f64::from(WinUiTranslation::default().spacing(lead)) - gap;
+        cell.margin(Thickness::new(0.0, top, 0.0, 0.0))
+    } else {
+        cell
+    }
 }
 
 fn swatch_rgb(
