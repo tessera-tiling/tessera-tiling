@@ -490,10 +490,7 @@ impl Painter<'_, '_> {
             .map(|(index, child)| {
                 let view = self.member(child, &node.children);
                 let aligned: View = match axis {
-                    Axis::Horizontal => Border::new()
-                        .vertical_alignment(cross_vertical(align, self.child_hint(child).form_span))
-                        .content(view)
-                        .into(),
+                    Axis::Horizontal => wrapped_cell(view, align, self.child_hint(child).form_span),
                     Axis::Vertical => vertical_cell(
                         cross_horizontal(align, self.child_hint(child).form_span),
                         index,
@@ -528,11 +525,20 @@ fn level_segment(text: String, checked: bool) -> Border {
 }
 
 fn verdict_frame(level: Level, dark: bool) -> Border {
-    Border::new().background(rgb(verdict_fill(level, dark)))
+    let rules = DrawnValues::for_design(Design::Windows).rules;
+    Border::new()
+        .background(rgb(verdict_fill(level, dark)))
+        .padding(Thickness::xy(
+            f64::from(rules.verdict_padding_inline),
+            f64::from(rules.verdict_padding_block),
+        ))
 }
 
-fn wrapped_cell(view: View, _align: Align, _span: Span) -> View {
-    view
+fn wrapped_cell(view: View, align: Align, span: Span) -> View {
+    Border::new()
+        .vertical_alignment(cross_vertical(align, span))
+        .content(view)
+        .into()
 }
 
 fn vertical_cell(
