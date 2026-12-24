@@ -183,6 +183,10 @@ fn the_first_control_of_a_state_is_in_its_prepared_page() {
             continue;
         };
         let Some(id) = catalog_id(text) else { continue };
+        // The window adds the foot of a page, which this tree does not have.
+        if id == "ui-restore-page" {
+            continue;
+        }
         // These pages list the windows of the host, which a state does not carry.
         if matches!(state.page, SectionId::Session | SectionId::Rules) {
             continue;
