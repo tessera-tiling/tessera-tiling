@@ -443,14 +443,24 @@ fn shortcut_line(
         (pro_ids::UI_WORKING_SET, pro_ids::UI_WORKING_SET_FOR)
     };
     let named = |key| TextRef::new(key).arg("name", TextArg::Data(name.to_owned()));
-    let mut controls = vec![
+    let recording = draft.recording.as_deref() == Some(name);
+    let mut controls = Vec::new();
+    if let Some(keys) = keys.filter(|_| !recording) {
+        let caption = TextRef::new(ids::UI_VERBATIM).arg("value", TextArg::Shortcut(keys.clone()));
+        controls.push(
+            TreeNode::new(id.child("keys"), NodeKind::Info)
+                .with_look(Look::Keycap)
+                .with_text(caption),
+        );
+    }
+    controls.push(
         TreeNode::new(key_id(page, name), NodeKind::ShortcutRecorder)
             .with_shortcut_action(TextRef::new(action))
-            .with_recording(draft.recording.as_deref() == Some(name))
+            .with_recording(recording)
             .with_subject(TextRef::verbatim(name))
             .with_accessible_name(named(spoken))
-            .with_state(NodeState::Text(keys.cloned().unwrap_or_default())),
-    ];
+            .with_state(NodeState::Text(String::new())),
+    );
     if keys.is_some() {
         controls.push(
             TreeNode::new(remove_id(page, name), NodeKind::Button)

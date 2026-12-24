@@ -108,6 +108,7 @@ pub(super) struct Recording {
     /// What the button asks for while it listens.
     prompt: RefCell<String>,
     off_text: RefCell<String>,
+    action: Cell<bool>,
     listening: Cell<Listening>,
     machine: RefCell<ShortcutCaptureMachine>,
     /// The last press or release that reached the button: the system shortcut inhibition names
@@ -140,6 +141,7 @@ impl Recording {
         }
         self.prompt
             .replace(node.shortcut_prompt.clone().unwrap_or_default());
+        self.action.set(node.shortcut_action);
         self.off_text
             .replace(node.off_text.clone().unwrap_or_default());
     }
@@ -160,7 +162,11 @@ impl Recording {
                 changed = true;
             }
         } else {
-            button.add_css_class("flat");
+            if self.action.get() {
+                button.remove_css_class("flat");
+            } else {
+                button.add_css_class("flat");
+            }
             let accelerator = self.accelerator.borrow();
             let keys = (!accelerator.is_empty())
                 .then(|| tessera_ui::combination_keys(&accelerator, &self.localizer))
@@ -327,6 +333,7 @@ impl GtkRecorder {
             accelerator: RefCell::default(),
             prompt: RefCell::default(),
             off_text: RefCell::default(),
+            action: Cell::new(false),
             listening: Cell::new(Listening::Idle),
             machine: RefCell::new(ShortcutCaptureMachine::new()),
             last_input: RefCell::default(),
