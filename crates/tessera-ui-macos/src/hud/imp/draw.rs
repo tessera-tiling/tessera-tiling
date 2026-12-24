@@ -5,7 +5,7 @@ use super::*;
 use objc2::AnyThread;
 use objc2_app_kit::{
     NSImageScaling, NSImageSymbolConfiguration, NSMutableParagraphStyle,
-    NSParagraphStyleAttributeName,
+    NSParagraphStyleAttributeName, NSUserInterfaceItemIdentification,
 };
 use objc2_foundation::NSMutableAttributedString;
 
@@ -135,6 +135,7 @@ fn show_sign(title: &NSTextField, level: Option<Level>, card: &HudCard, mtm: Mai
             })
             .as_deref(),
     );
+    sign.setIdentifier(Some(&NSString::from_str(name)));
     pin_over(&sign, title, title, (0.0, 1.0), card.sign);
 
     let shown = NSMutableAttributedString::initWithAttributedString(
