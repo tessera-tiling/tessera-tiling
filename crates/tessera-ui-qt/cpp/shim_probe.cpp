@@ -485,7 +485,8 @@ static QString icon_name(QQuickItem *item) {
     return index < 0 ? QString() : gadget->property(index).readOnGadget(icon.constData()).toString();
 }
 
-// Empty sources and URLs outside QML Image are not evidence of a loaded or failed icon.
+// Empty sources and URLs outside QML Image are not evidence of a loaded or failed icon. The icon of
+// an extension is the path of its file.
 static std::optional<bool> icon_loaded(QQuickItem *item, const QByteArray &icon) {
     if (icon.isEmpty()) {
         return std::nullopt;
@@ -505,8 +506,11 @@ static std::optional<bool> icon_loaded(QQuickItem *item, const QByteArray &icon)
         }
         return std::nullopt;
     }
+    if (icon.startsWith('/')) {
+        return !QImage(QString::fromUtf8(icon)).isNull();
+    }
     const QUrl source(QString::fromUtf8(icon));
-    if (!source.scheme().isEmpty() || icon.startsWith('/') || icon.contains('/')) {
+    if (!source.scheme().isEmpty() || icon.contains('/')) {
         return std::nullopt;
     }
     return tessera_qt_icon_resolves(icon.constData()) != 0;
