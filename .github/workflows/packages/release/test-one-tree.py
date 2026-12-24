@@ -219,6 +219,32 @@ class PackageNotices(unittest.TestCase):
         if not complete:
             self.assertIn(b"LICENSE-EXCEPTION.md", run.stderr)
 
+    def test_a_package_with_a_test_double_is_refused(self):
+        import tempfile
+        import zipfile
+
+        def checked(artifact):
+            return subprocess.run(["bash", HERE / "check-test-doubles.sh", artifact], capture_output=True, text=True)
+
+        with tempfile.TemporaryDirectory() as folder:
+            package = Path(folder) / "package"
+            program = package / "usr/lib/tessera/plugin.so"
+            program.parent.mkdir(parents=True)
+            self.assertIn("no file to check", checked(package).stderr)
+            for text in ("", "fixture.active", "TESSERA_TEST_LOSS"):
+                program.write_bytes(b"\x7fELF\0" + text.encode() + b"\0\xff" * 100000)
+                portable = Path(folder) / "tessera-1-linux-x86_64.tar.gz"
+                with tarfile.open(portable, "w:gz") as output:
+                    output.add(package, portable.name.removesuffix(".tar.gz"))
+                archive = Path(folder) / "tessera-1-windows-x86_64.zip"
+                with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as output:
+                    output.write(program, "tessera-1/tessera.exe")
+                for artifact in (package, portable, archive):
+                    with self.subTest(text=text, artifact=artifact.name):
+                        run = checked(artifact)
+                        self.assertEqual(run.returncode == 0, not text, run.stderr)
+                        self.assertIn(text, run.stderr)
+
     def test_windows_archive_check(self):
         import tempfile
 

@@ -19,6 +19,7 @@ for package in "${packages[@]}"; do
     *.deb) dpkg-deb -x "${package}" "${root}" ;;
     *.rpm) (cd "${root}" && rpm2cpio "${GITHUB_WORKSPACE}/${package}" | cpio -idm --quiet) ;;
   esac
+  bash "$here/check-test-doubles.sh" "$root"
   # Only the package that ships /usr/bin/tessera is run.
   [ -f "${root}/usr/bin/tessera" ] || continue
   bash "$here/check-notices.sh" "$root/usr/share/licenses/tessera"
@@ -44,18 +45,21 @@ for artifact in artifacts/**/*-windows-"$RPM_ARCH".msi; do
   program=$(find "$work" -name tessera.exe -print -quit)
   test -n "$program"
   bash "$here/check-notices.sh" "${program%/*}"
+  bash "$here/check-test-doubles.sh" "${program%/*}"
 done
 for artifact in artifacts/**/*-linux-"$RPM_ARCH".AppImage; do
   image=$PWD/$artifact
   chmod +x "$image"
   (cd "$work" && "$image" --appimage-extract >/dev/null)
   bash "$here/check-notices.sh" "$work/squashfs-root/usr/share/licenses/tessera"
+  bash "$here/check-test-doubles.sh" "$work/squashfs-root"
 done
 for artifact in artifacts/**/*-linux-"$RPM_ARCH".flatpak; do
   repo=$work/repo
   ostree init --repo="$repo" --mode=archive-z2
   flatpak build-import-bundle "$repo" "$artifact"
-  ostree checkout --user-mode --repo="$repo" --subpath=/files/share/licenses/tessera \
-    "$(ostree refs --repo="$repo" | grep '^app/')" "$work/notices"
-  bash "$here/check-notices.sh" "$work/notices"
+  ostree checkout --user-mode --repo="$repo" --subpath=/files \
+    "$(ostree refs --repo="$repo" | grep '^app/')" "$work/flatpak"
+  bash "$here/check-notices.sh" "$work/flatpak/share/licenses/tessera"
+  bash "$here/check-test-doubles.sh" "$work/flatpak"
 done
