@@ -524,7 +524,7 @@ fn build(
     );
     super::integration::feedback_band(&mut page, model, change);
     let id = page.id.clone();
-    let tree = Tree::new(page).expect("the nodes of the page are unique and nested under it");
+    let tree = Tree::of(page);
     let close = super::integration::group_id(&id).child("close");
     if tree.get(&close).is_some() {
         bindings.0.insert(close, Message::CloseIntegration);

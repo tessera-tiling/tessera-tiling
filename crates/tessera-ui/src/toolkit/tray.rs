@@ -337,7 +337,7 @@ pub fn tray_menu(model: &TrayMenuModel) -> Tree {
             );
         }
     }
-    Tree::new(menu).expect("the tray menu ids are unique and nested")
+    Tree::of(menu)
 }
 
 /// The entries of the tray menu `tree` declares, worded by `localizer`, for a host that draws a

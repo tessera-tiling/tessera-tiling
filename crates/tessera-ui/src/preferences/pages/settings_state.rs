@@ -109,7 +109,7 @@ impl<P: Profile> SettingsState<P> {
         let draft = snapshot();
         let sides = edit::sides_start_on(&draft.model.preferences);
         let state = Self {
-            tree: Tree::new(empty_page(&parent, section)).expect("one node is a tree"),
+            tree: Tree::of(empty_page(&parent, section)),
             parent,
             section,
             localizer,
@@ -277,7 +277,7 @@ impl<P: Profile> SettingsState<P> {
         let mut node = super::shell::headed(node, self.section, &shown.model.preferences, None);
         self.unsaved.place(&mut node);
         super::state::place_refusals(&mut node, &self.refusals, &|reason| reason.clone());
-        self.tree = Tree::new(node).expect("the nodes of the page are unique and nested under it");
+        self.tree = Tree::of(node);
         Ok(())
     }
 

@@ -249,7 +249,7 @@ pub fn with_band(page: &Tree, notices: &NoticesState) -> Tree {
     }
     let mut root = page.root().clone();
     place(&mut root, notices);
-    Tree::new(root).expect("each band is one node under the page head")
+    Tree::of(root)
 }
 
 #[test]

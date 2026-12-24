@@ -230,15 +230,16 @@ impl Sheet {
             TreeNode::new(root.child("done"), NodeKind::Button)
                 .with_text(TextRef::new(ids::UI_BUTTON_CLOSE)),
         );
-        self.tree = Some(
-            Tree::new(dialogs::sheet(
-                &window_id(),
-                "connect-agent",
-                TextRef::new(pro_ids::UI_MCP_CONNECT_TITLE),
-                children,
-            ))
-            .expect("unique connection steps"),
-        );
+        self.tree = Tree::whole(dialogs::sheet(
+            &window_id(),
+            "connect-agent",
+            TextRef::new(pro_ids::UI_MCP_CONNECT_TITLE),
+            children,
+        ));
+        if self.tree.is_none() {
+            self.focus = None;
+            self.text.clear();
+        }
     }
 }
 

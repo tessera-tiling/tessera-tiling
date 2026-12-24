@@ -565,7 +565,7 @@ pub fn shell_with(
         separator_node,
         content_node,
     ]);
-    Tree::new(root).expect("the shell ids are unique and nested")
+    Tree::of(root)
 }
 
 /// The caption of a sidebar group: it names the rows that follow it.

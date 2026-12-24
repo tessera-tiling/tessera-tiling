@@ -1805,6 +1805,86 @@ mod with_pages {
         );
     }
 
+    #[test]
+    fn a_refused_question_releases_the_queue() {
+        use crate::{IntegrationAction, IntegrationKind, IntegrationState, IntegrationStatus};
+        use tessera_i18n::ids::*;
+        let (mut window, mut host, _) = spied();
+        host.clear();
+        let refused = DialogRequest::Consent {
+            action: IntegrationAction::Remove,
+            status: IntegrationStatus {
+                kind: IntegrationKind::new(
+                    UI_INTEGRATION_GNOME_TITLE,
+                    UI_INTEGRATION_GNOME_DESCRIPTION,
+                    UI_SECTION_INTEGRATION,
+                ),
+                state: IntegrationState::Absent,
+                location: String::new(),
+            },
+        };
+        let duplicate_cards = DialogRequest::AddToCycle {
+            custom: false,
+            outside: vec![tessera_core::layout::LayoutId::Grid; 2],
+            drawn: Box::new(crate::toolkit::drawn::DrawnValues::DEFAULT),
+        };
+        for request in [refused, duplicate_cards] {
+            window.handle(
+                WindowInput::Ask {
+                    request,
+                    focus_return: None,
+                },
+                &mut host,
+            );
+            assert!(window.question().is_none());
+            assert!(window.questions.is_empty());
+            assert!(!host.iter().any(|c| matches!(
+                c,
+                WindowCommand::OpenQuestion(_) | WindowCommand::RunIntegration(_)
+            )));
+        }
+        window.handle(
+            WindowInput::Ask {
+                request: DialogRequest::ResetLayouts,
+                focus_return: None,
+            },
+            &mut host,
+        );
+        assert!(window.question().is_some());
+        assert!(host.contains(&WindowCommand::OpenQuestion(DialogRequest::ResetLayouts)));
+    }
+
+    #[test]
+    fn a_refused_page_node_does_not_prevent_the_next_page_opening() {
+        use crate::toolkit::component::{NodeKind, Tree, TreeNode};
+        struct Pages;
+        impl PageOpener for Pages {
+            fn open(&self, section: SectionId) -> Result<Box<dyn PreferencesPage>, RowsError> {
+                let mut page = TreeNode::new(content().child("page"), NodeKind::Page);
+                if section == OPENING_PAGE {
+                    page.children
+                        .push(TreeNode::new(content().child("stray"), NodeKind::Note));
+                }
+                let tree = Tree::of(page);
+                assert!(tree.root().children.is_empty());
+                Ok(Box::new(Spy(Default::default(), tree)))
+            }
+            fn set_localizer(&self, _: Rc<Localizer>) {}
+        }
+        let mut window = super::controller().with_pages(Box::new(Pages));
+        let mut host = Vec::new();
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            window.handle(WindowInput::Open { page: None }, &mut host);
+        }));
+        assert_eq!(result.is_err(), cfg!(debug_assertions));
+        if !cfg!(debug_assertions) {
+            assert!(window.page().is_some());
+        }
+        window.handle(WindowInput::SectionPicked(other_section()), &mut host);
+        assert!(host.contains(&WindowCommand::Show(other_section())));
+        assert!(window.page().is_some());
+    }
+
     /// A page that counts how often the controller tells it to leave.
     struct Spy(Rc<std::cell::Cell<u32>>, crate::toolkit::component::Tree);
 

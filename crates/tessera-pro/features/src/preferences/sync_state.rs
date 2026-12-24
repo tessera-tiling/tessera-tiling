@@ -51,7 +51,7 @@ impl SyncPageState {
     }
 
     fn build(parent: &NodeId, model: &PreferencesModel) -> Tree {
-        Tree::new(sync::page(parent, model)).expect("the sync page ids are unique")
+        Tree::of(sync::page(parent, model))
     }
 
     /// The id of the page node.

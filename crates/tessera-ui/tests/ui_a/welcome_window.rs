@@ -150,6 +150,7 @@ fn welcome_window_consent_cancel_retry_and_next_login() {
     let prompt = install.ask(&model).unwrap();
     assert!(
         prompt
+            .root()
             .id
             .to_string()
             .starts_with(&welcome::id().to_string())

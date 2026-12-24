@@ -440,7 +440,7 @@ impl WindowController {
         // change waits to be saved.
         let mut root = tree.root().clone();
         restore::foot(&mut root, page.section(), &session);
-        Some(Tree::new(root).expect("the restore stands once under the page"))
+        Some(Tree::of(root))
     }
 
     /// How to change the order of the area rules, as words and key caps; empty when the page

@@ -36,7 +36,7 @@ impl PrefsController {
         let Some(mtm) = MainThreadMarker::new() else {
             return false;
         };
-        let tree = Tree::new(root).expect("welcome tree");
+        let tree = Tree::of(root);
         let mut slot = self.welcome.borrow_mut();
         if slot.is_none() && !open {
             return false;
@@ -113,7 +113,9 @@ impl PrefsController {
             );
         }
         if let Some(shown) = slot.as_ref() {
-            let footer = tree.root().children.last().expect("welcome footer");
+            let Some(footer) = tree.get(&welcome::id().child("footer")) else {
+                return false;
+            };
             assign_return(footer, |id, key| {
                 if let Some(view) = shown.body.factory().view_of(id)
                     && let Some(button) = view.downcast_ref::<NSButton>()
