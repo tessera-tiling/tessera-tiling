@@ -30,26 +30,23 @@ impl App {
         let keys = self.translator.output_keys();
         let choices = &mut self.monitors.profile_choices;
         choices.retain(|(key, _)| !keys.values().any(|current| current.key == *key));
-        for slot in self.state.chosen_over_profile() {
-            if let Some(key) = slot.output.and_then(|output| keys.get(&output)) {
-                choices.push((key.key.clone(), slot));
+        let chosen = self.state.chosen_over_profile();
+        for (output, key) in keys {
+            if let Some(chosen) = chosen.on_output(*output) {
+                choices.push((key.key.clone(), chosen));
             }
         }
     }
 
     /// Bind each choice to the new slot only after the saved user entries are in place.
     pub(super) fn restore_monitor_choices(&mut self, late: &BTreeSet<OutputId>) {
-        let mut chosen = Vec::new();
-        for (key, slot) in &self.monitors.profile_choices {
+        for (key, chosen) in &self.monitors.profile_choices {
             if let Some(output) = self.output_of_key(key)
                 && late.contains(&output)
             {
-                let mut restored = *slot;
-                restored.output = Some(output);
-                chosen.push(restored);
+                self.state.keep_over_profile(&chosen.moved_to(output));
             }
         }
-        self.state.keep_over_profile(&chosen);
     }
 
     /// Gives the names of the connected monitors to everything that stores something under them.
