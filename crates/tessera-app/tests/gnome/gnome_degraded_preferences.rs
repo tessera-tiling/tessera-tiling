@@ -310,6 +310,12 @@ fn a_refused_selection_is_asked_once_not_on_every_tick() {
 
 #[test]
 fn integration_provider_follows_wayland_desktop() {
+    use tessera_app_test_support::test_env::{is_rerun, rerun_with_env};
+    if !is_rerun() {
+        let test = "gnome_degraded_preferences::integration_provider_follows_wayland_desktop";
+        assert!(rerun_with_env(&["--exact", test], &[], &[]).success());
+        return;
+    }
     for (desktop, protocol, offered) in [
         ("GNOME", "wayland", true),
         ("KDE", "wayland", true),

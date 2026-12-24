@@ -12,6 +12,7 @@ use crate::{AppError, CliMode, Extensions, ProcessLanguage, message_ids};
 
 /// Runs the `tessera` executable with the features `extensions` add to the core.
 pub fn run(extensions: Extensions) -> ExitCode {
+    crate::platform::use_session_folders();
     let language = ProcessLanguage::default();
     match execute(&language, extensions) {
         Ok(()) => ExitCode::SUCCESS,
@@ -25,6 +26,7 @@ pub fn run(extensions: Extensions) -> ExitCode {
 /// Runs the `tessera-gui` executable with the features `extensions` add to the core: the GUI
 /// start of `tessera`, which refuses console commands and shows a failure as a dialog.
 pub fn run_gui_exe(extensions: Extensions) -> ExitCode {
+    crate::platform::use_session_folders();
     let language = ProcessLanguage::default();
     match execute_gui(&language, extensions) {
         Ok(()) => ExitCode::SUCCESS,

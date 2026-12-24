@@ -52,6 +52,7 @@ fn wait_for_session(_app: &App, wait: Duration) {
 fn a_window_in_system_full_screen_is_listed_full_screen_live() {
     #[cfg(target_os = "linux")]
     admit_live_peer();
+    tessera_app::platform::use_session_folders();
     tessera_app::platform::serve_integrations(&tessera_app::ProcessLanguage::default())
         .expect("the session integrations");
     tessera_app::platform::wait_for_integrations();
