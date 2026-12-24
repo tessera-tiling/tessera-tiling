@@ -89,3 +89,27 @@ fn the_platform_gives_fresh_random_bits() {
     let hex: String = first.iter().map(|byte| format!("{byte:02x}")).collect();
     assert!(is_machine_id(&hex));
 }
+
+#[cfg(unix)]
+#[test]
+fn a_denied_read_preserves_the_machine_id() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let sync = SyncState::open(dir.path()).unwrap();
+    let path = dir.path().join("machine-id");
+    let original = sync.machine_id(|| Ok([1; 16])).unwrap();
+    let file = std::fs::File::open(&path).unwrap();
+    let permissions = file.metadata().unwrap().permissions();
+    file.set_permissions(std::fs::Permissions::from_mode(0))
+        .unwrap();
+    let result = sync.machine_id(|| Ok([2; 16]));
+    file.set_permissions(permissions).unwrap();
+    assert_eq!(
+        result,
+        Err(SyncStateError::Io {
+            path: path.clone(),
+            kind: std::io::ErrorKind::PermissionDenied
+        })
+    );
+    assert_eq!(std::fs::read_to_string(path).unwrap(), original);
+}
