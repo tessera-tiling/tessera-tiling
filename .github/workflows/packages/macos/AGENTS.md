@@ -24,6 +24,7 @@ macOS packaging: assembles and signs `Tessera.app`, writes the release `.zip` an
 | `import-certificate.sh` | Imports the Developer ID certificate into a temporary keychain |
 | `notarize-app.sh` | Notarizes and staples `Tessera.app` |
 | `notarize-dmg.sh` | Notarizes and staples the `.dmg` |
+| `notarize.sh` | Shared by the two: sends a file once, asks Apple until the result is final, prints Apple's log when it refuses, staples the ticket |
 | `reconcile-probe.sh` | Runs the live reconcile latency probe once; without `--agreed` it only says what a run does |
 | `smoke-test-runner.sh` | Cargo target runner that runs a test binary as the signed `app.tesseratiling.Smoke` bundle |
 | `write-build-record.sh` | Writes the macOS build record with the signing and notarization state |

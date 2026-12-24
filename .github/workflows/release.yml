@@ -282,7 +282,8 @@ jobs:
     needs: version
     if: needs.version.outputs.published == 'true'
     runs-on: xcode-27
-    timeout-minutes: 60
+    # Two waits for Apple of at most 120 minutes each (macos/notarize.sh), and the build.
+    timeout-minutes: 300
     environment: release
     env:
       RELEASE_VERSION: ${{ needs.version.outputs.version }}
