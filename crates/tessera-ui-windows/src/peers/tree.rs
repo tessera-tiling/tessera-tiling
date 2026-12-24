@@ -563,12 +563,16 @@ fn vertical_cell(
 
 fn swatch_rgb(
     state: &NodeState,
-    _fallback: impl FnOnce() -> tessera_ui::preview::PreviewColor,
+    fallback: impl FnOnce() -> tessera_ui::preview::PreviewColor,
 ) -> [u8; 3] {
-    match state {
-        NodeState::Text(text) => tessera_ui::accent::parse_hex_rgb(text).unwrap_or_default(),
-        _ => [0; 3],
+    if let NodeState::Text(text) = state
+        && let Some(rgb) = tessera_ui::accent::parse_hex_rgb(text)
+    {
+        return rgb;
     }
+    // The core leaves the swatch empty until the system accent is reported.
+    let tessera_ui::preview::PreviewColor(red, green, blue) = fallback();
+    [red, green, blue]
 }
 
 #[cfg(test)]
