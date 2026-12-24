@@ -410,4 +410,23 @@ mod tests {
         recovery.flush(&Session::default(), now + Duration::from_secs(86400), false);
         assert!(!path.exists());
     }
+
+    #[test]
+    fn a_read_failure_preserves_first_frames_on_forced_flush() {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("first-frames.json");
+        let saved = home.path().join("saved");
+        first_frames::save(&saved, &[entry()]).unwrap();
+        let original = std::fs::read(&saved).unwrap();
+        // A directory makes the initial read fail even with elevated permissions.
+        std::fs::create_dir(&path).unwrap();
+        let mut recovery = Recovery::load(Some(path.clone()));
+        std::fs::remove_dir(&path).unwrap();
+        std::fs::rename(saved, &path).unwrap();
+        for rows in [vec![], vec![entry(), entry()]] {
+            recovery.waiting = rows;
+            recovery.flush(&Session::default(), Instant::now(), true);
+            assert_eq!(std::fs::read(&path).unwrap(), original);
+        }
+    }
 }
