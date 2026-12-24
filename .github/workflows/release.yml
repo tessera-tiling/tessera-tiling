@@ -16,9 +16,10 @@ name: Checks and release
 # beta -> rc -> main. A pull request from one of them shows the checks of the push of its commit, so
 # only pull requests to `beta` start a run of their own. They end before `publish`.
 #
-# `[skip ci]` keeps the release commit from starting another run. A manual run with `dry_run` builds,
-# signs and checks every asset and publishes nothing: no CHANGELOG.md commit, no tag, no release, no
-# dispatch.
+# `[skip ci]` keeps the release commit from starting another run. A manual run has `dry_run` on by
+# default: it builds, signs and checks every asset and publishes nothing: no CHANGELOG.md commit, no
+# tag, no release, no dispatch. With `dry_run` off on a release branch it publishes after all green
+# stages, for a publication that failed halfway. Only the owner starts that.
 #
 # The secrets belong to the organization, so the `release` environment hides none of them. Outside
 # `publish`, a step that names one needs `if: github.event_name != 'pull_request'`.
@@ -35,7 +36,7 @@ on:
       dry_run:
         description: Build, sign and check every asset, publish nothing
         type: boolean
-        default: false
+        default: true
 
 permissions:
   contents: read
