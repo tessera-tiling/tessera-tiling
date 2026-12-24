@@ -469,7 +469,7 @@ impl crate::preferences::WinUiThemePalette {
     #[doc(hidden)]
     pub fn level_label(text: String, checked: bool) -> Border {
         let (fill, ink) = if checked {
-            primary_colours()
+            primary_pair(true)
         } else {
             let (track, _, _) = DrawnValues::for_design(Design::Windows).levels();
             (Self::brush(track), Self::brush(Role::Text))

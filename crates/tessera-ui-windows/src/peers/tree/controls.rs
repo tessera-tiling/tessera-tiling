@@ -292,7 +292,7 @@ impl Painter<'_, '_> {
             .automation_name(self.spoken(node))
             .automation_help_text(self.help(node));
         // The ink below is chosen against the accent in force, so the fill paints that accent.
-        let primary = (node.prominent && icon.is_none()).then(primary_colours);
+        let primary = (node.prominent && icon.is_none()).then(|| primary_pair(node.enabled));
         let drawn = DrawnValues::for_design(Design::Windows);
         let radius = paint::chip_radius(
             node,
@@ -304,7 +304,7 @@ impl Painter<'_, '_> {
             node.look == Look::Borderless && container_hints(node, self.compact, &drawn).flush;
         let button = if primary.is_some() || radius.is_some() || flush {
             let (button, resources) = if let Some((fill, _)) = primary {
-                (button.background(fill), accent_fill(fill))
+                (button.background(fill), primary_resources())
             } else {
                 (button, ResourceOverrides::new())
             };

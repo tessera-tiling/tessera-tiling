@@ -104,11 +104,12 @@ pub(super) fn focus_underline() -> ResourceOverrides {
 }
 
 /// Opaque state brushes keep the label readable over either card.
-pub(super) fn accent_fill(fill: Color) -> ResourceOverrides {
+pub(super) fn primary_resources() -> ResourceOverrides {
+    let fill = primary_pair(true).0;
     ResourceOverrides::new()
         .set("AccentButtonBackgroundPointerOver", fill)
         .set("AccentButtonBackgroundPressed", fill)
-        .set("AccentButtonBackgroundDisabled", fill)
+        .set("AccentButtonBackgroundDisabled", primary_pair(false).0)
 }
 
 pub(super) fn rgb(bgr: u32) -> Color {
@@ -153,34 +154,26 @@ pub(crate) fn accent() -> tessera_ui::preview::PreviewColor {
 /// the ink is that of the window.
 pub(super) fn accent_ink() -> Color {
     theme::contrast().map_or_else(
-        || label_ink(is_dark(), Role::WindowBackground),
+        || native_color(accent_paint(is_dark(), Role::WindowBackground).text()),
         |contrast| rgb(contrast.window_text),
     )
 }
 
-fn label_ink(dark: bool, role: Role) -> Color {
-    let ground = rgb(Win32Translation::role(role, dark));
-    readable(accent_bytes(dark), ground, dark)
-}
-
-fn readable(ink: [u8; 3], ground: Color, dark: bool) -> Color {
-    let scheme = if dark {
-        ColorScheme::Dark
-    } else {
-        ColorScheme::Light
-    };
-    let [r, g, b] =
-        tessera_ui::accent::legible_text(ink, &[[ground.r, ground.g, ground.b]], scheme);
+fn native_color([r, g, b]: [u8; 3]) -> Color {
     Color::rgb(r, g, b)
 }
 
-pub(super) fn primary_colours() -> (Color, Color) {
+fn accent_paint(dark: bool, role: Role) -> tessera_ui::accent::AccentPaint {
+    let [r, g, b, _] = Win32Translation::role(role, dark).to_le_bytes();
+    tessera_ui::accent::AccentPaint::new(accent_bytes(dark), dark, [r, g, b])
+}
+
+pub(super) fn primary_pair(enabled: bool) -> (Color, Color) {
     if let Some(contrast) = theme::contrast() {
         return (rgb(contrast.highlight), rgb(contrast.highlight_text));
     }
-    let (fill, ink) = tessera_ui::accent::accent_fill(accent_bytes(is_dark()));
-    let [fill, ink] = [fill, ink].map(|[r, g, b]| Color::rgb(r, g, b));
-    (fill, ink)
+    let (fill, ink) = accent_paint(is_dark(), Role::Card).action(enabled);
+    (native_color(fill), native_color(ink))
 }
 
 fn accent_bytes(dark: bool) -> [u8; 3] {
@@ -274,7 +267,7 @@ pub(super) fn notice_fill(level_ink: Color, dark: bool) -> Color {
 /// border; the outlined pills (`.tag`, `.here`) take a border and no fill.
 pub(super) fn tag_paint(look: Look, dark: bool) -> TagPaint {
     let drawn = DrawnValues::for_design(Design::Windows);
-    let brand = label_ink(dark, Role::Card);
+    let brand = native_color(accent_paint(dark, Role::Card).text());
     let (values, outline, ink, fill) = match look {
         Look::Tag(TagTone::Muted) => (
             drawn.areas.tag,
@@ -297,11 +290,15 @@ pub(super) fn tag_paint(look: Look, dark: bool) -> TagPaint {
         Look::Effect => {
             let scheme = if dark { drawn.dark } else { drawn.light };
             let ground = rgb(Win32Translation::color(scheme.accent_soft, dark));
-            let ink = rgb(Win32Translation::color(scheme.accent_soft_ink, dark));
+            let paint = tessera_ui::accent::AccentPaint::new(
+                accent_bytes(dark),
+                dark,
+                [ground.r, ground.g, ground.b],
+            );
             (
                 drawn.areas.tag,
                 brand,
-                readable([ink.r, ink.g, ink.b], ground, dark),
+                native_color(paint.text()),
                 Some(ground),
             )
         }
