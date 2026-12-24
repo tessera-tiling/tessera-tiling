@@ -449,6 +449,7 @@ pub fn xfce_rules() -> String {
 {window} .tessera-search-bar entry {{ min-height: {XFCE_SEARCH_ENTRY_HEIGHT}; margin: {NO_MARGIN}; padding: {XFCE_FIELD_PADDING}; \
  border: {hairline} solid {line}; border-radius: {XFCE_RADIUS}; background-color: {field}; box-shadow: none; }}
 {window} .tessera-search-bar entry > text {{ margin: {NO_MARGIN}; padding: {XFCE_FIELD_PADDING}; }}
+{window} .tessera-search-bar entry > text:focus-visible {{ outline: none; }}
 {window} .tessera-kbd {{ border: {hairline} solid {line}; border-radius: {XFCE_RADIUS}; padding: {XFCE_FIELD_PADDING}; \
  background-image: {button}; color: {SMALL_MUTED_LIGHT}; font-family: inherit; }}
 {window}.{DARK_CLASS} .tessera-kbd {{ color: {dim}; }}
