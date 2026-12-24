@@ -171,7 +171,7 @@ impl Painter<'_, '_> {
                         // A field that fills or spans the compact wrapping line asks for the whole line.
                         SizeRule::Fill => room,
                         _ if compact_wrap && self.child_hint(child).own_line => room,
-                        _ => asked_width(child, &self.text(child), &self.table),
+                        _ => self.part_width(child),
                     })
                     .collect();
                 let lines = flow_lines(
@@ -184,7 +184,13 @@ impl Painter<'_, '_> {
                     // A text alone on its line wraps in it; a stack would let it run past the end.
                     if let [only] = &kids[run.clone()]
                         && (matches!(self.child_hint(only).size, SizeRule::Fill)
-                            || matches!(only.kind, NodeKind::Info | NodeKind::Note))
+                            || matches!(
+                                only.kind,
+                                NodeKind::Info
+                                    | NodeKind::Note
+                                    | NodeKind::Button
+                                    | NodeKind::Group
+                            ))
                     {
                         views.push(KeyedView::new(
                             format!("line-{line}"),
@@ -229,7 +235,14 @@ impl Painter<'_, '_> {
                     let cells: Vec<KeyedView> = run
                         .iter()
                         .map(|child| {
-                            KeyedView::new(child.id.to_string(), self.member(child, &node.children))
+                            KeyedView::new(
+                                child.id.to_string(),
+                                wrapped_cell(
+                                    self.member(child, &node.children),
+                                    hints.align,
+                                    self.child_hint(child).form_span,
+                                ),
+                            )
                         })
                         .collect();
                     views.push(KeyedView::new(
@@ -270,10 +283,7 @@ impl Painter<'_, '_> {
                 });
                 let asked: Vec<Option<u32>> = kids
                     .iter()
-                    .map(|child| {
-                        (!takes_the_room(child))
-                            .then(|| asked_width(child, &self.text(child), &self.table))
-                    })
+                    .map(|child| (!takes_the_room(child)).then(|| self.part_width(child)))
                     .collect();
                 let row = self.room.get();
                 let star = paint::star_room(row, self.gap(node) as u32, &asked);
@@ -386,7 +396,9 @@ impl Painter<'_, '_> {
         let hints = container_hints(node, self.compact, &drawn);
         let row = StackPanel::new()
             .orientation(Orientation::Horizontal)
-            .spacing(self.gap(node))
+            .spacing(f64::from(
+                self.table.spacing(hints.gap.unwrap_or(Spacing::Related)),
+            ))
             .keyed_children(node.children.iter().map(|child| {
                 KeyedView::new(
                     child.id.to_string(),
@@ -491,7 +503,6 @@ impl Painter<'_, '_> {
         let sender = self.context.sender();
         let list = ListView::new()
             .automation_name(self.spoken(node))
-            .selection_mode(ListViewSelectionMode::None)
             .can_drag_items(true)
             .can_reorder_items(true)
             .allow_drop(true)
@@ -504,6 +515,24 @@ impl Painter<'_, '_> {
                     let _ = sender.send(Message::Reorder(ids[from].clone(), ids[to].clone()));
                 }
             });
+        // Native selection covers keyboard and pointer input. Only cycle rows
+        // have a detail view. Other draggable lists keep their own controls.
+        let list = if rows.first().is_some_and(|row| row.look == Look::CycleRow) {
+            let selected = rows
+                .iter()
+                .position(|row| row.state == NodeState::Checked(true));
+            let targets: Vec<_> = rows.iter().map(|row| row.id.clone()).collect();
+            let sender = self.context.sender();
+            list.selection_mode(ListViewSelectionMode::Single)
+                .selected_index(selected)
+                .on_selection_changed(move |index: Option<usize>| {
+                    if let Some(id) = index.and_then(|i| targets.get(i)) {
+                        let _ = sender.send(Message::Control(id.clone(), Edit::Press));
+                    }
+                })
+        } else {
+            list.selection_mode(ListViewSelectionMode::None)
+        };
         let mut views = vec![KeyedView::new("rows", list)];
         views.extend(
             rest.into_iter().map(|child| {

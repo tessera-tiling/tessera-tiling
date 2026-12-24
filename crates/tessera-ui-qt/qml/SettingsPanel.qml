@@ -132,12 +132,12 @@ QQC2.ScrollView {
             if (node.kind === "Button")
                 return [];
             // A name with only notes and buttons under it is one row: the name, the notes under
-            // it and the buttons beside it.
+            // it and the buttons beside it. A row of a list is one without buttons too.
             const below = n => n.children.reduce((all, child) => all.concat([child], below(child)), []);
             const parts = below(node);
             const texts = parts.filter(part => part.kind === "Info" || part.kind === "Note");
             const title = Ui.text(node) !== "" ? node : (node.children.find(part => part.kind === "Info") ?? null);
-            if (title && parts.some(part => part.kind === "Button") && !texts.some(part => part.headingLevel)
+            if (title && (node.kind === "ListRow" || parts.some(part => part.kind === "Button")) && !texts.some(part => part.headingLevel)
                 && parts.every(part => ["Info", "Note", "Button", "Group"].includes(part.kind)))
                 return [{ type: "line", node: node, group: group, title: title,
                           notes: texts.filter(part => part !== title), buttons: parts.filter(part => part.kind === "Button") }];

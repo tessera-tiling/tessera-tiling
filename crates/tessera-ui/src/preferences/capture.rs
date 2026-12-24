@@ -552,13 +552,35 @@ fn broken_configuration(model: &mut PreferencesModel) {
 
 /// Reference session without an answering integration. Its provider can never write files.
 pub fn missing_integration(model: &mut PreferencesModel) {
+    missing(
+        model,
+        crate::IntegrationKind::script(),
+        "~/.local/share/kwin/scripts/tessera-kwin-wayland",
+    );
+}
+
+/// The same session on GNOME, whose integration has its own words.
+pub fn missing_gnome_integration(model: &mut PreferencesModel) {
+    use tessera_i18n::ids;
+    missing(
+        model,
+        crate::IntegrationKind::new(
+            ids::UI_INTEGRATION_GNOME_TITLE,
+            ids::UI_INTEGRATION_GNOME_DESCRIPTION,
+            ids::UI_SECTION_INTEGRATION,
+        ),
+        "~/.local/share/gnome-shell/extensions/tessera-integration@tesseratiling.app",
+    );
+}
+
+fn missing(model: &mut PreferencesModel, kind: crate::IntegrationKind, location: &str) {
     model.debug.backend = Some(crate::preferences::BackendFacts::default());
     model.debug.integration = Some(crate::IntegrationHandle::new(std::sync::Arc::new(
         crate::integration::wire::Detached {
             status: crate::IntegrationStatus {
-                kind: crate::IntegrationKind::script(),
+                kind,
                 state: crate::IntegrationState::Absent,
-                location: "~/.local/share/kwin/scripts/tessera-kwin-wayland".into(),
+                location: location.into(),
             },
         },
     )));

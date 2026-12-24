@@ -99,8 +99,7 @@ impl ChromeParts {
                     ..ShellOptions::default()
                 },
             );
-            Tree::new(child(tree.root(), NodeKind::Header).clone())
-                .expect("the header of the shell is a tree of its own")
+            Tree::of(child(tree.root(), NodeKind::Header).clone())
         };
         let tree = header_of(tiling.enabled, tiling.pause_reason);
         let (switch, state) = tiling_nodes(tree.root());

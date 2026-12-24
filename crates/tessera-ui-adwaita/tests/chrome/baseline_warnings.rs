@@ -153,7 +153,7 @@ fn welcome_refresh_releases_the_default_without_criticals() {
         let window = app.windows().pop().expect("Welcome opened");
         assert_eq!(
             window.title().as_deref(),
-            Some(support::en(tessera_i18n::ids::UI_WELCOME_TITLE).as_str())
+            Some(support::en("ui-welcome-title").as_str())
         );
         // Let the first footer die normally before GTK gets its first after-paint.
         app.activate_action(tessera_ui::SESSION_CHANGED_ACTION, None);

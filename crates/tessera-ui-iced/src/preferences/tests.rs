@@ -788,12 +788,16 @@ impl FailureBand {
     const CHANGE: PreferencesChange = PreferencesChange::SetTilingEnabled(false);
 
     fn after(failure: tessera_ui::ChangeFailure) -> Self {
+        Self::with_answers(vec![failure])
+    }
+
+    fn with_answers(failures: Vec<tessera_ui::ChangeFailure>) -> Self {
         let sink = Rc::new(RefCell::new(Vec::new()));
         let sent = Rc::new(RefCell::new(Vec::new()));
         let timers = Rc::new(RefCell::new(Vec::new()));
         let localizer = Localizer::with_locale("en");
         let model = PreferencesModel::new(&localizer);
-        let answers = RefCell::new(vec![failure]);
+        let answers = RefCell::new(failures);
         let session = WindowSession::new(
             Rc::new(localizer),
             {
@@ -856,6 +860,31 @@ impl FailureBand {
             node,
             input: Edit::Press,
         });
+    }
+}
+
+/// Feed the accessibility adapter the items of the real preferences host.
+#[cfg(target_os = "linux")]
+pub(crate) fn failure_updates(mut check: impl FnMut(&[Item], Option<&str>)) {
+    let reasons = ["Disk full", "Disk full", "Volume read only"];
+    let answers = reasons
+        .iter()
+        .rev()
+        .map(|reason| tessera_ui::ChangeFailure::NotSaved {
+            message: (*reason).into(),
+            detail: String::new(),
+        })
+        .collect();
+    let mut band = FailureBand::with_answers(answers);
+    for (index, reason) in reasons.into_iter().enumerate() {
+        if index != 0 {
+            band.host
+                .handle_input(WindowInput::Submit(FailureBand::CHANGE));
+        }
+        check(&band.sink.borrow(), Some(reason));
+        band.host.session_changed();
+        band.host.redraw();
+        check(&band.sink.borrow(), None);
     }
 }
 

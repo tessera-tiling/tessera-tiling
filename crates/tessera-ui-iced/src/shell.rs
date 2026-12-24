@@ -110,7 +110,7 @@ enum Message {
     GuideKey(guide::GuideKey),
     PaneKey(window::Id, iced::keyboard::key::Named, bool),
     Focused(window::Id),
-    CheckEntry(window::Id),
+    CheckEntry(window::Id, bool),
     EntryFocus(window::Id, Option<NodeId>),
     Held(iced::keyboard::Modifiers),
     ChangeKeys,
@@ -138,6 +138,7 @@ mod card_window;
 mod drag;
 mod events;
 mod focus;
+mod menu;
 #[cfg(test)]
 pub(crate) use focus::next_focus;
 pub(crate) mod guide;
@@ -177,6 +178,7 @@ struct Panes {
 }
 
 struct Scene {
+    menu: Option<usize>,
     focus: Option<NodeId>,
     dark: bool,
     items: Vec<Item>,
@@ -209,6 +211,7 @@ impl Panes {
         self.scenes.insert(
             key,
             Scene {
+                menu: None,
                 focus: focus::initial(&items, open.and_then(|scene| scene.focus.as_ref())),
                 dark,
                 items,
@@ -363,7 +366,8 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
     if let Message::Blur(window) = message {
         a11y::adapter::window_focus(window, false);
     }
-    if let Message::CheckEntry(window) | Message::EntryFocus(window, _) = &message {
+    if let Message::CheckEntry(window, _) | Message::EntryFocus(window, _) = &message {
+        state.panes.dismiss_menu(&message);
         if state.guide.is_none()
             && state.panes.modal_over(*window).is_none()
             && let Some(scene) = state.panes.scene_of(*window)
@@ -443,7 +447,7 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
         // The window under an open dialog takes no input: the dialog comes forward instead.
         return window::gain_focus(dialog);
     }
-    if drag::route(state, &message, shared) {
+    if state.panes.dismiss_menu(&message) || drag::route(state, &message, shared) {
         return Task::none();
     }
     let reported = match &message {
@@ -465,7 +469,7 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
             .and_then(|id| state.slots.get(id))
         {
             state.dressed = platform::dress_hud_window(slot.view.press.enabled());
-            a11y::adapter::expect(window, slot.view.accessibility());
+            a11y::adapter::expect(window, slot.view.accessibility(card_window::own_rect(slot)));
             let shared = Arc::clone(shared);
             return window::run(window, move |handle| {
                 a11y::adapter::attach(handle, window, shared)
@@ -568,13 +572,7 @@ fn view(state: &State, window: window::Id) -> Element<'_, Message> {
     {
         return iced::widget::themer(
             Some(surface_draw::theme(scene.dark)),
-            surface_draw::element(
-                &scene.items,
-                scene.dark,
-                scene.drag.as_ref(),
-                scene.focus.as_ref(),
-            )
-            .map(move |report| match report {
+            scene.content().map(move |report| match report {
                 Report::Hover(node, held) => Message::Hover(node, held),
                 Report::Control(msg) => Message::Control(window, msg),
                 Report::Drag(step) => Message::Drag(window, step),

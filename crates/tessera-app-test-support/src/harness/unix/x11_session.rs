@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! A window manager and a titled client on one X display, for live tests.
 //!
-//! Linux only. `map_titled_window` maps a window with a chosen
+//! Linux only. `map_titled_window` maps a window of the test with a chosen
 //! `_NET_WM_NAME`; the returned guard keeps its connection, and so the window,
 //! alive until dropped.
 
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -211,6 +211,65 @@ fn map_window(
     conn.flush().ok()?;
     let guard = TitledWindow { conn, window };
     wait_managed(&guard.conn, root, window, WM_DEADLINE).then_some(guard)
+}
+
+/// A window of another program: an xterm titled `title`, closed when this is dropped. A session in
+/// the process of the test never tiles the windows of that process, so it needs this one.
+pub struct ProgramWindow {
+    program: Child,
+    window: u32,
+}
+
+impl Drop for ProgramWindow {
+    fn drop(&mut self) {
+        let _ = self.program.kill();
+        let _ = self.program.wait();
+    }
+}
+
+impl ProgramWindow {
+    /// Starts the program and returns once the window manager lists its window. `None` when the
+    /// program does not start or its window is not managed in time.
+    pub fn open(display: &str, title: &str) -> Option<Self> {
+        let program = Command::new("xterm")
+            .env("DISPLAY", display)
+            .args(["-T", title, "-e", "sleep", "900"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .ok()?;
+        let mut opened = Self { program, window: 0 };
+        let (conn, screen) = connect(display)?;
+        let root = conn.setup().roots[screen].root;
+        let deadline = Instant::now() + WM_DEADLINE;
+        while Instant::now() < deadline {
+            if let Some(window) = managed_window_titled(&conn, root, title) {
+                opened.window = window;
+                return Some(opened);
+            }
+            std::thread::sleep(SETTLE_POLL);
+        }
+        None
+    }
+
+    /// The X window id, which is the id the backend reports for the window.
+    pub fn id(&self) -> u32 {
+        self.window
+    }
+}
+
+/// The window with the `WM_NAME` `title` in the list of the window manager.
+fn managed_window_titled(conn: &RustConnection, root: u32, title: &str) -> Option<u32> {
+    let list = intern(conn, b"_NET_CLIENT_LIST")?;
+    let read = |window: u32, property: u32| {
+        conn.get_property(false, window, property, AtomEnum::ANY, 0, 4096)
+            .ok()?
+            .reply()
+            .ok()
+    };
+    read(root, list)?.value32()?.find(|&window| {
+        read(window, AtomEnum::WM_NAME.into()).is_some_and(|name| name.value == title.as_bytes())
+    })
 }
 
 /// Waits until the window manager lists `window` in `_NET_CLIENT_LIST`; `false` when it does not

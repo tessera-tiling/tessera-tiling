@@ -339,6 +339,8 @@ fn a_permission_whose_save_failed_only_takes_rights_away() {
 fn the_notice_of_a_rule_whose_save_failed_does_not_say_that_it_applies() {
     for change in list_edits(&fixture(CONFIG)) {
         let mut fx = fixture(CONFIG);
+        // The time stands still: on a slow computer the save of the main pane came due first.
+        fx.manual_clock();
         apply_change(&mut fx.session, C::SetMainPaneCount(2)).unwrap();
         block_saves(&fx.config);
         let told = Rc::new(Recorder::default());

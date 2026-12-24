@@ -22,6 +22,7 @@ use crate::toolkit::names::{Spacing, Text};
 use state::NoticesState;
 
 pub mod state;
+mod voice;
 
 pub use crate::preferences::model::{TOAST_ACTION_LIFETIME, TOAST_LIFETIME};
 
@@ -248,7 +249,7 @@ pub fn with_band(page: &Tree, notices: &NoticesState) -> Tree {
     }
     let mut root = page.root().clone();
     place(&mut root, notices);
-    Tree::new(root).expect("each band is one node under the page head")
+    Tree::of(root)
 }
 
 #[test]

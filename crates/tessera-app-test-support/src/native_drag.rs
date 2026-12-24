@@ -3,8 +3,8 @@
 //!
 //! [`Rig`] is the isolated fake plus the drag-tiling setting, the windows the backend holds,
 //! how often the inventory was read (and whether the read fails) and the windows geometry
-//! was requested for. Its ticks carry no inventory (a heartbeat not due) unless a test asks
-//! for it, so only a read the session asks for itself is counted. [`native_drag_rig!`] gives one test a backend of its
+//! was requested for. Its ticks carry no inventory (a heartbeat not due), so only a read the
+//! session asks for itself is counted. [`native_drag_rig!`] gives one test a backend of its
 //! own: the statics belong to that test.
 
 use std::collections::HashSet;
@@ -32,8 +32,6 @@ pub struct Rig {
     pub snapshots: AtomicUsize,
     /// Makes the next inventory reads fail.
     pub fail_snapshot: AtomicBool,
-    /// Makes each tick carry the inventory.
-    pub inventory_in_ticks: AtomicBool,
     /// The windows geometry was requested for, in order.
     pub requests: Mutex<Vec<WindowId>>,
 }
@@ -47,7 +45,6 @@ impl Rig {
             held: Mutex::new(Vec::new()),
             snapshots: AtomicUsize::new(0),
             fail_snapshot: AtomicBool::new(false),
-            inventory_in_ticks: AtomicBool::new(false),
             requests: Mutex::new(Vec::new()),
         }
     }
@@ -110,12 +107,7 @@ impl SessionDriver for RigDriver {
     fn tick(&self) -> Result<BackendTick, BackendError> {
         Ok(BackendTick {
             events: self.inner.events()?,
-            snapshot: self
-                .rig
-                .inventory_in_ticks
-                .load(Ordering::SeqCst)
-                .then(|| self.inner.snapshot())
-                .transpose()?,
+            snapshot: None,
             no_inventory: false,
             failures: Vec::new(),
         })

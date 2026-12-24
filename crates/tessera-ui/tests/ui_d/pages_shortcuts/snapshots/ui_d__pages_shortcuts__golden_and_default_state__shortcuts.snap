@@ -89,4 +89,4 @@ preferences/window/content/page:shortcuts Group Info enabled=true None
         preferences/window/content/page:shortcuts/bases/group:4/keys/key:option Switch Info enabled=true Checked(false) ui-key-alt named=ui-shortcuts-base-key-for base=[ui-shortcuts-base number=4] key=[ui-key-alt]
         preferences/window/content/page:shortcuts/bases/group:4/keys/key:shift Switch Info enabled=true Checked(false) ui-key-shift named=ui-shortcuts-base-key-for base=[ui-shortcuts-base number=4] key=[ui-key-shift]
         preferences/window/content/page:shortcuts/bases/group:4/keys/key:command Switch Info enabled=true Checked(false) ui-key-super named=ui-shortcuts-base-key-for base=[ui-shortcuts-base number=4] key=[ui-key-super]
-  preferences/window/content/page:shortcuts/count Note Info enabled=true None  named=ui-shortcuts-count count=6
+  preferences/window/content/page:shortcuts/count Note Info enabled=true None  named=ui-shortcuts-count count=7

@@ -31,8 +31,8 @@ pub(super) fn align(existing: &str, held: &Entries, wanted: &Entries) -> (String
     (text, held)
 }
 
-/// `text` with the lines of the list `key` as `source` has them.
-pub(super) fn with_list_of(text: &str, source: &str, key: &str) -> Option<String> {
+/// Restore the original list lines only where the removal left them unchanged.
+pub(super) fn with_list_of(text: &str, source: &str, expected: &str, key: &str) -> Option<String> {
     let lines = |text: &str| {
         let root = YamlFile::from_str(text).ok()?.document()?.as_mapping()?;
         let list = root
@@ -46,9 +46,18 @@ pub(super) fn with_list_of(text: &str, source: &str, key: &str) -> Option<String
         ))
     };
     let ((old, _), (new, last)) = (lines(text)?, lines(source)?);
+    let (after, _) = lines(expected)?;
+    if text[old.clone()] != expected[after.clone()] {
+        return None;
+    }
     // The comments of a last rule that was removed stand below the list: they come back with it.
+    let comments = &source[last];
     let below = &text[old.end..];
-    let below = below.strip_prefix(&source[last]).unwrap_or(below);
+    let below = if expected[after.end..].starts_with(comments) {
+        below.strip_prefix(comments)?
+    } else {
+        below
+    };
     Some([&text[..old.start], &source[new], below].concat())
 }
 

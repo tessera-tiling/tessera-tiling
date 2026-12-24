@@ -19,9 +19,8 @@ use crate::preferences::window_controller::values::{
 use crate::preferences::{
     ChangeFailure, PreferencesChange, PreferencesModel, SessionTerms, preference_control_id,
 };
-use crate::toolkit::component::{Level, Live, NodeKind, TextArg, TextRef, TreeNode};
+use crate::toolkit::component::{Level, Live, TextArg, TextRef, TreeNode};
 use crate::toolkit::id::NodeId;
-use crate::toolkit::layout::LayoutSpec;
 
 /// What the notices ask the window for, beyond showing themselves.
 #[derive(Clone, Debug, PartialEq)]
@@ -44,7 +43,7 @@ struct Kept {
 pub struct NoticesState {
     pub(super) fault: Option<crate::preferences::ConfigurationFault>,
     pub(super) stopped: bool,
-    window: NodeId,
+    pub(super) window: NodeId,
     content: NodeId,
     saved_toast: bool,
     permissions_page: bool,
@@ -64,9 +63,9 @@ pub struct NoticesState {
     waits_on_permission: bool,
     /// The changes the band's button asked to send again, until their results are recorded.
     resending: Vec<PreferencesChange>,
-    announcement: Option<TextRef>,
+    pub(super) announcement: Option<(TextRef, Live)>,
     /// The number that keys the voice: each thing said is a new node, so a repeat is told.
-    said: u64,
+    pub(super) said: u64,
     /// Whether a look was saved, so the window says it applies from the next start.
     restart_pending: bool,
     /// A retry can clear the band before the model confirms which look reached the file.
@@ -200,14 +199,14 @@ impl NoticesState {
         let resending = self.resending.len();
         self.resending.retain(|sent| sent != change);
         let resent = self.resending.len() < resending;
-        self.announcement = resent.then(|| {
-            TextRef::new(if saved {
+        self.announcement = None;
+        if resent {
+            self.announce(TextRef::new(if saved {
                 tessera_i18n::ids::UI_FEEDBACK_RETRY_SAVED
             } else {
                 tessera_i18n::ids::UI_FEEDBACK_RETRY_FAILED
-            })
-        });
-        self.said += u64::from(self.announcement.is_some());
+            }));
+        }
     }
 
     /// Clears what the saved change's control had pending, and floats the notice when the
@@ -241,8 +240,13 @@ impl NoticesState {
             self.float(Level::Failure, toast_id);
             // A band that keeps its words is not told again, so the toast speaks for it.
             self.silent_toast = band_is_new.then_some(self.toasts);
-        } else if self.announcement.is_none() {
-            self.announce(TextRef::new(toast_id));
+        } else if self.announcement.is_none()
+            && let Some(band) = self.refused_band(&self.content)
+            && let Some(words) = band.accessible_name
+        {
+            // A new refusal with unchanged lines has no live-region diff or new toast.
+            self.announcement = Some((words, Live::Assertive));
+            self.said += 1;
         }
         let padding = self
             .write_failures
@@ -547,43 +551,10 @@ impl NoticesState {
         Some(NoticesRequest::Resend(again))
     }
 
-    /// A page tells the reader `text` without drawing it: what an input of the page came to
-    /// (a layout that moved, a rule that was removed). It stands as the [`voice`](Self::voice)
-    /// until the next answer of the session or the next thing said.
-    pub fn announce(&mut self, text: TextRef) {
-        self.announcement = Some(text);
-        self.said += 1;
-    }
-
-    /// The node that tells the reader what was last [announced](Self::announce) or what a
-    /// retry answered: a status that draws nothing, a child of `window` keyed by how many
-    /// things were said, so each one is told once, a repeat of the same words included.
-    pub fn voice(&self) -> Option<TreeNode> {
-        let text = self.announcement.clone()?;
-        Some(
-            TreeNode::new(
-                self.window.keyed("voice", self.said.to_string()),
-                NodeKind::Note,
-            )
-            .with_accessible_name(text)
-            .with_layout(LayoutSpec {
-                text: None,
-                ..LayoutSpec::of(NodeKind::Note)
-            })
-            .with_live(Live::Polite),
-        )
-    }
-
-    /// What the reader hears after a retry: the library speaks it through the platform's
-    /// announce, it is not a toast.
     /// Whether a look was saved under this window, so it applies from the next start.
     #[must_use]
     pub const fn restart_pending(&self) -> bool {
         self.restart_pending
-    }
-
-    pub const fn announcement(&self) -> Option<&TextRef> {
-        self.announcement.as_ref()
     }
 
     /// Whether the band's button opens the permissions page: the refused change waits on a

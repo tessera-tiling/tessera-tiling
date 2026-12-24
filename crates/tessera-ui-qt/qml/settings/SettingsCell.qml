@@ -35,8 +35,12 @@ Item {
     readonly property string kind: spec.type
     readonly property string anchor: node ? (node.key ?? "") : ""
     readonly property string owner: spec.owner ?? ""
-    readonly property string nodeId: kind === "row" && node ? node.id : ""
-    readonly property bool placesItself: slotLoader.item?.flow === false
+    // An item that draws its node with everything in it. The core takes its height, so what follows stands below it.
+    readonly property bool whole: ["note", "status", "line", "box", "integration"].includes(kind) || (node?.kind === "Info" && (kind === "text" || kind === "heading"))
+    readonly property string nodeId: (kind === "row" || whole) && node ? node.id : ""
+    // The title of a group whose other parts are items of their own.
+    readonly property string titleOf: kind === "text" && !whole && node ? node.id : ""
+    readonly property bool placesItself: whole || slotLoader.item?.flow === false
     readonly property string descriptionProbeId: kind === "row" && description !== null ? description.id : ""
     readonly property bool described: kind === "row" && description !== null
     // The undo row declares its title and count in a `copy` group, and the button beside them.
@@ -82,6 +86,7 @@ Item {
     Component {
         id: levelsPart
         ColumnLayout {
+            readonly property bool flow: false
             QQC2.Button {
                 flat: true
                 text: Ui.text(cell.heading)
@@ -172,7 +177,7 @@ Item {
 
     objectName: kind === "row" || kind === "status" ? "settings-item-" + anchor : (kind === "spacing" ? "settings-item-spacing" : "")
     Layout.fillWidth: true
-    implicitHeight: kind === "heading" ? (chosen ? Math.ceil(Ui.groupTitleLine + Translation.spacingTitleBelow) : 0) : (slotLoader.item ? slotLoader.item.implicitHeight : 0)
+    implicitHeight: kind === "heading" ? (chosen ? Math.ceil(Ui.groupTitleLine + (whole ? 0 : Translation.spacingTitleBelow)) : 0) : (slotLoader.item ? slotLoader.item.implicitHeight : 0)
     visible: chosen !== null
 
     // Escape on a control: sent to the page with no node. The page drops its latest draft; an
@@ -326,6 +331,8 @@ Item {
             id: lineRow
             objectName: "settings-line-" + cell.anchor
             width: cell.width
+            // The card is as high as the room of the row.
+            height: Math.max(implicitHeight, cell.height)
             label: Ui.text(cell.spec.title)
             description: (cell.spec.notes ?? []).map(note => Ui.text(note)).join("\n")
             card: cell.cards
@@ -352,7 +359,7 @@ Item {
                     QQC2.Button {
                         required property var modelData
                         readonly property string nodeId: modelData.id
-                        objectName: "settings-action-" + (modelData.key ?? "")
+                        objectName: "settings-action-" + (modelData.key ?? cell.anchor + "-" + modelData.name)
                         enabled: modelData.enabled
                         text: Ui.text(modelData)
                         Accessible.name: text
@@ -452,6 +459,7 @@ Item {
                 FormCard.FormButtonDelegate {
                     required property int index
                     readonly property var actionNode: cell.node.children.filter(child => child.kind === "Button")[index] ?? null
+                    readonly property string nodeId: actionNode?.id ?? ""
                     // A search answer and the return of the focus from a sheet find the button by these.
                     objectName: actionNode ? actionNode.id : ""
                     readonly property string searchAnchor: actionNode?.searchAnchor ?? ""
@@ -473,6 +481,7 @@ Item {
             id: row
             objectName: "settings-row-" + cell.anchor
             implicitHeight: line.implicitHeight + 2 * padBlock
+            height: Math.max(implicitHeight, cell.height)
             readonly property real padInline: cell.drawn && cell.drawn.card ? cell.drawn.card.paddingInline : 0
             readonly property real padBlock: cell.drawn && cell.drawn.card ? cell.drawn.card.paddingBlock : 0
 
@@ -579,6 +588,8 @@ Item {
             id: row
             objectName: "settings-row-" + cell.anchor
             implicitHeight: line.implicitHeight + 2 * padBlock
+            // The core gives a short row more than its lines take: the card is as high as the row.
+            height: Math.max(implicitHeight, cell.height)
             readonly property real padInline: cell.drawn && cell.drawn.card ? cell.drawn.card.paddingInline : 0
             readonly property real padBlock: cell.drawn && cell.drawn.card ? cell.drawn.card.paddingBlock : 0
 
@@ -591,7 +602,7 @@ Item {
 
             GridLayout {
                 id: line
-                readonly property bool across: cell.node.axis === "horizontal"
+                readonly property bool across: cell.node.axis === "horizontal" && !(Ui.compact && cell.node.stack)
                 columns: across ? cell.formLead.length + 1 + cell.formControls.length : 1
                 x: row.padInline
                 y: row.padBlock
@@ -618,18 +629,13 @@ Item {
                     Repeater {
                         model: cell.formLines.length
 
-                        QQC2.Label {
-                            textFormat: Text.PlainText
+                        Loader {
                             required property int index
                             readonly property var entry: cell.formLines[index] ?? null
-                            readonly property bool help: entry !== null && entry.kind === "Note"
-                            objectName: row.objectName + "-" + (entry ? entry.name : "")
-                            Layout.fillWidth: true
-                            text: Ui.text(entry)
-                            wrapMode: Text.Wrap
-                            font: help ? Kirigami.Theme.smallFont : Kirigami.Theme.defaultFont
-                            color: entry && entry.level === "failure" ? Kirigami.Theme.negativeTextColor : (help ? Ui.mutedText : Ui.textColor)
-                            Accessible.name: text
+                            // A group (the shortcut of a session) keeps its own width; a text wraps.
+                            readonly property bool grouped: entry?.kind === "Group"
+                            Layout.fillWidth: !grouped
+                            sourceComponent: grouped ? formGroup : formText
                         }
                     }
                 }
@@ -656,7 +662,7 @@ Item {
             case "Button": return formButton;
             case "Group": return formGroup;
             case "ShortcutRecorder": return formRecorder;
-            case "Note": return formNote;
+            case "Note": return formText;
             default: return null;
             }
         }
@@ -681,7 +687,8 @@ Item {
                 FormControl {
                     required property int index
                     entry: group.children[index] ?? null
-                    // A note takes a line of its own and never widens the controls.
+                    // Until PanelLayout places the parts as the core's flow says, a note has a line of its own
+                    // and never widens the controls.
                     readonly property bool note: entry?.kind === "Note"
                     Layout.columnSpan: note ? columns : 1
                     Layout.fillWidth: note
@@ -703,18 +710,21 @@ Item {
         }
     }
 
+    // A line of text of a form row: its name, a help line or a refusal.
     Component {
-        id: formNote
+        id: formText
 
         QQC2.Label {
             readonly property var entry: parent ? parent.entry : null
+            // PanelLayout measures the text and places it by this.
             readonly property string nodeId: entry?.id ?? ""
+            readonly property bool help: entry?.kind === "Note"
             textFormat: Text.PlainText
             objectName: "settings-row-" + cell.anchor + "-" + (entry ? entry.name : "")
             text: Ui.text(entry)
             wrapMode: Text.Wrap
-            font: Kirigami.Theme.smallFont
-            color: entry && entry.level === "failure" ? Kirigami.Theme.negativeTextColor : Ui.mutedText
+            font: help ? Kirigami.Theme.smallFont : Kirigami.Theme.defaultFont
+            color: entry && entry.level === "failure" ? Kirigami.Theme.negativeTextColor : (help ? Ui.mutedText : Ui.textColor)
             Accessible.name: text
         }
     }
@@ -738,6 +748,7 @@ Item {
 
             QQC2.Button {
                 id: plain
+                readonly property string nodeId: cell.node?.id ?? ""
                 objectName: "settings-button-" + cell.anchor
                 text: Ui.text(cell.node)
                 enabled: cell.node ? cell.node.enabled : false
@@ -758,7 +769,7 @@ Item {
             enabled: entry ? entry.enabled : false
             highlighted: entry ? entry.prominent === true : false
             icon.name: entry && entry.link ? "go-next" : ""
-            Accessible.name: text
+            Accessible.name: entry?.accessibleName || text
             onClicked: cell.controller.press(entry.id)
         }
     }

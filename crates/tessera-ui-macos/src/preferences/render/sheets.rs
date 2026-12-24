@@ -183,7 +183,10 @@ impl PageView {
             );
         let mut window = TreeNode::new(dialogs::window_id(), NodeKind::Group);
         window.children.push(root.clone());
-        let tree = Tree::new(window).expect("the sheet is nested under the window");
+        let Some(tree) = Tree::whole(window) else {
+            (self.post)(cancel_recording(&target));
+            return;
+        };
         *self.recording.borrow_mut() = Some(target.clone());
         let factory = AppKitFactory::new(
             self.mtm,

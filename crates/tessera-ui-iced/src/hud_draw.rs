@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use iced::mouse;
 use iced::widget::canvas::{self, Frame, LineDash, Stroke};
-use iced::widget::{container, row, text};
+use iced::widget::{container, row};
 use iced::{Color, Element, Length, Point, Size, alignment};
 
 use tessera_core::geometry::Rect;
@@ -16,6 +16,7 @@ use tessera_ui::toolkit::layout::Weight;
 use tessera_ui::toolkit::names::ColorSpec;
 
 use crate::shell::HudView;
+use crate::surface_draw::words;
 
 /// The measured text block: the widest wrapped line and the stacked height.
 #[derive(Clone, Copy)]
@@ -69,8 +70,13 @@ pub(crate) fn card_geometry(view: &HudView, work: Rect) -> Option<Rect> {
                 + 32,
         )
     });
-    let height = height + view.labels.len() as u32 * (card.spacing + card.title_font_size * 2 + 12);
+    let height = height + view.labels.len() as u32 * (card.spacing + button_height(card));
     fit_card(card, work, thumbnail, Some((width, height))).card
+}
+
+/// How tall each button of the card is.
+fn button_height(card: &HudCard) -> u32 {
+    card.title_font_size * 2 + 12
 }
 
 /// The card's opacity `age` after it was shown: the core timeline's, held until the shell's
@@ -96,7 +102,7 @@ pub(crate) fn card_element<M: Clone + 'static>(
     let mut lines = iced::widget::Column::new().spacing(card.spacing as f32);
     if !view.title.is_empty() {
         lines = lines.push(
-            text(view.title.clone())
+            words(view.title.clone())
                 .size(card.title_font_size)
                 .color(color(card.text, alpha))
                 .font(font(card.title_font_weight)),
@@ -104,7 +110,7 @@ pub(crate) fn card_element<M: Clone + 'static>(
     }
     if let Some(detail) = &view.detail {
         lines = lines.push(
-            text(detail.clone())
+            words(detail.clone())
                 .size(card.detail_font_size)
                 .color(color(card.detail, alpha))
                 .font(font(card.detail_font_weight)),
@@ -118,9 +124,9 @@ pub(crate) fn card_element<M: Clone + 'static>(
     }
     for (index, label) in view.labels.iter().enumerate() {
         lines = lines.push(
-            iced::widget::button(text(label.clone()).size(card.title_font_size))
+            iced::widget::button(words(label.clone()).size(card.title_font_size))
                 .width(Length::Fill)
-                .height((card.title_font_size * 2 + 12) as f32)
+                .height(button_height(&card) as f32)
                 .style(iced::widget::button::secondary)
                 .on_press(press(index)),
         );

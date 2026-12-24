@@ -1262,13 +1262,40 @@ fn pro_pages_follow_without_moving_the_open_page() {
 
 #[test]
 #[ignore = "live session: requires a display"]
-fn question_speaks_after_presentation_mount_and_cancel_focus() {
+fn a_question_whose_button_maps_late_reaches_a_screen_reader() {
+    gtk4::test_synced(|| {
+        let window = gtk4::Window::new();
+        let host = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+        window.set_child(Some(&host));
+        window.present();
+        crate::preferences::pump_until("the window to be active", || window.is_active());
+        let cancel = gtk4::Button::with_label("Cancel");
+        let content = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+        content.append(&cancel);
+        content.set_child_visible(false);
+        super::question::present_dialog(|| host.append(&content), || {}, Some(cancel.upcast_ref()));
+        assert!(!cancel.is_mapped(), "the button waits for the animation");
+        content.set_child_visible(true);
+        crate::preferences::pump_until("the button to be mapped", || cancel.is_mapped());
+        assert!(cancel.has_focus());
+        assert!(
+            cancel.at_context().property::<bool>("realized"),
+            "GTK dropped the focus event of the button"
+        );
+        window.destroy();
+    });
+}
+
+#[test]
+#[ignore = "live session: requires a display"]
+fn question_gives_cancel_the_focus_after_presentation_and_mount() {
     gtk4::test_synced(|| {
         let window = gtk4::Window::new();
         let cancel = gtk4::Button::with_label("Cancel");
         window.set_child(Some(&cancel));
         let events = Rc::new(RefCell::new(Vec::new()));
         let heard = Rc::clone(&events);
+        cancel.connect_has_focus_notify(move |_| heard.borrow_mut().push("focus"));
         super::question::present_dialog(
             || {
                 window.present();
@@ -1276,14 +1303,9 @@ fn question_speaks_after_presentation_mount_and_cancel_focus() {
             },
             || events.borrow_mut().push("mounted"),
             Some(cancel.upcast_ref()),
-            Some(move |target: &gtk4::Widget| {
-                assert!(target.is_mapped());
-                assert!(target.is_focus());
-                heard.borrow_mut().push("speak");
-            }),
         );
-        crate::preferences::pump_until("the question to speak", || events.borrow().len() == 3);
-        assert_eq!(*events.borrow(), ["present", "mounted", "speak"]);
+        crate::preferences::pump_until("the focus on Cancel", || cancel.has_focus());
+        assert_eq!(*events.borrow(), ["present", "mounted", "focus"]);
         window.destroy();
     });
 }

@@ -140,8 +140,8 @@ impl Welcome {
             "main" => {
                 if let Some(tree) = self.install.borrow_mut().ask(&model) {
                     let l = model.localizer();
-                    let words: Vec<_> = std::iter::once(&tree)
-                        .chain(&tree.children)
+                    let words: Vec<_> = std::iter::once(tree.root())
+                        .chain(&tree.root().children)
                         .map(|n| n.text.as_ref().map(|t| t.resolve(&l)).unwrap_or_default())
                         .collect();
                     root.set_text("welcome", "prompt", &json!(words).to_string());

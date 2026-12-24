@@ -25,12 +25,21 @@ pub(super) fn subscription(state: &State) -> Subscription<Message> {
                 event,
                 iced::Event::Mouse(iced::mouse::Event::ButtonPressed(iced::mouse::Button::Left))
                     | iced::Event::Touch(iced::touch::Event::FingerPressed { .. })
-                    | iced::Event::Keyboard(Event::KeyPressed {
-                        key: Key::Named(Named::Escape),
-                        ..
-                    })
             ) {
-                return Some(Message::CheckEntry(window));
+                // A menu button captures the press and confirms on release.
+                return Some(Message::CheckEntry(
+                    window,
+                    status == iced::event::Status::Ignored,
+                ));
+            }
+            if matches!(
+                event,
+                iced::Event::Keyboard(Event::KeyPressed {
+                    key: Key::Named(Named::Escape),
+                    ..
+                })
+            ) {
+                return Some(Message::CheckEntry(window, false));
             }
             if let iced::Event::Keyboard(Event::KeyPressed {
                 key:

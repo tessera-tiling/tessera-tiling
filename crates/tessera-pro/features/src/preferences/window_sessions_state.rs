@@ -75,7 +75,7 @@ impl WindowSessionsPageState {
                     .with_live(Live::Polite),
             );
         }
-        Tree::new(root).expect("the window sessions page ids are unique")
+        Tree::of(root)
     }
 
     fn rebuild(&mut self) -> Vec<WindowSessionsEffect> {

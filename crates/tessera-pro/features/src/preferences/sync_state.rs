@@ -51,7 +51,7 @@ impl SyncPageState {
     }
 
     fn build(parent: &NodeId, model: &PreferencesModel) -> Tree {
-        Tree::new(sync::page(parent, model)).expect("the sync page ids are unique")
+        Tree::of(sync::page(parent, model))
     }
 
     /// The id of the page node.
@@ -86,7 +86,9 @@ impl SyncPageState {
                     initial: model.folder.map(PathBuf::from),
                 }]);
             }
-            Edit::Press if *node == sync::now_id(&page) => SyncChange::Now,
+            Edit::Press if *node == sync::now_id(&page) || *node == sync::retry_id(&page) => {
+                SyncChange::Now
+            }
             Edit::Press if *node == sync::close_restored_id(&page) => SyncChange::CloseRestored,
             Edit::Press => match sync::conflict_of(&page, &model, node) {
                 Some((key, take_remote)) => SyncChange::Resolve { key, take_remote },

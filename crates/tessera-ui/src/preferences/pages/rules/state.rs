@@ -287,16 +287,19 @@ impl RulesPageState {
             self.threshold_draft.as_deref(),
             pick,
         );
-        self.dialog = self.editor.as_ref().map(|editor| {
-            Tree::new(rule_editor::build(
+        self.dialog = self.editor.as_ref().and_then(|editor| {
+            Tree::whole(rule_editor::build(
                 &mut self.bindings,
                 &self.window,
                 &editor.form,
                 &self.state,
                 &editor.view(self.model.drawn.rules.reach_list_marker),
             ))
-            .expect("the nodes of the editor are unique and nested under it")
         });
+        if self.dialog.is_none() && self.editor.is_some() {
+            self.focus_return = self.close_editor();
+            self.bindings.0.retain(|id, _| self.tree.get(id).is_some());
+        }
     }
 }
 
@@ -315,7 +318,7 @@ fn build_page(
     if let Some((level, text)) = pick {
         page = page.with_child(toast(&page_id(&content), "pick", level, text, None));
     }
-    Tree::new(page).expect("the nodes of the page are unique and nested under it")
+    Tree::of(page)
 }
 
 /// The node of the row at `place` of `rows`, on the page `page`.

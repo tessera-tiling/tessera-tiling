@@ -7,6 +7,8 @@ use tessera_ui::panel::Panel;
 
 mod contrast;
 mod held_keys;
+mod key_pairs;
+mod presentation;
 mod refused_keys;
 mod session;
 mod text_room;

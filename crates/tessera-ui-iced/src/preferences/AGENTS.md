@@ -10,6 +10,7 @@ Parts of the Preferences window host (`../preferences.rs`).
 | File | Description |
 |---|---|
 | `measure.rs` | The size each node draws at, given to the solver before iced lays out. |
+| `sheet.rs` | The dialog window: a question of the core or the sheet of the page. |
 | `snapshot.rs` | Renders the window off-screen with tiny-skia, without a display, and checks the pixels. Test builds only. |
 | `tests.rs` | Tests of measuring and of the drawn window shell, sidebar and rows. |
 

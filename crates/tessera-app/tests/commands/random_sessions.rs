@@ -222,6 +222,11 @@ fn cancelling_main_count_restores_the_original_tiles_before_and_after_restart() 
     assert_eq!(frames(&fx), original);
 }
 
+fn only_monitor_a(fx: &Fixture) -> bool {
+    let inventory = fx.shared.inventory.lock().unwrap();
+    inventory.as_ref().unwrap().outputs.len() == 1
+}
+
 fn toggle_monitor(fx: &mut Fixture) {
     {
         let mut inventory = fx.shared.inventory.lock().unwrap();
@@ -306,6 +311,8 @@ fn exercise(case: Case, sequence: &[Step], check: Check) {
             Step::Shortcut(id) => fx.push_event(BackendEvent::ShortcutTriggered(
                 ShortcutAction::from_key(id).unwrap(),
             )),
+            // The program refuses a layout for a monitor that is away.
+            Step::Pick("B", _) if only_monitor_a(&fx) => {}
             Step::Pick(output, layout) => {
                 apply_change(
                     &mut fx.session,
@@ -320,7 +327,12 @@ fn exercise(case: Case, sequence: &[Step], check: Check) {
             Step::Reload => {
                 fx.handle(Input::Reload).unwrap();
             }
-            Step::ToggleMonitor => toggle_monitor(&mut fx),
+            Step::ToggleMonitor => {
+                toggle_monitor(&mut fx);
+                settle(&mut fx.session);
+                // The windows stay where they are until the set of monitors is quiet this long.
+                clock.advance(std::time::Duration::from_secs(2));
+            }
             Step::Restart => restart(&mut fx, &clock, case.quit, check),
         }
         finish_step(&mut fx, &clock);

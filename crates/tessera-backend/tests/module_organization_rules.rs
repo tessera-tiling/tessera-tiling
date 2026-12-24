@@ -569,3 +569,6 @@ fn id_patterns(path: &Path) -> usize {
         })
         .count()
 }
+
+#[path = "module_organization_rules/page_trees.rs"]
+mod page_trees;

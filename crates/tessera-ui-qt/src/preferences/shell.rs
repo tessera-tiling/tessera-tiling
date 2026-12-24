@@ -41,16 +41,19 @@ pub fn panel_tree(page: Tree, drawn: &DrawnValues, whole: impl Fn(&str) -> bool)
     }
 
     let mut root = page.root().clone();
-    // The window draws the head of the page above this panel, and the panel the suggestion in it.
+    // The window draws the head of the page above this panel, and the panel the suggestion in it
+    // or, in the compact form, the buttons of the page.
     for head in &mut root.children {
-        if head.id.name() == Some("page-head")
-            && let Some(at) = head
-                .children
-                .iter()
-                .position(|part| part.id.key("banner") == Some("layout-suggestion"))
-        {
-            let band = head.children.remove(at);
-            *head = TreeNode::new(head.id.clone(), NodeKind::Group).with_child(band);
+        if head.id.name() != Some("page-head") {
+            continue;
+        }
+        let band = head
+            .children
+            .iter()
+            .position(|part| part.id.key("banner") == Some("layout-suggestion"))
+            .map(|at| head.children.remove(at));
+        if band.is_some() || whole(&head.id.to_string()) {
+            *head = TreeNode::new(head.id.clone(), NodeKind::Group).with_children(band);
         }
     }
     // What a panel draws beside the nodes of the core: what the last input said, at the top of the
@@ -332,6 +335,45 @@ mod tests {
 
         assert!(panel.get(&band).is_some());
         assert!(panel.get(&head.child("title")).is_none());
+    }
+
+    #[test]
+    fn the_page_head_has_room_in_the_panel_that_draws_its_button() {
+        let localizer = Localizer::with_locale("en");
+        let content =
+            tessera_ui::toolkit::id::NodeId::root(tessera_ui::toolkit::id::Surface::Preferences)
+                .child("window")
+                .child("content");
+        let page = content.child("page");
+        let head = page.child("page-head");
+        let button = head.child("line").child("new");
+        let node = |id: &tessera_ui::toolkit::id::NodeId| {
+            tessera_ui::toolkit::component::TreeNode::new(id.clone(), NodeKind::Group)
+        };
+        let action =
+            tessera_ui::toolkit::component::TreeNode::new(button.clone(), NodeKind::Button);
+        let tree = Tree::new(tessera_ui::preferences::pages::shell::headed(
+            node(&page),
+            SectionId::Rules,
+            &model(&localizer),
+            Some(action),
+        ))
+        .unwrap();
+        let id = head.to_string();
+
+        let drawn = panel_tree(tree.clone(), &DrawnValues::DEFAULT, |part| part == id);
+        let drawn = drawn.expect("a panel");
+        assert!(!drawn.get(&head).expect("the head").layout.page_head);
+        assert!(drawn.get(&button).is_none());
+        let beside_the_title = panel_tree(tree, &DrawnValues::DEFAULT, |_| false);
+        let beside_the_title = beside_the_title.expect("a panel");
+        assert!(
+            beside_the_title
+                .get(&head)
+                .expect("the head")
+                .layout
+                .page_head
+        );
     }
 
     #[test]

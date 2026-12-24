@@ -146,7 +146,7 @@ pub(super) fn card(content: &NodeId, model: &PreferencesModel) -> Option<TreeNod
             .with_child(card_at(card, rows))
     })
 }
-pub(crate) fn sheet(model: &PreferencesModel) -> Tree {
+pub(crate) fn sheet(model: &PreferencesModel) -> Option<Tree> {
     let loc = model.localizer();
     let root = dialogs::sheet_id(&window_id(), "agent-activity");
     let mut list = TreeNode::new(root.child("list"), NodeKind::Group).with_look(Look::Carded);
@@ -176,7 +176,7 @@ pub(crate) fn sheet(model: &PreferencesModel) -> Tree {
                 ),
         );
     }
-    Tree::new(dialogs::sheet(
+    Tree::whole(dialogs::sheet(
         &window_id(),
         "agent-activity",
         subjects::label("ui-mcp-history"),
@@ -186,7 +186,6 @@ pub(crate) fn sheet(model: &PreferencesModel) -> Tree {
             list,
         ],
     ))
-    .expect("unique call numbers")
 }
 
 pub(crate) fn deadline(

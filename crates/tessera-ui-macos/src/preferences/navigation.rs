@@ -213,8 +213,7 @@ impl Results {
         drawn: &DrawnValues,
         localizer: &Localizer,
     ) {
-        let tree = Tree::new(TreeNode::new(popup.clone(), NodeKind::Group).with_children(nodes))
-            .expect("the live nodes hang under the popup");
+        let tree = Tree::of(TreeNode::new(popup.clone(), NodeKind::Group).with_children(nodes));
         live.realize(&tree, drawn, localizer, Placement::Containers)
             .expect("the containers of AppKit need no frame");
     }

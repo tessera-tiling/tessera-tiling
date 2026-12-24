@@ -570,6 +570,8 @@ QQC2.ScrollView {
         // title row's slot holds them; the compact window keeps them under the description, where
         // they wrap.
         Flow {
+            readonly property string nodeId: root.compact ? (root.pageHead?.id ?? "") : ""
+            readonly property bool placesItself: true
             Layout.fillWidth: root.compact
             Layout.alignment: root.compact ? Qt.AlignLeft : Qt.AlignRight
             // `.page-head` leaves 16px under the description: the window's band gap and this.
@@ -586,7 +588,7 @@ QQC2.ScrollView {
                     objectName: "shortcuts-" + modelData
                     readonly property var node: Ui.part(root.pageHeadLine, modelData)
                     readonly property string nodeId: node ? node.id : ""
-                    height: Translation.values.measureControlHeight
+                    implicitHeight: Translation.values.measureControlHeight
                     visible: node !== null
                     text: node ? Ui.text(node) : ""
                     leftPadding: Translation.values.spacingControlPadH

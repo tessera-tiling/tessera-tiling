@@ -6,7 +6,6 @@ use super::*;
 impl App {
     /// Opens the question the controller holds as a sheet of the window.
     pub(super) fn open_question(&self) {
-        self.question_open.set(true);
         let mtm = self.mtm();
         let tree = {
             let controller = self.controller.borrow();
@@ -16,12 +15,15 @@ impl App {
             let root = question.root().clone();
             let mut window = TreeNode::new(dialogs::window_id(), NodeKind::Group);
             window.children.push(root.clone());
-            (
-                root,
-                Tree::new(window).expect("the question is nested under the window"),
-            )
+            let Some(tree) = Tree::whole(window) else {
+                drop(controller);
+                self.post(WindowInput::QuestionClosed);
+                return;
+            };
+            (root, tree)
         };
         let (root, tree) = tree;
+        self.question_open.set(true);
         let post = self.poster();
         let events: EventSink = Rc::new(move |event| {
             if let UiEvent::Control { node, input } = event {

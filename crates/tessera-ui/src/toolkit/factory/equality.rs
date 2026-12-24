@@ -67,6 +67,7 @@ impl PartialEq for ResolvedNode {
             unit,
             keycaps,
             off_text,
+            shortcut_prompt,
             spoken_label,
             row_captions,
             ground,
@@ -129,6 +130,7 @@ impl PartialEq for ResolvedNode {
             && *unit == other.unit
             && *keycaps == other.keycaps
             && *off_text == other.off_text
+            && *shortcut_prompt == other.shortcut_prompt
             && *spoken_label == other.spoken_label
             && *row_captions == other.row_captions
             && *ground == other.ground

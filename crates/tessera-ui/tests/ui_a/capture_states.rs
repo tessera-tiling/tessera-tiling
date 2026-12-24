@@ -537,15 +537,19 @@ fn areas_capture_shows_the_missing_integration_and_install_action() {
     assert_eq!(state.page, SectionId::Session);
     let model = prepared(state);
     assert!(!model.debug.window_manager_reachable());
-    let tree = page_tree(state.page, &model);
-    for id in [
-        "ui-integration-script-missing",
-        "ui-integration-action-install",
+    let mut gnome = model.clone();
+    tessera_ui::preferences::capture::missing_gnome_integration(&mut gnome);
+    for (model, title) in [
+        (model, "ui-integration-script-missing"),
+        (gnome, "ui-integration-shell-missing"),
     ] {
-        assert!(
-            tree.nodes()
-                .any(|node| node.text.as_ref().is_some_and(|text| text.id == id)),
-            "missing {id} on Areas and windows"
-        );
+        let tree = page_tree(state.page, &model);
+        for id in [title, "ui-integration-action-install"] {
+            assert!(
+                tree.nodes()
+                    .any(|node| node.text.as_ref().is_some_and(|text| text.id == id)),
+                "missing {id} on Areas and windows"
+            );
+        }
     }
 }

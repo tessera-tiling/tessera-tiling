@@ -47,12 +47,16 @@ use windows_reactor::{
     WindowBackdrop, WindowTitleBarHeight, WindowVisuals,
 };
 
+mod alerts;
 mod chrome;
 mod welcome;
 
 mod messages;
+mod notices;
 mod search_box;
 mod shell_chord;
+#[cfg(test)]
+mod tests;
 
 /// Initial inputs passed to [`PreferencesWindow::create`] when first mounting the window.
 #[derive(Clone)]
@@ -131,6 +135,7 @@ pub(crate) struct PreferencesWindow {
     welcome: bool,
     app: Rc<WinUiApp>,
     pending: Rc<PendingEffects>,
+    speech: RefCell<notices::Speech>,
     timers: Vec<(TimerId, ComponentTimer)>,
     scheme: SchemeChoice,
     external_ask: Option<ExternalAsk>,
@@ -204,6 +209,8 @@ pub(crate) fn dialog_title(dialog: &Tree, localizer: &Localizer) -> String {
 }
 
 pub(crate) enum Message {
+    #[cfg(test)]
+    ReadPage(Sender<Option<TreeNode>>),
     Undo,
     FieldFocus(bool),
     Hold(NodeId, bool, bool),
@@ -331,6 +338,7 @@ impl Component for PreferencesWindow {
             welcome,
             app,
             held_notice: None,
+            speech: RefCell::default(),
             field_focus: false,
             pending,
             timers: Vec::new(),
@@ -438,3 +446,6 @@ impl PreferencesWindow {
         self.page_dialog_open = dialog_now;
     }
 }
+
+#[cfg(test)]
+mod modifier_hint;

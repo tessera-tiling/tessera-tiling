@@ -73,7 +73,7 @@ fn bring(
     drawn: &DrawnValues,
     ctx: &Context,
 ) {
-    let tree = Tree::new(root).expect("a notice hangs under its layer");
+    let tree = Tree::of(root);
     guard.set(true);
     realizer
         .borrow_mut()

@@ -329,10 +329,9 @@ fn build<P: Profile>(
         unsaved.place(node);
         place_refusals(node, refusals, &|reason| TextRef::new(*reason));
     }
-    Ok(
-        Tree::new(TreeNode::new(parent.clone(), NodeKind::Page).with_children(nodes))
-            .expect("the rows are unique and nested under their parent"),
-    )
+    Ok(Tree::of(
+        TreeNode::new(parent.clone(), NodeKind::Page).with_children(nodes),
+    ))
 }
 
 /// The refusal of each row goes under the row it names, as `as_text` words it.

@@ -9,7 +9,7 @@
 
 mod common;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -316,18 +316,24 @@ fn native_failure_announcements() {
     model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
     model.tiling_enabled = true;
     let held = Rc::new(RefCell::new(model.clone()));
+    let shown = Rc::clone(&held);
 
     let asked: Rc<RefCell<Vec<PreferencesChange>>> = Rc::default();
     let sent = Rc::clone(&asked);
+    let writable = Rc::new(Cell::new(false));
+    let takes = Rc::clone(&writable);
     adapter.configure_preferences(
         model,
-        Rc::new(move || held.borrow().clone()),
+        Rc::new(move || shown.borrow().clone()),
         Rc::new(|| OpenWindows::Unsupported),
         None,
         Rc::new(move |change| {
             sent.borrow_mut().push(change.clone());
+            if takes.get() {
+                return Ok(());
+            }
             Err(ChangeFailure::NotSaved {
-                message: if sent.borrow().len() == 1 {
+                message: if sent.borrow().len() <= 2 {
                     "Disk full"
                 } else {
                     "Volume read only"
@@ -343,7 +349,7 @@ fn native_failure_announcements() {
         wait_until(APPEAR, process_window).expect("the preferences window appears in the session");
     let switch = localizer.text("ui-header-tiling-switch");
     let mut events = tessera_ui_test_support::conformance::NoticeEvents::listen();
-    for reason in ["Disk full", "Volume read only"] {
+    for reason in ["Disk full", "Disk full", "Volume read only"] {
         assert!(
             wait_until(APPEAR, || toggle_named_switch(window, &switch)
                 .then_some(()))
@@ -354,6 +360,7 @@ fn native_failure_announcements() {
         assert!(wait_until(APPEAR, || has_named_element(window, reason).then_some(())).is_some());
         common::uia::pump_for(Duration::from_millis(800));
         events.check(Some(reason));
+        adapter.activate_action(tessera_ui::PREFERENCES_RELOADED_ACTION);
         // SAFETY: request repaint of the live preferences window.
         unsafe {
             let _ = windows::Win32::Graphics::Gdi::InvalidateRect(Some(window), None, false);
@@ -361,4 +368,77 @@ fn native_failure_announcements() {
         common::uia::pump_for(Duration::from_millis(600));
         events.check(None);
     }
+
+    // The band's button sends the change again. The reader hears each answer once, the same
+    // words after a second press included.
+    let retry = localizer.text("ui-feedback-retry");
+    for (saves, answer) in [
+        (false, "ui-feedback-retry-failed"),
+        (false, "ui-feedback-retry-failed"),
+        (true, "ui-feedback-retry-saved"),
+    ] {
+        writable.set(saves);
+        let (raw, name) = (window.0 as isize, retry.clone());
+        let invoked = std::thread::spawn(move || invoke_named(HWND(raw as _), &name));
+        assert!(wait_until(APPEAR, || invoked.is_finished().then_some(())).is_some());
+        assert!(invoked.join().unwrap(), "the band's button invokes");
+        common::uia::pump_for(Duration::from_millis(800));
+        events.check(Some(&localizer.text(answer)));
+        adapter.activate_action(tessera_ui::PREFERENCES_RELOADED_ACTION);
+        common::uia::pump_for(Duration::from_millis(600));
+        events.check(None);
+    }
+    // A stopped session and a broken file have a band each. The second does not tell the
+    // first again.
+    held.borrow_mut().stopped = true;
+    adapter.activate_action(tessera_ui::PREFERENCES_RELOADED_ACTION);
+    common::uia::pump_for(Duration::from_millis(800));
+    events.check(Some(&localizer.text("error-window-stopped")));
+    held.borrow_mut().configuration_fault = Some(tessera_ui::preferences::ConfigurationFault {
+        title: "Broken file".to_owned(),
+        code: None,
+        reason: "Line 3".to_owned(),
+    });
+    adapter.activate_action(tessera_ui::PREFERENCES_RELOADED_ACTION);
+    common::uia::pump_for(Duration::from_millis(800));
+    events.check(Some("Broken file"));
+}
+
+#[test]
+fn native_toast_announcements() {
+    let adapter = Win32RuntimeAdapter::new();
+    let localizer = Localizer::with_locale("en");
+    let mut model = PreferencesModel::new(&localizer);
+    model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
+    model.tiling_enabled = true;
+    let held = Rc::new(RefCell::new(model.clone()));
+    let confirmed = Rc::clone(&held);
+    adapter.configure_preferences(
+        model,
+        Rc::new(move || held.borrow().clone()),
+        Rc::new(|| OpenWindows::Unsupported),
+        None,
+        Rc::new(move |change| {
+            if let PreferencesChange::SetTilingEnabled(on) = change {
+                confirmed.borrow_mut().tiling_enabled = on;
+            }
+            Ok(())
+        }),
+    );
+    adapter.activate_action(PREFERENCES_ACTION);
+    let window = wait_until(APPEAR, process_window).unwrap();
+    let switch = localizer.text("ui-header-tiling-switch");
+    let mut events = tessera_ui_test_support::conformance::NoticeEvents::listen();
+    assert!(
+        wait_until(APPEAR, || toggle_named_switch(window, &switch)
+            .then_some(()))
+        .is_some()
+    );
+    let saved = format!("{switch}: on → off.");
+    assert!(wait_until(APPEAR, || has_named_element(window, &saved).then_some(())).is_some());
+    common::uia::pump_for(Duration::from_millis(800));
+    events.check(Some(&saved));
+    adapter.activate_action(tessera_ui::PREFERENCES_RELOADED_ACTION);
+    common::uia::pump_for(Duration::from_millis(600));
+    events.check(None);
 }

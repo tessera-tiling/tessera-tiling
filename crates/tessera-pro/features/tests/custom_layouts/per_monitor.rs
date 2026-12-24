@@ -405,7 +405,10 @@ fn a_command_leaves_a_monitor_with_another_layout_alone(#[case] on_a: Option<&st
 
     let seen = seen.lock().unwrap();
     assert!(seen.iter().any(|r| r.source == "x"), "the command ran");
-    assert!(seen.iter().all(|r| r.screen_frame.x != 0.0), "{seen:?}");
+    // The load check of a script describes it on a made-up screen at 0, and may answer late.
+    let arranges_a =
+        |r: &LayoutRequest| r.screen_frame.x == 0.0 && r.operation != LayoutOperation::Describe;
+    assert!(!seen.iter().any(arranges_a), "{seen:?}");
     let frames = requested_frames(&fx.shared.take());
     assert!(
         frames.iter().all(|(window, ..)| *window == WINDOW_ON_B),

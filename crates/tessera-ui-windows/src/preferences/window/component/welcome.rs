@@ -9,9 +9,15 @@ impl PreferencesWindow {
     ) -> View {
         let localizer = self.app.localizer();
         use tessera_ui::preferences::welcome;
-        let Some((body, footer, inset)) = welcome::tree(model).and_then(welcome::split) else {
+        let Some((mut body, footer, inset)) = welcome::tree(model).and_then(welcome::split) else {
             return StackPanel::new().into();
         };
+        // The shortcut group supplies a title but has no heading level or frame.
+        for group in &mut body.children {
+            if group.kind == NodeKind::Group && group.text.is_some() {
+                group.look = tessera_ui::toolkit::component::Look::Headed;
+            }
+        }
         let padding = inset.map_or(0, |name| Win32Translation.spacing(name));
         let width = self.width.saturating_sub(2 * padding);
         let room = (width <= 460, width);

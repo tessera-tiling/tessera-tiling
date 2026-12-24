@@ -45,6 +45,7 @@ Atspi.event_main()
             let mut command = Command::new("powershell.exe");
             command.args(["-NoProfile","-NonInteractive","-Command",r#"
 $ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
 Add-Type -ReferencedAssemblies UIAutomationClient,UIAutomationTypes,WindowsBase -TypeDefinition @'
 using System;
@@ -58,7 +59,8 @@ public static class NoticeListener {
     static void Heard(object sender, AutomationEventArgs args) {
         try {
             var current = ((AutomationElement)sender).Current;
-            if (current.ProcessId == pid) Console.WriteLine(current.Name.Replace("\n", " ").Replace("\r", " "));
+            // An event without a name says nothing: the region lost its words.
+            if (current.ProcessId == pid && current.Name != "") Console.WriteLine(current.Name.Replace("\n", " ").Replace("\r", " "));
         } catch (ElementNotAvailableException) {}
     }
 }
@@ -95,14 +97,13 @@ Start-Sleep -Seconds 120
     }
     /// For adapters that deliver events on a background thread, wait for the event
     /// and reject a second announcement or any announcement on an unchanged repaint.
-    #[cfg(target_os = "linux")]
     pub fn wait_for_announcement(&mut self, reason: Option<&str>) {
         if let Some(reason) = reason {
             let heard = self
                 .events
                 .recv_timeout(Duration::from_secs(5))
                 .expect("missing failure announcement");
-            assert!(heard.contains(reason), "{heard:?}");
+            assert_eq!(heard.matches(reason).count(), 1, "{heard:?}");
         }
         assert_eq!(
             self.events.recv_timeout(Duration::from_millis(700)),
@@ -111,13 +112,18 @@ Start-Sleep -Seconds 120
         );
     }
 
+    /// Drops what is still being said, until nothing comes any more.
+    pub fn wait_for_quiet(&mut self) {
+        while self.events.recv_timeout(Duration::from_millis(700)).is_ok() {}
+    }
+
     /// Call after the native loop has drained each update.
     pub fn check(&mut self, reason: Option<&str>) {
         assert!(self.child.try_wait().expect("listener status").is_none());
         let heard: Vec<_> = self.events.try_iter().collect();
         if let Some(reason) = reason {
             assert_eq!(heard.len(), 1, "{heard:?}");
-            assert!(heard[0].contains(reason), "{heard:?}");
+            assert_eq!(heard[0].matches(reason).count(), 1, "{heard:?}");
         } else {
             assert!(heard.is_empty(), "{heard:?}");
         }

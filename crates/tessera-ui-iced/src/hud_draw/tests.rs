@@ -15,12 +15,12 @@ fn progress_keeps_the_cancel_button_when_detail_appears() {
     let mut widgets = Tree::new(render(&card));
     let marker = Rc::new(());
     widgets.children.last_mut().unwrap().state = tree::State::new(Rc::clone(&marker));
-    let before = card.accessibility();
+    let before = card.accessibility(None);
     card.title = "One of two".into();
     card.detail = Some("Opening Mail".into());
     widgets.diff(render(&card));
     assert_eq!(Rc::strong_count(&marker), 2);
-    let after = card.accessibility();
+    let after = card.accessibility(None);
     assert_eq!(before.nodes[1], after.nodes[1]);
     assert_eq!(after.nodes[0].1.children(), &[before.nodes[1].0]);
 }
