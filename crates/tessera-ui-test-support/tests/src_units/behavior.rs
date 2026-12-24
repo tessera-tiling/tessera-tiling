@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use tessera_i18n::Localizer;
 use tessera_ui::accent::{AccentPart, AccentUptake, accent_in_force};
-use tessera_ui::hud::{HUD_CARD, HudDriver, HudWindowLayer, spoken_text, texts};
+use tessera_ui::hud::{HUD_CARD, HudDriver, HudParts, HudWindowLayer, spoken_text, texts};
 use tessera_ui::plugin::connect_accent_changed;
 use tessera_ui::preferences::SessionTerms;
 use tessera_ui::preferences::chord::{ChordKey, ChordMods, NamedKey, RecordedChord, record_chord};
@@ -20,7 +20,8 @@ use tessera_ui::preferences::pages::shell_state::OPENING_PAGE;
 use tessera_ui::preferences::window_controller::{
     WindowCommand, WindowController, WindowHost, WindowInput,
 };
-use tessera_ui::toolkit::component::{NodeKind, Tree};
+use tessera_ui::toolkit::component::{NodeKind, Symbol, Tree};
+use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::id::{NodeId, Surface};
 use tessera_ui::toolkit::profile::{Profile, RoleSite};
 use tessera_ui_test_support::adapters::FakeSystemAppearance;
@@ -279,10 +280,11 @@ fn the_accent_suite_fails_a_part_answered_tinted_that_paints_the_system_accent()
 }
 
 /// A HUD card that draws the title and detail of the tree, or (`always_counts`) also a window
-/// count of its own.
+/// count of its own, or (`no_sign`) leaves out the sign of a level.
 struct Card {
     tree: Option<Tree>,
     always_counts: bool,
+    no_sign: bool,
 }
 
 impl RealizedHud for Card {
@@ -310,6 +312,15 @@ impl RealizedHud for Card {
             &Localizer::with_locale("en"),
         )
     }
+    fn drawn_symbols(&self) -> Vec<(Symbol, u32)> {
+        let hud = DrawnValues::DEFAULT.hud;
+        let parts = HudParts::of(self.tree.as_ref().expect("shown")).expect("a card");
+        let side = parts.mark.map_or(hud.thumbnail_mark, |_| hud.mark);
+        let sign = parts.sign().filter(|_| !self.no_sign);
+        std::iter::once((Symbol::BrandMark, side))
+            .chain(sign.map(|level| (Symbol::Level(level), hud.sign)))
+            .collect()
+    }
 }
 
 #[test]
@@ -319,6 +330,7 @@ fn the_hud_suite_fails_a_card_that_shows_a_count_the_model_hides() {
         &mut Card {
             tree: None,
             always_counts: false,
+            no_sign: false,
         },
         &localizer,
     );
@@ -326,8 +338,22 @@ fn the_hud_suite_fails_a_card_that_shows_a_count_the_model_hides() {
         &mut Card {
             tree: None,
             always_counts: true,
+            no_sign: false,
         },
         &localizer,
+    )));
+}
+
+#[test]
+fn the_hud_suite_fails_a_card_without_the_sign_of_its_level() {
+    let mut card = Card {
+        tree: None,
+        always_counts: false,
+        no_sign: true,
+    };
+    assert!(fails(|| assert_hud_conforms(
+        &mut card,
+        &Localizer::with_locale("en")
     )));
 }
 
