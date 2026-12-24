@@ -204,6 +204,9 @@ pub(crate) mod imp {
         (extension.reference)(&mut model);
         if let Some(state) = state {
             (state.prepare)(&mut model);
+            if state.name == "areas-sem-integracao" {
+                capture::missing_gnome_integration(&mut model);
+            }
         }
         let snapshot = Rc::new(RefCell::new(model));
         let taken = Rc::clone(&snapshot);
