@@ -86,8 +86,12 @@ pub(super) fn card_rgb(dark: bool) -> [u8; 3] {
         .unwrap_or_else(|| tessera_ui::toolkit::names::Color::Card.srgb(dark))
 }
 
-fn bezel_fill(dark: bool) -> [u8; 3] {
-    tessera_ui::accent::accent_fill(accent_rgb(dark)).0
+pub(super) fn accent_paint(dark: bool, ground: [u8; 3]) -> tessera_ui::accent::AccentPaint {
+    tessera_ui::accent::AccentPaint::new(accent_rgb(dark), dark, ground)
+}
+
+fn bezel_fill(dark: bool, card: [u8; 3]) -> [u8; 3] {
+    accent_paint(dark, card).action(true).0
 }
 
 fn accent_for(dark: bool) -> Retained<objc2_app_kit::NSColor> {
@@ -301,7 +305,9 @@ impl AppKitFactory {
         // The system draws that button grey.
         if node.prominent && role != Some(DialogButton::Default) && node.enabled {
             button.setBezelStyle(NSBezelStyle::Push);
-            button.setBezelColor(Some(&super::helpers::declared_color(bezel_fill)));
+            button.setBezelColor(Some(&super::helpers::declared_color(|dark| {
+                bezel_fill(dark, card_rgb(dark))
+            })));
         }
         // `.btn` keeps a min-height the button's own bezel is under.
         button
@@ -417,12 +423,12 @@ mod accent_paint {
         for dark in [false, true] {
             let card = tessera_ui::toolkit::names::Color::Card.srgb(dark);
             tessera_ui_test_support::conformance::assert_accent_paint(dark, card, |paint| {
-                assert_eq!(bezel_fill(dark), paint.action(true).0);
                 assert_eq!(super::super::text::label_rgb(dark, card), paint.text());
                 assert_eq!(
                     super::super::number::track_rgb(dark, card),
                     Some(paint.mark())
                 );
+                bezel_fill(dark, card)
             });
             assert_eq!(super::super::number::track_rgb(dark, card), None);
         }

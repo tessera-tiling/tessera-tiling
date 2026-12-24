@@ -203,16 +203,10 @@ fn system(color: Color) -> objc2::rc::Retained<objc2_app_kit::NSColor> {
 }
 
 pub(super) fn label_rgb(dark: bool, card: [u8; 3]) -> [u8; 3] {
-    use tessera_ui::toolkit::names::ColorScheme;
-    let scheme = if dark {
-        ColorScheme::Dark
-    } else {
-        ColorScheme::Light
-    };
-    tessera_ui::accent::legible_text(super::controls::accent_rgb(dark), &[card], scheme)
+    super::controls::accent_paint(dark, card).text()
 }
 
-fn accent_label() -> objc2::rc::Retained<objc2_app_kit::NSColor> {
+pub(super) fn accent_label() -> objc2::rc::Retained<objc2_app_kit::NSColor> {
     declared_color(|dark| label_rgb(dark, super::controls::card_rgb(dark)))
 }
 
