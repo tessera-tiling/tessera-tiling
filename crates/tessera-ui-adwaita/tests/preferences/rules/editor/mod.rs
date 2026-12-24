@@ -555,3 +555,30 @@ fn hiding_before_the_first_frame_allows_the_same_window_to_reopen_the_editor() {
         open.window.destroy();
     });
 }
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn a_drawn_editor_does_not_show_again_with_the_window_that_hid() {
+    crate::support::synced(|| {
+        let (style, look) = looks()
+            .into_iter()
+            .find(|(style, _)| *style == "adwaita")
+            .expect("requires libadwaita");
+        let (open, _page) = open(style, look, false, None);
+        let (new, _form) = open_editor(&open.window);
+        support::settle_for(25, Duration::from_millis(20));
+        open.window.hide();
+        settle();
+        open.window.present();
+        let shown = std::cell::Cell::new(false);
+        assert!(
+            support::wait_until(|| {
+                shown.set(shown.get() || editor_anywhere(&open.window).is_some());
+                new.is_mapped() && pointer_reaches(&open.window, &new)
+            }),
+            "the page accepts clicks after the window returns"
+        );
+        assert!(!shown.get(), "the closed editor stays away");
+        open.window.destroy();
+    });
+}
