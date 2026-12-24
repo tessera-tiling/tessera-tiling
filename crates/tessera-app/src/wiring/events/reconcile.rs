@@ -81,6 +81,7 @@ impl App {
                 Ok(Some(tessera_backend::OperationResult::Applied { observed, .. })) => {
                     report_shortcut_collisions(&self.localizer, observed.collisions());
                     self.shortcuts.pending = false;
+                    self.shortcuts.release_due = true;
                     self.shortcuts.registration = Some(observed.collisions().to_vec());
                     self.record_preferences_change(tessera_ui::SessionChange::Values);
                 }
@@ -382,11 +383,15 @@ impl App {
             tessera_backend::OperationResult::Applied { observed, .. } => {
                 report_shortcut_collisions(&self.localizer, observed.collisions());
                 self.shortcuts.pending = false;
+                self.shortcuts.release_due = true;
                 self.shortcuts.registration = Some(observed.collisions().to_vec());
                 self.record_preferences_change(tessera_ui::SessionChange::Values);
                 Ok(())
             }
-            tessera_backend::OperationResult::PendingConfirmation { .. } => Ok(()),
+            tessera_backend::OperationResult::PendingConfirmation { .. } => {
+                self.shortcuts.release_due = true;
+                Ok(())
+            }
             non_applied => Err(super::shortcuts::shortcut_operation_error(
                 "register",
                 &non_applied,
@@ -482,6 +487,7 @@ impl App {
                         | SessionInvalidation::IntegrationLost => {
                             self.shortcuts.pending = false;
                             self.shortcuts.registration = None;
+                            self.shortcuts.release_due = false;
                             self.shortcuts.disconnected = true;
                         }
                         SessionInvalidation::EventLoss => {}
