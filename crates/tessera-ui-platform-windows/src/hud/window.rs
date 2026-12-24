@@ -338,7 +338,12 @@ fn report(monitor: HMONITOR) -> Option<Monitor> {
 fn hud_color(spec: ColorSpec) -> HudColor {
     if !matches!(
         spec.role,
-        Role::Overlay | Role::OnOverlay | Role::OverlayAccent | Role::Accent
+        Role::Overlay
+            | Role::OnOverlay
+            | Role::OverlayAccent
+            | Role::Accent
+            | Role::Warning
+            | Role::Danger
     ) {
         unreachable!("the HUD does not name {:?}", spec.role);
     }
@@ -376,11 +381,15 @@ fn ground(spec: ColorSpec, contrast: Option<ContrastTheme>) -> HudColor {
 /// colours under a contrast theme.
 fn sign_picture(level: Level, card: &HudCard, contrast: Option<ContrastTheme>) -> String {
     let color = match (contrast, level) {
-        (Some(_), _) => ink(card.text, contrast),
+        (Some(_), _) => card.text,
         (None, Level::Failure) => card.failure,
         (None, _) => card.warning,
     };
-    sign_svg(level, color, ground(card.background, contrast).opaque())
+    sign_svg(
+        level,
+        ink(color, contrast),
+        ground(card.background, contrast).opaque(),
+    )
 }
 
 /// The icon of Tessera in a square of `side`.
@@ -696,8 +705,8 @@ mod tests {
         }
         assert_eq!(picture_scheme(Some(theme)), ColorScheme::Light);
         for (level, own) in [
-            (Level::Warning, "rgb(255,200,61)"),
-            (Level::Failure, "rgb(255,107,97)"),
+            (Level::Warning, "rgb(252,225,0)"),
+            (Level::Failure, "rgb(255,153,164)"),
         ] {
             assert!(super::sign_picture(level, &normal, None).contains(own));
             let sign = super::sign_picture(level, &card, Some(theme));

@@ -9,10 +9,11 @@ use std::time::Duration;
 
 use tessera_core::geometry::{Point, Rect};
 use tessera_i18n::Localizer;
-use tessera_ui::hud::{Hud, HudColor, HudMessage, HudNotice, centered_origin, spoken_text};
+use tessera_ui::hud::{Hud, HudMessage, HudNotice, centered_origin, spoken_text};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::{AppLifecycle, HudHost};
 use tessera_ui_platform_windows::util::{scale_dpi, to_logical};
+use tessera_ui_tables::windows::Win32Translation;
 use tessera_ui_windows::Win32RuntimeAdapter;
 use windows::Win32::Foundation::RECT;
 use windows::Win32::Graphics::Gdi::{
@@ -183,8 +184,7 @@ fn the_card_shows_who_speaks_and_how_bad_the_news_is() {
     );
     hud.place_within(crate::common::work_area::primary_work_area());
     let look = DrawnValues::DEFAULT.hud;
-    let screen = |c: HudColor| u32::from(c.red) | u32::from(c.green) << 8 | u32::from(c.blue) << 16;
-    let signs = [screen(look.warning), screen(look.failure)];
+    let signs = [look.warning, look.failure].map(|sign| Win32Translation::role(sign.role, true));
     for (message, expected) in [
         (HudMessage::ScopeChanged("Mail"), [false, false]),
         (HudMessage::IgnoredSettings(2), [true, false]),
