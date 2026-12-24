@@ -161,18 +161,14 @@ impl Semantics {
             NodeState::Checked(value) => Some(*value),
             _ => None,
         };
+        let name = node.accessible_name.as_ref().or(node.text.as_ref());
         Self {
             order: None,
             expanded: checked.filter(|_| node.kind == NodeKind::Fold),
             selected: checked.filter(|_| node.kind == NodeKind::Chip),
             // A separator is decorative: no assistive technology lists it.
-            role: (node.kind != tessera_ui::toolkit::component::NodeKind::Separator)
-                .then_some(node.role),
-            name: node
-                .accessible_name
-                .clone()
-                .or_else(|| node.text.clone())
-                .unwrap_or_default(),
+            role: (node.kind != NodeKind::Separator).then_some(node.role),
+            name: name.cloned().unwrap_or_default(),
             value: (!node.recording && !node.keycaps.is_empty()).then(|| node.keycaps.join("+")),
             description: node.description.clone(),
             live: node.live,
