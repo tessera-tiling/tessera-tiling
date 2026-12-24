@@ -7,8 +7,6 @@ use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
 /// One RemoteDesktop pointer session. Each stdin line `x y` moves the pointer there; `x1 y1 x2 y2`
 /// presses at the first point, drags to the second and releases. The answer to each line is `ok`.
-/// Mutter ignores the drag of every second short-lived session, so a test that drags more than once
-/// keeps its session.
 const POINTER_PY: &str = r#"
 import sys, time, gi
 gi.require_version("Gio", "2.0")
