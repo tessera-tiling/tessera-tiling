@@ -134,7 +134,7 @@ pub enum BackendEvent {
         window: WindowId,
         target: DropTarget,
     },
-    /// Window was resized with the mouse and released with `frame`.
+    /// Frame observed during a pointer resize or at release. The hold identifies a live grab.
     WindowResizedByMouse {
         window: WindowId,
         frame: tessera_core::geometry::Rect,

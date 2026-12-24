@@ -39,7 +39,11 @@ fn constants() -> String {
     let operations: Vec<_> = CommandKind::ALL
         .into_iter()
         .map(CommandKind::wire_name)
-        .chain([REGISTER_HOTKEYS, UNREGISTER_HOTKEYS])
+        .chain([
+            REGISTER_HOTKEYS,
+            UNREGISTER_HOTKEYS,
+            tessera_backend_bridge::POINTER_RESIZE_EVENT,
+        ])
         .collect();
     let policy = ExtensionPolicy::new(PROTOCOL_VERSION, operations)
         .with("script_plugin_id", SCRIPT_PLUGIN_ID)

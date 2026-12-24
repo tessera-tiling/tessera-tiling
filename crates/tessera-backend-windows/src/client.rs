@@ -42,6 +42,9 @@ pub trait Win32Client: Send + Sync {
     /// Read extended frame bounds (`DwmGetWindowAttribute(DWMWA_EXTENDED_FRAME_BOUNDS)`).
     fn get_dwm_extended_frame_bounds(&self, hwnd: Hwnd) -> Result<RawRect, Win32CallError>;
 
+    /// Whether a move-size loop still has a mouse button down at observation time.
+    fn mouse_button_down(&self) -> bool;
+
     /// Whether desktop composition runs (`DwmIsCompositionEnabled`): the DWM then names itself
     /// the window manager.
     fn composition_enabled(&self) -> bool;

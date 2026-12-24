@@ -124,6 +124,7 @@ const events = conn => conn.frames().filter(f => f.event);
 {
     const h = await boot();
     const ack = h.conn.frames().find(f => f.type === 'handshake_ack').payload;
+    assert.equal(ack.supported_operations.filter(name => name === 'window_resize_started').length, 1);
     for (const op of ['workspace_enumerate', 'workspace_observe', 'workspace_activate', 'window_inspect', 'pointer_read']) {
         assert.ok(ack.supported_operations.includes(op), `${op} is announced`);
     }
@@ -185,7 +186,11 @@ const events = conn => conn.frames().filter(f => f.event);
     }
     await tick();
     const got = h.conn.frames().filter(f => f.event);
-    assert.deepEqual(got.map(f => f.event), ['window_drag_began', 'window_drag_ended']);
+    assert.deepEqual(got.map(f => f.event), [
+        'window_drag_began', 'window_drag_ended', 'window_resize_started', 'window_resize_finished',
+    ]);
+    assert.deepEqual(got[2].payload.frame, got[0].payload.frame);
+    assert.deepEqual(got[3].payload.frame, got[0].payload.frame);
     assert.deepEqual(got[0].payload.frame, { x: 0, y: 0, width: 10, height: 10 });
     assert.deepEqual([got[1].payload.x, got[1].payload.y], [30, 40]);
     // The keyboard (257) and unconstrained (1025) moves are drags too.

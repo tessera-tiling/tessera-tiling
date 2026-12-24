@@ -87,7 +87,9 @@ pub(super) fn policy() -> tessera_backend_bridge::ExtensionPolicy {
         })
         .collect();
     hotkeys["non_text_keysyms"] = serde_json::json!(non_text_keysyms);
-    tessera_backend_bridge::ExtensionPolicy::new(PROTOCOL_VERSION, names(&implemented))
+    let mut announced = names(&implemented);
+    announced.push(tessera_backend_bridge::POINTER_RESIZE_EVENT);
+    tessera_backend_bridge::ExtensionPolicy::new(PROTOCOL_VERSION, announced)
         .with("extension_uuid", EXTENSION_UUID)
         .with("socket_name", crate::connector::SOCKET_NAME)
         .with(

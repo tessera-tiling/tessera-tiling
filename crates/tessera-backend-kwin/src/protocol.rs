@@ -410,6 +410,20 @@ pub enum KWinEvent {
         window_id: u64,
         window_type: WireWindowType,
     },
+    WindowResizeStarted {
+        seq: u64,
+        epoch: u64,
+        window_id: u64,
+        window_type: WireWindowType,
+        frame: Option<WireRect>,
+    },
+    WindowResizeFinished {
+        seq: u64,
+        epoch: u64,
+        window_id: u64,
+        window_type: WireWindowType,
+        frame: Option<WireRect>,
+    },
     /// The user began moving a window with the pointer; `frame` is where it stands then.
     WindowDragStarted {
         seq: u64,
@@ -469,6 +483,8 @@ impl KWinEvent {
             | Self::WorkspaceChanged { seq, .. }
             | Self::OutputsChanged { seq, .. }
             | Self::PointerEntered { seq, .. }
+            | Self::WindowResizeStarted { seq, .. }
+            | Self::WindowResizeFinished { seq, .. }
             | Self::WindowDragStarted { seq, .. }
             | Self::WindowDragFinished { seq, .. }
             | Self::HotkeyTriggered { seq, .. }
@@ -487,6 +503,8 @@ impl KWinEvent {
             | Self::WorkspaceChanged { epoch, .. }
             | Self::OutputsChanged { epoch, .. }
             | Self::PointerEntered { epoch, .. }
+            | Self::WindowResizeStarted { epoch, .. }
+            | Self::WindowResizeFinished { epoch, .. }
             | Self::WindowDragStarted { epoch, .. }
             | Self::WindowDragFinished { epoch, .. }
             | Self::HotkeyTriggered { epoch, .. }

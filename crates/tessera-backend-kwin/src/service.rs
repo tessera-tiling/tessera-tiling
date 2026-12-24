@@ -270,6 +270,10 @@ impl KWinService {
         // session: nothing mutates until a snapshot of this session was read.
         state.gate.restart(true);
 
+        state.reports_mouse_resize = request
+            .supported_operations
+            .iter()
+            .any(|name| name == tessera_backend_bridge::POINTER_RESIZE_EVENT);
         state.announced = announced_operations(&request.supported_operations);
         state.last_seen = Some(self.shared.clock.now());
         drop(state);
