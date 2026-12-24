@@ -72,6 +72,7 @@ fn choice_follows_a_new_number(#[values(false, true)] twins: bool) {
         window.output = Some(SCREEN_B);
     }
     plug(&mut fx, alone);
+    assert_eq!(layout(&fx, "B"), Column);
     pass(&mut fx, &clock);
     assert_eq!(layout(&fx, "B"), Column);
 
@@ -152,15 +153,19 @@ fn undo_updates_both_names_of_one_twin(#[values(false, true)] end_first: bool) {
     let mut ops = agent_pick(&mut fx, &clock);
     assert_eq!(layout(&fx, "B"), Column);
     plug(&mut fx, without_b(desk_with_monitors(true)));
-    pass(&mut fx, &clock);
+    if end_first {
+        pass(&mut fx, &clock);
+        assert_eq!(profile_at(&mut fx, &wall, 12), None);
+    } else {
+        // The save delay is shorter than the wait, so the undo comes while the wait is open.
+        clock.advance(tessera_core::commands::REMEMBERED_LAYOUT_SAVE_DELAY);
+        fx.handle(Input::Tick).unwrap();
+    }
     let (file, _) = tessera_config::load_config(&fx.config).unwrap();
     assert_eq!(
         file.output_layout_entries()["abc-0002-a"].layout,
         LayoutId::Grid
     );
-    if end_first {
-        assert_eq!(profile_at(&mut fx, &wall, 12), None);
-    }
     send(&mut fx, &mut ops, AgentRequest::RestoreLastArrangement);
     pass(&mut fx, &clock);
     let (file, _) = tessera_config::load_config(&fx.config).unwrap();
