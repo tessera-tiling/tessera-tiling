@@ -339,6 +339,11 @@ int tessera_qt_type_key(void *root, int key, int modifiers, const char *text) {
     return 1;
 }
 
+void tessera_qt_key_release(void *root, int key, int modifiers) {
+    QKeyEvent event(QEvent::KeyRelease, key, Qt::KeyboardModifiers(modifiers));
+    QCoreApplication::sendEvent(static_cast<QObject *>(root), &event);
+}
+
 int tessera_qt_point_at(void *root, const char *object_name, int down) {
     auto *window = qobject_cast<QQuickWindow *>(static_cast<QObject *>(root));
     auto *item = qobject_cast<QQuickItem *>(find(root, object_name));

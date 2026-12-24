@@ -7,7 +7,7 @@
 use crate::support;
 use crate::support::colour::{MUTED_TEXT_RATIO, read_contrast};
 use crate::support::fixtures::{
-    ALT, CONTROL, KEY_K, OpenWindow, PinnedScheme, Probe, Shortcut, keep_both_schemes,
+    ALT, CONTROL, KEY_K, KEY_SPACE, OpenWindow, PinnedScheme, Probe, Shortcut, keep_both_schemes,
 };
 use tessera_ui::preferences::sections::{
     ShortcutFilter, describe_command_shortcuts, shortcut_change,
@@ -67,9 +67,9 @@ crate::support::qt_tests! {
         assert_eq!(label, expected_label);
     }
 
-    /// The panel says what the page heard through the reader, and the recorder it names takes the
-    /// focus: the controller's `heard` is read, not only handed over.
-    fn the_panel_says_what_it_heard_and_moves_the_focus_to_the_recorder() {
+    /// The panel says what the page heard through the reader, and Change of the row it names takes
+    /// the focus: Space there records again, and the Space that ends a recording does not.
+    fn the_panel_says_what_it_heard_and_moves_the_focus_to_change() {
         let row = Shortcut::new(None);
         assert_eq!(
             row.open.root.text_of("shortcuts-announcement", "visible").as_deref(),
@@ -93,9 +93,19 @@ crate::support::qt_tests! {
             "the line is a status bar for a reader"
         );
         assert!(
-            support::until(|| row.text("recorder", "activeFocus") == "true"),
-            "the focus never went to the recorder of the row"
+            support::until(|| row.text("shortcuts-alter", "activeFocus") == "true"),
+            "the focus never went to Change of the row"
         );
+        let space = |modifiers| {
+            row.open.root.press_key("", KEY_SPACE, modifiers, " ");
+            row.open.root.release_key(KEY_SPACE, modifiers);
+            support::settle();
+        };
+        space(0);
+        assert_eq!(row.text("recorder", "recording"), "true", "Space does not record again");
+        space(CONTROL | ALT);
+        assert_eq!(row.text("recorder", "recording"), "false", "the release records again");
+        assert_eq!(row.text("shortcuts-alter", "activeFocus"), "true");
     }
 
     /// The search field's title stands beside the field while it holds letters: the tree's
