@@ -26,6 +26,7 @@ This page lists each setting of `tessera.yml`, except the shortcuts. For the pla
 | `centered-max-width-percent` | whole number, 30 to 100 | `60` | Widest share of the area, in percent, that a lone window takes in the centered layout. |
 | `adaptive-column-min-width-mm` | whole number, 150 to 800 | `300` | Narrowest column, in millimetres, that the adaptive-columns layout makes. |
 | `window-resize-step` | number, 1 to 100 | `5.0` | Percentage step for keyboard window resize operations. |
+| `notify-new-version` | `true`, `false` | `false` | Check the public release list once a day and announce newer versions on this machine. |
 | `mouse-follows-focus` | `true`, `false` | `false` | Whether the mouse cursor moves to the center of the newly focused window. |
 | `focus-follows-mouse` | `true`, `false` | `false` | Whether moving the mouse over a window shifts active focus to it. |
 | `mouse-swaps-windows` | `true`, `false` | `true` | Whether dragging a window onto another swaps their positions in the layout. |
@@ -41,6 +42,7 @@ This page lists each setting of `tessera.yml`, except the shortcuts. For the pla
 | `new-windows-to-main` | `true`, `false` | `false` | Whether newly opened windows are inserted into the main pane. |
 | `follow-space-thrown-windows` | `true`, `false` | `true` | Whether workspace focus follows windows sent to another workspace. |
 | `follow-monitor-thrown-windows` | `true`, `false` | `false` | Whether focus follows a window moved to another monitor. |
+| `return-windows-with-monitor` | `true`, `false` | `true` | Whether windows return to their places when a monitor returns. |
 | `disable-padding-on-builtin-display` | `true`, `false` | `false` | Whether screen padding is skipped on the internal laptop screen. |
 | `hide-menu-bar-icon` | `true`, `false` | `false` | Whether the Tessera icon in the system tray or menu bar is hidden. |
 | `ignore-menu-bar` | `true`, `false` | `false` | Whether panels and docks are ignored, so that tiled windows can use their space. |
@@ -54,15 +56,20 @@ This page lists each setting of `tessera.yml`, except the shortcuts. For the pla
 | `overflow-policy` | `move-to-output`, `float`, `shrink-neighbors`, `minimize` | `move-to-output` | What Tessera does with a window that does not fit its place in the layout. move-to-output tiles it on another monitor that has room, or floats it when none has. float takes it out of the layout. shrink-neighbors shrinks the windows around it, or floats it when that is not enough. minimize minimizes it. |
 | `overflow-hud-warning` | `true`, `false` | `false` | Whether a HUD alert is displayed when the overflow policy triggers. |
 | `per-workspace-layouts` | `true`, `false` | `true` | Whether each global workspace remembers its selected layout. |
-| `mcp-enabled` | `true`, `false` | `false` | Whether the embedded MCP server accepts AI agents. An agent can see the desktop and, in control mode, change it. The `tessera mcp` bridge the agent runs is built for Linux and macOS. |
+| `window-sessions-launch` | `true`, `false` | `true` | Whether restoring a window session starts the installed applications that are not running. |
+| `mcp-enabled` | `true`, `false` | `false` | Whether the embedded MCP server accepts AI agents. An agent can see the desktop and, in control mode, change it. The `tessera mcp` bridge the agent runs is built for Linux, macOS and Windows. |
 | `mcp-mode` | `read-only`, `control` | `read-only` | What an MCP agent may do. read-only inspects windows. control can also switch layouts, resize the main pane and turn tiling on or off. It can move, focus, swap, float and stick windows too. |
 | `mcp-allowed-tools` | list | `[]` | MCP tool names to expose; empty means every tool the mode allows. Never enables a tool the mode forbids. |
 | `smart-gaps` | `off`, `single-tiled`, `single-or-zoomed` | `off` | When outer screen gaps collapse automatically (off, single-tiled, or single-or-zoomed). |
 | `workspace-auto-back-and-forth` | `true`, `false` | `false` | Whether selecting the currently active workspace switches back to the previous workspace. |
-| `tessera-output-layouts` | mapping | none | Map of output connector names to layout keys for persistent assignments. |
+| `tessera-output-layouts` | mapping | none | Map monitor names to layout keys. Use the name Tessera writes for the monitor, or a port such as DP-1. |
 | `tessera-workspace-layouts` | mapping | none | Map of global workspace indices to their selected layout keys. |
+| `tessera-desktops` | mapping | none | Map of desktop identifiers to workspace numbers, written by Tessera on Windows. It belongs to this computer and is never synced. |
+| `tessera-outputs-on-every-workspace` | list | none | Outputs that show the same windows on every workspace, written by Tessera. It belongs to this computer and is never synced. |
+| `topology-profiles` | mapping | none | Map of the connected outputs, joined with +, to the gap, main pane ratio, layout memory and scope last used with them, written by Tessera. It belongs to this computer and is never synced. |
 | `tessera-layout-suggestions` | mapping | none | Layout suggestions you dismissed, for each monitor. Tessera writes this setting itself. |
 | `workspace-assignments` | list | none | Ordered window rules assigning newly observed windows to workspaces. |
 | `presets` | mapping | none | Named workspace layout presets storing layout, ratio, main pane count, splits, and weights. |
+| `session-shortcuts` | mapping | none | Local shortcuts keyed by saved window session name. |
 | `sync-local-keys` | list | none | Synced keys this machine keeps to itself: neither exported to nor imported from the sync folder. |
 | `profiles` | list | none | Context profiles: conditions on outputs, time, focused application and network, and the base values each replaces while active. |
