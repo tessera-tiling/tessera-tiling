@@ -267,3 +267,27 @@ fn workspace_change_to_unknown_workspace_keeps_layout() {
     assert_eq!(state.effective(None).layout(), LayoutId::Wide);
     assert!((state.effective(None).options.main_pane_ratio - 0.65).abs() < 1e-9);
 }
+
+#[test]
+fn an_unrelated_workspace_observation_does_not_acknowledge_a_move() {
+    let (mut state, id) = session_with_window();
+    state.window_mut(id).unwrap().intent.workspace = Some(Intent {
+        value: WorkspaceId::new(2),
+        issued_after: ObsSeq::new(1),
+    });
+    state.observe(snapshot_at(
+        WorkspaceId::new(0),
+        vec![Window::new(id, OUTPUT, WorkspaceId::new(1))],
+        Some(id),
+    ));
+    assert!(state.window(id).unwrap().intent.workspace.is_some());
+}
+
+#[test]
+fn a_known_parent_retains_its_identity() {
+    let id = WindowId::new(9);
+    assert_eq!(
+        tessera_core::observed::ParentRelation::Parent(id).parent(),
+        Some(id)
+    );
+}

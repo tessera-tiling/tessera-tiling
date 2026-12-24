@@ -296,6 +296,7 @@ pub(super) fn check_pages(open: &OpenWindow, expected: &[SectionId]) {
     assert!(open.root.set_text("preferences", "compactWidth", "680"));
     // Tall enough for a list to build every delegate.
     assert!(open.root.set_text("preferences", "openHeight", "6000"));
+    let mut faults = Vec::new();
     for locale in ["en", "de"] {
         change_language(&open.services, &(open.services.snapshot)(), locale);
         for page in &pages {
@@ -309,13 +310,12 @@ pub(super) fn check_pages(open: &OpenWindow, expected: &[SectionId]) {
                     .nodes()
                     .any(|node| node.text.is_some())
             );
-            let faults = faults_at_each_width(open);
-            assert!(
-                faults.is_empty(),
-                "{locale}, {:?}:\n{}",
-                page.section,
-                faults.join("\n")
+            faults.extend(
+                faults_at_each_width(open)
+                    .into_iter()
+                    .map(|fault| format!("{locale}, {:?}: {fault}", page.section)),
             );
         }
     }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
 }

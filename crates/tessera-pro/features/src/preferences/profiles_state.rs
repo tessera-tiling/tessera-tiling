@@ -303,18 +303,34 @@ impl PreferencesPage for ProfilesPageState {
                 } else {
                     self.failure = None;
                     let page = profiles::page_id(&self.parent);
+                    self.draft = None;
+                    let effects = self.rebuild();
+                    let list = page.child("list");
+                    let edit_button =
+                        |at: usize| profiles::actions_id(&page, at).keyed("edit", at.to_string());
                     self.focus = Some(match edit {
-                        ProfileEdit::Move { to, .. } => {
-                            profiles::actions_id(&page, to).keyed("edit", to.to_string())
-                        }
+                        ProfileEdit::Move { to, .. } => edit_button(to),
                         ProfileEdit::Save { .. } => self
                             .opener
                             .take()
                             .unwrap_or_else(|| page.child("list").child("new")),
-                        ProfileEdit::Delete { .. } => page.child("list").child("new"),
+                        ProfileEdit::Delete { index } => {
+                            // A priority sort can put the opener at a different rank in the list.
+                            let place = self
+                                .opener
+                                .as_ref()
+                                .and_then(|id| id.key("edit")?.parse().ok())
+                                .unwrap_or(index);
+                            tessera_ui::preferences::pages::driver::focus_after_removal(
+                                place,
+                                0..self.shown.rows.len(),
+                                edit_button,
+                                || list.child("new"),
+                            )
+                        }
                     });
                     self.opener = None;
-                    self.draft = None;
+                    return effects;
                 }
             }
             return self.rebuild();

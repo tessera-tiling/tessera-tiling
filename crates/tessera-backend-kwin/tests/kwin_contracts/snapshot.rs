@@ -1008,3 +1008,52 @@ fn kwin_holds_a_window_under_pointer_drag() {
     );
     assert!(driver.held_windows().is_empty());
 }
+
+#[test]
+#[ignore = "private session bus"]
+fn mouse_resize_tracks_frames_and_releases_on_restart() {
+    let adapter = admitting_adapter();
+    let Some(_bus) = serve_on_bus(|builder| adapter.serve(builder)) else {
+        return;
+    };
+    let script = crate::fake_script::connect_script();
+    script.open();
+    let driver = adapter.open_inspection().unwrap();
+    assert!(!driver.reports_mouse_resize());
+    let epoch = script.hello_announcing(&["request_snapshot_page", "window_resize_started"]);
+    assert!(driver.reports_mouse_resize());
+    let tick = |epoch: u64| {
+        let reading = answer(&script, epoch, 1, move |_| {
+            KWinResponse::SnapshotPage(page(epoch, 0, 1, vec![window(42)]))
+        });
+        let events = driver.tick().unwrap().events;
+        reading.join().unwrap();
+        events
+    };
+    tick(epoch);
+    let window = WindowId::new(42);
+    let push = |seq: u64, event: &str, width: u32| {
+        let wire = serde_json::json!({"event": event, "payload": {
+            "seq": seq, "epoch": epoch, "window_id":42, "window_type":"normal",
+            "frame":{"x":10,"y":20,"width":width,"height":200}
+        }});
+        let event = serde_json::from_value(wire).unwrap();
+        assert_eq!(script.push(&KWinPush::Event(event)), KWinReply::Accepted);
+        assert_eq!(
+            tick(epoch),
+            vec![BackendEvent::WindowResizedByMouse {
+                window,
+                frame: rect(10, 20, width, 200)
+            }]
+        );
+    };
+    push(1, "window_resize_started", 300);
+    push(2, "window_frame_changed", 350);
+    assert_eq!(driver.held_windows(), HashSet::from([window]));
+    push(3, "window_resize_finished", 400);
+    assert!(driver.held_windows().is_empty());
+    push(4, "window_resize_started", 400);
+    tick(script.open());
+    assert!(driver.held_windows().is_empty());
+    assert!(!driver.reports_mouse_resize());
+}

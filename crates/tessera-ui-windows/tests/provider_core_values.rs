@@ -1333,10 +1333,7 @@ impl tessera_ui_test_support::conformance::NativeRecorder for LiveRecorder {
     }
 }
 
-#[test]
-#[ignore = "needs a Windows desktop session: run with --ignored"]
-fn the_live_recorder_follows_the_core_chord_grammar() {
-    let _window = common::uia::live_window();
+fn live_recorder() -> LiveRecorder {
     let localizer = Localizer::with_locale("en");
     let marker = "\u{1}";
     let prefix = |id: tessera_i18n::Message| {
@@ -1346,7 +1343,7 @@ fn the_live_recorder_follows_the_core_chord_grammar() {
             .to_owned()
     };
     let sent = common::Sent::default();
-    let mut recorder = LiveRecorder {
+    LiveRecorder {
         open: Some(open_live_sending(
             tessera_ui::SectionId::Shortcuts,
             std::rc::Rc::clone(&sent),
@@ -1355,7 +1352,43 @@ fn the_live_recorder_follows_the_core_chord_grammar() {
         sent,
         change_prefix: prefix(tessera_i18n::ids::UI_SHORTCUT_CHANGE_FOR),
         cancel_prefix: prefix(tessera_i18n::ids::UI_SHORTCUT_CANCEL_FOR),
-    };
+    }
+}
+
+#[test]
+#[ignore = "needs a Windows desktop session: run with --ignored"]
+fn the_live_recorder_stops_on_a_search_edit_without_saving() {
+    let name = Localizer::with_locale("en").text(tessera_i18n::ids::UI_SHORTCUTS_FILTER);
+
+    let _window = common::uia::live_window();
+    let mut recorder = live_recorder();
+    recorder.start();
+    let before = recorder.sent.borrow().len();
+    with_uia(recorder.window(), |automation, root| {
+        // SAFETY: edit the named Shortcuts filter in this test window.
+        unsafe {
+            let filter = common::uia::named_condition(automation, &name)?;
+            let field = root.FindFirst(TreeScope_Descendants, &filter)?;
+            field.SetFocus()?;
+            let value =
+                field.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId)?;
+            value.SetValue(&windows::core::BSTR::from(" "))?;
+            assert_eq!(value.CurrentValue()?.display().to_string(), " ");
+            Ok(())
+        }
+    })
+    .expect("the filter accepts the edit");
+    wait_until(APPEAR, || (!recorder.recording()).then_some(()))
+        .expect("editing the filter cancels capture");
+    assert_eq!(recorder.sent.borrow().len(), before);
+    destroy_live(recorder.open.take());
+}
+
+#[test]
+#[ignore = "needs a Windows desktop session: run with --ignored"]
+fn the_live_recorder_follows_the_core_chord_grammar() {
+    let _window = common::uia::live_window();
+    let mut recorder = live_recorder();
     tessera_ui_test_support::conformance::assert_recorder_follows_core(&mut recorder);
     destroy_live(recorder.open.take());
 }
@@ -1671,7 +1704,9 @@ fn assert_layout_tops(locale: &str) {
     let split = state.tree().get(&layouts::split_id(&page)).expect("split");
     let (list, card, title, hint) = wait_until(APPEAR, || {
         with_uia(window, |automation, root| {
-            // SAFETY: read the rectangles of the shared row and its two bodies on the UIA thread.
+            // The row of the title has no name, and UI Automation leaves a group without one out:
+            // read the title in it.
+            // SAFETY: read the rectangles of four descendants on the UIA thread.
             let bounds = |id: NodeId| unsafe {
                 let condition = automation.CreatePropertyCondition(
                     UIA_AutomationIdPropertyId,
@@ -1683,7 +1718,7 @@ fn assert_layout_tops(locale: &str) {
             Ok((
                 bounds(layouts::gallery_id(&page))?,
                 bounds(layouts::detail_id(&page))?,
-                bounds(split.children[0].children[0].id.clone())?,
+                bounds(split.children[0].children[0].children[0].id.clone())?,
                 bounds(split.children[1].children[0].id.clone())?,
             ))
         })
@@ -1698,8 +1733,8 @@ fn assert_layout_tops(locale: &str) {
     .expect("two visible columns");
     eprintln!("{locale}: list {list:?}, card {card:?}, title {title:?}, hint {hint:?}");
     assert!(
-        (title.bottom - title.top).abs_diff(hint.bottom - hint.top) <= 1,
-        "title {title:?}, hint {hint:?}"
+        title.bottom <= list.top && hint.bottom <= card.top,
+        "title {title:?} over list {list:?}, hint {hint:?} over card {card:?}"
     );
     assert!(
         list.top.abs_diff(card.top) <= 1,

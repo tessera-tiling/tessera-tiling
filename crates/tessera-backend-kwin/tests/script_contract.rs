@@ -290,8 +290,8 @@ fn the_handshake_list_is_every_command_and_main_js_dispatches_each() {
     let runs = run_script(vec![scenario("plain", commands())]);
     assert_eq!(
         runs[0].hello.supported_operations,
-        wire_ops(),
-        "OPERATIONS drifted from KWinCommand"
+        [wire_ops(), vec!["window_resize_started".to_owned()]].concat(),
+        "the script announces the commands and pointer resize events"
     );
     assert_eq!(
         runs[0].hello.protocol_version, PROTOCOL_VERSION,

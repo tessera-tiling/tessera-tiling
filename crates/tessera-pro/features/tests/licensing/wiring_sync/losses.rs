@@ -36,7 +36,7 @@ pub(super) fn resolve(machine: &mut Machine, key: &str, take_remote: bool) {
         .handle(Input::Preferences(contributed_change(
             SECTION,
             &SyncChange::Resolve {
-                key: key.to_owned(),
+                key: machine.answer_key(key),
                 take_remote,
             },
             false,
@@ -413,7 +413,7 @@ fn a_change_does_not_replace_a_file_that_cannot_be_read(
     assert_eq!(laptop.conflicts()[0]["key"], name);
     for take_remote in [true, false] {
         let answer = SyncChange::Resolve {
-            key: name.to_owned(),
+            key: laptop.answer_key(name),
             take_remote,
         };
         let refused = laptop
@@ -564,7 +564,7 @@ fn an_answer_is_refused_once_when_an_editor_changed_the_setting() {
     )
     .unwrap();
     let answer = SyncChange::Resolve {
-        key: "hud-duration-ms".to_owned(),
+        key: laptop.answer_key("hud-duration-ms"),
         take_remote: true,
     };
     let change = contributed_change(SECTION, &answer, false);
@@ -802,12 +802,13 @@ fn an_answer_does_not_replace_a_script_saved_after_the_list(#[case] later: Optio
     laptop.write(name, "export default 'first';");
     rounds(&mut [&mut desk, &mut laptop]);
     assert_eq!(laptop.conflicts()[0]["local"], "export default 'first';");
+    let key = laptop.answer_key(name);
     match later {
         Some(text) => laptop.write(name, text),
         None => std::fs::remove_file(laptop.file(name)).unwrap(),
     }
     let answer = SyncChange::Resolve {
-        key: name.to_owned(),
+        key,
         take_remote: true,
     };
     let change = contributed_change(SECTION, &answer, false);
@@ -1011,7 +1012,7 @@ fn sync_conflict_value_is_checked_before_use(#[case] remote: serde_json::Value) 
     assert_eq!(laptop.conflicts()[0]["local"], mine);
 
     let answer = SyncChange::Resolve {
-        key: name.to_owned(),
+        key: laptop.answer_key(name),
         take_remote: true,
     };
     let change = contributed_change(SECTION, &answer, false);
@@ -1027,4 +1028,120 @@ fn sync_conflict_value_is_checked_before_use(#[case] remote: serde_json::Value) 
         assert_eq!(laptop.text(name).as_deref(), Some(mine));
     }
     assert!(!path.try_exists().unwrap());
+}
+
+fn status_key(machine: &mut Machine, key: &str) -> String {
+    use tessera_control::{LocalRequest, Request};
+    let status = crate::control_sync::ask(&mut machine.app, Request::Local(LocalRequest::ReadSync));
+    let conflict = &status["sync"]["conflicts"][0];
+    assert_eq!(conflict["key"], key);
+    conflict["answer_key"].as_str().unwrap().to_owned()
+}
+
+/// What `tessera sync status` prints for the answer: no part of a file name.
+fn stamp(answer_key: &str) -> String {
+    answer_key.split(':').next().unwrap().to_owned()
+}
+
+fn answer_from_status(machine: &mut Machine, key: String) -> serde_json::Value {
+    use tessera_control::{LocalRequest, Request};
+    crate::control_sync::ask(
+        &mut machine.app,
+        Request::Local(LocalRequest::ResolveSyncConflict {
+            key,
+            take_remote: true,
+        }),
+    )
+}
+
+#[rstest::rstest]
+fn a_file_saved_since_status_stays_here(
+    #[values("layouts/grid.js", "sessions/work.json")] name: &str,
+    #[values(false, true)] another_reader: bool,
+) {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut desk, mut laptop) = pair(dir.path());
+    let [other, first, later] = versions(name);
+    desk.write(name, &other);
+    laptop.write(name, &first);
+    rounds(&mut [&mut desk, &mut laptop]);
+    let key = status_key(&mut laptop, name);
+    laptop.write(name, &later);
+    if another_reader {
+        status_key(&mut laptop, name);
+    }
+    // Two readers saw the old text: the refusal of one does not let the other one through.
+    for old in [key.clone(), stamp(&key), key, name.to_owned()] {
+        let refused = answer_from_status(&mut laptop, old);
+        assert_eq!(
+            refused["error_id"],
+            tessera_i18n::ids::ERROR_CONFIG_CHANGED_DURING_SAVE.as_str()
+        );
+        assert_eq!(std::fs::read(laptop.file(name)).unwrap(), later.as_bytes());
+    }
+    let current = stamp(&status_key(&mut laptop, name));
+    assert_eq!(answer_from_status(&mut laptop, current)["ok"], true);
+    assert_eq!(laptop.text(name), Some(other));
+}
+
+#[rstest::rstest]
+fn a_setting_saved_since_status_stays_here(#[values(false, true)] another_reader: bool) {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut desk, mut laptop) = pair(dir.path());
+    desk.edit("hud-duration-ms: 2500\n");
+    laptop.edit("hud-duration-ms: 1500\n");
+    let name = "hud-duration-ms";
+    let key = status_key(&mut laptop, name);
+    laptop.edit("hud-duration-ms: 1700\n");
+    let saved = laptop.config_text();
+    if another_reader {
+        status_key(&mut laptop, name);
+    }
+    for old in [key, name.to_owned()] {
+        let refused = answer_from_status(&mut laptop, old);
+        assert_eq!(
+            refused["error_id"],
+            tessera_i18n::ids::ERROR_CONFIG_CHANGED_DURING_SAVE.as_str()
+        );
+        assert_eq!(laptop.config_text(), saved);
+    }
+    let current = status_key(&mut laptop, name);
+    assert_eq!(answer_from_status(&mut laptop, current)["ok"], true);
+    assert!(laptop.config_text().contains("hud-duration-ms: 2500"));
+}
+
+/// The documented command names only the file. It works while the file is the one that the conflict
+/// began with, also after another list, a restart or a new snapshot of the other computer.
+#[rstest::rstest]
+fn a_plain_answer_replaces_only_the_file_that_the_conflict_began_with(
+    #[values("layouts/grid.js", "sessions/work.json")] name: &str,
+    #[values(false, true)] edited: bool,
+) {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut desk, mut laptop) = pair(dir.path());
+    let [other, first, later] = versions(name);
+    desk.write(name, &other);
+    laptop.write(name, &first);
+    rounds(&mut [&mut desk, &mut laptop]);
+    let old = status_key(&mut laptop, name);
+    if edited {
+        laptop.write(name, &later);
+    }
+    desk.edit("hud-duration-ms: 2500\n");
+    rounds(&mut [&mut desk, &mut laptop]);
+    restart(&mut laptop);
+    status_key(&mut laptop, name);
+    if edited {
+        for answer in [old, name.to_owned()] {
+            let refused = answer_from_status(&mut laptop, answer);
+            assert_eq!(
+                refused["error_id"],
+                tessera_i18n::ids::ERROR_CONFIG_CHANGED_DURING_SAVE.as_str()
+            );
+            assert_eq!(laptop.text(name).as_ref(), Some(&later));
+        }
+    } else {
+        assert_eq!(answer_from_status(&mut laptop, name.to_owned())["ok"], true);
+        assert_eq!(laptop.text(name), Some(other));
+    }
 }

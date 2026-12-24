@@ -868,3 +868,57 @@ fn the_window_taken_out_is_the_largest_in_the_dimension_that_fails() {
     assert_eq!(chosen(tiny, LayoutId::Column, sizes), Some(1), "no axis");
     assert_eq!(chosen(tiny, LayoutId::Column, [(0, 0); 3]), None);
 }
+
+#[test]
+fn a_readmitted_window_can_schedule_another_retile() {
+    use tessera_core::overflow::OverflowDrain;
+
+    let mut state = Session::default();
+    let output = OutputId::new(0);
+    state.set_work_area(output, rect(0, 0, 1000, 800));
+    waiting(&mut state, output, &[1], 200);
+    let id = WindowId::new(1);
+    let mut drain = OverflowDrain::default();
+    assert!(drain.note_stuck(output, true));
+    assert!(!drain.note_stuck(output, true));
+    assert!(drain.schedule(id));
+    drain.note_floated(id);
+    assert!(state.window(id).unwrap().waits_for_space());
+    drain.sync_readmitted(&state);
+    assert!(!drain.schedule(id));
+    state.window_mut(id).unwrap().model.set_overflow_float(None);
+    assert!(!state.window(id).unwrap().waits_for_space());
+    drain.sync_readmitted(&state);
+    assert!(drain.schedule(id));
+}
+
+#[test]
+fn configured_and_learned_widths_have_different_remedies() {
+    use tessera_core::overflow::{
+        OverflowAction, OverflowPolicy, configured_minimum_exceeds, resolve_for_window,
+        window_to_take_out,
+    };
+    let output = OutputId::new(0);
+    let mut state = Session::default();
+    state.set_work_area(output, rect(0, 0, 1000, 800));
+    learn_width(&mut state, 1, output, 200);
+    learn_width(&mut state, 2, output, 200);
+    assert!(!configured_minimum_exceeds(&state, output));
+    assert_eq!(
+        resolve_for_window(&state, WindowId::new(1), OverflowPolicy::ShrinkNeighbors),
+        OverflowAction::Retile
+    );
+    state.update_policy(|policy| {
+        policy.window_minimum_size = WindowMinimumSize {
+            width: 600,
+            height: 100,
+        }
+    });
+    assert!(configured_minimum_exceeds(&state, output));
+    state.update_policy(|policy| policy.window_minimum_size = WindowMinimumSize::default());
+    for (id, height) in [(1, 100), (2, 300)] {
+        state.record_learned_minimum(WindowId::new(id), LearnedMinimum { width: 600, height });
+    }
+    assert!(!configured_minimum_exceeds(&state, output));
+    assert_eq!(window_to_take_out(&state, output), Some(WindowId::new(1)));
+}

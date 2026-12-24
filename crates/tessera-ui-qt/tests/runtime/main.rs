@@ -19,6 +19,8 @@ mod support;
 mod tray_open_page;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
 mod undo;
+#[cfg(all(target_os = "linux", tessera_qt_available))]
+mod undo_input;
 
 #[cfg(all(target_os = "linux", tessera_qt_available))]
 fn main() -> std::process::ExitCode {
@@ -35,7 +37,10 @@ fn main() -> std::process::ExitCode {
         unsafe {
             std::env::set_var("TESSERA_UI_PLUGIN_DIR", "/nonexistent");
         }
-        return support::run(undo::TESTS, None);
+        // Each of these tests starts Qt itself, so each needs a process of its own, as Nextest
+        // gives it.
+        let live: Vec<(&str, fn())> = [undo::TESTS, undo_input::TESTS].concat();
+        return support::run(&live, None);
     }
     if reload::qt_failed() {
         return support::unrun::unrun("runtime", "Qt could not start on the offscreen platform");

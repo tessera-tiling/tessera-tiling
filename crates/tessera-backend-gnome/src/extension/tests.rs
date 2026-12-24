@@ -301,3 +301,44 @@ fn turning_on_again_keeps_local_extension_entries() {
         Installed::Current
     );
 }
+
+#[test]
+fn removing_the_extension_keeps_local_entries() {
+    let data = tempfile::tempdir().unwrap();
+    let dir = extension_dir(data.path());
+    install_files_with_home(data.path(), data.path()).unwrap();
+    std::fs::write(dir.join("notes"), b"mine").unwrap();
+    std::fs::create_dir(dir.join("local")).unwrap();
+    remove_files(data.path()).unwrap();
+    let mut left: Vec<_> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    left.sort();
+    assert_eq!(left, ["local", "notes"]);
+    assert_eq!(std::fs::read(dir.join("notes")).unwrap(), b"mine");
+    // Without its own files the folder is no extension: the page offers to install it again.
+    assert_eq!(
+        inspect_with_home(data.path(), data.path()),
+        Installed::Absent
+    );
+}
+
+#[test]
+fn removing_a_linked_extension_leaves_the_files_behind_the_link() {
+    let data = tempfile::tempdir().unwrap();
+    let elsewhere = tempfile::tempdir().unwrap();
+    install_files_with_home(data.path(), data.path()).unwrap();
+    let dir = extension_dir(data.path());
+    remove_files(data.path()).unwrap();
+    assert!(!dir.exists());
+    std::fs::write(elsewhere.path().join(EXTENSION_FILE), b"source").unwrap();
+    std::os::unix::fs::symlink(elsewhere.path(), &dir).unwrap();
+    remove_files(data.path()).unwrap();
+    assert!(!dir.is_symlink());
+    assert_eq!(
+        std::fs::read(elsewhere.path().join(EXTENSION_FILE)).unwrap(),
+        b"source"
+    );
+    remove_files(data.path()).expect("an absent extension is already removed");
+}

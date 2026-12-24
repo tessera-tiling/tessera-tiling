@@ -355,6 +355,21 @@ fn the_section_table_has_no_permissions_page() {
 #[test]
 fn navigation_fixture_registers_twice_in_one_process() {
     use tessera_ui_test_support::test_support::extension::navigation_fixture::register;
+    use tessera_ui_test_support::test_support::test_env::{is_rerun, rerun_with_env};
+    // Another test of this library can register other sections first when `cargo test` runs it in
+    // one process.
+    if !is_rerun() {
+        let (_, module) = module_path!()
+            .split_once("::")
+            .expect("a module of the crate");
+        let name = format!("{module}::navigation_fixture_registers_twice_in_one_process");
+        let status = rerun_with_env(&["--exact", &name], &[], &[]);
+        assert!(
+            status.success(),
+            "{name} failed in its own process: {status}"
+        );
+        return;
+    }
 
     let first = register();
     let second = register();

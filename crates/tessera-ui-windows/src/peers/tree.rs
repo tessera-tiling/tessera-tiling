@@ -41,9 +41,9 @@ use windows_reactor::{
     FlyoutPlacement, FontIcon, FontWeight, Grid, GridLength, HorizontalAlignment, HyperlinkButton,
     Image, InfoBar, InfoBarSeverity, InputModifiers, Key, KeyEventInfo, KeyedView, ListView,
     ListViewSelectionMode, Menu, MenuExt, MenuItem, NumberBox, NumberBoxSpinButtonPlacementMode,
-    Orientation, PointerEventInfo, RadioButton, ResourceOverrides, RoutedCallback, ScrollViewer,
-    Slider, StackPanel, Stretch, TextAlignment, TextBlock, TextBox, TextTrimming, TextWrapping,
-    ThemeBrush, Thickness, ToggleSwitch, VerticalAlignment, View, ViewContext,
+    Orientation, RadioButton, ResourceOverrides, RoutedCallback, ScrollViewer, Slider, StackPanel,
+    Stretch, TextAlignment, TextBlock, TextBox, TextTrimming, TextWrapping, ThemeBrush, Thickness,
+    ToggleSwitch, VerticalAlignment, View, ViewContext,
 };
 
 mod bar;
@@ -53,6 +53,7 @@ mod labels;
 mod monitors;
 mod rows;
 mod surfaces;
+mod window_row;
 
 mod look;
 mod measure;
@@ -107,9 +108,19 @@ pub(crate) fn render_focused(
 }
 
 pub(crate) fn focus_in_tree(root: &TreeNode, requested: Option<&NodeId>) -> Option<NodeId> {
-    requested
-        .filter(|id| crate::preferences::window::contains_node(root, id))
-        .cloned()
+    let node = crate::preferences::window::find_node(root, requested?)?;
+    // A rule row is a panel. Give its Edit button the native focus instead.
+    if node.look == Look::RuleRow {
+        return node
+            .nodes()
+            .find(|child| {
+                child.kind == NodeKind::Button
+                    && child.symbol == Some(Symbol::Edit)
+                    && child.enabled
+            })
+            .map(|edit| edit.id.clone());
+    }
+    Some(node.id.clone())
 }
 
 /// Draws `node` and everything under it with UI Automation IDs and spoken names exposed on
@@ -207,6 +218,7 @@ fn text_size(node: &TreeNode) -> f64 {
     .map_or(base, |role| base * f64::from(role.em_permille()) / 1000.0)
 }
 
+#[derive(Clone)]
 struct Painter<'a, 'ctx> {
     localizer: &'a Localizer,
     context: &'a ViewContext<'ctx, PreferencesWindow>,
@@ -280,8 +292,12 @@ impl Painter<'_, '_> {
         }
         node.text
             .as_ref()
-            .map(|text| text.resolve(self.localizer))
+            .map(|text| self.resolve(text))
             .unwrap_or_default()
+    }
+
+    fn resolve(&self, text: &tessera_ui::toolkit::component::TextRef) -> String {
+        text_on_windows(text, self.localizer)
     }
 
     fn send(&self, id: &NodeId, edit: Edit) -> Message {
@@ -299,7 +315,15 @@ impl Painter<'_, '_> {
     /// every node. The product names only its controls, as before. Layout comes from the
     /// inner view; this border adds none.
     fn node(&self, node: &TreeNode) -> View {
-        let mut view = self.inner(node);
+        let mut view = if node.kind == NodeKind::ListRow
+            && matches!(
+                node.look,
+                Look::FormRow | Look::WindowRow | Look::ShortcutRow | Look::RuleRow
+            ) {
+            self.responsive_row(node)
+        } else {
+            self.inner(node)
+        };
         // A form row pads itself inside the card, which leaves its rows flush (`.list.form`).
         if node.kind == NodeKind::ListRow
             && matches!(node.look, Look::FormRow)
@@ -375,10 +399,11 @@ impl Painter<'_, '_> {
             NodeKind::Dialog => self.dialog(node),
             NodeKind::Card | NodeKind::Question => self.card(node),
             NodeKind::Sheet => self.sheet(node),
-            NodeKind::Group if matches!(node.look, Look::Verdict) => Border::new()
-                .background(rgb(verdict_fill(node.level, is_dark())))
-                .content(self.group(node))
-                .into(),
+            NodeKind::Group if matches!(node.look, Look::Verdict) => {
+                verdict_frame(node.level, is_dark())
+                    .content(self.group(node))
+                    .into()
+            }
             NodeKind::List if node.reorderable => self.reorderable_list(node),
             // `.list.boxed`: the list carries the border its heading stands over.
             NodeKind::List if matches!(node.look, Look::Boxed) => {
@@ -468,25 +493,26 @@ impl Painter<'_, '_> {
 
     /// The children of `node`, each aligned across `axis` as the core's layout asks.
     fn aligned_children(&self, node: &TreeNode, axis: Axis, align: Align) -> Vec<KeyedView> {
+        let gap = self.gap(node);
         node.children
             .iter()
             .filter(|child| {
                 shown(child, self.compact) && !paint::is_consumed_description(child, &node.children)
             })
-            .map(|child| {
+            .enumerate()
+            .map(|(index, child)| {
                 let view = self.member(child, &node.children);
+                let hint = self.child_hint(child);
                 let aligned: View = match axis {
-                    Axis::Horizontal => Border::new()
-                        .vertical_alignment(cross_vertical(align, self.child_hint(child).form_span))
-                        .content(view)
-                        .into(),
-                    Axis::Vertical => Border::new()
-                        .horizontal_alignment(cross_horizontal(
-                            align,
-                            self.child_hint(child).form_span,
-                        ))
-                        .content(view)
-                        .into(),
+                    Axis::Horizontal => wrapped_cell(view, align, hint.form_span),
+                    Axis::Vertical => vertical_cell(
+                        cross_horizontal(align, hint.form_span),
+                        index,
+                        hint.lead,
+                        gap,
+                    )
+                    .content(view)
+                    .into(),
                 };
                 KeyedView::new(child.id.to_string(), aligned)
             })
@@ -502,5 +528,65 @@ impl Painter<'_, '_> {
     }
 }
 
+/// The words of `text` with the name that Windows has for the Super key. What the window shows and
+/// what a screen reader says both come from here.
+pub(crate) fn text_on_windows(
+    text: &tessera_ui::toolkit::component::TextRef,
+    localizer: &Localizer,
+) -> String {
+    use tessera_core::actions::keys::BaseModifier;
+    use tessera_ui::preferences::modifier_label;
+
+    let line = text.resolve(localizer);
+    // Both recorder pages use this catalog sentence with the generic key embedded.
+    if text.id == tessera_i18n::ids::UI_SHORTCUT_NEEDS_MODIFIER.as_str() {
+        let name = |names| modifier_label(BaseModifier::Super.name(), names, localizer);
+        line.replacen(&name(ModifierNames::Super), &name(ModifierNames::Win), 1)
+    } else {
+        line
+    }
+}
+
+fn wrapped_cell(view: View, align: Align, span: Span) -> View {
+    Border::new()
+        .vertical_alignment(cross_vertical(align, span))
+        .content(view)
+        .into()
+}
+
+fn vertical_cell(
+    align: HorizontalAlignment,
+    index: usize,
+    lead: Option<Spacing>,
+    gap: f64,
+) -> Border {
+    let cell = Border::new().horizontal_alignment(align);
+    if index > 0
+        && let Some(lead) = lead
+    {
+        // StackPanel already inserts its gap between visible children.
+        let top = f64::from(WinUiTranslation::default().spacing(lead)) - gap;
+        cell.margin(Thickness::new(0.0, top, 0.0, 0.0))
+    } else {
+        cell
+    }
+}
+
+fn swatch_rgb(
+    state: &NodeState,
+    fallback: impl FnOnce() -> tessera_ui::preview::PreviewColor,
+) -> [u8; 3] {
+    if let NodeState::Text(text) = state
+        && let Some(rgb) = tessera_ui::accent::parse_hex_rgb(text)
+    {
+        return rgb;
+    }
+    // The core leaves the swatch empty until the system accent is reported.
+    let tessera_ui::preview::PreviewColor(red, green, blue) = fallback();
+    [red, green, blue]
+}
+
+#[cfg(test)]
+mod appearance;
 #[cfg(test)]
 mod tests;

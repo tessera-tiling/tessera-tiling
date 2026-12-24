@@ -21,8 +21,42 @@ impl App {
             .find_map(|(output, key)| (key.key == name).then_some(*output))
     }
 
+    /// Refresh connected choices before translation drops the keys of departing monitors.
+    /// An undo can have returned a connected slot to the profile since the last observation.
+    pub(super) fn remember_monitor_choices(&mut self) {
+        if self.store.profile().is_none() {
+            return;
+        }
+        let keys = self.translator.output_keys();
+        let choices = &mut self.monitors.profile_choices;
+        choices.retain(|(key, _)| !keys.values().any(|current| current.key == *key));
+        let chosen = self.state.chosen_over_profile();
+        for (output, key) in keys {
+            if let Some(chosen) = chosen.on_output(*output) {
+                choices.push((key.key.clone(), chosen));
+            }
+        }
+    }
+
+    /// Bind each choice to the new slot only after the saved user entries are in place.
+    pub(super) fn restore_monitor_choices(&mut self, late: &BTreeSet<OutputId>) {
+        for (key, chosen) in &self.monitors.profile_choices {
+            if let Some(output) = self.output_of_key(key)
+                && late.contains(&output)
+            {
+                self.state.keep_over_profile(&chosen.moved_to(output));
+            }
+        }
+    }
+
     /// Gives the names of the connected monitors to everything that stores something under them.
     pub(super) fn follow_monitor_names(&mut self) {
+        let renamed = self.translator.renamed_monitors();
+        for (key, _) in &mut self.monitors.profile_choices {
+            if let Some((_, now)) = renamed.iter().find(|(before, _)| before == key) {
+                key.clone_from(now);
+            }
+        }
         let keys = self.translator.output_keys().values();
         let names = keys
             .map(|key| MonitorNames {

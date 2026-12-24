@@ -16,6 +16,30 @@ fn put_windows_back_live() {
     run("put_windows_back_live", "restore");
 }
 
+#[test]
+#[ignore = "private Windows desktop"]
+fn mouse_resize_right() {
+    run("mouse_resize_right", "resize-right");
+}
+
+#[test]
+#[ignore = "private Windows desktop"]
+fn mouse_resize_left() {
+    run("mouse_resize_left", "resize-left");
+}
+
+#[test]
+#[ignore = "private Windows desktop"]
+fn mouse_resize_off() {
+    run("mouse_resize_off", "resize-off");
+}
+
+#[test]
+#[ignore = "private Windows desktop"]
+fn mouse_resize_open() {
+    run("mouse_resize_open", "resize-open");
+}
+
 pub(super) fn run(test: &'static str, mode: &str) {
     if !common::test_env::require_profile(test, &["windows"]) {
         return;
@@ -25,7 +49,9 @@ pub(super) fn run(test: &'static str, mode: &str) {
     let script = dir.path().join("drag.ps1");
     std::fs::write(
         &script,
-        SCRIPT.replace("# FIRST_START_SCENARIO", include_str!("first_start.ps1")),
+        SCRIPT
+            .replace("# FIRST_START_SCENARIO", include_str!("first_start.ps1"))
+            .replace("# RESIZE_SCENARIO", include_str!("resize.ps1")),
     )
     .unwrap();
     let output = Command::new("powershell.exe")
@@ -49,7 +75,7 @@ const SCRIPT: &str = r#"
 param($App, $Dir, $Fixture)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms
-if ($Fixture -notin @("drag","restore","welcome")) {
+if ($Fixture -notlike "resize-*" -and $Fixture -notin @("drag","restore","welcome")) {
     $form = New-Object System.Windows.Forms.Form
     $form.Text = $Fixture
     $form.Width = 500; $form.Height = 400
@@ -122,6 +148,12 @@ try {
         return
     }
     Set-Content (Join-Path $env:APPDATA 'tessera\tessera.yml') "tiling-enabled: true`nmouse-swaps-windows: true`nfloat-small-windows: false"
+    if ($Fixture -like 'resize-*') {
+        $env:XDG_CONFIG_HOME = $env:APPDATA
+        $enabled = if ($Fixture -eq 'resize-off') { 'false' } else { 'true' }
+        $yaml = "tiling-enabled: true`nmouse-resizes-windows: $enabled`nfloat-small-windows: false`nfloating-is-blacklist: false`nfloating:`n  - id: '*'`n    window-titles:`n      - '^putback-$PID-[abc]$'"
+        Set-Content (Join-Path $env:APPDATA 'tessera\tessera.yml') $yaml
+    }
     if ($Fixture -eq 'restore') {
         $env:XDG_CONFIG_HOME = $env:APPDATA
         $yaml = "tiling-enabled: true`nfloat-small-windows: false`nfloating-is-blacklist: false`nfloating:`n  - id: '*'`n    window-titles:`n      - '^putback-$PID-[ab]$'"
@@ -163,7 +195,11 @@ try {
         if ([DateTime]::UtcNow -gt $deadline) { throw "tiling did not settle: $cellA / $cellB; $(Get-Content (Join-Path $Dir 'app.err') -Raw)" }
         Start-Sleep -Milliseconds 100
     } while ($true)
-    $from = @([int](($cellA[0]+$cellA[2])/2),$cellA[1]+15)
+    if ($Fixture -like 'resize-*') {
+        # RESIZE_SCENARIO
+        return
+    }
+    $from = @([int](($cellA[0]+$cellA[2])/2),($cellA[1]+15))
     $empty = @([int](($cellA[0]*3+$cellA[2])/4),[int](($cellA[1]+$cellA[3])/2))
     $clock = Drag $a $from $empty $cellA
     $deadline = [DateTime]::UtcNow.AddSeconds(5)

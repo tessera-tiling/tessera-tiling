@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The recorder of a shortcut row of the Qt page (`qml/ShortcutsPanel.qml`) is KDE's own
 //! `KeySequenceItem` (`org.kde.kquickcontrols`), not a drawn control. These tests load the page
-//! for real, offscreen, and drive the control the way it reports a recording: it holds a Qt key
-//! sequence and says `keySequenceModified`. They prove the wiring (record, clear, refuse) and
-//! the conversion between the control's text and the GTK accelerator `SetShortcut` stores; the
-//! keys, the keyboard grab and the conflict dialog are the control's own and need a live
-//! session. The words of the name column never break in the middle.
+//! for real, offscreen, start the recorder and press the keys in the window. They prove the wiring
+//! (record, clear, refuse); the keyboard grab is the control's own and needs a live session. The
+//! words of the name column never break in the middle.
 
 use crate::support;
-use crate::support::fixtures::{KEY_BACKTAB, KEY_TAB, OpenWindow, Probe, SHIFT, Shortcut};
+use crate::support::fixtures::{
+    ALT, CONTROL, KEY_A, KEY_BACKSPACE, KEY_BACKTAB, KEY_ESCAPE, KEY_K, KEY_TAB, OpenWindow, Probe,
+    SHIFT, Shortcut,
+};
 use tessera_ui::SectionId;
 use tessera_ui::preferences::sections::{ShortcutFilter, describe_shortcuts};
 use tessera_ui::preferences::{ChangeFailure, PreferencesChange};
@@ -85,23 +86,26 @@ crate::support::qt_tests! {
     /// A recorded combination is the change: nothing waits for a Save.
     fn a_recorded_sequence_sends_the_set_shortcut_change() {
         let row = Shortcut::new(None);
-        row.record("Ctrl+Alt+K");
+        row.record(KEY_K, CONTROL | ALT);
         assert_eq!(row.open.sent(), [set_shortcut("<Control><Alt>k")]);
     }
 
-    /// The control's clear button empties the sequence: the shortcut is disabled.
-    fn clearing_the_sequence_sends_an_empty_shortcut() {
+    /// Backspace alone clears the combination: the shortcut is disabled.
+    fn backspace_sends_an_empty_shortcut() {
         let row = Shortcut::new(None);
-        row.record("");
+        row.record(KEY_BACKSPACE, 0);
         assert_eq!(row.open.sent(), [set_shortcut("")]);
     }
 
-    /// A press that is no combination (a letter alone) changes nothing, and the control shows
-    /// what the row holds again.
+    /// A press that is no combination (a letter alone) changes nothing: the row listens on, and
+    /// after Escape the control shows what the row holds.
     fn a_sequence_that_is_no_combination_changes_nothing() {
         let row = Shortcut::new(None);
         let held = row.text("recorder", "keySequence");
-        row.record("A");
+        row.record(KEY_A, 0);
+        assert_eq!(row.text("recorder", "recording"), "true", "the row stopped listening");
+        row.open.root.press_key("", KEY_ESCAPE, 0, "");
+        support::settle();
         assert!(row.open.sent().is_empty(), "no change was sent");
         assert_eq!(
             row.text("recorder", "keySequence"),
@@ -115,7 +119,7 @@ crate::support::qt_tests! {
     fn a_refused_sequence_says_why_and_the_control_shows_the_kept_combination() {
         let row = Shortcut::on(Some("that one is taken"), None);
         let held = row.text("recorder", "keySequence");
-        row.record("Ctrl+Alt+K");
+        row.record(KEY_K, CONTROL | ALT);
         assert_eq!(row.open.sent(), [set_shortcut("<Control><Alt>k")]);
         assert!(
             support::until(|| row
@@ -136,7 +140,7 @@ crate::support::qt_tests! {
     /// controller puts it in the window's notices and the page keeps it out of its rows.
     fn a_session_refusal_is_reported_once() {
         let row = Shortcut::on(Some("that one is taken"), None);
-        row.record("Ctrl+Alt+K");
+        row.record(KEY_K, CONTROL | ALT);
         assert!(
             support::until(|| row.open.text("feedback", "text").contains("that one is taken")),
             "the refusal is a notice: {}",
@@ -153,7 +157,7 @@ crate::support::qt_tests! {
     /// keeps the retry.
     fn a_write_failure_is_left_to_the_window() {
         let row = writing_fails("disk full");
-        row.record("Ctrl+Alt+K");
+        row.record(KEY_K, CONTROL | ALT);
         let failed = row.open.state.text(set_shortcut("").not_saved_toast_id().as_str());
         assert!(
             support::until(|| row.open.text("toast-message", "text") == failed),
@@ -167,7 +171,7 @@ crate::support::qt_tests! {
     /// hands them to QML.
     fn a_recorded_sequence_is_announced_and_the_focus_returns_to_the_recorder() {
         let row = Shortcut::new(None);
-        row.record("Ctrl+Alt+K");
+        row.record(KEY_K, CONTROL | ALT);
         let data = controller_data(&row);
         let said = data["heard"]["text"].as_str().unwrap_or_default();
         let name = row.text("title", "text");

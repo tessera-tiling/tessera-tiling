@@ -2,15 +2,17 @@
 //! Realizing the inline content: chips, info and feedback lines, notes, colour swatches, buttons and menu buttons.
 
 use super::*;
+use tessera_ui::toolkit::layout::SizeRule;
 
 impl AdwFactory {
     pub(super) fn realize_chip(&mut self, node: &ResolvedNode) -> AdwControl {
         self._style.apply_drawn(&node.drawn);
         let control = self.gtk.chip(node);
-        if let Some(parent) = node
+        let segment = node
             .parent
             .as_ref()
-            .filter(|parent| self.segments.contains(*parent))
+            .filter(|parent| self.segments.contains(*parent));
+        if let Some(parent) = segment
             && let Some(button) = self
                 .gtk
                 .native(&node.id)
@@ -28,8 +30,13 @@ impl AdwFactory {
             }
         }
         if let Some(widget) = self.gtk.native(&node.id) {
-            widget.set_hexpand(false);
-            widget.set_halign(gtk4::Align::Start);
+            let fill = segment.is_some() && matches!(child(node).size, SizeRule::Fill);
+            widget.set_hexpand(fill);
+            widget.set_halign(if fill {
+                gtk4::Align::Fill
+            } else {
+                gtk4::Align::Start
+            });
             widget.set_valign(gtk4::Align::Center);
         }
         control.into()

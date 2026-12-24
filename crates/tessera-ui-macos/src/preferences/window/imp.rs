@@ -213,6 +213,7 @@ pub(crate) struct App {
     after_toast: Cell<bool>,
     question: RefCell<Option<Realizer<AppKitFactory>>>,
     question_open: Cell<bool>,
+    folder_sheet: RefCell<Option<folder::FolderSheet>>,
     /// The form the controller asked for: narrow or wide; none yet.
     form: Cell<Option<bool>>,
     /// Native tests: the window is made transparent and click-through when it shows.
@@ -268,6 +269,7 @@ impl App {
                 after_toast: Cell::new(false),
                 question: RefCell::default(),
                 question_open: Cell::new(false),
+                folder_sheet: RefCell::default(),
                 form: Cell::new(None),
                 invisible: Cell::new(false),
                 me: me.clone(),
@@ -335,6 +337,7 @@ impl App {
         if let Some(old) = &old {
             // The controller stays open across the rebuild: a close reported here would end its page.
             old.window.native().setDelegate(None);
+            self.end_folder_sheet();
             old.window.close();
         }
         drop(old);

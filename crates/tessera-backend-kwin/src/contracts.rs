@@ -93,10 +93,7 @@ impl CompositorPackage for KwinCompositorPackage {
     }
 
     fn remove(&self, data_home: &Path) -> Result<PackageRemoveOutcome, PackageError> {
-        let root = self.location(data_home);
-        if root.exists() {
-            std::fs::remove_dir_all(&root).map_err(|e| PackageError::Files(e.to_string()))?;
-        }
+        crate::install::remove_files(data_home).map_err(|e| PackageError::Files(e.to_string()))?;
         Ok(PackageRemoveOutcome {
             cleanup_failures: Vec::new(),
         })

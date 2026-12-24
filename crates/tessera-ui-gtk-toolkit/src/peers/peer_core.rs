@@ -68,6 +68,10 @@ pub(super) fn set_code_run(label: &gtk4::Label, shown: &str, code: &str) {
     family.set_end_index(end);
     scale.set_start_index(start);
     scale.set_end_index(end);
+    let mut together = pango::AttrInt::new_allow_breaks(false);
+    together.set_start_index(start);
+    together.set_end_index(end);
+    attrs.insert(together);
     attrs.insert(family);
     attrs.insert(scale);
     label.set_attributes(Some(&attrs));

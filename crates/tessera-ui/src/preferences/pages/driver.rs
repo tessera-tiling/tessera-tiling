@@ -37,6 +37,21 @@ mod page_driver;
 mod page_impls;
 pub use page_driver::*;
 
+/// Focus the replacement in the same list, its last entry, or New when empty.
+/// Positions are in display order and may skip rows belonging to other lists.
+pub fn focus_after_removal(
+    removed: usize,
+    mut positions: impl DoubleEndedIterator<Item = usize>,
+    row: impl FnOnce(usize) -> NodeId,
+    new: impl FnOnce() -> NodeId,
+) -> NodeId {
+    let last = positions.next_back();
+    positions
+        .find(|&at| at >= removed)
+        .or(last)
+        .map_or_else(new, row)
+}
+
 /// Side effect requested by a [`PreferencesPage`] after handling an input event
 /// or session refresh.
 #[derive(Clone, Debug, PartialEq)]

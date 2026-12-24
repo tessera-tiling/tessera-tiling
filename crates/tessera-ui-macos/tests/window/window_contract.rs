@@ -15,7 +15,10 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use objc2::MainThreadMarker;
-use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy};
+use objc2_app_kit::{
+    NSApplication, NSApplicationActivationPolicy, NSWindowWillMiniaturizeNotification,
+};
+use objc2_foundation::NSNotificationCenter;
 use tessera_ui::SectionId;
 use tessera_ui::preferences::window_controller::{
     TimerId, WindowCommand, WindowController, WindowHost,
@@ -113,6 +116,47 @@ fn a_window_that_restates_a_core_value_fails_the_kit() {
     }
 }
 
+/// The sheet of the question comes each time the window asks, however the last one ended.
+fn a_question_opens_again_after_each_way_to_close() {
+    use tessera_ui::preferences::pages::dialogs::DialogRequest;
+    use tessera_ui::preferences::window_controller::WindowInput;
+    let harness = harness();
+    let words = tessera_i18n::Localizer::with_locale("en");
+    harness.post(WindowInput::Open { page: None });
+    common::spin();
+    let window = harness.window().expect("open window");
+    for way in [
+        None,
+        Some(tessera_i18n::ids::UI_RESET_LAYOUTS_CANCEL),
+        Some(tessera_i18n::ids::UI_RESET_LAYOUTS_CONFIRM),
+        None,
+    ] {
+        harness.post(WindowInput::Ask {
+            request: DialogRequest::ResetLayouts,
+            focus_return: None,
+        });
+        common::spin();
+        let sheet = window
+            .attachedSheet()
+            .unwrap_or_else(|| panic!("no sheet before the end by {way:?}"));
+        sheet.setAlphaValue(0.0);
+        if let Some(button) = way {
+            let content = sheet.contentView().expect("the sheet has content");
+            let button = common::titled(&content, &words.text(button.as_str()))
+                .unwrap_or_else(|| panic!("no button {button:?}"));
+            // SAFETY: a press without a sender, on the main thread.
+            unsafe { button.performClick(None) };
+        } else {
+            harness.post(WindowInput::Escape);
+        }
+        common::spin();
+        assert!(!harness.question_open(), "open after {way:?}");
+        assert!(window.attachedSheet().is_none(), "sheet after {way:?}");
+    }
+    window.close();
+    common::spin();
+}
+
 pub fn run() {
     let mtm = MainThreadMarker::new().expect("runner must own the main thread");
     NSApplication::sharedApplication(mtm)
@@ -127,6 +171,11 @@ pub fn run() {
             mtm,
             "a_window_that_restates_a_core_value_fails_the_kit",
             a_window_that_restates_a_core_value_fails_the_kit,
+        ),
+        common::run_case(
+            mtm,
+            "a_question_opens_again_after_each_way_to_close",
+            a_question_opens_again_after_each_way_to_close,
         ),
     ];
     common::finish(&results);
@@ -203,6 +252,47 @@ pub fn a_question_stays_open_when_the_form_changes() {
     common::spin();
 }
 
+/// The hits are a panel that can take the keyboard: they go before the window closes, so the
+/// keyboard never goes to a list without its window, also not when the window opens again.
+///
+/// Without the repair the list takes the keyboard here, so nobody may work at the Mac.
+pub fn a_closed_window_takes_its_search_hits_along() {
+    tessera_backend_test_support::live_session::needs_disposable_desktop(
+        "a_closed_window_takes_its_search_hits_along",
+    );
+    use tessera_ui::preferences::window_controller::WindowInput;
+    let app = NSApplication::sharedApplication(MainThreadMarker::new().expect("main thread"));
+    let shown = || app.windows().iter().filter(|it| it.isVisible()).count();
+    let title = SectionId::Mouse.title(&tessera_i18n::Localizer::with_locale("en"));
+    let harness = harness();
+    let before = shown();
+    harness.post(WindowInput::Width(1200));
+    harness.post(WindowInput::Open { page: None });
+    common::spin();
+    harness.search_for(&title);
+    assert!(harness.has_search_hit());
+    harness.window().expect("open window").close();
+    // At once: the program drops a closed window a moment later, and its list with it.
+    let closed = (shown().saturating_sub(before), app.keyWindow());
+    harness.post(WindowInput::Open { page: None });
+    common::spin();
+    let window = harness.window().expect("window opened again");
+    let opened = (harness.has_search_hit(), app.keyWindow());
+    // All of it, before the first check stops the case: a red run says what a person meets.
+    eprintln!("windows left and key window after closing: {closed:?}");
+    eprintln!("hits shown and key window after opening again: {opened:?}, window: {window:?}");
+    assert_eq!(closed, (0, None), "the list stays after its window");
+    assert!(!opened.0, "the old hits are back");
+    assert!(
+        opened.1.is_none_or(|key| key == window),
+        "the list keeps the keyboard"
+    );
+    harness.search_for(&title);
+    assert!(harness.has_search_hit(), "the search works again");
+    window.close();
+    common::spin();
+}
+
 pub fn pro_pages_follow_the_license_in_an_open_window() {
     use tessera_ui::preferences::window_controller::WindowInput;
     use tessera_ui_test_support::test_support::extension::navigation_fixture::{register, update};
@@ -248,6 +338,18 @@ pub fn pro_pages_follow_the_license_in_an_open_window() {
             assert_eq!(window.title().to_string(), sync.title(&words));
             harness.search_for(&sync.title(&words));
             assert!(harness.has_search_hit());
+            // `orderOut` alone posts nothing; a window on its way to the Dock says so first.
+            // SAFETY: the name is an AppKit constant and the object is the live window.
+            unsafe {
+                NSNotificationCenter::defaultCenter().postNotificationName_object(
+                    NSWindowWillMiniaturizeNotification,
+                    Some(&window),
+                );
+            }
+            let gone = !harness.has_search_hit();
+            // A list that stays would take the keyboard of the person when the window goes.
+            harness.search_for("");
+            assert!(gone, "the list goes before its window");
             window.orderOut(None);
             common::spin();
             assert!(!window.isKeyWindow());

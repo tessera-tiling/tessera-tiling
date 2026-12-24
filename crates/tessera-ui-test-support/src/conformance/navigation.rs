@@ -38,6 +38,19 @@ pub fn assert_navigation_rows_match(
     );
 }
 
+/// Check every realized item, including duplicate or unexpectedly selected rows.
+pub fn assert_only_selected(
+    expected: SectionId,
+    rows: impl IntoIterator<Item = (SectionId, bool)>,
+) {
+    let mut found = 0;
+    for (section, selected) in rows {
+        crate::assert_eq!(selected, section == expected, "selection of {section:?}");
+        found += usize::from(section == expected);
+    }
+    crate::assert_eq!(found, 1, "occurrences of {expected:?}");
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

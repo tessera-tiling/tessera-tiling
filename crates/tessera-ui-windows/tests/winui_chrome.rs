@@ -167,3 +167,37 @@ fn the_organization_switch_is_in_the_title_bar_and_the_search_carries_the_shortc
         "the switch stands at the end of the title bar, right of the pane: switch={switch:?} item={item:?}"
     );
 }
+
+#[test]
+fn welcome_draws_the_five_shortcuts_heading() {
+    let (_adapter, localizer, window) = open_window(Some(Welcome {
+        start_at_login: Some(true),
+        needs_permission: false,
+        can_arrange: true,
+    }));
+    let title = localizer.text("ui-welcome-five");
+    wait_until(APPEAR, || {
+        rect_of(window, &title).filter(|r| r.right > r.left && r.bottom > r.top)
+    })
+    .expect("Five shortcuts to start has visible bounds");
+}
+
+#[test]
+fn title_bar_leaves_the_related_gap_before_the_switch() {
+    use tessera_ui::toolkit::{layout::TranslationTable, names::Spacing};
+    use tessera_ui_tables::windows::Win32Translation;
+    let (_adapter, localizer, window) = open_window(None);
+    let switch = wait_until(APPEAR, || {
+        rect_of(window, &localizer.text("ui-header-tiling-switch"))
+    })
+    .unwrap();
+    let status = ["ui-header-tiling-on", "ui-header-tiling-off"]
+        .into_iter()
+        .find_map(|key| rect_of(window, &localizer.text(key)))
+        .expect("organization status");
+    let gap = common::uia::dip(window, switch.left - status.right);
+    assert!(
+        gap >= f64::from(Win32Translation.spacing(Spacing::Related)) - 1.0,
+        "gap {gap} DIP"
+    );
+}

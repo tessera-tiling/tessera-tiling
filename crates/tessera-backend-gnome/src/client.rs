@@ -344,6 +344,14 @@ impl GnomeIpcClient {
         Ok(())
     }
 
+    pub(crate) fn reports_mouse_resize(&self) -> bool {
+        self.is_connected()
+            && self
+                .supported_operations
+                .iter()
+                .any(|name| name == tessera_backend_bridge::POINTER_RESIZE_EVENT)
+    }
+
     /// What the peer announced at the handshake, within what this adapter implements.
     pub fn announced_operations(&self) -> OperationSet {
         OperationSet::announced(

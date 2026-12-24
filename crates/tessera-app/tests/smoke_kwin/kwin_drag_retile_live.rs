@@ -64,14 +64,34 @@ pub(crate) fn xwayland_display() -> String {
     unsafe { std::env::set_var("XAUTHORITY", cookie) };
     ":0".into()
 }
+use pointer::Pointer;
+#[path = "../common/mouse_resize.rs"]
+mod mouse_resize;
+
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn drag_returns_to_cell_and_drop_over_window_swaps_cells() {
+    exercise(None);
+}
+
+fn exercise(resize: Option<mouse_resize::Case>) {
     if !common::test_env::require_profile("kwin_drag_retile_live", &["kwin-wayland"]) {
         return;
     }
+    if resize.is_some() {
+        mouse_resize::Case::prepare(
+            &["python3", "gdbus"],
+            "import ctypes; from gi.repository import Gio; ctypes.CDLL('libei.so.1')",
+        );
+    }
     let display = xwayland_display();
-    let (conn, screen) = x11rb::connect(Some(&display)).unwrap();
+    let (conn, screen) = x11rb::connect(Some(&display)).unwrap_or_else(|err| {
+        tessera_backend_test_support::live_session::exit_unrun(
+            "kwin_drag_retile_live",
+            "XWayland",
+            &err.to_string(),
+        )
+    });
     let root = conn.setup().roots[screen].root;
     let windows: Vec<_> = ["retile-a", "retile-b"]
         .iter()
@@ -96,7 +116,13 @@ fn drag_returns_to_cell_and_drop_over_window_swaps_cells() {
     std::fs::create_dir_all(&config).unwrap();
     std::fs::write(
         config.join("tessera.yml"),
-        "tiling-enabled: true\nmouse-swaps-windows: true\nfloat-small-windows: false\n",
+        resize.map_or_else(
+            || {
+                "tiling-enabled: true\nmouse-swaps-windows: true\nfloat-small-windows: false\n"
+                    .to_owned()
+            },
+            mouse_resize::Case::config,
+        ),
     )
     .unwrap();
     // The VM's system Qt plugin does not load (an installed provider that cannot open is an
@@ -144,6 +170,20 @@ fn drag_returns_to_cell_and_drop_over_window_swaps_cells() {
         )
     };
     let mut pointer = pointer::Pointer::start();
+    if let Some(case) = resize {
+        let mut third = None;
+        case.check(&mut pointer, &cells, |open| {
+            if open {
+                third = Some(common::x11_session::map_titled_window(&display, "retile-c").unwrap());
+            }
+            let mut frames = read();
+            if let Some(w) = &third {
+                frames.push(common::x11_session::read_visible_frame(&conn, root, w.id()).unwrap());
+            }
+            frames
+        });
+        return;
+    }
     let a = cells[0];
     let log_path = dir.path().join("tessera.log");
     let started = std::fs::read_to_string(&log_path).unwrap();

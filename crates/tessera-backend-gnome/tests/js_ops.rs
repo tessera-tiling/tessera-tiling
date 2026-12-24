@@ -165,6 +165,7 @@ fn every_command() -> Vec<GnomeCommand> {
 fn contract() -> serde_json::Value {
     serde_json::json!({
         "policy": extension_policy(),
+        "resizeEvent": tessera_backend_bridge::POINTER_RESIZE_EVENT,
         "commands": every_command()
             .iter()
             .map(|command| serde_json::to_value(command).expect("a command serializes"))
@@ -240,6 +241,17 @@ fn every_extension_file_parses() {
         let output = node(Path::new("--check"), std::slice::from_ref(&file));
         check(&format!("node --check {}", file.display()), &output);
     }
+}
+
+#[test]
+fn the_shipped_policy_matches_the_generated_module() {
+    let shipped = include_str!("../extension/policy.js");
+    let start = shipped.find("export const POLICY = ").unwrap();
+    let end = shipped.find("\n// END GENERATED POLICY").unwrap();
+    assert_eq!(
+        &shipped[start..end],
+        tessera_backend_gnome::protocol::extension_policy_module()
+    );
 }
 
 /// Prints the `POLICY` block of `policy.js`; run it after a change to the policy Rust owns.

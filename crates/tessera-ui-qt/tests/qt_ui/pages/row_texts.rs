@@ -21,7 +21,7 @@ use tessera_ui::preferences::navigation::{
 use tessera_ui::preferences::pages::driver::{PageEffect, PreferencesPage};
 use tessera_ui::preferences::pages::rows::{RowsError, form_row, group_card};
 use tessera_ui::preferences::pages::shell;
-use tessera_ui::toolkit::component::{NodeKind, NodeState, TextRef, Tree, TreeNode};
+use tessera_ui::toolkit::component::{Look, NodeKind, NodeState, TagTone, TextRef, Tree, TreeNode};
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::layout::{Align, Axis, Compact, LayoutSpec};
 use tessera_ui::toolkit::names::Spacing;
@@ -30,6 +30,7 @@ static DESCRIPTOR: SectionDescriptor = SectionDescriptor {
     id: SectionId::Contributed(ContributedSection::of(&DESCRIPTOR)),
     slug: "row-texts",
     title_id: ids::UI_TAB_APPLICATION,
+    heading_id: None,
     header_description_id: ids::UI_HEADER_DESC_APPLICATION,
     icon_name: "",
     glyph: None,
@@ -136,10 +137,20 @@ impl SectionContribution for Section {
         let page = content.child("row-texts");
         let list = page.child("sessions");
         let rows = ROWS.map(|(key, name)| session(&list.child("card"), key, name));
+        let mut rows = Vec::from(rows);
+        if std::env::var(CHILD).as_deref() == Ok("report") {
+            let entry = list.child("card").keyed("entry", "0");
+            let app = TreeNode::new(entry.child("copy").child("app"), NodeKind::Info)
+                .with_text(TextRef::verbatim("Editor".to_owned()));
+            let outcome = TreeNode::new(entry.child("outcome"), NodeKind::Info)
+                .with_text(TextRef::verbatim("Restored".to_owned()))
+                .with_look(Look::Tag(TagTone::Muted));
+            rows = vec![form_row(entry, [app], [outcome])];
+        }
         let root = TreeNode::new(page, NodeKind::Group).with_child(group_card(
             list,
             Some(TextRef::new(ids::UI_SECTION_ACTIONS)),
-            Vec::from(rows),
+            rows,
         ));
         let tree = Tree::new(shell::headed(root, SECTION, &snapshot(), None));
         Ok(Box::new(Page(tree.expect("the page is a tree"))))
@@ -147,6 +158,25 @@ impl SectionContribution for Section {
 }
 
 crate::support::qt_tests! {
+    fn the_application_and_its_result_are_drawn_together() {
+        if std::env::var_os(CHILD).is_none() {
+            let name = concat!(module_path!(), "::the_application_and_its_result_are_drawn_together");
+            let status = rerun::rerun_with_env(&["--exact", name], &[(CHILD, "report".as_ref())], &[]);
+            assert!(status.success(), "{name} failed in its child run: {status}");
+            return;
+        }
+        tessera_ui::register_sections(&SECTIONS).expect("the child registers the section once");
+        let sections: Vec<Arc<dyn SectionContribution>> = vec![Arc::new(Section)];
+        let open = OpenWindow::builder().sections(sections).open();
+        open.show(SECTION);
+        support::settle();
+        for (part, expected) in [("app", "Editor"), ("outcome", "Restored")] {
+            let name = format!("settings-row-0-{part}");
+            assert_eq!(open.root.text_of(&name, "text").as_deref(), Some(expected));
+            assert_eq!(open.root.text_of(&name, "visible").as_deref(), Some("true"));
+        }
+    }
+
     /// At the width the window opens with, the long name takes three lines or more beside the
     /// controls. On a small screen the texts have the whole line, and the controls stand under them.
     fn a_text_of_many_lines_stays_out_of_the_next_row_and_of_the_controls() {

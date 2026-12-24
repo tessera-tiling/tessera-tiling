@@ -32,7 +32,8 @@ mod imp {
         /// wears [`FLOWING`]; a child that expands takes what its line leaves (`flex: 1`) and
         /// gives way to the others down to its least width.
         pub row: std::cell::Cell<bool>,
-        /// Between the lines of such a row: a box has no spacing of its own to hold it.
+        /// A box with this layout has no native spacing between columns or lines.
+        pub column_gap: std::cell::Cell<i32>,
         pub line_gap: std::cell::Cell<i32>,
     }
 
@@ -57,6 +58,7 @@ mod imp {
             for_size: i32,
         ) -> (i32, i32, i32, i32) {
             let (children, column, row) = read(widget);
+            let column = column + self.column_spacing(widget);
             let row = row + self.line_gap.get();
             if orientation == gtk4::Orientation::Horizontal {
                 let gaps = column * i32::try_from(children.len().saturating_sub(1)).unwrap_or(0);
@@ -79,6 +81,7 @@ mod imp {
 
         fn allocate(&self, widget: &gtk4::Widget, width: i32, _height: i32, _baseline: i32) {
             let (children, column, row) = read(widget);
+            let column = column + self.column_spacing(widget);
             let row = row + self.line_gap.get();
             let mut top = 0;
             for line in self.arrange(widget, &children, width, column) {
@@ -109,6 +112,14 @@ mod imp {
     }
 
     impl InlineFlow {
+        fn column_spacing(&self, widget: &gtk4::Widget) -> i32 {
+            if widget.has_css_class(FLOWING) {
+                self.column_gap.get()
+            } else {
+                0
+            }
+        }
+
         /// The lines of `children` in `width`, each child with its width and each line with
         /// the height of its tallest child at that width.
         fn arrange(
@@ -132,10 +143,13 @@ mod imp {
                 };
                 let wide = ask.min(width.max(child.min));
                 let apart = row && (child.full || at > 0 && children[at - 1].full);
+                // A key, its join and the next key start together when the chord fits.
+                let chord = chord_width(&children[at..], column).filter(|&w| w <= width);
                 let run = match lines.last() {
                     Some(line)
                         if !row
                             && child.inline
+                            && chord.is_none()
                             && line.from + 1 == at
                             && used + column + wide > width =>
                     {
@@ -144,7 +158,10 @@ mod imp {
                     _ => None,
                 };
                 match lines.last_mut() {
-                    Some(line) if !wrapping || !apart && used + column + wide <= width => {
+                    Some(line)
+                        if !wrapping
+                            || !apart && used + column + chord.unwrap_or(wide) <= width =>
+                    {
                         line.to = at + 1;
                         used += column + wide;
                     }
@@ -248,6 +265,12 @@ impl InlineFlow {
         }
     }
 
+    pub fn set_column_gap(line: &gtk4::Box, gap: i32) {
+        if let Some(manager) = line.layout_manager().and_downcast::<Self>() {
+            manager.imp().column_gap.set(gap);
+        }
+    }
+
     /// Lays out the children of a row `line` on one line, or on lines while it wears
     /// [`FLOWING`] (the compact form of a `Compact::Wrap` row).
     pub fn apply_row(line: &gtk4::Box) {
@@ -310,12 +333,32 @@ fn run_on(sentence: &Child, width: i32, column: i32, child: &Child, wide: i32) -
         return None;
     }
     let height = child.widget.measure(gtk4::Orientation::Vertical, wide).1;
+    // Allow the same wrapper padding around both labels. A taller run must
+    // start below the sentence instead of reaching into the preceding line.
+    let sentence_height = sentence.widget.measure(gtk4::Orientation::Vertical, room).1;
     let top = layout.pixel_size().1 - line.height();
+    if height > sentence_height - top {
+        return None;
+    }
     Some(RunOn {
         x,
-        y: (top + (line.height() - height) / 2).max(0),
+        y: top + (sentence_height - top - height) / 2,
         height,
     })
+}
+
+fn chord_width(children: &[Child], column: i32) -> Option<i32> {
+    let [first, join, last, ..] = children else {
+        return None;
+    };
+    let held = |child: &Child| child.widget.downcast_ref::<gtk4::FlowBoxChild>()?.child();
+    if !held(first)?.has_css_class("keycap")
+        || !held(last)?.has_css_class("keycap")
+        || held(join)?.downcast::<gtk4::Label>().ok()?.text().trim() != "+"
+    {
+        return None;
+    }
+    Some(first.natural + join.natural + last.natural + 2 * column)
 }
 
 /// The children that take part in the layout, with the column and row gaps of the box.
@@ -458,5 +501,38 @@ mod tests {
             phrase.y() >= sentence.y() + sentence.height(),
             "the phrase {phrase:?} overlaps {sentence:?}"
         );
+    }
+}
+
+#[cfg(test)]
+mod compact_keys {
+    use super::*;
+
+    #[test]
+    #[ignore = "live session: requires a GTK display"]
+    fn compact_chord_moves_as_one_after_wrapped_text() {
+        gtk4::test_synced(|| {
+            let flow = gtk4::FlowBox::new();
+            InlineFlow::apply(&flow);
+            let text =
+                gtk4::Label::new(Some("A long instruction about moving a row with the keys"));
+            text.set_wrap(true);
+            flow.append(&text);
+            let keys = ["Alt", " + ", "↑"].map(|s| gtk4::Label::new(Some(s)));
+            keys[0].add_css_class(INLINE_RUN);
+            keys[0].add_css_class("keycap");
+            keys[2].add_css_class("keycap");
+            for key in &keys {
+                key.set_size_request(-1, 40);
+                flow.append(key);
+            }
+            for width in [150, 180, 210, 240, 270] {
+                let height = flow.measure(gtk4::Orientation::Vertical, width).1;
+                flow.size_allocate(&gtk4::Allocation::new(0, 0, width, height), -1);
+                let top = |label: &gtk4::Label| label.compute_bounds(&flow).unwrap().y();
+                assert!(top(&keys[0]) >= top(&text) + text.height() as f32);
+                assert!(keys.iter().all(|key| top(key) == top(&keys[0])));
+            }
+        });
     }
 }

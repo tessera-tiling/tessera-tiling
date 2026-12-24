@@ -35,6 +35,7 @@ pub static DESCRIPTOR: SectionDescriptor = SectionDescriptor {
     id: SectionId::Contributed(ContributedSection::of(&DESCRIPTOR)),
     slug: "agents",
     title_id: pro_ids::UI_TAB_AGENTS,
+    heading_id: None,
     header_description_id: pro_ids::UI_HEADER_DESC_AGENTS,
     icon_name: "app.tesseratiling.Tessera-agents-symbolic",
     glyph: None,
@@ -56,7 +57,7 @@ const ANCHORS: &[SearchAnchor] = &[
         pro_ids::UI_SEARCH_ENTRY_AGENTS,
         &[MCP],
     ),
-    SearchAnchor::control("agents.tools", pro_ids::UI_SEARCH_ENTRY_AGENT_TOOLS, &[MCP]),
+    SearchAnchor::control("agents.tools", pro_ids::UI_MCP_TOOLS_TITLE, &[MCP]),
     SearchAnchor::control("agents.connect", pro_ids::UI_MCP_CONNECT_TITLE, &[MCP])
         .shown_when(|m| m.general.mcp_listener == McpListenerState::Running),
 ];
@@ -77,7 +78,7 @@ pub fn neutral_page(model: &PreferencesModel, localizer: &Localizer) -> Preferen
         section: SECTION,
         slug: DESCRIPTOR.slug,
         title: SECTION.title(localizer),
-        header_title: SECTION.title(localizer),
+        header_title: SECTION.heading_id().text(localizer),
         description: localizer.text(DESCRIPTOR.header_description_id.as_str()),
         selected: model.active_tab == SECTION,
         controls,

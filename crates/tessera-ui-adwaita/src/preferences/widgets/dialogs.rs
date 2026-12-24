@@ -65,10 +65,14 @@ pub(crate) fn require_realizable(
 /// dialog acts as a window (`DialogBehavior`), as the core's dialog nodes do; the handle only
 /// realizes it.
 pub struct AdwDialogHandle {
+    me: Weak<Self>,
     adw: Adw,
     dialog: gtk4::Widget,
     title: gtk4::Widget,
     open: Rc<Cell<bool>>,
+    /// Whether this presentation has shown its content. A window that hides has unmapped it by
+    /// the time it says so.
+    drawn: Rc<Cell<bool>>,
     /// Stops the close-with-window of the presentation that is open.
     release: RefCell<Option<Box<dyn FnOnce()>>>,
     closed: RefCell<Vec<Rc<dyn Fn()>>>,
@@ -224,17 +228,23 @@ impl AdwDialogHandle {
         sizing: Option<(LayoutSpec, DialogHeight)>,
         foot: Option<gtk4::Box>,
     ) -> Rc<Self> {
-        let handle = Rc::new(Self {
+        let handle = Rc::new_cyclic(|me| Self {
+            me: me.clone(),
             adw: adw.clone(),
             dialog,
             title,
             open: Rc::default(),
+            drawn: Rc::default(),
             release: RefCell::new(None),
             closed: RefCell::new(Vec::new()),
             escape: RefCell::new(None),
             sizing,
             foot,
         });
+        if let Some(child) = handle.dialog.property::<Option<gtk4::Widget>>("child") {
+            let drawn = Rc::clone(&handle.drawn);
+            child.connect_map(move |_| drawn.set(true));
+        }
         let weak = Rc::downgrade(&handle);
         handle.dialog.connect_local("closed", false, {
             let weak = weak.clone();
@@ -300,25 +310,6 @@ fn form_height(dialog: &gtk4::Widget, width: u32) -> u32 {
     u32::try_from(height).unwrap_or(0)
 }
 
-/// Closes `dialog` when the window of `anchor` hides: a dialog would outlive it, as a layer of
-/// the plain look cannot. Returns what stops that, for the dialog's own `closed` handler to run:
-/// the dialog gets no handler of its own here, so presenting it again adds none.
-fn close_with_window(adw: &Adw, dialog: &gtk4::Widget, anchor: &gtk4::Widget) -> Box<dyn FnOnce()> {
-    let Some(window) = anchor.root().and_downcast::<gtk4::Window>() else {
-        return Box::new(|| {});
-    };
-    let hide = window.connect_hide({
-        let adw = adw.clone();
-        let dialog = dialog.downgrade();
-        move |_| {
-            if let Some(dialog) = dialog.upgrade() {
-                adw.close_dialog(dialog.upcast_ref::<glib::Object>());
-            }
-        }
-    });
-    Box::new(move || window.disconnect(hide))
-}
-
 impl NativeDialog<gtk4::Widget> for AdwDialogHandle {
     fn set_title(&self, title: &str) {
         self.set_title_of(title);
@@ -376,11 +367,26 @@ impl AdwDialogHandle {
         self.dialog.set_property("default-widget", widget);
     }
 
+    /// Disconnect on close so each presentation listens to its own window only.
+    fn close_with_window(&self, anchor: &gtk4::Widget) -> Box<dyn FnOnce()> {
+        let Some(window) = anchor.root().and_downcast::<gtk4::Window>() else {
+            return Box::new(|| {});
+        };
+        let weak = self.me.clone();
+        let hide = window.connect_hide(move |_| {
+            if let Some(handle) = weak.upgrade() {
+                handle.close_now();
+            }
+        });
+        Box::new(move || window.disconnect(hide))
+    }
+
     /// Shows the dialog over the window that holds `anchor`.
     pub fn present_over(&self, anchor: &gtk4::Widget) {
         if self.open.replace(true) {
             return;
         }
+        self.drawn.set(is_drawn(&self.dialog));
         // The name `open_layer` finds it by, as it finds the layer of the plain look.
         self.dialog.set_widget_name(SHEET_LAYER_NAME);
         let mut refit = None;
@@ -414,7 +420,7 @@ impl AdwDialogHandle {
             };
             self.dialog.set_property("content-height", height);
         }
-        let release = close_with_window(&self.adw, &self.dialog, anchor);
+        let release = self.close_with_window(anchor);
         *self.release.borrow_mut() = Some(release);
         self.adw
             .present_dialog(self.dialog.upcast_ref::<glib::Object>(), anchor);
@@ -450,7 +456,7 @@ impl AdwDialogHandle {
         if !self.open.get() {
             return;
         }
-        if is_drawn(&self.dialog) {
+        if self.drawn.get() {
             self.adw
                 .close_dialog(self.dialog.upcast_ref::<glib::Object>());
             return;

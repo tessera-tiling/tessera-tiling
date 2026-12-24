@@ -257,6 +257,22 @@ fn assert_strip(open: &OpenPreferences) {
     );
 }
 
+#[test]
+#[ignore = "live session: needs the private X11 display"]
+fn spacing_preview_at_both_widths_on_xfce() {
+    if !crate::test_env::require_profile(
+        "spacing_preview_at_both_widths_on_xfce",
+        &["x11-bare", "x11", "all"],
+    ) {
+        return;
+    }
+    gtk4::test_synced(|| {
+        let (_exclusive, open) = open_xfce("xfce.spacing", SectionId::Spacing, 1120);
+        crate::support::assert_spacing_after_resize(&open);
+        open.window.destroy();
+    });
+}
+
 /// The Spacing preview of the Xfce window: one frame of 1 px and a radius of 12 px (nothing around
 /// it draws a second one), inside the column at the wide width and the whole column when narrow.
 #[test]

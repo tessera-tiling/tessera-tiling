@@ -51,9 +51,11 @@ pub(super) fn with_list_of(text: &str, source: &str, expected: &str, key: &str) 
         return None;
     }
     // The comments of a last rule that was removed stand below the list: they come back with it.
+    // A separator above a surviving last rule can look just like the blank line below it.
+    let last_removed = expected[after.clone()] == source[new.start..last.start];
     let comments = &source[last];
     let below = &text[old.end..];
-    let below = if expected[after.end..].starts_with(comments) {
+    let below = if last_removed && expected[after.end..].starts_with(comments) {
         below.strip_prefix(comments)?
     } else {
         below
@@ -303,4 +305,19 @@ pub(super) fn lines_of(list: &Sequence, text: &str) -> Option<Vec<Lines>> {
         });
     }
     Some(entries)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::with_list_of;
+
+    #[test]
+    fn undo_of_a_middle_rule_keeps_the_blank_line_below_the_list() {
+        let source = "floating:\n  - one\n\n  - two\n\n  - three\n\nother: true\n";
+        let removed = source.replace("  - two\n", "");
+        assert_eq!(
+            with_list_of(&removed, source, &removed, "floating").as_deref(),
+            Some(source)
+        );
+    }
 }

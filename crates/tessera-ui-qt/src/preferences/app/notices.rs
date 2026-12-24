@@ -63,14 +63,14 @@ impl QtApp {
         crate::peers::json::node_json(self.question.borrow().factory(), tree.root())
     }
 
-    /// The title and the line under it that head the page shown, as the sidebar words them.
+    /// The heading and the line under it that head the page shown.
     pub fn page_head(&self) -> (String, String) {
         let shown = self.controller.borrow().shown();
-        shell::nav(&self.model(), &self.localizer.borrow())
-            .into_iter()
-            .find(|entry| entry.section == shown)
-            .map(|entry| (entry.title, entry.description))
-            .unwrap_or_default()
+        let words = self.localizer.borrow();
+        (
+            section_header_title(shown, &words),
+            page_description_id(shown, &self.model()).text(&words),
+        )
     }
 
     /// Reads the pending layout suggestion the session holds into the band.

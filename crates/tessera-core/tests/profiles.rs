@@ -289,6 +289,21 @@ mod selection {
     }
 
     #[test]
+    fn changing_the_pending_profile_restarts_its_wait() {
+        let mut facts = facts();
+        facts.outputs = Fact::Known(vec![output("DP-1")]);
+        let mut state = SelectionState::default();
+        let start = Instant::now();
+        for (second, winner) in [(0, "first"), (1, "second")] {
+            let owned = [profile(winner, 20, docked_when())];
+            let now = start + Duration::from_secs(second);
+            let selection = select(&rules(&owned), &facts, &mut state, now);
+            assert_eq!(selection.candidate, Some(name(winner)));
+            assert_eq!(selection.next_check, Some(now + Duration::from_secs(2)));
+        }
+    }
+
+    #[test]
     fn a_new_winner_waits_for_its_settle_time() {
         let owned = [profile("docked", 20, docked_when())];
         let mut facts = facts();
@@ -617,4 +632,27 @@ fn profile_verdicts_follow_selection_and_report_failed_facts() {
             Some(UnknownReason::PermissionMissing)
         )])
     );
+}
+
+#[test]
+fn profile_names_and_clock_fields_accept_the_last_valid_value() {
+    let longest = format!("a-1{}", "z".repeat(61));
+    assert_eq!(name(&longest).as_str(), longest);
+    assert!(ProfileName::parse(&format!("{longest}a")).is_err());
+    assert!(ProfileName::parse("bad/name").is_err());
+    assert!(LocalMinute::from_hm(24, 0).is_none());
+    assert!(LocalMinute::from_hm(0, 60).is_none());
+    assert_eq!(minute(23, 59).minute_of_day(), 1439);
+}
+
+#[test]
+fn equal_endpoints_cover_a_full_day_from_the_selected_start() {
+    let shift = TimeCondition {
+        days: BTreeSet::from([Weekday::Mon]),
+        from: minute(9, 0),
+        to: minute(9, 0),
+    };
+    assert!(shift.holds(at(Weekday::Mon, 9, 0)));
+    assert!(shift.holds(at(Weekday::Tue, 8, 59)));
+    assert!(!shift.holds(at(Weekday::Tue, 9, 0)));
 }

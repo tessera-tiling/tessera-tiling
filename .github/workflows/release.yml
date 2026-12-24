@@ -102,6 +102,8 @@ jobs:
           version=$(sed -n 's/.*[Tt]he next release version is \([^ ]*\).*/\1/p' "${RUNNER_TEMP}/dry-run.log")
           echo "published=$([[ -n "${version}" ]] && echo true || echo false)" | tee -a "$GITHUB_OUTPUT"
           echo "version=${version}" | tee -a "$GITHUB_OUTPUT"
+          [[ -z "${version}" ]] || node .github/workflows/packages/release/check-release-text.mjs \
+            "${RUNNER_TEMP}/semantic-release" "${version}" "${RUNNER_TEMP}/dry-run.log"
 
       - name: Install cargo-about
         if: steps.next.outputs.published == 'true'

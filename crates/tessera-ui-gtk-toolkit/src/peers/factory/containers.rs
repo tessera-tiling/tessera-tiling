@@ -140,11 +140,11 @@ impl GtkFactory {
             .as_ref()
             .and_then(|parent| self.placed.get(parent))
             .is_some_and(|(kind, _)| *kind == NodeKind::ListRow);
-        let in_list = node
+        let in_list_or_fold = node
             .parent
             .as_ref()
             .and_then(|parent| self.placed.get(parent))
-            .is_some_and(|(kind, _)| *kind == NodeKind::List);
+            .is_some_and(|(kind, _)| matches!(kind, NodeKind::List | NodeKind::Fold));
         let is_framed = node.frame == DeclaredFrame::Framed
             && container(node).axis == Axis::Vertical
             && !in_card;
@@ -253,10 +253,10 @@ impl GtkFactory {
             }
             built
         };
-        // A list writes the gap before a row on the widget it holds, and a group whose widget
+        // A list or fold writes the gap before a row on the widget it holds, and a group whose widget
         // is its own flow leaves its top and start margins to that write: a group that pads
         // itself in a list (`.empty`) stands in a box of its own, so its pad keeps all four sides.
-        let built = if in_list && container(node).pad.is_some() {
+        let built = if in_list_or_fold && container(node).pad.is_some() {
             padded(built)
         } else {
             built

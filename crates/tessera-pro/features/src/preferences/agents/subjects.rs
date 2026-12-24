@@ -28,29 +28,24 @@ pub(super) fn copy(
     expanded: Option<bool>,
 ) -> TreeNode {
     let id = row.child("copy");
+    let heading = if let Some(open) = expanded {
+        TreeNode::new(id.child("title"), NodeKind::Button)
+            .with_layout(LayoutSpec {
+                flush: true,
+                ..LayoutSpec::of(NodeKind::Button)
+            })
+            .with_look(Look::Borderless)
+            .with_state(NodeState::Checked(open))
+    } else {
+        TreeNode::new(id.child("title"), NodeKind::Info)
+    };
     TreeNode::new(id.clone(), NodeKind::Group)
         .with_layout(LayoutSpec {
             size: SizeRule::Fill,
             gap: Some(Spacing::RowDescription),
             ..LayoutSpec::of(NodeKind::Group)
         })
-        .with_child(
-            TreeNode::new(
-                id.child("title"),
-                if expanded.is_some() {
-                    NodeKind::Button
-                } else {
-                    NodeKind::Info
-                },
-            )
-            .with_look(if expanded.is_some() {
-                Look::Borderless
-            } else {
-                Look::Plain
-            })
-            .with_state(expanded.map_or(NodeState::default(), NodeState::Checked))
-            .with_text(title),
-        )
+        .with_child(heading.with_text(title))
         .with_child(
             TreeNode::new(id.child("description"), NodeKind::Note)
                 .with_text(detail)
@@ -246,7 +241,9 @@ pub(super) fn rows(
                 .with_live(Live::Polite),
         );
     }
-    let mut groups = vec![tools.with_child(card_at(card, rows))];
+    let mut subjects = card_at(card, rows);
+    subjects.layout.lead = Some(Spacing::Related);
+    let mut groups = vec![tools.with_child(subjects)];
     let unknown = unknown_names(general);
     if !unknown.is_empty() {
         let id = page.keyed("group", "ui-mcp-unknown-title");

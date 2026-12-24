@@ -17,6 +17,12 @@ use crate::types::{
     DesktopLayout, Hwnd, MonitorInfoRecord, PlacedMonitor, RawRect, Win32WindowRecord,
 };
 
+#[derive(Clone, Copy)]
+pub(super) struct LogicalFrame {
+    pub rect: Rect,
+    pub dpi: (u32, u32),
+}
+
 impl<C: Win32Client + 'static> WindowsUser32Session<C> {
     /// Finds the monitor that contains the center of `raw`, or else the one with the largest overlap.
     ///
@@ -100,11 +106,17 @@ impl<C: Win32Client + 'static> WindowsUser32Session<C> {
     }
 
     /// Converts a raw observed window frame to logical units on the monitor it is on.
-    pub(super) fn window_frame_to_logical(&self, raw: RawRect) -> Result<Rect, BackendError> {
+    pub(super) fn window_frame_to_logical(
+        &self,
+        raw: RawRect,
+    ) -> Result<LogicalFrame, BackendError> {
         let layout = self.desktop_layout()?;
-        Self::monitor_for_raw_rect(layout.placed(), raw)
-            .ok_or_else(|| BackendError::malformed("monitor", "no monitors found"))?
-            .logical_rect(raw)
+        let placed = Self::monitor_for_raw_rect(layout.placed(), raw)
+            .ok_or_else(|| BackendError::malformed("monitor", "no monitors found"))?;
+        Ok(LogicalFrame {
+            rect: placed.logical_rect(raw)?,
+            dpi: (placed.monitor.dpi_x, placed.monitor.dpi_y),
+        })
     }
     /// Places `hwnd` so its physical visible frame matches `target_physical`, given the invisible
     /// `margins` measured before the move, and returns the physical extended frame bounds observed.

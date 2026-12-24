@@ -128,6 +128,32 @@ crate::support::qt_tests! {
         );
     }
 
+    /// The focus goes to the rule that takes the place, never to its button "Remove": a second
+    /// Enter would remove that rule too.
+    fn a_removed_rule_hands_the_focus_to_the_row_that_takes_its_place() {
+        for list in ["exceptions", "areas"] {
+            let page = Session::with(&["a.A", "b.B", "c.C"])
+                .assigned(&[("d.D", 0), ("e.E", 1), ("f.F", 2)])
+                .open();
+            // The middle rule, the last one, then the only one that is left.
+            for (removed, next) in [(1, Some(1)), (1, Some(0)), (0, None)] {
+                let button = format!("rules-{list}-remove-{removed}");
+                assert!(page.root.emit(&button, "forceActiveFocus"), "no {button}");
+                assert!(support::until(|| page.text(&button, "activeFocus") == "true"));
+                page.click(&button);
+                support::settle();
+                support::settle();
+                let target = next.map_or("rules-new".to_owned(), |at| format!("rules-{list}-row-{at}"));
+                let holder = ["row", "remove", "edit"]
+                    .iter()
+                    .flat_map(|part| (0..3).map(move |at| format!("rules-{list}-{part}-{at}")))
+                    .chain(["rules-new".to_owned()])
+                    .find(|name| page.exists(name) && page.text(name, "activeFocus") == "true");
+                assert_eq!(holder, Some(target), "after {button}");
+            }
+        }
+    }
+
     fn the_undo_button_follows_the_state_of_the_removals() {
         let page = Session::with(&["org.mozilla.firefox"]).open();
         assert!(

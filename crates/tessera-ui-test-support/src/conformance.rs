@@ -39,7 +39,7 @@ pub use invariants::{
     LayoutInvariant, LayoutViolation, assert_layout_invariants, layout_violations,
 };
 pub use keyboard::{AccessibleFacts, NativeKeyboard, assert_keyboard_conforms};
-pub use navigation::{RealizedNavRow, assert_navigation_rows_match};
+pub use navigation::{RealizedNavRow, assert_navigation_rows_match, assert_only_selected};
 pub use peers::{
     CONFORMANCE_COLOR, PeerFacts, PeerInventory, ProvidedNode, Realized, assert_names_follow_tree,
     assert_peers_conform, assert_preferences_window_policy, assert_probe_follows,

@@ -93,6 +93,16 @@ impl Machine {
         self.app.sync_report()["conflicts"].clone()
     }
 
+    fn answer_key(&self, name: &str) -> String {
+        state(&preferences_model(&self.app))
+            .conflicts
+            .iter()
+            .find(|conflict| conflict.key == name)
+            .unwrap()
+            .answer_key
+            .clone()
+    }
+
     fn page_error(&self) -> Option<String> {
         state(&preferences_model(&self.app)).last_error
     }
@@ -399,7 +409,7 @@ fn a_conflict_settled_on_one_machine_is_settled_on_the_other(
         .handle(Input::Preferences(contributed_change(
             SECTION,
             &SyncChange::Resolve {
-                key: "hud-duration-ms".to_owned(),
+                key: laptop.answer_key("hud-duration-ms"),
                 take_remote,
             },
             false,
@@ -785,7 +795,7 @@ fn a_file_of_each_synced_folder_follows_its_edits(
         assert_eq!(conflicts[0]["remote"], **other);
     }
     let answer = SyncChange::Resolve {
-        key: name.to_owned(),
+        key: laptop.answer_key(name),
         take_remote: true,
     };
     laptop
@@ -932,7 +942,7 @@ fn an_answer_never_drops_a_value_the_user_was_not_shown() {
         .handle(Input::Preferences(contributed_change(
             SECTION,
             &SyncChange::Resolve {
-                key: "hud-duration-ms".to_owned(),
+                key: laptop.answer_key("hud-duration-ms"),
                 take_remote: false,
             },
             false,
@@ -1066,7 +1076,7 @@ fn an_answer_leaves_the_value_of_a_conflict_that_another_one_replaced() {
         .handle(Input::Preferences(contributed_change(
             SECTION,
             &SyncChange::Resolve {
-                key: "hud-duration-ms".to_owned(),
+                key: laptop.answer_key("hud-duration-ms"),
                 take_remote: false,
             },
             false,

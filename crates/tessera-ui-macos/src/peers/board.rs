@@ -21,7 +21,7 @@ use tessera_ui::toolkit::event::{EventSink, UiEvent};
 use tessera_ui::toolkit::factory::{Position, ResolvedNode};
 use tessera_ui::toolkit::layout::{
     Align, Axis, ContainerHint, FlowCard, FlowCards, Inset, LayoutSpec, RowForm, Size, SizeRule,
-    Span, TranslationTable, Viewport, flow_frames_with_last_lines, flow_lines, row_form,
+    Span, TranslationTable, Viewport, child_form, flow_lines, row_form,
 };
 
 use super::factory::AppKitFactory;
@@ -29,11 +29,12 @@ use super::native::{Built, Slot};
 use super::peer::AppKitPeer;
 use crate::peers::helpers::{child, container};
 use crate::preferences::widgets::CardPress;
-use tessera_ui::toolkit::layout::child_form;
 use tessera_ui::toolkit::names::{Measure, Spacing, Tint};
 use tessera_ui_tables::macos::AppKitTable;
 
+mod chord;
 mod turning;
+use chord::board_frames;
 pub(in crate::peers) use turning::*;
 
 /// What a wrapping flow of cards lays its cards out with: the container the node declares and the
@@ -401,7 +402,7 @@ impl WrapBoard {
                 height: height.ceil() as u32,
             }
         };
-        let rects = flow_frames_with_last_lines(
+        let rects = board_frames(
             FlowCards {
                 hint: ivars.hint.get(),
                 cards: &flow_cards,
@@ -638,7 +639,7 @@ mod table_tests {
             width: 72,
             height: 18,
         };
-        let frames = flow_frames_with_last_lines(
+        let frames = board_frames(
             FlowCards {
                 hint,
                 cards: &cards,
@@ -666,5 +667,71 @@ mod table_tests {
         let (words, key) = (frames[0], frames[1]);
         tessera_ui_test_support::assert_eq!(key.x, words.x + last.width);
         tessera_ui_test_support::assert_eq!(key.y, words.y + words.height - last.height);
+    }
+
+    #[test]
+    fn reorder_chord_stays_whole_in_german_and_english() {
+        use tessera_ui::toolkit::{component::Look, layout::container_form, names::Text};
+        let drawn = DrawnValues::DEFAULT;
+        // No text line is lower than the body line of the table.
+        let line = TranslationTable::text(&AppKitTable, Text::Body);
+        let hint = container_form(
+            &LayoutSpec {
+                axis: Axis::Horizontal,
+                align: Align::Center,
+                wrap: true,
+                gap: None,
+                ..LayoutSpec::of(NodeKind::Group)
+            },
+            Look::Plain,
+            false,
+            &drawn,
+        );
+        let mut cards = [FlowCard {
+            kind: NodeKind::Info,
+            layout: LayoutSpec::of(NodeKind::Info),
+        }; 7];
+        cards[1].layout.inline_run = true;
+        for language in ["de", "en"] {
+            let text = tessera_i18n::Localizer::with_locale(language)
+                .text("ui-layouts-reorder-hint-before-alt");
+            // Synthetic advances keep the geometry independent of installed fonts.
+            let prose = text.chars().count() as u32 * 6;
+            for width in [320, 402] {
+                let wrapped = prose > width;
+                let words = if wrapped { 2 * line } else { line };
+                let sizes = [prose.min(width), 24, 14, 24, 26, 24, 150];
+                let frames = board_frames(
+                    FlowCards {
+                        hint,
+                        cards: &cards,
+                        margin: 0,
+                        grid: None,
+                    },
+                    &AppKitTable,
+                    &drawn,
+                    width,
+                    |index, _| Size {
+                        width: sizes[index],
+                        height: if index == 0 { words } else { line },
+                    },
+                    |index, _| {
+                        (index == 0 && wrapped).then(|| Size {
+                            width: prose - width,
+                            height: line,
+                        })
+                    },
+                );
+                let x = if wrapped { prose - width } else { prose };
+                let (x, y) = if x + 62 > width {
+                    (0, words)
+                } else {
+                    (x, words - line)
+                };
+                for (frame, offset) in frames[1..4].iter().zip([0, 24, 38]) {
+                    tessera_ui_test_support::assert_eq!((frame.x, frame.y), (x + offset, y));
+                }
+            }
+        }
     }
 }

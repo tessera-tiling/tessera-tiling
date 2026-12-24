@@ -105,8 +105,9 @@ pub(super) struct Recording {
     send: Rc<dyn Fn(Edit)>,
     /// The combination the tree holds, in GTK syntax; empty when the shortcut is off.
     accelerator: RefCell<String>,
-    /// What the button asks for while it listens: the text of its node.
+    /// What the button asks for while it listens.
     prompt: RefCell<String>,
+    off_text: RefCell<String>,
     listening: Cell<Listening>,
     machine: RefCell<ShortcutCaptureMachine>,
     /// The last press or release that reached the button: the system shortcut inhibition names
@@ -122,22 +123,25 @@ impl Recording {
         out
     }
 
-    /// The combination as a person reads it ("Ctrl+Alt+Space"); the word for "off" when empty.
+    /// The readable combination or the idle caption supplied by the page.
     fn combination_text(&self) -> String {
         let accelerator = self.accelerator.borrow();
         if accelerator.is_empty() {
-            return self.localizer.text("ui-shortcut-disabled");
+            return self.off_text.borrow().clone();
         }
         tessera_ui::combination_label(&accelerator, &self.localizer)
             .unwrap_or_else(|| accelerator.clone())
     }
 
-    /// Keeps what the node declares now: the prompt is its text, empty when it has none.
+    /// Refresh both captions when the page or locale changes.
     fn take(&self, node: &ResolvedNode) {
         if let NodeState::Text(accelerator) = &node.state {
             self.accelerator.replace(accelerator.clone());
         }
-        self.prompt.replace(node.text.clone().unwrap_or_default());
+        self.prompt
+            .replace(node.shortcut_prompt.clone().unwrap_or_default());
+        self.off_text
+            .replace(node.off_text.clone().unwrap_or_default());
     }
 
     /// Shows what the button says now: the prompt (or the refusal) while it listens, else the
@@ -322,6 +326,7 @@ impl GtkRecorder {
             send,
             accelerator: RefCell::default(),
             prompt: RefCell::default(),
+            off_text: RefCell::default(),
             listening: Cell::new(Listening::Idle),
             machine: RefCell::new(ShortcutCaptureMachine::new()),
             last_input: RefCell::default(),

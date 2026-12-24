@@ -345,17 +345,30 @@ fn the_open_bases_fold_hint_is_a_lone_part_that_wraps_in_the_page_width() {
 fn a_flow_in_a_column_has_the_room_of_the_column() {
     let drawn = DrawnValues::for_design(Design::Windows);
     let sidebar = Win32Translation.metric(Measure::SidebarWidth);
-    let page = paint::page_room(sidebar + 2 * drawn.page_padding + 796, false, &drawn);
+    let page = paint::page_room(
+        sidebar + 2 * drawn.page_padding + 796,
+        Some(sidebar),
+        &drawn,
+    );
     assert_eq!(page, 796);
+    let wider = paint::page_room(
+        sidebar + 2 * drawn.page_padding + 796,
+        Some(sidebar + 92),
+        &drawn,
+    );
+    assert_eq!(
+        wider, 704,
+        "a sidebar with longer names takes its room from the page"
+    );
     let column = paint::star_room(page, 14, &[None, None]);
     assert_eq!(column, 391);
     assert_eq!(paint::star_room(column, 8, &[Some(64), None]), 319);
     assert_eq!(paint::star_room(60, 8, &[Some(64), None]), 0);
 
-    let narrow = paint::page_room(2 * drawn.page_padding_compact + 400, true, &drawn);
+    let narrow = paint::page_room(2 * drawn.page_padding_compact + 400, None, &drawn);
     assert_eq!(narrow, 400, "the narrow page has no sidebar");
     assert_eq!(
-        paint::page_room(4000, false, &drawn),
+        paint::page_room(4000, Some(sidebar), &drawn),
         Win32Translation.metric(Measure::PageColumnMaxWidth)
     );
 }
@@ -440,4 +453,31 @@ fn shared_heights_keep_pictures_and_names_in_separate_rows() {
         assert_eq!(heights[&card.children[1].id], 24);
         assert!(!heights.contains_key(&card.children[2].id));
     }
+}
+
+#[test]
+fn crowded_rows_keep_a_readable_text_column_across_the_sidebar_transition() {
+    let drawn = DrawnValues::for_design(Design::Windows);
+    let sidebar = Win32Translation.metric(Measure::SidebarWidth);
+    let minimum = Win32Translation.metric(Measure::MinTextWidth);
+    for width in 640..=1400 {
+        for compact in [true, false] {
+            let room = paint::page_room(width, (!compact).then_some(sidebar), &drawn);
+            // A button group, a recorder with actions, and a long computer name.
+            for fixed in [260, 420, 540, 800] {
+                let stacked = compact || paint::needs_stack(room, fixed, 8);
+                let text = if stacked {
+                    room
+                } else {
+                    paint::star_room(room, 8, &[None, Some(fixed)])
+                };
+                assert!(text >= minimum, "{width}: {fixed} leaves {text}");
+                if !compact && room >= minimum + fixed + 8 {
+                    assert!(!stacked, "room for both at {width}");
+                }
+            }
+        }
+    }
+    assert!(paint::needs_stack(minimum + 107, 100, 8));
+    assert!(!paint::needs_stack(minimum + 108, 100, 8));
 }

@@ -29,18 +29,18 @@ use tessera_ui::{
 use crate::harness::{Factory, Shared, Silent, snapshot};
 
 /// The gap in the file before the change, and the one the user gives.
-const GAP: u32 = 8;
-const WIDER: u32 = 40;
+pub(crate) const GAP: u32 = 8;
+pub(crate) const WIDER: u32 = 40;
 /// How often a step looks again.
-const POLL: Duration = Duration::from_millis(100);
+pub(crate) const POLL: Duration = Duration::from_millis(100);
 /// How many equal looks make the windows stand still.
-const STILL: u32 = 10;
+pub(crate) const STILL: u32 = 10;
 /// How long one step may take.
-const STEP: Duration = Duration::from_secs(40);
+pub(crate) const STEP: Duration = Duration::from_secs(40);
 /// The titles of the two windows the caller opens; the rules tile no other window.
 pub const TITLES: [&str; 2] = ["tessera-undo-a", "tessera-undo-b"];
 /// The rules that leave every window alone but the two of the test.
-const RULES: &str = "floating-is-blacklist: false\nfloating:\n  - id: \"*\"\n    \
+pub const RULES: &str = "floating-is-blacklist: false\nfloating:\n  - id: \"*\"\n    \
                                   window-titles: [\"^tessera-undo-[ab]$\"]\n";
 
 /// What the scenario does to the controls of one toolkit's window. Every call answers `false` or
@@ -84,7 +84,7 @@ struct Scenario<P, F> {
 }
 
 /// The gap `file` holds.
-fn saved_gap(file: &Path) -> Option<u32> {
+pub(crate) fn saved_gap(file: &Path) -> Option<u32> {
     std::fs::read_to_string(file)
         .ok()?
         .lines()
@@ -96,7 +96,7 @@ fn saved_gap(file: &Path) -> Option<u32> {
 
 /// Whether no window lies on another, as tiled windows do not. The frame that Windows reports is
 /// some pixels wider than the window the user sees.
-fn apart(frames: &[Rect]) -> bool {
+pub(crate) fn apart(frames: &[Rect]) -> bool {
     const BORDER: u32 = 16;
     frames.iter().enumerate().all(|(at, one)| {
         frames[at + 1..].iter().all(|other| {
@@ -104,6 +104,23 @@ fn apart(frames: &[Rect]) -> bool {
                 .is_none_or(|shared| shared.width() <= BORDER || shared.height() <= BORDER)
         })
     })
+}
+
+/// What the session knows of the desktop, to tell a lost integration from a rule that leaves the
+/// windows alone.
+pub(crate) fn session_state(session: &App) -> String {
+    let state = session.state();
+    let windows: Vec<_> = state
+        .windows
+        .values()
+        .map(|window| (state.placement_class(window.id()), window.observed.frame))
+        .collect();
+    format!(
+        "the session of {} misses {:?}, tiles: {}, and holds {windows:?}",
+        session.backend().id().as_str(),
+        session.missing_tiling_operations(),
+        state.policy.tiling_enabled
+    )
 }
 
 impl<P: GapPage, F: Fn() -> Option<Vec<Rect>>> Scenario<P, F> {
@@ -118,24 +135,6 @@ impl<P: GapPage, F: Fn() -> Option<Vec<Rect>>> Scenario<P, F> {
         self.equal >= STILL
             && self.page.shown_gap() == Some(gap)
             && saved_gap(&self.config) == Some(gap)
-    }
-
-    /// What the session knows of the desktop, to tell a lost integration from a rule that
-    /// leaves the windows alone.
-    fn session_state(&self) -> String {
-        let session = self.session.borrow();
-        let state = session.state();
-        let windows: Vec<_> = state
-            .windows
-            .values()
-            .map(|window| (state.placement_class(window.id()), window.observed.frame))
-            .collect();
-        format!(
-            "the session of {} misses {:?}, tiles: {}, and holds {windows:?}",
-            session.backend().id().as_str(),
-            session.missing_tiling_operations(),
-            state.policy.tiling_enabled
-        )
     }
 
     /// One look; `Ok(true)` ends the scenario.
@@ -195,7 +194,7 @@ impl<P: GapPage, F: Fn() -> Option<Vec<Rect>>> Scenario<P, F> {
                 self.page.offers_undo(),
                 self.last,
                 self.before,
-                self.session_state()
+                session_state(&self.session.borrow())
             ));
         }
         Ok(false)
@@ -228,17 +227,17 @@ where
     );
 }
 
-type Outcome = Rc<RefCell<Option<Result<(), String>>>>;
+pub(crate) type Outcome = Rc<RefCell<Option<Result<(), String>>>>;
 
-fn end(runtime: &dyn AppLifecycle, outcome: &Outcome, result: Result<(), String>) {
+pub(crate) fn end(runtime: &dyn AppLifecycle, outcome: &Outcome, result: Result<(), String>) {
     *outcome.borrow_mut() = Some(result);
     runtime.quit();
 }
 
 /// The windows the scenario moves: the backend that sees them, and the rules of the session.
 pub struct Desk {
-    registry: BackendRegistry,
-    rules: &'static str,
+    pub(crate) registry: BackendRegistry,
+    pub(crate) rules: &'static str,
 }
 
 impl Desk {
@@ -398,6 +397,50 @@ pub fn x11_windows() -> Result<impl Fn() -> Option<Vec<Rect>> + 'static, String>
             .map(|window| read_visible_frame(&conn, root, window.id()))
             .collect()
     })
+}
+
+/// Two windows of an application that the test starts, and the reader of their places. Dropping the
+/// first value closes them. The process needs the Accessibility permission.
+#[cfg(target_os = "macos")]
+pub fn mac_windows() -> Result<
+    (
+        tessera_backend_test_support::own_windows::OwnWindows,
+        impl Fn() -> Option<Vec<Rect>> + 'static,
+    ),
+    String,
+> {
+    use tessera_backend_macos::client::{AxClient, SystemAxClient};
+
+    let client = SystemAxClient::new();
+    if !client.is_process_trusted() {
+        return Err("no Accessibility permission".to_owned());
+    }
+    let mut own = tessera_backend_test_support::own_windows::OwnWindows::default();
+    let pid = own.open(&TITLES);
+    let end = Instant::now() + STEP;
+    let windows = loop {
+        let windows: Vec<_> = client
+            .windows()
+            .map_err(|error| format!("{error:?}"))?
+            .into_iter()
+            .filter(|window| window.pid == Some(pid))
+            .map(|window| window.window_id)
+            .collect();
+        if windows.len() == TITLES.len() {
+            break windows;
+        }
+        if Instant::now() > end {
+            return Err(format!("{} of the two windows opened", windows.len()));
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    };
+    let frames = move || {
+        windows
+            .iter()
+            .map(|window| client.window(*window).ok().map(|window| window.frame))
+            .collect()
+    };
+    Ok((own, frames))
 }
 
 #[cfg(test)]

@@ -5,15 +5,15 @@
 use super::*;
 
 /// The reactor skips regions that first become live in the current batch.
-/// Keep a single peer mounted across page rebuilds. `said` is a new node for each
+/// Keep a single peer mounted across page rebuilds. `said` is a new key for each
 /// thing said, so its keyed text tells a repeat of the same words.
-fn spoken_region(
+pub(super) fn spoken_region(
     key: &'static str,
     live: windows_reactor::AutomationLiveSetting,
     words: &str,
-    said: Option<TreeNode>,
+    said: Option<String>,
 ) -> KeyedView {
-    let text = said.map(|node| KeyedView::new(node.id.to_string(), TextBlock::new().text(words)));
+    let text = said.map(|id| KeyedView::new(id, TextBlock::new().text(words)));
     KeyedView::new(
         key,
         ScrollViewer::new()
@@ -68,7 +68,12 @@ fn band_alert(
         })
         .unwrap_or_default();
     let repeat = voice.take_if(|node| key == "save-failed" && node.live == Some(Live::Assertive));
-    spoken_region(key, AutomationLiveSetting::Assertive, &words, repeat)
+    spoken_region(
+        key,
+        AutomationLiveSetting::Assertive,
+        &words,
+        repeat.map(|node| node.id.to_string()),
+    )
 }
 
 /// What a retry answered.
@@ -82,6 +87,6 @@ fn retry_answer(voice: Option<TreeNode>, localizer: &Localizer) -> KeyedView {
         "retry-answer",
         windows_reactor::AutomationLiveSetting::Polite,
         &words,
-        voice,
+        voice.map(|node| node.id.to_string()),
     )
 }

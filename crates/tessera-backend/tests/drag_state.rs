@@ -520,3 +520,25 @@ fn a_forgotten_or_cleared_drag_reports_no_drop() {
     assert_eq!(drags.ended(window(2), None), None);
     assert!(drags.windows().is_empty());
 }
+
+#[test]
+fn only_a_matching_release_ends_a_resize_and_a_lost_session_forgets_it() {
+    let mut drags = HeldDrags::default();
+    let id = window(1);
+    let frame = rect(20, 20, 400, 200);
+    assert_eq!(drags.resize_began(id, None), None);
+    assert_eq!(drags.ended(id, None), None);
+    assert_eq!(
+        drags.moved(id, frame),
+        BackendEvent::WindowResizedByMouse { window: id, frame }
+    );
+    assert_eq!(drags.resize_ended(id, None), None);
+    assert!(drags.windows().is_empty());
+    drags.resize_began(id, Some(frame));
+    drags.clear();
+    assert_eq!(drags.resize_ended(id, Some(frame)), None);
+    assert_eq!(
+        drags.moved(id, frame),
+        BackendEvent::WindowFrameChanged { window: id, frame }
+    );
+}

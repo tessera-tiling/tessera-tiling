@@ -115,6 +115,17 @@ impl Win32Client for SystemWin32Client {
         window_rect_of(raw).map(raw_rect).map_err(|e| fail(raw, &e))
     }
 
+    fn mouse_button_down(&self) -> bool {
+        use windows::Win32::UI::Input::KeyboardAndMouse::{
+            GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON,
+        };
+        // SAFETY: both are documented physical button codes, including for swapped buttons.
+        unsafe {
+            GetAsyncKeyState(i32::from(VK_LBUTTON.0)) < 0
+                || GetAsyncKeyState(i32::from(VK_RBUTTON.0)) < 0
+        }
+    }
+
     fn get_dwm_extended_frame_bounds(&self, hwnd: Hwnd) -> Result<RawRect, Win32CallError> {
         let raw = to_hwnd(hwnd);
         frame_bounds_of(raw)

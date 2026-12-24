@@ -681,24 +681,27 @@ function watchFrame(w) {
     });
 }
 
-// Reports a window the user moves with the pointer, from the grab to the release. A resize
-// (`w.move` false) is no drag. `dragging` makes the release pair with its own start, whatever
-// `w.move` reads by then.
-const dragging = new Set();
+// KWin may clear both flags before the finish signal. Keep the grab kind until release.
+const dragging = new Map();
 function watchDrag(w) {
     if (!w.interactiveMoveResizeStarted || !w.interactiveMoveResizeFinished) {
         return;
     }
     w.interactiveMoveResizeStarted.connect(function () {
         const id = ids.get(w.internalId.toString());
-        if (id !== undefined && w.move) {
-            dragging.add(id);
-            emit('window_drag_started', { window_id: id, frame: rect(w.frameGeometry) });
+        if (id !== undefined && (w.resize || w.move)) {
+            const resize = Boolean(w.resize);
+            dragging.set(id, resize);
+            emit(resize ? 'window_resize_started' : 'window_drag_started', { window_id: id, frame: rect(w.frameGeometry) });
         }
     });
     w.interactiveMoveResizeFinished.connect(function () {
         const id = ids.get(w.internalId.toString());
-        if (id !== undefined && dragging.delete(id)) {
+        const resize = dragging.get(id);
+        if (!dragging.delete(id)) return;
+        if (resize) {
+            emit('window_resize_finished', { window_id: id, frame: rect(w.frameGeometry) });
+        } else {
             emit('window_drag_finished', { window_id: id, at: point(workspace.cursorPos) });
         }
     });

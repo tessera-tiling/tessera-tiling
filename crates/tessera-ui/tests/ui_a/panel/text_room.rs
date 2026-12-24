@@ -29,3 +29,35 @@ fn each_text_fits_its_cell_in_the_ten_languages() {
     }
     assert!(faults.is_empty(), "{}\n{}", faults.len(), faults.join("\n"));
 }
+
+#[test]
+fn compact_card_names_align_and_the_marker_clears_the_edge() {
+    let panel = panel("en");
+    let scene = panel.scene(&[]);
+    let cards = &panel
+        .bands
+        .iter()
+        .find(|band| band.cards.iter().any(|card| card.active))
+        .unwrap()
+        .cards;
+    let cell = |text: &str| scene.cells.iter().find(|cell| cell.text == text).unwrap();
+    let marker = cell(&panel.active);
+    let background = scene
+        .cells
+        .iter()
+        .find(|c| {
+            c.text.is_empty()
+                && c.x < marker.x
+                && c.x + c.width > marker.x
+                && c.y < marker.y
+                && c.y + c.height >= marker.y
+        })
+        .unwrap();
+    assert!(marker.y + marker.height < background.y + background.height);
+    let first = cell(&cards[0].label);
+    for card in cards {
+        let name = cell(&card.label);
+        assert_eq!((name.y, name.height), (first.y, first.height));
+        assert!(name.y + name.height <= marker.y);
+    }
+}

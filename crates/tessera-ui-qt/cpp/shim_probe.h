@@ -12,7 +12,8 @@ extern "C" {
 #endif
 
 // Text calls follow the rule of `shim.h`: the length of the text, or -1 when there is none.
-// The clipboard text.
+// The published desktop colour scheme path and the clipboard text.
+int tessera_qt_scheme_path(char *out, int capacity);
 int tessera_qt_clipboard_text(char *out, int capacity);
 // What Qt's own catalogs (`context`, `text`) or a KI18n domain's catalog (`domain`, `text`)
 // make of `text` now.
@@ -60,6 +61,9 @@ int tessera_qt_point_at(void *root, const char *object_name, int down);
 // Opaque identity, including unnamed delegates. Region 1 is navigation and 2 is content.
 uintptr_t tessera_qt_tab_focus(void *root, int start, int *region);
 int tessera_qt_key(void *root, const char *object_name, int key, int modifiers, const char *text);
+// Types a key into the active window `root` as the platform does: a shortcut that takes the press
+// keeps it from the focus item. `tessera_qt_key` gives one press to both. 0 when `root` is not active.
+int tessera_qt_type_key(void *root, int key, int modifiers, const char *text);
 // The QML type name of the child of `root` named `object_name` (`FormSwitchDelegate`, not
 // the generated `FormSwitchDelegate_QMLTYPE_3`) copied into `out`; -1 when there is none.
 int tessera_qt_type_of(void *root, const char *object_name, char *out, int capacity);

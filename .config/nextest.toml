@@ -72,10 +72,24 @@ test-group = 'live-desktop'
 filter = 'package(tessera-backend-kwin) and kind(test)'
 test-group = 'live-desktop'
 
-# Both tests of this binary set the one desktop work area, and each runs in its own process, so
-# the in-process lock of `common::work_area` cannot keep one from reading the other's narrowed area.
+# WinUI unit and integration tests share foreground focus and the desktop work area.
 [[profile.default.overrides]]
-filter = 'binary(/^winui_areas_compact$/)'
+filter = 'package(/^tessera-ui-windows$/)'
+test-group = 'live-desktop'
+
+# The Windows platform tests create a top-level window for HUD discovery and a native event window.
+[[profile.default.overrides]]
+filter = 'package(/^tessera-ui-platform-windows$/) and (kind(lib) or binary(/^src_units$/))'
+test-group = 'live-desktop'
+
+# The app also opens GTK, iced and native windows outside the smoke binaries.
+[[profile.default.overrides]]
+filter = 'package(/^tessera-app$/) and (binary(/^(preferences_session_live|preferences_window_process_live)$/) or test(/(^|::)(hud_opaque_first_frame|fullscreen_listed_live)::/))'
+test-group = 'live-desktop'
+
+# The X11 contract maps clients on the same display as the xfwm4 smoke tests.
+[[profile.default.overrides]]
+filter = 'package(/^tessera-backend-x11$/) and binary(/^contract$/)'
 test-group = 'live-desktop'
 
 # The live tests of the GTK crates, unit tests included, open windows on the one display and press
