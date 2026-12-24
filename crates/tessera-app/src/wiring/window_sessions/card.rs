@@ -59,7 +59,7 @@ impl App {
         {
             let name = last.name.as_str().to_owned();
             if let Err(error) = self.restore_session_named(&name) {
-                self.push_feedback(error.render(&self.localizer));
+                self.push_feedback(error.notice(&self.localizer));
             }
             return;
         }

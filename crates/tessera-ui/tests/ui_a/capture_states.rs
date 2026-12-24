@@ -470,7 +470,10 @@ fn broken_configuration_leaves_the_buttons_that_write_nothing_on() {
     });
     model.debug.log_folder = Some("/tmp/logs".into());
     model.debug.last_write_failure = Some("full".into());
-    model.debug.file_warnings = vec!["3  a - b".into()];
+    model.debug.file_warnings = vec![tessera_ui::preferences::FileWarning {
+        row: "3  a - b".into(),
+        ..Default::default()
+    }];
     model.debug.first_arrangement_failure = Some("x".into());
     let mut on = std::collections::BTreeSet::new();
     let mut off = std::collections::BTreeSet::new();

@@ -3,9 +3,11 @@
 
 use super::layout_name;
 use crate::hud::HudMessage;
+use crate::preferences::navigation::SectionId;
 use crate::preferences::overflow_policy_option_id;
-use crate::toolkit::component::{NodeKind, Symbol, TextArg, TextRef, Tree, TreeNode};
+use crate::toolkit::component::{Level, NodeKind, Symbol, TextArg, TextRef, Tree, TreeNode};
 use crate::toolkit::id::{NodeId, Surface};
+use crate::tray::TrayAction;
 use tessera_i18n::Localizer;
 
 /// The catalog text of `message` with its arguments, the ids the HUD announces with.
@@ -131,11 +133,13 @@ pub fn notification(message: HudMessage<'_>) -> Tree {
 /// notifier hands a host that posts it.
 pub fn notification_of(title: &str, notice: impl Into<crate::hud::HudNotice>) -> Tree {
     let notice = notice.into();
-    card(
-        TextRef::verbatim(title),
-        TextRef::verbatim(notice.text),
-        notice.actions,
-    )
+    // The system draws this card without the sign, so the first word says that it is an error.
+    let body = match notice.level {
+        Level::Failure => TextRef::new(tessera_i18n::Message::from_bundle("hud-notified-error"))
+            .arg("text", TextArg::Data(notice.text)),
+        _ => TextRef::verbatim(notice.text),
+    };
+    card(TextRef::verbatim(title), body, notice.actions)
 }
 
 /// Button labels and commands in display order. The body invokes button zero.
@@ -187,4 +191,23 @@ pub fn notification_text(tree: &Tree, localizer: &Localizer) -> Option<(String, 
     }
     let text = |node: &TreeNode| node.text.as_ref().map(|text| text.resolve(localizer));
     Some((text(card)?, card.children.first().and_then(text)?))
+}
+
+/// [`notification_text`] for a server that draws no buttons: the body ends with where to find what
+/// a button would have done.
+pub fn notification_text_without_buttons(
+    tree: &Tree,
+    localizer: &Localizer,
+) -> Option<(String, String)> {
+    let (title, mut body) = notification_text(tree, localizer)?;
+    for (_, action) in notification_actions(tree, localizer) {
+        let place = match action {
+            TrayAction::OpenPage(SectionId::About) => HudMessage::SeeDiagnostics,
+            TrayAction::ArrangeAgain => HudMessage::ArrangeTray,
+            _ => continue,
+        };
+        body.push('\n');
+        body.push_str(&message_text(place).resolve(localizer));
+    }
+    Some((title, body))
 }

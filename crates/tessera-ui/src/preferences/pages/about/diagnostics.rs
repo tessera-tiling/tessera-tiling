@@ -280,7 +280,7 @@ pub(super) fn warnings(
                 "file",
                 Action::ViewFile,
                 label("ui-problem-file"),
-                Some(model.debug.file_warnings.join("\n")),
+                Some(model.debug.file_warning_rows().join("\n")),
                 None,
             ),
             Problem::Arrangement => (

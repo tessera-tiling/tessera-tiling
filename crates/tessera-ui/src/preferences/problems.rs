@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Issues shared by the diagnostics page and the session's notices.
-use super::{PreferencesModel, navigation::SectionId, sections::shown_collisions};
+use super::{
+    FileWarning, PreferencesModel, UnusedReason, navigation::SectionId, sections::shown_collisions,
+};
 use crate::{hud::HudMessage, toolkit::tray::message_text};
 use crate::{
     hud::{HudNotice, NoticeAction},
-    toolkit::component::TextRef,
+    toolkit::component::{Level, TextArg, TextRef},
     tray::TrayAction,
 };
 use tessera_i18n::{Localizer, Message};
@@ -43,28 +45,33 @@ impl Problem {
             Self::Shortcuts => {
                 message_text(HudMessage::RefusedShortcuts(shown_collisions(m).len()))
             }
-            Self::Settings => {
-                message_text(HudMessage::IgnoredSettings(m.debug.file_warnings.len()))
-            }
+            Self::Settings => match m.debug.file_warnings.as_slice() {
+                [one] if one.kind == UnusedReason::Unknown => label("ui-problem-unknown-title"),
+                [one] if one.kind == UnusedReason::Value => label("ui-problem-value-title"),
+                all => message_text(HudMessage::IgnoredSettings(all.len())),
+            },
             Self::Arrangement => message_text(HudMessage::FirstArrangementFailed),
         }
     }
-    fn cause(self, m: &PreferencesModel) -> Option<TextRef> {
+    fn cause(self, m: &PreferencesModel, open: bool, rest: bool) -> Option<TextRef> {
         match self {
-            Self::Save => m
-                .debug
-                .window_sizes_unsaved
-                .then(|| message_text(HudMessage::WriteRefused)),
+            Self::Save if m.debug.window_sizes_unsaved => {
+                Some(message_text(HudMessage::WriteRefused))
+            }
+            Self::Save => Some(label(if open {
+                "error-app-config-save-open"
+            } else {
+                "error-app-config-save"
+            })),
             Self::Shortcuts => Some(message_text(HudMessage::ShortcutKeysHeld)),
-            Self::Settings => Some(TextRef::lines(
-                m.debug
-                    .file_warnings
-                    .iter()
-                    .take(2)
-                    .cloned()
-                    .map(TextRef::verbatim)
-                    .collect::<Vec<_>>(),
-            )),
+            Self::Settings => {
+                let mut told: Vec<_> = m.debug.file_warnings.iter().take(2).map(unused).collect();
+                if rest && m.debug.file_warnings.len() == told.len() {
+                    let last = told.pop()?;
+                    told.push(label("ui-problem-rest").arg("text", TextArg::Text(last)));
+                }
+                Some(TextRef::lines(told))
+            }
             Self::Arrangement => m
                 .debug
                 .first_arrangement_failure
@@ -74,13 +81,27 @@ impl Problem {
     }
 }
 
+/// The sentence about one setting that was not used.
+fn unused(warning: &FileWarning) -> TextRef {
+    let id = match warning.kind {
+        UnusedReason::Unknown => "ui-problem-unknown",
+        UnusedReason::Value => "ui-problem-value",
+        UnusedReason::Unnamed => return TextRef::verbatim(&warning.row),
+    };
+    label(id).arg("setting", TextArg::Data(warning.name.clone()))
+}
+
+/// The first line is the title of the card, the others are its text.
+///
 /// `open`: the change that is not saved is in force, and its save is tried again.
+/// `rest`: the model holds every unused setting of the file, so the others are in use.
 pub fn notice(
     m: &PreferencesModel,
     problems: &[Problem],
     start: bool,
     held: bool,
     open: bool,
+    rest: bool,
     l: &Localizer,
 ) -> HudNotice {
     let mut lines = Vec::new();
@@ -95,28 +116,27 @@ pub fn notice(
         }));
     }
     for problem in problems {
-        if *problem == Problem::Save && !m.debug.window_sizes_unsaved {
-            lines.push(label(if open {
-                "error-app-config-save-open"
-            } else {
-                "error-app-config-save"
-            }));
-        } else {
-            lines.push(problem.title(m));
-        }
+        lines.push(problem.title(m));
         if problems.len() == 1 {
-            lines.extend(problem.cause(m));
+            lines.extend(problem.cause(m, open, rest));
         }
     }
-    lines.push(message_text(HudMessage::SeeDiagnostics));
-    let mut notice = HudNotice::from(TextRef::lines(lines).resolve(l)).with_actions(
-        NoticeAction {
-            label: label("ui-problem-view"),
-            action: TrayAction::OpenPage(SectionId::About),
-        },
-        None,
-        l,
-    );
+    // Several problems are as bad as the worst of them.
+    let level = if problems.iter().all(|p| matches!(p, Problem::Settings)) {
+        Level::Warning
+    } else {
+        Level::Failure
+    };
+    let mut notice = HudNotice::from(TextRef::lines(lines).resolve(l))
+        .with_level(level)
+        .with_actions(
+            NoticeAction {
+                label: label("ui-problem-view"),
+                action: TrayAction::OpenPage(SectionId::About),
+            },
+            None,
+            l,
+        );
     notice.unasked = true;
     notice
 }

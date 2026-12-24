@@ -46,8 +46,27 @@ impl ScriptedPicker {
     }
 }
 
-/// The primary label: the title on top of the card's text, the card's last child.
+/// The primary label: the title on top of the card's text, in the overlay that draws its sign.
 pub fn hud_label(hud: &GtkHud) -> gtk4::Label {
+    hud_lines(hud)
+        .first_child()
+        .and_downcast::<gtk4::Overlay>()
+        .expect("the text starts with the title and the room of its sign")
+        .child()
+        .and_downcast::<gtk4::Label>()
+        .expect("the overlay holds the title")
+}
+
+/// The line under the title, when the card has one.
+pub fn hud_detail(hud: &GtkHud) -> Option<gtk4::Label> {
+    hud_lines(hud)
+        .first_child()
+        .and_then(|title| title.next_sibling())
+        .and_downcast()
+}
+
+/// The text of the card, its last child.
+fn hud_lines(hud: &GtkHud) -> gtk4::Box {
     hud.window()
         .child()
         .and_downcast::<gtk4::Box>()
@@ -55,9 +74,6 @@ pub fn hud_label(hud: &GtkHud) -> gtk4::Label {
         .last_child()
         .and_downcast::<gtk4::Box>()
         .expect("the card ends with its text")
-        .first_child()
-        .and_downcast::<gtk4::Label>()
-        .expect("the text starts with the title")
 }
 
 /// Shows the plain notice `text`: a finished string that names no layout, as an error does.

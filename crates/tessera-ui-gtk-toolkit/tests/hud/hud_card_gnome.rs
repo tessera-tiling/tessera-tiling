@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The GNOME HUD card draws what the core declares: the thumbnail at `HUD_CARD`'s size, a title
-//! and a detail line, and no app icon, in the light scheme as in the dark one. Needs a display:
-//! the `x11` live session runs `cargo test -p tessera-ui-gtk --test hud hud_card_gnome::`.
+//! The GNOME HUD card draws what the core declares: the thumbnail at `HUD_CARD`'s size
+//! with the icon of Tessera, a title and a detail line, in the light scheme as in the dark one.
+//! Needs a display: the `x11` live session runs `cargo test -p tessera-ui-gtk --test hud hud_card_gnome::`.
 
 use crate::{support, test_env};
 
@@ -61,11 +61,12 @@ fn the_card_draws_what_the_core_declares_in_both_schemes() {
 
             let mut all = Vec::new();
             descendants(hud.window().upcast_ref(), &mut all);
-            assert!(
-                !all.iter()
-                    .any(|w| w.is::<gtk4::Image>() || w.is::<gtk4::Picture>()),
-                "dark={dark}: the card draws no app icon"
-            );
+            let icons: Vec<_> = all
+                .iter()
+                .filter_map(|w| w.downcast_ref::<gtk4::Image>())
+                .map(|icon| icon.width())
+                .collect();
+            assert_eq!(icons, [HUD_CARD.thumbnail_mark as i32], "dark={dark}");
             let thumbnail = all
                 .iter()
                 .find(|w| w.is::<gtk4::DrawingArea>())

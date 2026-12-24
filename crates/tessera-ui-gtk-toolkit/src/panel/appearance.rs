@@ -83,7 +83,7 @@ fn the_guide_distinguishes_actions_and_aligns_their_labels() {
         .iter()
         .position(|c| c.text == scene.cells[first].text && c.y > scene.cells[index(&panel.title)].y)
         .unwrap();
-    assert_eq!(scene.cells[held].fill, Some(panel.accent));
+    assert_eq!(scene.cells[held].fill, Some(panel.fill));
     assert_eq!(ink(&widgets[held]), panel.ink);
     let frame = scene
         .cells

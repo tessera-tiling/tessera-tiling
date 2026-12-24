@@ -27,7 +27,10 @@ use tessera_i18n::Localizer;
 
 mod notice;
 pub(crate) use notice::message_text;
-pub use notice::{notification, notification_actions, notification_of, notification_text};
+pub use notice::{
+    notification, notification_actions, notification_of, notification_text,
+    notification_text_without_buttons,
+};
 
 /// A menu entry with its catalog text.
 fn entry(id: NodeId, text: TextRef) -> TreeNode {

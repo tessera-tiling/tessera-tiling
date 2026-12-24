@@ -4,9 +4,11 @@ expression: "outlined(&[(\"error\", plain), (\"permission\", permission)])"
 ---
 # error
 hud/hud Hud Status ui-verbatim value="Could not save the rule"
+  hud/hud/mark Diagram Image
   hud/hud/lines Group Group
     hud/hud/lines/title Info Label ui-verbatim value="Could not save the rule"
 # permission
-hud/hud Hud Status hud-permission-revoked
+hud/hud Hud Status hud-spoken-error text=<hud-permission-revoked>
+  hud/hud/mark Diagram Image
   hud/hud/lines Group Group
     hud/hud/lines/title Info Label hud-permission-revoked

@@ -11,11 +11,13 @@ import app.tesseratiling.tessera
 Window {
     id: hud
 
-    // What the card shows, as `present` was given it: `{message, detail, summary, frames}`.
+    // What the card shows, as `present` was given it: `{message, detail, summary, frames, mark,
+    // sign}`.
     // `message` is the line in bold, `detail` the smaller one under it (empty shows none),
     // `summary` the whole announcement on one line for a screen reader (empty means `message`),
-    // `frames` the layout as a JSON array of `{x, y, w, h, main, float}` in the card's own pixels.
-    property var shown: ({ message: "", detail: "", summary: "", frames: "" })
+    // `frames` the layout as a JSON array of `{x, y, w, h, main, float}` in the card's own pixels,
+    // `mark` whether the card has the mark of Tessera, `sign` what the core paints before the title.
+    property var shown: ({ message: "", detail: "", summary: "", frames: "", mark: false, sign: "" })
     // Whether the desktop asks for less motion: `hud.rs` reads it at each announcement. The
     // timeline of the core moves the card, this window never does.
     property bool lessMotion: Translation.lessMotion
@@ -103,6 +105,8 @@ Window {
         detail: hud.shown.detail
         summary: hud.shown.summary
         frames: hud.shown.frames
+        mark: hud.shown.mark
+        sign: hud.shown.sign
         announces: hud.speak
         labels: JSON.parse(hud.buttonLabels)
         onActivated: index => {

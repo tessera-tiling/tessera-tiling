@@ -4,7 +4,7 @@
 use super::*;
 use crate::wiring::diagnostics::{CONFIG_RULE_SELECTOR_UNSUPPORTED, unsupported_selector_args};
 use tessera_i18n::{Message, ids};
-use tessera_ui::preferences::{DiagnosticRow, DivergenceRow, window_code};
+use tessera_ui::preferences::{DiagnosticRow, DivergenceRow, FileWarning, window_code};
 use tessera_ui::view_model::UiStyleChoice;
 
 /// The catalog id the Debug tab renders an observation failure of `stage`
@@ -231,23 +231,43 @@ fn preferences_model_with(
         .file_warnings
         .iter()
         .map(|d| {
+            use tessera_ui::preferences::UnusedReason;
             let reason = d.text(&session.localizer);
-            match &d.field {
-                Some(key) => match session.store.line_number(key) {
-                    Some(n) => format!("{n}  {key} — {reason}"),
-                    None => format!("{key} — {reason}"),
-                },
-                None => reason,
+            let (row, kind) = match &d.field {
+                Some(key) => (
+                    match session.store.line_number(key) {
+                        Some(n) => format!("{n}  {key} — {reason}"),
+                        None => format!("{key} — {reason}"),
+                    },
+                    if d.is_unsupported_key() {
+                        UnusedReason::Unknown
+                    } else {
+                        UnusedReason::Value
+                    },
+                ),
+                None => (reason, UnusedReason::Unnamed),
+            };
+            FileWarning {
+                row,
+                name: d.field.as_ref().unwrap_or(&d.code).clone(),
+                kind,
             }
         })
         .collect();
-    model.debug.file_warnings.extend(
-        model
-            .debug
-            .config_decode_failures
-            .iter()
-            .map(|row| session.localizer.text(row.message_id)),
-    );
+    model
+        .debug
+        .file_warnings
+        .extend(
+            model
+                .debug
+                .config_decode_failures
+                .iter()
+                .map(|row| FileWarning {
+                    row: session.localizer.text(row.message_id),
+                    name: row.message_id.as_str().to_owned(),
+                    kind: Default::default(),
+                }),
+        );
     // Read again on every build: the state is what is on disk now, not what the window opened with.
     model.debug.integration = session
         .ui

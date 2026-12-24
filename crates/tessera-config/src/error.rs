@@ -51,6 +51,11 @@ impl ConfigDiagnostic {
         Self::new(UNSUPPORTED_KEY_ID, field, detail)
     }
 
+    /// Whether the key itself is not known, and not only its value.
+    pub fn is_unsupported_key(&self) -> bool {
+        self.code == UNSUPPORTED_KEY_ID
+    }
+
     /// Renders the diagnostic code, with its arguments, in `localizer`'s locale.
     pub fn text(&self, localizer: &Localizer) -> String {
         if self.args.is_empty() {
@@ -504,7 +509,7 @@ mod tests {
         let diagnostic = ConfigDiagnostic::unsupported("future-option", "future-option");
         assert_eq!(
             diagnostic.text(&Localizer::with_locale("en")),
-            "the configuration uses a key this build does not handle yet"
+            "Tessera does not know this setting"
         );
     }
 

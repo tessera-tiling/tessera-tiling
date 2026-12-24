@@ -99,7 +99,11 @@ mod native {
             &HudNotice::new(HudMessage::PermissionGranted, &en),
         );
         assert_eq!(visible::<NSTextField>(&card).len(), 1, "only the title");
-        assert!(visible::<NSImageView>(&card).is_empty(), "no thumbnail");
+        assert_eq!(
+            visible::<NSImageView>(&card).len(),
+            1,
+            "the mark of Tessera and no thumbnail"
+        );
         hud.destroy();
     }
 
@@ -285,6 +289,8 @@ mod native {
         for notice in [
             HudNotice::layout_card(LayoutId::Tall, Some("DP-2"), Some(6), &en),
             HudNotice::new(HudMessage::PermissionGranted, &en),
+            HudNotice::new(HudMessage::IgnoredSettings(2), &en),
+            HudNotice::new(HudMessage::SizesUnsaved, &en),
             HudNotice::layout_card(LayoutId::Tall, Some("DP-2"), Some(6), &en),
         ] {
             let tree = Hud::tree(&notice);
@@ -329,8 +335,8 @@ mod native {
             assert_eq!(shown_lines, model_lines, "the lines are the model's");
             assert_eq!(
                 visible::<NSImageView>(&card).len(),
-                usize::from(parts.thumbnail.is_some()),
-                "the thumbnail is the model's"
+                1 + usize::from(parts.thumbnail.is_some()) + usize::from(parts.sign().is_some()),
+                "the mark of Tessera, and the thumbnail and the sign the model has"
             );
             hud.destroy();
         }

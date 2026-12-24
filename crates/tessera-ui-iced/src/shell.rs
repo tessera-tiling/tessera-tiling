@@ -16,7 +16,7 @@ use iced::{Element, Task};
 
 use tessera_core::geometry::Rect;
 use tessera_ui::hud::HudCard;
-use tessera_ui::toolkit::component::Miniature;
+use tessera_ui::toolkit::component::{Level, Miniature};
 
 use crate::a11y;
 use crate::hud_draw;
@@ -36,7 +36,11 @@ pub(crate) struct HudView {
     pub(crate) speak: bool,
     pub(crate) reduced_motion: bool,
     pub(crate) press: tessera_ui::hud::HudPress,
+    /// The whole announcement, as a screen reader says it.
+    pub(crate) said: String,
     pub(crate) title: String,
+    /// The level whose sign stands before the title.
+    pub(crate) sign: Option<Level>,
     pub(crate) detail: Option<String>,
     pub(crate) thumbnail: Option<Miniature>,
     pub(crate) card: HudCard,
@@ -145,11 +149,13 @@ pub(crate) use focus::next_focus;
 pub(crate) mod guide;
 mod pane;
 mod shared;
+mod view;
 mod welcome;
 use card_window::apply;
 use events::{subscription, undo_target};
 use pane::apply_pane;
 pub(crate) use shared::{Shared, register_wake};
+use view::{view, window_theme};
 
 /// One HUD card on screen.
 struct Slot {
@@ -327,14 +333,6 @@ pub(crate) fn run(shared: Arc<Shared>) -> u8 {
         Ok(()) => 0,
         Err(_) => 1,
     }
-}
-
-/// The theme of a pane window is its scene's, so the window behind the page follows the
-/// scheme; any other window keeps the daemon's.
-fn window_theme(state: &State, window: window::Id) -> Option<iced::Theme> {
-    let key = state.panes.windows.get(&window)?;
-    let scene = state.panes.scenes.get(key)?;
-    Some(surface_draw::theme(scene.dark))
 }
 
 fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Message> {
@@ -567,38 +565,6 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
         }
     }
     Task::batch(tasks)
-}
-
-fn view(state: &State, window: window::Id) -> Element<'_, Message> {
-    if let Some(g) = state.guide.as_ref().filter(|g| g.id == window) {
-        return guide::guide_view(g, Message::ChangeKeys);
-    }
-    if let Some(scene) = state
-        .panes
-        .windows
-        .get(&window)
-        .and_then(|key| state.panes.scenes.get(key))
-    {
-        return iced::widget::themer(
-            Some(surface_draw::theme(scene.dark)),
-            scene.content().map(move |report| match report {
-                Report::Hover(node, held) => Message::Hover(node, held),
-                Report::Control(msg) => Message::Control(window, msg),
-                Report::Drag(step) => Message::Drag(window, step),
-            }),
-        )
-        .into();
-    }
-    let Some(slot) = state
-        .windows
-        .get(&window)
-        .and_then(|id| state.slots.get(id))
-    else {
-        return iced::widget::text("").into();
-    };
-    hud_draw::card_element(&slot.view, slot.shown.elapsed(), |index| {
-        Message::Press(window, slot.view.press.clone(), index)
-    })
 }
 
 #[cfg(test)]

@@ -27,7 +27,7 @@ hud/hud Hud Status hud-layout-changed name=<ui-layout-tall>
     hud/hud/lines/title Info Label ui-layout-tall
     hud/hud/lines/detail Info Label hud-card-detail-layout
 # message naming a layout
-hud/hud Hud Status hud-geometry-rejected layout=<ui-layout-grid>
+hud/hud Hud Status hud-spoken-error text=<hud-geometry-rejected>
   hud/hud/preview:layout-grid Preview Image ui-layout-grid
   hud/hud/lines Group Group
     hud/hud/lines/title Info Label hud-geometry-rejected layout=<ui-layout-grid>

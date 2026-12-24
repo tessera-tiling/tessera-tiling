@@ -58,7 +58,7 @@ ui-workspace-name = Arbeitsfläche { $number }
 
 error-config-parse = die Konfigurationsdatei ist kein gültiges YAML
 error-config-unknown-layout = die Konfiguration nennt eine Anordnung, die diese Version nicht bereitstellt
-error-config-unsupported-key = die Konfiguration verwendet einen Schlüssel, den diese Version noch nicht verarbeitet
+error-config-unsupported-key = Tessera kennt diese Einstellung nicht
 error-config-missing-file = am erwarteten Ort wurde keine Konfigurationsdatei gefunden
 error-config-read-failed = die Konfigurationsdatei konnte nicht gelesen werden
 error-config-save-failed = die Konfigurationsdatei konnte nicht gespeichert werden
@@ -784,8 +784,8 @@ ui-layout-two-pane-right-description = Hauptfenster rechts, alle übrigen teilen
 ui-layout-three-column-left-description = Hauptfenster in der linken Spalte, die übrigen auf zwei Spalten verteilt.
 ui-layout-middle-wide-description = Hauptfenster in der Mitte, die übrigen in Spalten auf beiden Seiten.
 ui-layout-three-column-right-description = Hauptfenster in der rechten Spalte, die übrigen auf zwei Spalten verteilt.
-ui-layout-four-column-left-description = Vier Spalten, das Hauptfenster links.
-ui-layout-four-column-right-description = Vier Spalten, das Hauptfenster rechts.
+ui-layout-four-column-left-description = Vier Spalten, das Hauptfenster in der zweiten.
+ui-layout-four-column-right-description = Vier Spalten, das Hauptfenster in der dritten.
 ui-layout-maximized-description = Jeweils ein Fenster füllt den ganzen Bildschirm.
 ui-layout-column-description = Fenster nebeneinander; der Hauptbereich bestimmt die Breite der ersten.
 ui-layout-row-description = Fenster übereinander; der Hauptbereich bestimmt die Höhe der ersten.
@@ -1963,9 +1963,13 @@ hud-problem-keys = { $count ->
    *[other] Das System hat { $count } Tastenkürzel abgelehnt.
     }
 hud-problem-held = Ein anderes Programm verwendet möglicherweise dieselben Tasten.
+hud-spoken = Tessera: { $text }
+hud-spoken-warning = Tessera, Warnung: { $text }
+hud-spoken-error = Tessera, Fehler: { $text }
+hud-notified-error = Fehler: { $text }
 hud-problem-settings = { $count ->
-    [one] Eine Einstellung in der Datei wurde ignoriert.
-   *[other] { $count } Einstellungen in der Datei wurden ignoriert.
+    [one] Eine Einstellung der Datei wurde nicht verwendet
+   *[other] { $count } Einstellungen der Datei wurden nicht verwendet
     }
 hud-problem-first = Die erste Fensteranordnung ist fehlgeschlagen.
 hud-problem-start = { $count } Hinweise beim Start
@@ -1973,6 +1977,11 @@ hud-problem-held-count = { $count } Hinweise während der Präsentation
 hud-problem-count = { $count } Hinweise
 hud-problem-see = Siehe Info und Diagnose.
 ui-problem-view = Probleme anzeigen
+ui-problem-unknown = Tessera kennt „{ $setting }“ nicht.
+ui-problem-unknown-title = Unbekannte Einstellung in der Konfigurationsdatei
+ui-problem-value = Tessera kann den Wert von „{ $setting }“ nicht verwenden.
+ui-problem-value-title = Ungültiger Wert in der Konfigurationsdatei
+ui-problem-rest = { $text } Die anderen Einstellungen gelten.
 ui-problem-retry = Erneut versuchen
 ui-problem-file = In Datei anzeigen
 ui-problem-arrange = Neu anordnen

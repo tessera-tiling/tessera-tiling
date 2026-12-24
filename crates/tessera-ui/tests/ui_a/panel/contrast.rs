@@ -56,7 +56,7 @@ fn a_request_for_more_contrast_outlines_each_part_and_moves_none() {
     for contrast in [asked, white] {
         let accent = contrast
             .accent
-            .unwrap_or_else(|| (panel("en").accent, panel("en").ink));
+            .unwrap_or_else(|| (panel("en").fill, panel("en").ink));
         for (strong, plain) in scenes(Some(contrast)).into_iter().zip(scenes(None)) {
             assert_eq!(strong.cells.len(), plain.cells.len());
             for (cell, before) in strong.cells.iter().zip(&plain.cells) {

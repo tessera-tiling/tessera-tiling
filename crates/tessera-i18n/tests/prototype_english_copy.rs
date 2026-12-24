@@ -53,6 +53,14 @@ use tessera_i18n::{FluentArgs, Localizer};
     "ui-layout-tall-description",
     "The main window stays on the left; remaining windows stack on the right."
 )]
+#[case::four_columns_left(
+    "ui-layout-four-column-left-description",
+    "Four columns, with the main window in the second one."
+)]
+#[case::four_columns_right(
+    "ui-layout-four-column-right-description",
+    "Four columns, with the main window in the third one."
+)]
 #[case::main_area_heading("ui-layouts-main-area", "Main pane")]
 #[case::layouts_move("ui-layouts-move", "Move…")]
 #[case::main_pane_count("ui-label-main-pane-count", "Windows in main pane")]

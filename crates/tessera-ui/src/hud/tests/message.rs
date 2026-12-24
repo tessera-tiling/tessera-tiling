@@ -242,7 +242,8 @@ fn one_of_each() -> Vec<HudMessage<'static>> {
     all
 }
 
-/// [`HUD_IDS`] is what the variants render plus the window title, and the catalog
+/// [`HUD_IDS`] is what the variants render plus the window title and the frames that say who
+/// speaks and how bad it is, and the catalog
 /// holds no other `hud-*` id: a message that bypasses [`HudMessage`], as
 /// `hud-overflow-applied` did, fails here.
 #[test]
@@ -250,7 +251,13 @@ fn hud_ids_are_what_the_variants_render_and_the_catalog_holds() {
     let rendered: BTreeSet<&str> = one_of_each()
         .iter()
         .map(|message| message.message().as_str())
-        .chain(["hud-window-title"])
+        .chain([
+            "hud-window-title",
+            "hud-spoken",
+            "hud-spoken-warning",
+            "hud-spoken-error",
+            "hud-notified-error",
+        ])
         .collect();
     let listed: BTreeSet<&str> = HUD_IDS.iter().copied().collect();
     let catalog: BTreeSet<&str> = tessera_i18n::manifest::catalog_ids_with_prefix("hud-")

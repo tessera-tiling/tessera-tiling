@@ -20,7 +20,7 @@ use objc2_app_kit::{
     NSVisualEffectState, NSVisualEffectView, NSWindowAnimationBehavior, NSWindowCollectionBehavior,
     NSWindowStyleMask,
 };
-use objc2_foundation::{NSEdgeInsets, NSNumber, NSPoint, NSRect, NSSize, NSString};
+use objc2_foundation::{NSEdgeInsets, NSNumber, NSPoint, NSRange, NSRect, NSSize, NSString};
 use objc2_quartz_core::{
     CABasicAnimation, CALayer, CAMediaTiming, CAMediaTimingFunction, CATransform3D,
     NSValueCATransform3DAdditions,
@@ -28,7 +28,7 @@ use objc2_quartz_core::{
 use tessera_i18n::Localizer;
 use tessera_ui::UnsupportedOpener;
 use tessera_ui::hud::{Hud, HudCard, HudDriver, HudNotice, HudPlacement, HudSurface, fit_card};
-use tessera_ui::toolkit::component::{Miniature, Tree};
+use tessera_ui::toolkit::component::{Level, Miniature, Tree};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::factory::ResolvedNode;
 use tessera_ui::toolkit::hud::HudParts;
@@ -245,6 +245,9 @@ impl NativeHud {
         self.root.layoutSubtreeIfNeeded();
         let (text_width, text_height) = text_block(&self.content);
         let measured = (text_width.ceil() as u32, text_height.ceil() as u32);
+        if !thumbnail && look.mark_at_top(measured.1) {
+            self.content.setAlignment(NSLayoutAttribute::Top);
+        }
         let card = fit_card(&look, work, thumbnail, Some(measured)).card;
         (summary, card)
     }
@@ -486,6 +489,8 @@ impl Realized {
             &self.localizer,
             self.mtm,
         );
+        self.driver
+            .with_layer(|native| draw_buttons(&native.content, &self.drawn));
         show_with_driver(&self.driver, tree);
     }
 }

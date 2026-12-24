@@ -158,15 +158,8 @@ fn native_reference(provider: &str, mode: &str, contrast: Option<Contrast>) -> V
             "winui" => "window",
             _ => "dialog",
         });
-        // iced has no SVG renderer, so the place of the icon, the first drawing, stays empty.
-        let mut empty = provider == "iced";
         for cell in expected[state]["cells"].as_array_mut().unwrap() {
-            if cell["drawing"] != true {
-                continue;
-            }
-            if std::mem::take(&mut empty) {
-                cell["drawing"] = json!(false);
-            } else {
+            if cell["drawing"] == true {
                 // A drawing has no text size and no text colour.
                 let cell = cell.as_object_mut().unwrap();
                 cell.retain(|field, _| field != "size" && field != "ink");
