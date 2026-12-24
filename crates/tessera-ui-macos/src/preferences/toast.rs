@@ -21,11 +21,13 @@ use objc2::rc::{Retained, Weak as ObjcWeak};
 use objc2::runtime::{AnyObject, NSObject, NSObjectProtocol, ProtocolObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send};
 use objc2_app_kit::{
-    NSAppearanceCustomization, NSButton, NSFont, NSTextField, NSView,
-    NSViewFrameDidChangeNotification,
+    NSAppearanceCustomization, NSButton, NSFont, NSMutableAttributedStringAppKitAdditions,
+    NSTextField, NSView, NSViewFrameDidChangeNotification,
 };
 use objc2_core_foundation::CGSize;
-use objc2_foundation::{NSNotification, NSNotificationCenter, NSString};
+use objc2_foundation::{
+    NSMutableAttributedString, NSNotification, NSNotificationCenter, NSRange, NSString,
+};
 
 use tessera_ui::toolkit::component::{Level, NodeKind, Tree, TreeNode};
 use tessera_ui::toolkit::drawn::{DrawnValues, SchemeValues};
@@ -82,19 +84,12 @@ fn bring(
     guard.set(false);
 }
 
-/// Draws a toast's pill inverted: the label colour fills it and the window colour inks its
-/// text, in the scheme `view` is drawn in, with the shadow under it. A failure keeps the
-/// error fill so the level still reads. The only drawing of a toast: the peer of every toast
-/// node calls it, wherever the toast stands.
+/// Draws a toast's pill: the drawn fill of its level and the drawn ink on its text, with the
+/// shadow under it. The only drawing of a toast: the peer of every toast node calls it, wherever
+/// the toast stands.
 pub(crate) fn draw_pill(view: &NSView, drawn: &DrawnValues, level: Level) {
     let scheme = scheme(drawn, view);
-    let (fill, text) = match level {
-        Level::Failure => (scheme.toast_fill(level), scheme.toast.text),
-        _ => (
-            ColorSpec::role(Color::Text),
-            ColorSpec::role(Color::WindowBackground),
-        ),
-    };
+    let (fill, text) = (scheme.toast_fill(level), scheme.toast.text);
     let values = &drawn.toast;
     view.setWantsLayer(true);
     if let Some(layer) = view.layer() {
@@ -138,8 +133,13 @@ pub(crate) fn draw_action(button: &NSButton, drawn: &DrawnValues) {
             .constraintGreaterThanOrEqualToConstant(f64::from(values.action_min_height))]);
     }
     button.setBordered(false);
-    // A borderless button draws its title from the left edge; the pill's width is label + padding.
-    button.setAlignment(objc2_app_kit::NSTextAlignment::Center);
+    // The title carries a paragraph style of its own, which wins over the alignment of the button.
+    let title = NSMutableAttributedString::from_attributed_nsstring(&button.attributedTitle());
+    title.setAlignment_range(
+        objc2_app_kit::NSTextAlignment::Center,
+        NSRange::new(0, title.length()),
+    );
+    button.setAttributedTitle(&title);
     button.setFont(Some(&weighted_font(
         NSFont::systemFontSize(),
         values.action_weight.css().into(),
