@@ -8,6 +8,7 @@ use std::{
     sync::{Arc, mpsc},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
+use tessera_ui::{Platform, preferences::Updates};
 
 const HOUR: Duration = Duration::from_secs(3600);
 const DAY: Duration = Duration::from_secs(86400);
@@ -25,6 +26,12 @@ struct Memory {
 struct Release {
     tag_name: String,
     draft: bool,
+    assets: Vec<Asset>,
+}
+
+#[derive(Deserialize)]
+struct Asset {
+    name: String,
 }
 
 fn parse(text: &str) -> Option<Version> {
@@ -39,7 +46,7 @@ pub(super) fn open_notes(
 ) -> Result<(), super::AppError> {
     let error = || super::AppError::with_detail(super::message_ids::COMMAND, version.to_owned());
     let url = parse(version)
-        .and_then(|_| tessera_ui::preferences::Updates::release_url(version))
+        .and_then(|_| Updates::release_url(version))
         .ok_or_else(error)?;
     opener
         .open(tessera_ui::OpenRequest {
@@ -54,7 +61,7 @@ fn eligible(current: &Version, candidate: &Version) -> bool {
 }
 
 // An empty, valid list withdraws a card. A malformed response preserves it.
-fn select(current: &Version, body: &[u8]) -> Option<Option<String>> {
+fn select(current: &Version, platform: Option<Platform>, body: &[u8]) -> Option<Option<String>> {
     let list: Vec<Release> = if current.pre.is_empty() {
         vec![serde_json::from_slice(body).ok()?]
     } else {
@@ -70,8 +77,10 @@ fn select(current: &Version, body: &[u8]) -> Option<Option<String>> {
             continue;
         };
         valid = true;
+        let files: Vec<String> = release.assets.into_iter().map(|asset| asset.name).collect();
         if !release.draft
             && eligible(current, &v)
+            && platform.is_none_or(|system| Updates::serves(system, &release.tag_name, &files))
             && best
                 .as_ref()
                 .is_none_or(|old| v.cmp_precedence(old).is_gt())
@@ -83,6 +92,7 @@ fn select(current: &Version, body: &[u8]) -> Option<Option<String>> {
 }
 
 pub(super) struct Check {
+    platform: Option<Platform>,
     memory: Memory,
     file: Option<PathBuf>,
     reader: Option<ReleaseReader>,
@@ -94,7 +104,11 @@ pub(super) struct Check {
 }
 
 impl Check {
-    pub(super) fn new(reader: Option<ReleaseReader>, file: Option<PathBuf>) -> Self {
+    pub(super) fn new(
+        platform: Option<Platform>,
+        reader: Option<ReleaseReader>,
+        file: Option<PathBuf>,
+    ) -> Self {
         let mut memory: Memory = file
             .as_ref()
             .and_then(|p| std::fs::read(p).ok())
@@ -117,6 +131,7 @@ impl Check {
                 .is_some_and(|(c, v)| eligible(&c, &v))
         });
         Self {
+            platform,
             memory,
             file,
             reader,
@@ -194,7 +209,7 @@ impl Check {
             self.day_end = Some(now + DAY);
             self.retry = None;
             if status == 200
-                && let Some(version) = parse(crate::VERSION).and_then(|v| select(&v, &body))
+                && let Some(version) = parse(crate::VERSION).and_then(|v| select(&v, self.platform, &body))
             {
                 self.memory.available = version;
                 if manual && self.memory.available.is_some() {
@@ -240,7 +255,7 @@ impl Check {
 }
 
 impl Check {
-    pub(super) fn project(&self, ui: &mut tessera_ui::preferences::Updates) {
+    pub(super) fn project(&self, ui: &mut Updates) {
         use tessera_ui::preferences::VersionAnswer;
         if self.reader.is_none() {
             return;
