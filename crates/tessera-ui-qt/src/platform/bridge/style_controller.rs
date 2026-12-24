@@ -10,6 +10,7 @@ use tessera_ui::accent::parse_hex_rgb;
 use tessera_ui::toolkit::component::Tree;
 
 use tessera_ui::toolkit::drawn::DrawnValues;
+use tessera_ui::toolkit::focus_ring::{self, InBox, Ringed};
 use tessera_ui::toolkit::realize::Realizer;
 use tessera_ui_tables::qt::QtTable;
 
@@ -22,6 +23,15 @@ use crate::preferences::toast::{toast, toast_style};
 /// look the window dresses is dressed in those, never in values of the library.
 fn active_drawn() -> DrawnValues {
     app().map_or(DrawnValues::DEFAULT, |app| app.drawn())
+}
+
+/// A row of the cycle in its box: it fills the box from side to side.
+const fn row_in(radius: f64, to_end: f64) -> InBox {
+    InBox {
+        radius,
+        beside: 0.0,
+        to_end,
+    }
 }
 
 /// The looks of the HUD and of the notices, as the QML reads them.
@@ -54,6 +64,21 @@ impl qobject::StyleCatalog {
         rgb(ink).zip(rgb(ground)).map_or(0.0, |(ink, ground)| {
             QtTable::outline_floor(ink, ground, frame)
         })
+    }
+
+    /// The corner of the fill of a row at `to_end` from an end of its box ([`InBox::corner`]).
+    pub fn row_corner(&self, box_radius: f64, to_end: f64) -> f64 {
+        row_in(box_radius, to_end).corner().unwrap_or_default()
+    }
+
+    /// The corner of the focus ring of that row ([`Ringed::corner`]).
+    pub fn row_ring_corner(&self, height: f64, box_radius: f64, to_end: f64) -> f64 {
+        Ringed::ListRow.corner(0.0, height, Some(row_in(box_radius, to_end)))
+    }
+
+    /// The width of the focus ring.
+    pub fn ring_width(&self) -> f64 {
+        focus_ring::WIDTH
     }
 
     /// The measures and colours of the HUD card as a JSON object `HudCard.qml` is

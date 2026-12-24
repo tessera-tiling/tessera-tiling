@@ -423,6 +423,19 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "outlineFloor"]
         fn outline_floor(self: &StyleCatalog, ink: &QString, ground: &QString, frame: f64) -> f64;
+        /// The corner of the fill of a row in a box with corners of `box_radius`, `to_end` away
+        /// from the upper or the lower end of the box.
+        #[qinvokable]
+        #[cxx_name = "rowCorner"]
+        fn row_corner(self: &StyleCatalog, box_radius: f64, to_end: f64) -> f64;
+        /// The corner of the focus ring of that row, which is `height` high.
+        #[qinvokable]
+        #[cxx_name = "rowRingCorner"]
+        fn row_ring_corner(self: &StyleCatalog, height: f64, box_radius: f64, to_end: f64) -> f64;
+        /// The width of the focus ring.
+        #[qinvokable]
+        #[cxx_name = "ringWidth"]
+        fn ring_width(self: &StyleCatalog) -> f64;
         /// What the toast draws as a JSON object `Toast.qml` reads: the fill and the ink of
         /// each scheme, the measures and the time it stays, all from the core
         /// (`preferences/toast.rs`).

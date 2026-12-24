@@ -33,6 +33,15 @@ pub struct InBox {
     pub to_end: f64,
 }
 
+impl InBox {
+    /// The corner that keeps the row parallel to the box at an end of it; `None` for a row that
+    /// stands away from both ends. The border of the box may stand between the row and the end.
+    #[must_use]
+    pub fn corner(self) -> Option<f64> {
+        (self.to_end.abs() <= WIDTH).then(|| (self.radius - self.beside).max(0.0))
+    }
+}
+
 impl Ringed {
     /// Whether the ring shows, given whether the last input of the person was a key. A row shows
     /// its choice by its fill, so a click needs no ring there.
@@ -54,9 +63,11 @@ impl Ringed {
     /// At an end of a round box the ring of a row runs parallel to the corner of the box.
     #[must_use]
     pub fn corner(self, own_radius: f64, height: f64, in_box: Option<InBox>) -> f64 {
-        // The border of the box may stand between the row and the end.
-        match in_box.filter(|place| self == Self::ListRow && place.to_end.abs() <= WIDTH) {
-            Some(place) => (place.radius - place.beside).max(0.0),
+        match in_box
+            .filter(|_| self == Self::ListRow)
+            .and_then(InBox::corner)
+        {
+            Some(parallel) => parallel,
             None if own_radius > 0.0 => own_radius + self.outset(),
             None => FALLBACK_RADIUS.min(height / 2.0),
         }
