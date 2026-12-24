@@ -326,6 +326,12 @@ fn tab_walk() {
                     let mut seen: Vec<IUIAutomationElement> = Vec::new();
                     loop {
                         let before = automation.GetFocusedElement()?;
+                        if seen.is_empty() {
+                            assert!(
+                                automation.CompareElements(&row, &before)?.as_bool(),
+                                "{section:?} reverse={reverse} must start on the navigation row"
+                            );
+                        }
                         tab(window, reverse);
                         let focus = wait_until(Duration::from_secs(10), || {
                             let current = automation.GetFocusedElement().ok()?;

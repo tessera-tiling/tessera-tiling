@@ -12,6 +12,8 @@ use tessera_ui::toolkit::peers::Peer;
 use super::*;
 use crate::mirror::{IcedPeer, MirrorStore};
 
+mod shortcut;
+
 fn put(
     store: &MirrorStore,
     surface: Surface,
@@ -350,15 +352,20 @@ fn painted_notice_icons_in_both_schemes() {
                 .with_look(Look::StatusBanner),
         );
         let mut items = plan(&store, Surface::Preferences);
-        // Four times as big: DejaVu Sans has no info sign, and at 1:1 the thin line of a
-        // fallback font never covers a whole pixel, so the peak would be the font, not the ink.
-        for item in &mut items {
-            let (x, y, w, h) = item.frame;
-            item.frame = (4 * x, 4 * y, 4 * w, 4 * h);
-            item.style.size = item.style.size.map(|size| 4.0 * size);
+        // Measure information at native size. Keep the enlarged ink check for other signs.
+        if level != Level::Info {
+            for item in &mut items {
+                let (x, y, w, h) = item.frame;
+                item.frame = (4 * x, 4 * y, 4 * w, 4 * h);
+                item.style.size = item.style.size.map(|size| 4.0 * size);
+            }
         }
         let mut icons = items.iter().filter(|item| item.id == id.child("icon"));
-        let (x, y, w, h) = icons.next().expect("banner paints its symbol").frame;
+        let icon = icons.next().expect("banner paints its symbol");
+        let (x, y, w, h) = icon.frame;
+        if level == Level::Info {
+            assert_eq!(icon.widget, Widget::Label("ℹ".to_owned()));
+        }
         assert!(icons.next().is_none(), "duplicate icon for {key}");
         for dark in [false, true] {
             let pixels = crate::preferences::snapshot::render(&items, (576, 224), dark);
