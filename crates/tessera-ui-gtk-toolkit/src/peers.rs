@@ -372,9 +372,10 @@ fn lists(dropdown: &gtk4::DropDown, texts: &[&str]) -> bool {
 /// tree holds it as the draft of the row; the knob stays at the confirmed value.
 fn show_number(knob: Option<&gtk4::Adjustment>, box_: &gtk4::SpinButton, number: &NumberState) {
     let step = f64::from(number.step);
+    // The box holds a stored value that lies outside the track of the knob.
     box_.adjustment().configure(
         f64::from(number.value),
-        f64::from(number.low),
+        f64::from(number.low.min(number.value)),
         f64::from(u32::MAX),
         step,
         step,

@@ -104,7 +104,7 @@ fn the_use_button_names_the_current_area() {
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn every_control_of_the_card_sends_its_change_and_shows_the_answer() {
-    use tessera_ui::preferences::pages::layouts::RATIO_PRESETS;
+    use tessera_ui::preferences::pages::layouts::MAIN_PANE_SIZES;
     each_session(
         true,
         |_| {},
@@ -134,31 +134,35 @@ fn every_control_of_the_card_sends_its_change_and_shows_the_answer() {
             };
             let row = |name: &str| spin(&find_named(&page.scope, name).expect("the control"));
 
-            for percent in RATIO_PRESETS {
-                let title = format!("{percent}%");
-                let chip = || {
-                    support::widgets_under(&page.shown_card())
-                        .into_iter()
-                        .find(|widget| {
-                            widget.is::<gtk4::ToggleButton>()
-                                && Page::labels(widget)
-                                    .iter()
-                                    .any(|label| label.text() == title)
-                        })
-                        .and_downcast::<gtk4::ToggleButton>()
-                        .unwrap_or_else(|| panic!("{style}: the {title} button is shown"))
-                };
-                chip().emit_clicked();
+            // GTK holds the knob at no mark: the page takes the nearest step.
+            use gtk4::ScrollType::{End, Jump, Start, StepBackward, StepForward};
+            for (scroll, to, size) in [
+                (Start, 30.0, 30),
+                (StepForward, 40.0, 40),
+                (StepForward, 50.0, 50),
+                (StepBackward, 40.0, 40),
+                (Jump, 57.0, 60),
+                (Jump, 62.0, 60),
+                (End, 70.0, 70),
+                (Jump, 40.0, 40),
+            ] {
+                slider().emit_by_name::<bool>("change-value", &[&scroll, &to]);
                 settle();
-                on_monitor(PreferencesChange::SetMainPaneRatio(percent));
-                assert_eq!(slider().value(), f64::from(percent), "{style}");
-                assert!(chip().is_active(), "{style}: {title} shows as chosen");
+                on_monitor(PreferencesChange::SetMainPaneRatio(size));
+                assert_eq!(slider().value(), f64::from(size), "{style}");
             }
-
-            slider().set_value(40.0);
-            settle();
-            on_monitor(PreferencesChange::SetMainPaneRatio(40));
-            assert_eq!(slider().value(), 40.0, "{style}");
+            let shown: Vec<_> = support::widgets_under(&page.scope)
+                .into_iter()
+                .filter_map(|widget| widget.downcast::<gtk4::Label>().ok())
+                .map(|label| label.text().to_string())
+                .collect();
+            let numbers = MAIN_PANE_SIZES.map(|size| size.to_string());
+            assert!(
+                shown
+                    .windows(numbers.len())
+                    .any(|labels| *labels == numbers),
+                "{style}: the numbers under the slider: {shown:?}"
+            );
 
             row("session.main-pane-count").spin(gtk4::SpinType::StepForward, 1.0);
             settle();

@@ -228,6 +228,13 @@ impl GtkFactory {
         });
         knob.add_controller(wheel);
         let knob_line = node.look == Look::KnobLine;
+        // The numbers of a knob line stand under it, each at a mark. GTK does not hold the knob
+        // there: the core takes the nearest step.
+        if let (true, NodeState::Number(number)) = (knob_line, &node.state) {
+            for step in (number.low..=number.high).step_by(number.step.max(1) as usize) {
+                knob.add_mark(f64::from(step), gtk4::PositionType::Bottom, None);
+            }
+        }
         knob.set_valign(if knob_line {
             gtk4::Align::Fill
         } else {

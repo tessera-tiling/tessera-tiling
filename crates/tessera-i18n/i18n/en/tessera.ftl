@@ -1639,6 +1639,7 @@ ui-layouts-used-notice = { $layout } in use on { $place }. The order of the cycl
 ui-layouts-sample-windows = Sample windows
 ui-layouts-no-main-pane = This layout has no main pane: its count and size change nothing here.
 ui-layouts-main-pane-not-in-use = Use this layout to change its main pane.
+ui-layouts-main-pane-size-value = { $value } %
 ui-layouts-position-changed = { $layout } moved to position { $position } of { $count }.
 ui-layouts-change-refused = The change was not applied. { $reason }
 ui-layouts-add-title = Add to the cycle

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::*;
 
+use rstest::rstest;
 use tessera_ui::preferences::pages::dialogs::DialogRequest;
-use tessera_ui::toolkit::layout::{Axis, Compact};
+use tessera_ui::toolkit::layout::{Axis, Compact, Weight};
 use tessera_ui_test_support::assert_eq;
 
 #[test]
@@ -453,6 +454,104 @@ fn the_main_area_controls_sit_in_the_detail_card() {
         let found = node(&state, &id).expect("the main-area control");
         assert!(found.id.is_under(&card), "{control:?} is in the card shown");
     }
+}
+
+/// The slider of the size stops at its steps: the page takes the nearest one. A knob that did not
+/// move changes nothing, so a size between or outside the steps is not rounded.
+#[rstest]
+#[case::on_a_step(50, 60, Some(60))]
+#[case::between_two(50, 57, Some(60))]
+#[case::half_way(50, 45, Some(40))]
+#[case::near_its_own(50, 52, None)]
+#[case::at_its_own(50, 50, None)]
+#[case::an_own_size_stays(57, 57, None)]
+#[case::an_own_size_moves(57, 56, Some(60))]
+#[case::past_the_track(80, 62, Some(60))]
+#[case::the_knob_rests_at_the_end(80, 70, None)]
+#[case::before_the_track(20, 40, Some(40))]
+#[case::the_knob_rests_at_the_start(20, 30, None)]
+fn the_size_of_the_main_pane_goes_to_the_nearest_step(
+    #[case] now: u32,
+    #[case] knob: u32,
+    #[case] asked: Option<u32>,
+) {
+    let session = Session::new();
+    session.edit(|model| model.main_pane_ratio_percent = now);
+    let mut state = session.state();
+    let id = detail()
+        .child("main-area")
+        .keyed("row", ControlId::MainPaneRatio.id());
+
+    let effects = state.on_event(&id, Edit::Number(knob));
+
+    let sizes: Vec<_> = session
+        .sent()
+        .iter()
+        .filter_map(|change| match change {
+            PreferencesChange::SetMainPaneRatio(size) => Some(*size),
+            PreferencesChange::OnOutput { change, .. } => match **change {
+                PreferencesChange::SetMainPaneRatio(size) => Some(size),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect();
+    assert_eq!(sizes, Vec::from_iter(asked));
+    assert_eq!(
+        effects.contains(&PageEffect::RefreshControl(id)),
+        asked.is_none()
+    );
+}
+
+/// The slider shows the size as it is and says it to a screen reader, on a step or not. One of the
+/// numbers under it stands out when the size is that step.
+#[rstest]
+#[case::on_a_step(50, Some("50"))]
+#[case::between_two(57, None)]
+#[case::past_the_track(80, None)]
+fn the_slider_of_the_size_shows_and_says_the_exact_value(
+    #[case] size: u32,
+    #[case] strong: Option<&str>,
+) {
+    let session = Session::new();
+    session.edit(|model| model.main_pane_ratio_percent = size);
+    let state = session.state();
+    let id = detail()
+        .child("main-area")
+        .keyed("row", ControlId::MainPaneRatio.id());
+    let slider = node(&state, &id).expect("the size");
+    let NodeState::Number(number) = &slider.state else {
+        panic!("the size is a number: {:?}", slider.state)
+    };
+
+    assert_eq!(number.shown_text(), size.to_string());
+    assert_eq!((number.low, number.high, number.step), (30, 70, 10));
+    let localizer = tessera_i18n::Localizer::with_locale("en");
+    let value = slider.value_text.as_ref().expect("a value to say");
+    let plain: String = value
+        .resolve(&localizer)
+        .chars()
+        .filter(|c| !matches!(c, '\u{2068}' | '\u{2069}'))
+        .collect();
+    assert_eq!(plain, format!("{size} %"));
+
+    let steps = node(
+        &state,
+        &detail().child("main-area").child("main-pane-steps"),
+    )
+    .expect("the numbers under the slider");
+    let text = |step: &TreeNode| step.text.as_ref().expect("a number").resolve(&localizer);
+    assert_eq!(
+        steps.children.iter().map(text).collect::<Vec<_>>(),
+        layouts::MAIN_PANE_SIZES.map(|step| step.to_string())
+    );
+    let bold: Vec<_> = steps
+        .children
+        .iter()
+        .filter(|step| step.layout.weight == Weight::Semibold)
+        .map(text)
+        .collect();
+    assert_eq!(bold, Vec::from_iter(strong.map(str::to_owned)));
 }
 
 /// The resize step is a number field beside its title, as the prototype draws it (`number()`

@@ -78,13 +78,19 @@ fn adjust(items: &[Item], id: &NodeId, backwards: bool) -> Option<Msg> {
         .iter()
         .find(|item| item.id == *id && a11y::focusable(item))?;
     let input = match &item.widget {
-        Widget::Slider { value, low, high } => {
+        Widget::Slider {
+            value,
+            low,
+            high,
+            step,
+            ..
+        } => {
             let next = if backwards {
-                value.saturating_sub(1)
+                value.saturating_sub(*step)
             } else {
-                value.saturating_add(1)
+                value.saturating_add(*step)
             };
-            IcedInput::Number(next.clamp(*low, (*high).max(*low)))
+            IcedInput::Number(next.clamp(*low, *high))
         }
         // Action menus have no current value to adjust.
         Widget::Choice {

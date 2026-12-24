@@ -9,7 +9,7 @@ use crate::support::fixtures::{OpenWindow, Probe, QmlProbe, keep_both_schemes};
 use std::rc::Rc;
 use tessera_core::layout::{LayoutId, OutputClass};
 use tessera_i18n::Localizer;
-use tessera_ui::preferences::pages::layouts::RATIO_PRESETS;
+use tessera_ui::preferences::pages::layouts::MAIN_PANE_SIZES;
 use tessera_ui::preferences::window_controller::WindowInput;
 use tessera_ui::preferences::{
     CustomLayoutRow, CustomLayoutStatus, LayoutSuggestionRow, LayoutsGallery, PreferencesChange,
@@ -169,8 +169,19 @@ crate::support::qt_tests! {
                     && step[1] + step[3] <= card[1] + card[3],
                 "{name}: {step:?} stands in {card:?}"
             );
-            let presets = rect("layout-ratio-presets");
-            assert!(presets[1] + presets[3] <= step[1], "{name}: {step:?} is under {presets:?}");
+            let marks = rect("layout-main-pane-steps");
+            assert!(marks[1] + marks[3] <= step[1], "{name}: {step:?} is under {marks:?}");
+            let slider = rect("layout-knob-session.main-pane-ratio-slider");
+            assert!(slider[1] + slider[3] <= marks[1], "{name}: {marks:?} is under {slider:?}");
+            let numbers = MAIN_PANE_SIZES.map(|size| rect(&format!("layout-main-pane-step-{size}")));
+            for pair in numbers.windows(2) {
+                assert!(pair[0][0] + pair[0][2] <= pair[1][0], "{name}: {pair:?} stand apart");
+                assert_eq!(pair[0][1], pair[1][1], "{name}: the numbers stand in one line");
+            }
+            assert!(
+                numbers[0][0] >= card[0] && numbers[4][0] + numbers[4][2] <= card[0] + card[2],
+                "{name}: {numbers:?} stand in {card:?}"
+            );
             assert!(rect("layout-detail-actions")[1] >= step[1] + step[3], "{name}: the actions close the card");
             keep_both_schemes(window.root, &format!("layouts-step-{name}"));
         }
@@ -269,16 +280,41 @@ crate::support::qt_tests! {
         assert!(window.text(unit, "text").starts_with("70"), "{}", window.text(unit, "text"));
     }
 
-    /// The ratio presets show their percents, and pressing one moves the ratio of the session.
-    fn the_ratio_presets_set_the_ratio_and_the_reorder_hint_shows() {
-        let window = open_gallery(gallery_model(), 1400, 900, false);
-        assert_eq!(window.text("layout-ratio-preset-33", "text"), "33%");
-        assert_eq!(window.text("layout-ratio-preset-67", "text"), "67%");
-        assert_eq!(window.text("layout-ratio-preset-33", "checked"), "false");
-        assert!(window.root.emit("layout-ratio-preset-33", "clicked"));
+    /// The slider of the size shows a value between its steps as it is, a key goes to the next step
+    /// and a click on a number to that number.
+    fn the_slider_of_the_size_goes_from_step_to_step_and_the_reorder_hint_shows() {
+        let mut model = gallery_model();
+        model.main_pane_ratio_percent = 57;
+        let window = open_gallery(model, 1400, 900, false);
+        // `Qt::Key`.
+        const KEY_HOME: i32 = 0x0100_0010;
+        const KEY_END: i32 = 0x0100_0011;
+        const KEY_LEFT: i32 = 0x0100_0012;
+        const KEY_RIGHT: i32 = 0x0100_0014;
+        let slider = "layout-knob-session.main-pane-ratio-slider";
+        let shown = || window.text("layout-knob-session.main-pane-ratio-unit", "text");
+        assert!(shown().starts_with("57"), "{}", shown());
+        assert_eq!(window.text(slider, "value"), "57");
+
+        assert!(window.root.emit(slider, "forceActiveFocus"));
+        for (key, size) in [
+            (KEY_LEFT, 50),
+            (KEY_RIGHT, 60),
+            (KEY_RIGHT, 70),
+            (KEY_RIGHT, 70),
+            (KEY_HOME, 30),
+            (KEY_LEFT, 30),
+            (KEY_END, 70),
+        ] {
+            assert!(window.root.press_key(slider, key, 0, ""));
+            support::settle();
+            assert_eq!(window.held.borrow().main_pane_ratio_percent, size);
+            assert!(shown().starts_with(&size.to_string()), "{}", shown());
+        }
+        assert!(window.root.set_text(slider, "value", "56"));
+        assert!(window.root.emit(slider, "moved"));
         support::settle();
-        assert_eq!(window.held.borrow().main_pane_ratio_percent, 33);
-        assert_eq!(window.text("layout-ratio-preset-33", "checked"), "true");
+        assert_eq!(window.held.borrow().main_pane_ratio_percent, 60);
         let hint = window
             .root
             .accessible_name("layouts-reorder-hint")
@@ -297,11 +333,14 @@ crate::support::qt_tests! {
             .open();
         window.show(SectionId::Layouts);
 
-        for percent in RATIO_PRESETS {
-            let preset = format!("layout-ratio-preset-{percent}");
-            window.click(&preset, "set the size by its button");
+        for percent in MAIN_PANE_SIZES {
+            let slider = "layout-knob-session.main-pane-ratio-slider";
+            assert!(window.root.set_text(slider, "value", &percent.to_string()));
+            assert!(window.root.emit(slider, "moved"));
+            support::settle();
             assert_eq!(window.held.borrow().main_pane_ratio_percent, percent);
-            assert_eq!(window.text(&preset, "checked"), "true");
+            let step = format!("layout-main-pane-step-{percent}");
+            assert_eq!(window.text(&step, "current"), "true");
         }
         let slider = "layout-knob-session.main-pane-ratio-slider";
         assert!(window.root.set_text(slider, "value", "40"));

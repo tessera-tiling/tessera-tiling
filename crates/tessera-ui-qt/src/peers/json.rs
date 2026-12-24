@@ -144,6 +144,7 @@ pub fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Val
                 "high": number.high,
                 "step": number.step,
                 "draft": number.draft,
+                "spoken": record.value_text,
             })),
             _ => None,
         },

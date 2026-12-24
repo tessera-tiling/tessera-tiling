@@ -17,7 +17,7 @@ mod native {
     use tessera_core::layout::LayoutId;
     use tessera_ui::Platform;
     use tessera_ui::preferences::navigation::SectionId;
-    use tessera_ui::preferences::pages::layouts::RATIO_PRESETS;
+    use tessera_ui::preferences::pages::layouts::MAIN_PANE_SIZES;
 
     use crate::common;
 
@@ -85,21 +85,23 @@ mod native {
         );
         common::settle(&window);
 
-        for percent in RATIO_PRESETS {
-            let title = format!("{percent}%");
-            press(&common::chip(&root(&window), &title).expect("the preset is shown"));
-            assert_eq!(held.model().main_pane_ratio_percent, percent);
+        for (knob, size) in MAIN_PANE_SIZES
+            .into_iter()
+            .map(|size| (size as isize, size))
+            // A knob between two steps goes to the nearest one.
+            .chain([(56, 60), (62, 60), (44, 40)])
+        {
             let slider: Retained<NSSlider> = named(&window, &names.size);
-            assert_eq!(slider.integerValue(), percent as isize);
-            let chip = common::chip(&root(&window), &title).expect("the preset is shown");
-            assert_eq!(chip.state(), NSControlStateValueOn, "{title}");
+            slider.setIntegerValue(knob);
+            send(&slider);
+            assert_eq!(
+                held.model().main_pane_ratio_percent,
+                size,
+                "the knob at {knob}"
+            );
+            let slider: Retained<NSSlider> = named(&window, &names.size);
+            assert_eq!(slider.integerValue(), size as isize);
         }
-
-        let slider: Retained<NSSlider> = named(&window, &names.size);
-        slider.setIntegerValue(40);
-        send(&slider);
-        assert_eq!(held.model().main_pane_ratio_percent, 40);
-        assert_eq!(named::<NSSlider>(&window, &names.size).integerValue(), 40);
 
         step_up(&window, &names.count);
         assert_eq!(held.model().main_pane_count, 2);

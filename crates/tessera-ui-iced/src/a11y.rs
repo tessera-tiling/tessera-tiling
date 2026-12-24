@@ -161,6 +161,10 @@ pub(crate) fn tree(
                 node.set_toggled(if *on { Toggled::True } else { Toggled::False });
             }
             Widget::Tab { open, .. } => node.set_selected(*open),
+            Widget::Slider {
+                spoken: Some(value),
+                ..
+            } => node.set_value(value.as_str()),
             _ => {}
         }
         if focusable(item) {

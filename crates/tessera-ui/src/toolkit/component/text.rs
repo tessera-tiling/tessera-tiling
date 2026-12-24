@@ -142,6 +142,19 @@ impl NumberState {
         self.value.clamp(self.low, self.high)
     }
 
+    /// The step of the slider nearest to `asked`, the lower one half way between two.
+    #[must_use]
+    pub fn nearest_step(&self, asked: u32) -> u32 {
+        let asked = asked.clamp(self.low, self.high);
+        let over = (asked - self.low) % self.step.max(1);
+        let below = asked - over;
+        if over * 2 > self.step {
+            (below + self.step).min(self.high)
+        } else {
+            below
+        }
+    }
+
     /// The text the box beside the knob shows: what the reader typed and the page did not
     /// take, else the value as it is.
     #[must_use]

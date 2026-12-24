@@ -144,7 +144,9 @@ fn widget_of(node: &ResolvedNode) -> Widget {
         return Widget::Slider {
             value: number.value,
             low: number.low,
-            high: number.high,
+            high: number.high.max(number.low),
+            step: number.step,
+            spoken: node.value_text.clone(),
         };
     }
     if let Some(miniature) = &node.miniature {
