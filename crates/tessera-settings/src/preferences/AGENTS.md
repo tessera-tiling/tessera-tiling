@@ -1,7 +1,7 @@
 # crates/tessera-settings/src/preferences
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 Typed user preferences and their closed choices.
@@ -10,7 +10,7 @@ Typed user preferences and their closed choices.
 | File | Description |
 |---|---|
 | `../preferences.rs` | `Preferences`, `InvalidPreference` and its kinds. |
-| `choices.rs` | `NotificationStyle`, `UiStyle`, `WindowDecorations`, `McpMode`. |
+| `choices.rs` | `NotificationStyle`, `WindowDecorations`, `ThemePreference`, `McpMode` and the open value `UiStyle`. |
 | `language.rs` | `LanguagePreference` and `LANGUAGE_AUTO`. |
 | `overflow_policy.rs` | Configuration spelling of the overflow policy (`overflow_policy_key`). |
 
@@ -23,7 +23,7 @@ A new closed choice is an enum in `choices.rs`; the stored YAML key and conversi
 `cargo nextest run --locked -p tessera-settings` (see `tests/language_preference.rs`, `tests/validation.rs`, `tests/theme_preference.rs`).
 
 ### Common Patterns
-Enums derive with `strum` and `thiserror`; invalid values return `InvalidPreference`.
+Choice enums derive `serde`; `Preferences::validate` returns `InvalidPreference` for a number outside its range.
 
 ## Dependencies
 

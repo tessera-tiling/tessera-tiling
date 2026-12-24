@@ -27,7 +27,7 @@ The design value tables of every supported system, one module per system: the na
 ## For AI Agents
 
 ### Working In This Directory
-Depend only on `tessera-ui`; no toolkit, OS API, live system reads or `unsafe`. A value the system reports at run time is a constant here, checked in the toolkit crate's host test. Tables supply values only; structure, order and alignment come from the `tessera-ui` node.
+Depend only on `tessera-ui`; no toolkit, OS API, live system reads or `unsafe`. A value the system reports at run time is a constant here, checked in the toolkit crate's host test. Tables supply values (known deviation: `QtTable::outline_floor` decides a contrast condition); structure, order and alignment come from the `tessera-ui` node.
 
 ### Testing Requirements
 `cargo nextest run --locked -p tessera-ui-tables` (runs on every host; the unit tests are in the module of each table).

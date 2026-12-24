@@ -11,7 +11,7 @@ Packaging recipes and scripts for every distribution channel: Debian, RPM, Arch,
 |---|---|
 | `package.py` | Local-only native packages; `--help` lists reproducible commands (the RPM prebuilt recipe documents `package.py rpm --output DIR`) |
 | `portable.py` | Stages the tarball, AppDir and Flatpak payload trees (`stage`) and writes a reproducible `.tar.gz` (`tarball`); driven by `linux/package-portable.sh` |
-| `release_version.py` | Synchronizes package and AppStream versions to a selected release, `x.y.z` or a prerelease `x.y.z-alpha.N` (`0.1.0_alpha.1` in the PKGBUILDs, `0.1.0~alpha.1` in the Debian and RPM recipes) |
+| `release_version.py` | Synchronizes package and AppStream versions to a selected release, `x.y.z` or a prerelease `x.y.z-<id>.N` such as `x.y.z-beta.N` (`0.1.0_alpha.1` in the PKGBUILDs, `0.1.0~alpha.1` in the Debian and RPM recipes) |
 | `write-build-info.sh` | Writes `BUILD-INFO.txt` for a release leg and copies it to `dist/`; reads `RELEASE_VERSION` |
 | `collect-debs.sh` | Copies the base and UI-provider `.deb` files of one version into a destination; a missing package fails the build |
 | `check-provider-debs.sh` | Checks each UI-provider `.deb` exists and pins `tessera (= <version>)` in `Depends` |
@@ -55,7 +55,7 @@ Packaging recipes and scripts for every distribution channel: Debian, RPM, Arch,
 - Version strings come from the workspace `Cargo.toml`; `release_version.py` is what rewrites them for a release. Release tags are the bare semver (`0.1.0-alpha.1`, no `v`); a prerelease becomes a GitHub prerelease, and the MSI and macOS bundle versions take its numeric `x.y.z` core.
 
 ### Common Patterns
-- Shell scripts start with `#!/usr/bin/env bash`, `set -euo pipefail`, a usage line and `exit 2` on wrong arguments.
+- Shell scripts start with `#!/usr/bin/env bash`, `set -euo pipefail`, and, where they take arguments, a usage line; several exit 2 on wrong arguments.
 - Templates use `@VERSION@` (and `@DMG_SHA256@` in the cask) placeholders that the release workflow fills.
 
 ## Manual Notes

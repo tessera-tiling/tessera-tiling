@@ -5,7 +5,7 @@
 
 ## Responsibility
 
-`tessera-mcp` is responsible for the agent-facing side of Tessera: the MCP server, its tool, resource and skill catalogs, the policy gates and the local transport. It implements the embedded Model Context Protocol (`rmcp`) server and the `tessera mcp` stdio bridge. It exposes read-only session resources, bundled agent skills, and 24 tiling/window tools over same-user Unix sockets or Windows session pipes and rate-limited policy gates. It is not responsible for running a window operation: it only submits a `tessera_control::Request` and the daemon runs it.
+`tessera-mcp` is responsible for the agent-facing side of Tessera: the MCP server, its tool, resource and skill catalogs, the policy gates and the local transport. It implements the embedded Model Context Protocol (`rmcp`) server and the `tessera mcp` stdio bridge. It exposes read-only session resources, bundled agent skills, and its tiling/window tools over same-user Unix sockets or Windows session pipes and rate-limited policy gates. It is not responsible for running a window operation: it only submits a `tessera_control::Request` and the daemon runs it.
 
 ## Main files
 
@@ -17,7 +17,7 @@ Paths are relative to `crates/tessera-pro/mcp/`.
 | `src/server.rs` | `TesseraServer`, `ServerError` and `SKILLS_EXTENSION_ID`: the rmcp handler. |
 | `src/server/render.rs` | Run and audit of tool and resource calls, and the JSON-RPC refusal mapping. |
 | `src/server/transport.rs` | Connection transport: frame cap, handshake and idle deadlines. |
-| `src/tools.rs`, `src/tools/registry.rs` | `ToolSpec`, `ArgError` and argument tables. The static `REGISTRY` of 24 tools. |
+| `src/tools.rs`, `src/tools/registry.rs` | `ToolSpec`, `ArgError` and argument tables. The static `REGISTRY` of the tools. |
 | `src/resources.rs` | `RESOURCES`, `ResourceSpec`, allow-list grants and `redact_titles`. |
 | `src/skills.rs`, `skills/` | `Skill`, `Catalog`, `CatalogError`, `SkillsError`, and the bundled `skill://` documents. |
 | `src/policy.rs` | `Policy`, `SharedPolicy`, `SharedLimiter` and `tick` over `tessera_core::mcp`. |
@@ -76,7 +76,7 @@ Paths are relative to `crates/tessera-pro/mcp/`.
   - `ArgError` (`src/tools.rs`)
 - **Conversion rules:**
   - Tool and resource refusals map to `tessera_core::mcp::RejectCode` (`tessera_control::reject_text`) and JSON-RPC error `-32000` (`REJECTED`) or `-32602` (`SkillsError`).
-  - `tessera-app` converts `ServerError`, `BridgeError`, and `IpcError` into `AppError` at the CLI and daemon boundaries.
+  - `tessera-pro` converts `ServerError`, `BridgeError`, and `IpcError` into `AppError` at the CLI and daemon boundaries.
 
 ## Where new code goes
 

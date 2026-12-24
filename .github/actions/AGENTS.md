@@ -25,7 +25,7 @@ Local composite actions shared by the workflows. Each subdirectory is one action
 ### Working In This Directory
 - Actions are composite (`runs.using: composite`) with `shell: bash` steps.
 - A new action gets its own directory with an `action.yml`; reference it from workflows as `./.github/actions/<name>`.
-- `install-distro-packages/`: Change a package list in `install.sh` only. Its callers are this action, `.github/workflows/containers/provision-ci-image.sh` and `.github/workflows/containers/test-debian-trixie/Containerfile`. `TESSERA_PKG_SYNC=0` skips the package database sync; use it only where the caller already synced against a dated, pinned mirror (documented in the script header).
+- `install-distro-packages/`: Change a package list in `install.sh` only. Its callers are this action, `.github/workflows/containers/provision-ci-image.sh`, `.github/workflows/containers/kwin-session/provision.sh` and `.github/workflows/containers/test-debian-trixie/Containerfile`. `TESSERA_PKG_SYNC=0` skips the package database sync; use it only where the caller already synced against a dated, pinned mirror (documented in the script header).
 - `install-nextest/`: `mise.toml` is the only place the nextest version lives; never hardcode a version in the action. A new version needs its lines in `SHA256SUMS`; without them the action fails.
 - `setup-rust/`: The toolchain version comes from the repository's pinned toolchain file, not from this action. Workflows call it as `./.github/actions/setup-rust` before `install-nextest`.
 

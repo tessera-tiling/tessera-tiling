@@ -7,7 +7,7 @@
 
 This crate is the libadwaita provider on Linux, built on the shared `tessera-ui-gtk-toolkit` (it never depends on `tessera-ui-gtk`). It is responsible for loading `libadwaita-1.so.0` at run time through `libloading` (never at link time), checking the ABI symbol contract (`ADW_CONTRACT`) and the minimum version (`1.5`), and realizing the `GtkLook` seam of `tessera-ui-gtk-toolkit` with libadwaita widgets: the window chrome, rows, dialogs and toasts. It does not decide what a screen shows or how it looks, and it falls back to the plain GTK look when libadwaita is not usable.
 
-This crate obeys `tessera-ui`: it decides nothing and has no rule of its own (root `AGENTS.md`, "The neutral crates decide, the adapters obey").
+This crate must obey `tessera-ui`: it must decide nothing and hold no rule of its own (root `AGENTS.md`, "The neutral crates decide, the adapters obey"). A rule that it still holds is a known deviation, never a model for new code.
 
 ## Owns
 
@@ -45,7 +45,7 @@ Obeys `tessera-ui` (`AGENTS.md`, *UI rules for `tessera-ui` and `tessera-ui-*`*)
 - Runtime `libadwaita-1.so.0` symbol bindings, `ADW_CONTRACT` entries, `AdwLook` widget wrappers, and `AdwStyleManager` synchronization: here.
 - Generic GTK 4 widgets and layout shared by both looks: `tessera-ui-gtk-toolkit`.
 - Neutral appearance policy, file-trust rules, design tokens, and section models: `tessera-ui`.
-- `examples/`: This is a preview harness, so it may read its own `TESSERA_PREVIEW_*` variables (the root rules exempt test and preview harnesses from the environment ban). Keep it on the same snapshot path the parity tests use; do not add rendering logic that the provider does not have. Tests: it only under a private X server and session bus, with `TESSERA_PREVIEW_OUT` set: `xvfb-run -a dbus-run-session -- cargo run -p tessera-ui-adwaita --example preferences_preview`. It is not a `cargo test` target.
+- `examples/`: This is a preview harness, so it may read its own `TESSERA_PREVIEW_*` variables (the root rules exempt test and preview harnesses from the environment ban). Keep it on the same snapshot path the parity tests use; do not add rendering logic that the provider does not have. Run it only under a private X server and session bus, with `TESSERA_PREVIEW_OUT` set: `xvfb-run -a dbus-run-session -- cargo run -p tessera-ui-adwaita --example preferences_preview`. It is not a `cargo test` target.
 
 ## Allowed dependencies
 
@@ -76,7 +76,7 @@ Obeys `tessera-ui` (`AGENTS.md`, *UI rules for `tessera-ui` and `tessera-ui-*`*)
 |`src/platform/loader/plan.rs`|Where libadwaita is searched and how a path is loaded.|
 |`src/platform/loader/privilege.rs`|File-trust check of the library path.|
 |`src/platform/loader/adw/`|Resolved libadwaita C calls (`dialogs.rs`, `style.rs`, `toasts.rs`).|
-|`src/platform/loader/adw.rs`|Module declarations for resolved libadwaita calls in `src/platform/loader/adw/`.|
+|`src/platform/loader/adw.rs`|`Adw`: the wrapper and typed calls through the loaded library; declares the modules in `src/platform/loader/adw/`.|
 |`src/preferences/chrome.rs`|`AdwChrome`: the preferences window frame (`AdwOverlaySplitView`, two header bars).|
 |`src/platform/color_scheme.rs`|Light or dark scheme under XFCE: style manager or portal.|
 |`src/peers.rs`, `src/peers/`|`AdwFactory`: one libadwaita peer per node; `peers/{window,row,content}.rs` realize each kind, `control.rs`, `toast.rs`, `layout.rs`, `style.rs` hold the peers, row layout and CSS overrides.|

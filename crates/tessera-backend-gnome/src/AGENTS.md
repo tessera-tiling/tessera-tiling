@@ -39,7 +39,7 @@ The GNOME Shell Wayland adapter: IPC over a local Unix socket to the user-instal
 ### Working In This Directory
 - Fail closed while the extension is absent, disabled, disconnected or of a protocol outside `ACCEPTED_PROTOCOL_VERSIONS`; an extension that only differs from the shipped one is degraded, not refused; `Applied` only after the settled observation under the active epoch and token.
 - Never read `std::env` for peer-admission decisions; never install or enable the extension.
-- The reconnect retry is in `GnomePlatform::tick` (`session/platform.rs`) over `tessera_core::backoff::Backoff`, not in the connector.
+- `Redialer` (`connector.rs`) holds the pace of the reconnect retry over `tessera_core::backoff::Backoff`, and `GnomePlatform::tick` (`session/platform.rs`) calls it (known deviation, see the crate charter).
 - `protocol/`: `../extension/policy.js` is generated from this policy; do not edit that block by hand. The `js_ops` tests keep the two equal. Tests: `cargo nextest run --locked -p tessera-backend-gnome --test gnome_behavior js_` (needs `node`).
 
 ### Testing Requirements

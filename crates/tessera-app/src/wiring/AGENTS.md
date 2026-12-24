@@ -51,7 +51,7 @@ Session assembly: the `App` controller that connects the neutral crates (core st
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
-| `config_store/` | Unit tests of the configuration store (see `config_store/AGENTS.md`) |
+| `config_store/` | Parts of the configuration store and its unit tests (see `config_store/AGENTS.md`) |
 | `decorations/` | Window-decorations policy, apply and restore (see `decorations/AGENTS.md`) |
 | `diagnostics/` | Unit tests for `diagnostics.rs`: what the session could not observe or restore, kept for the Debug tab |
 | `effects/` | Effect execution, conciliation and geometry feedback (see `effects/AGENTS.md`) |
@@ -59,7 +59,7 @@ Session assembly: the `App` controller that connects the neutral crates (core st
 | `frame_conciliation/` | Frame plan, capture, owed relayout and trace (see `frame_conciliation/AGENTS.md`) |
 | `lifecycle/` | Session accessors and commands (see `lifecycle/AGENTS.md`) |
 | `observe/` | Snapshot translation, outputs and windows (see `observe/AGENTS.md`) |
-| `placement/` | HUD origin and open-windows listing |
+| `placement/` | Open-windows listing of `placement.rs` |
 | `preferences/` | Preferences change handlers and the model snapshot (see `preferences/AGENTS.md`) |
 | `shortcuts/` | Unit tests for `shortcuts.rs`, the registration of shortcut bindings with the backend |
 | `sync/` | The parts of the folder sync follower (see `sync/AGENTS.md`) |
@@ -72,8 +72,8 @@ Session assembly: the `App` controller that connects the neutral crates (core st
 ### Working In This Directory
 - The session (`App`) is `Rc<RefCell<..>>` territory and is not `Send`; other threads reach it only through queued jobs (`../control/`).
 - A mutation counts as applied only when the resulting state is observed from the backend.
-- Charter known deviations apply in `crates/tessera-app/src/wiring/`: overflow rule, float verdict, hide-tiled and natural-size memory, availability matrix and the custom-layout evaluation state machine are to move to neutral crates; add no new policy here.
-- No `std::env` reads and no platform `cfg` here; values come from `../platform/`. Test-only gates in unit-test files are exempt (charter, known deviations).
+- Charter known deviations apply in `crates/tessera-app/src/wiring/`: overflow rule, float verdict, hide-tiled and natural-size memory, and availability matrix are to move to neutral crates; add no new policy here.
+- No `std::env` reads here, and no platform `cfg` beyond the plugin broadcasts of `language.rs` and `live_settings.rs`; values come from `../platform/`. Test-only gates in unit-test files are exempt (charter, known deviations).
 - Nothing on `App` is `#[doc(hidden)]`. Tests reach the session through `App::handle(Input)` (`Input::Command` carries a core command), the read accessors and the injection points whose fakes live in `tessera-app-test-support`. A test that needs a crate-private item lives inline under `src/` (`#[cfg(test)]`).
 - `placement/`: HUD geometry is computed in `tessera-core`; keep only the call here. Tests: `cargo nextest run --locked -p tessera-app --test preferences ui_and_parity::` (`hud_placement`, `hud_place_wm`, `hud_window_count`); `cargo nextest run --locked -p tessera-app --test commands commands_and_focus::` (`open_windows_model`).
 - `workspace/`: Rule sets and `workspace_ref_for` come from `tessera_core::rules`; this directory applies the verdicts through backend facets. Tests: `cargo nextest run --locked -p tessera-app --test layouts workspace_layouts::`; `cargo nextest run --locked -p tessera-app --test layouts tiling_geometry::` (`workspace_assignment`, `workspace_return_failure`).
@@ -84,7 +84,7 @@ Session assembly: the `App` controller that connects the neutral crates (core st
 ## Dependencies
 
 ### Internal
-`tessera_core`, `tessera_backend`, `tessera_ui`, `tessera_config`, `tessera_settings`, `tessera_i18n`, `tessera_backend_macos`, `crate::platform`, `crate::error`.
+`tessera_core`, `tessera_backend`, `tessera_ui`, `tessera_config`, `tessera_settings`, `tessera_i18n`, `tessera_control`, `crate::platform`, `crate::error`.
 
 ### External
 `serde_json`, `tracing`.

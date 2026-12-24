@@ -63,7 +63,7 @@ The AI agents and Profiles pages belong to Pro, in `crates/tessera-pro/features/
 The crate charter (`crates/tessera-ui/AGENTS.md`) applies: pure data and rules, no toolkit widget or OS handle, no platform `cfg`, no environment reads, no hardcoded user-facing strings (text is a `tessera-i18n` message id).
 - A page declares structure, order, groups and semantic names (`Spacing`, `Text`, `Color`, `ControlSize`) and gives every node a stable `NodeId`; it holds no widget and reads no native control back.
 - Page input lands in the page's state object, which answers with a tree and a request (`*Request`); do not keep state in a provider.
-- Page trees are pinned by snapshots in `tests/snapshots/` (insta); review a snapshot diff, do not accept it blindly.
+- Page trees are pinned by snapshots in `tests/ui_*/snapshots/` (insta); review a snapshot diff, do not accept it blindly.
 - `dialogs/`: The dialog trees themselves are declared in `dialogs.rs`. Tests: `cargo nextest run --locked -p tessera-ui -E '(binary(=ui_d) and test(/^pages_dialogs::/)) or (binary(=ui_a) and test(/^pages_dialogs_state::/))'`.
 - `driver/`: Tests: `cargo nextest run --locked -p tessera-ui -E 'binary(=ui_a) and test(/^page_driver_sync::/)'`.
 - `layouts_state/`: Tests: `cargo nextest run --locked -p tessera-ui -E 'binary(=ui_b) and test(/^pages_layouts_state::/)'`.
@@ -72,7 +72,7 @@ The crate charter (`crates/tessera-ui/AGENTS.md`) applies: pure data and rules, 
 - `settings_state/`: Tests: `cargo nextest run --locked -p tessera-ui -E '(binary(=ui_d) and test(/^settings_requests::/)) or (binary(=ui_a) and test(/^settings_state_draft::/)) or (binary(=ui_a) and test(/^pages_settings::/))'`.
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-ui -E '(binary(=ui_a) and test(/^pages_about::/)) or (binary(=ui_b) and test(/^pages_areas::/)) or (binary(=ui_b) and test(/^pages_layouts::/)) or (binary(=ui_c) and test(/^pages_rows::/)) or (binary(=ui_d) and test(/^pages_rules::/)) or (binary(=ui_a) and test(/^pages_settings::/)) or (binary(=ui_d) and test(/^pages_shell::/)) or (binary(=ui_d) and test(/^pages_shortcuts::/))'`, the `*_state` targets (`pages_areas_state`, `pages_layouts_state`, `pages_rules_state`, `pages_shortcuts_state`, `pages_notices_state`, `pages_dialogs_state`) and `-E '(binary(=ui_c) and test(/^general_page::/))'`.
+`cargo nextest run --locked -p tessera-ui -E '(binary(=ui_a) and test(/^pages_about::/)) or (binary(=ui_b) and test(/^pages_areas::/)) or (binary(=ui_b) and test(/^pages_layouts::/)) or (binary(=ui_c) and test(/^pages_rows::/)) or (binary(=ui_d) and test(/^pages_rules::/)) or (binary(=ui_a) and test(/^pages_settings::/)) or (binary(=ui_d) and test(/^pages_shell::/)) or (binary(=ui_d) and test(/^pages_shortcuts::/))'`, the `*_state` modules (`pages_areas_state`, `pages_layouts_state`, `pages_rules_state`, `pages_shortcuts_state`, `pages_notices_state`, `pages_dialogs_state`) and `-E '(binary(=ui_c) and test(/^general_page::/))'`.
 
 ## Dependencies
 

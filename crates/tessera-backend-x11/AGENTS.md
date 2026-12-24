@@ -9,7 +9,7 @@
 
 It acts as an ordinary X11 client. At `xfwm4-4.20.0` (upstream `main.c:67-77`), the window manager selects `SubstructureRedirectMask | SubstructureNotifyMask` on the root window. This adapter selects only property and notification masks (`SubstructureNotifyMask`, `PropertyChangeMask`, RandR, and XKB events). It never selects `SubstructureRedirectMask`, never claims `WM_Sn`, and never reparents windows.
 
-This crate obeys `tessera-backend`: it decides nothing and has no rule of its own (root `AGENTS.md`, "The neutral crates decide, the adapters obey").
+This crate must obey `tessera-backend`: it must decide nothing and hold no rule of its own (root `AGENTS.md`, "The neutral crates decide, the adapters obey"). A rule that it still holds is a known deviation, never a model for new code.
 
 ## Main files
 
@@ -19,7 +19,7 @@ This crate obeys `tessera-backend`: it decides nothing and has no rule of its ow
 |`src/lib.rs`|Crate entry: module declarations and the public re-exports (`registry`, `Xfwm4BackendFactory`, `XFWM4_SLUG`, `SessionOptions`, `TracedSession`, the shortcut ports).|
 |`src/adapter.rs`|`Xfwm4BackendFactory`, `XFWM4_SLUG` and `registry()`: probes the X server and opens sessions.|
 |`src/session.rs`, `src/session/`|`Xfwm4Session` and its `SessionDriver` (`driver.rs`), the X11 event drain (`drain.rs`), the managed-client inventory (`inventory.rs`) and the focus-follows-mouse filter (`mouse_focus.rs`).|
-|`src/client.rs`, `src/client/`|The X client seam: window-handle checks, batched X11 requests (`batch/`) and the geometry controller with the lifecycle debounce (`controller.rs`, `controller/`).|
+|`src/client.rs`, `src/client/`|The X client seam: window-handle checks, batched X11 requests (`batch/`) and the geometry controller with the lifecycle debounce (`controller.rs`, `controller/`; known deviation: the debounce rule belongs in `tessera-backend`).|
 |`src/contracts.rs`, `src/contracts/`|The neutral `tessera-backend` facets on `Xfwm4Session`: focus and warp, geometry, workspaces, outputs, picker, pointer position and size limits.|
 |`src/hotkeys.rs`, `src/hotkeys/`|Global hotkeys: passive key grabs, the `xfconf-query` inventory (`inventory.rs`), the shortcut worker (`worker.rs`) and the lock-modifier masks (`keymap.rs`).|
 |`src/error.rs`|X11 fault classification into `BackendError` (`protocol_error`, `malformed`, `window_failure`).|
@@ -57,7 +57,7 @@ This crate obeys `tessera-backend`: it decides nothing and has no rule of its ow
 
 ## Error model
 
-- `ChordError` (`src/xfwm4/keyboard.rs`, `#[derive(thiserror::Error)]`): reports invalid accelerator syntax, unknown modifiers, unknown keys, or unmapped keysyms.
+- `ChordError` (`tessera_core::actions::chord`, `#[derive(thiserror::Error)]`): reports invalid accelerator syntax, unknown modifiers, unknown keys, or unmapped keysyms.
 - `MalformedKeymap` (`src/xfwm4/keyboard.rs`, `#[derive(thiserror::Error)]`): reports a server keymap whose length is not a multiple of `keysyms_per_keycode`.
 - `PropertyError` (`src/xfwm4/ewmh/decode.rs`, `#[derive(thiserror::Error)]`): reports `Empty`, `Length`, or `OutOfRange` X11 property payloads.
 - Adapter boundary: maps X11 wire and property errors into `tessera_backend::BackendError` (`Protocol`, `Malformed`, `Unsupported`, `Unavailable`) and `OperationResult`. Never name `AppError` or return `Result<_, String>`. `tessera-app` converts `BackendError` into `AppError` and selects the `tessera-i18n` message id.
@@ -72,15 +72,15 @@ This crate obeys `tessera-backend`: it decides nothing and has no rule of its ow
 ## Allowed dependencies
 
 - Workspace: `tessera-backend`, `tessera-core`
-- External (X11, only here): `x11rb`
-- External: `rustix`, `thiserror`, `tracing`, `gio`
+- External (X11): `x11rb`
+- External: `rustix`, `thiserror`, `tracing` (and `gio`, dev only)
 
 Why `gio` is a dev dependency: `tests/smoke_x11/wake_fd_live.rs` (a module of the `smoke_x11` target) proves that handing the wake descriptor to `gio::Socket` leaves the file status flags alone.
 
 ## Testing and focal commands
 
 - Pure unit and fake-transport tests run without an X server:
-  `cargo nextest run --locked -p tessera-backend-x11 --lib`
+  `cargo nextest run --locked -p tessera-backend-x11 --lib --test src_units`
 - Pure integration tests (keymap, chords, codec) run directly:
   `cargo nextest run --locked -p tessera-backend-x11 --test x11_behavior`
 - Live X11 and xfwm4 contract tests MUST run inside the isolated display harness, never against the user's display:

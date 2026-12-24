@@ -26,7 +26,7 @@ Source of the Windows OS service mechanisms behind the `tessera-ui` ports: tray,
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
-| `autostart/` | The live Windows Registry backend of the `Run` autostart provider. The provider, the `WindowsRegistryBackend` trait and the in-memory test double live in the parent `autostart.rs` |
+| `autostart/` | The live Windows Registry backend of the `Run` autostart provider. The provider and the `WindowsRegistryBackend` trait live in the parent `autostart.rs`; the in-memory test double is in `tests/registry_run_contract.rs` |
 | `hud/` | HUD staging and overlay window (see `hud/AGENTS.md`) |
 | `runtime/` | The hidden Win32 message-loop window behind the `Timers` port and wake triggers |
 | `shell/` | WinUI shell, probe and lifetime (see `shell/AGENTS.md`) |

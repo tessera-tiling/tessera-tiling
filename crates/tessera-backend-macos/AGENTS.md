@@ -11,7 +11,7 @@ The macOS Accessibility (`AXUIElement`) and CoreGraphics (`CGWindowList`) adapte
 - Reports Spaces operations (`WorkspaceEnumerate`, `WorkspaceObserve`, `WorkspaceActivate`, `WindowWorkspaceMove`) and maximize operations (`WindowMaximize`, `WindowUnmaximize`) as unavailable (`UnsupportedReason`) because macOS offers no public API for them.
 - For every run that uses macOS Accessibility, package with `TESSERA_BUNDLE_ID=app.tesseratiling.Smoke` and `TESSERA_CODESIGN_IDENTITY="Tessera Local Signing"`, and launch with `open -n --env …` under `lockf -k /tmp/tessera-mac-ax.lock`. Runs that test the untrusted state use `app.tesseratiling.SmokeNoGrant`.
 
-This crate obeys `tessera-backend`: it decides nothing and has no rule of its own (root `AGENTS.md`, "The neutral crates decide, the adapters obey").
+This crate must obey `tessera-backend`: it must decide nothing and hold no rule of its own (root `AGENTS.md`, "The neutral crates decide, the adapters obey"). A rule that it still holds is a known deviation, never a model for new code.
 
 ## Main files
 
@@ -26,7 +26,7 @@ This crate obeys `tessera-backend`: it decides nothing and has no rule of its ow
 |`src/registry.rs`|Stable window ids.|
 |`src/contracts.rs`|`MacOsKeymap` (`ProtocolKeymap`) and the geometry `Mechanism`.|
 |`src/client.rs`, `src/client/model.rs`|`AxClient` trait seam and the values it reports.|
-|`src/client/system.rs`, `system/attributes.rs`, `snapshot.rs`, `ax.rs`, `tracking.rs`|`SystemAxClient`: real AX and CoreGraphics calls; attribute reads, the window snapshot, the `AxClient` impl and the per-window read bookkeeping (`LastKnown`, `RetryBudget`).|
+|`src/client/system.rs`, `system/attributes.rs`, `snapshot.rs`, `ax.rs`, `tracking.rs`|`SystemAxClient`: real AX and CoreGraphics calls; attribute reads, the window snapshot, the `AxClient` impl and the per-window read bookkeeping (`LastKnown`, `RetryBudget`; known deviation: these rules belong in `tessera-backend`).|
 |`src/client/system/observer.rs`, `observer/`, `pick.rs`|`AXObserver` event producers (per-application context in `app.rs`, notifications and mouse monitors in `monitors.rs`) and the click-pick overlay.|
 |`src/client/hotkey.rs`, `keyboard.rs`|Carbon hotkey registration and symbolic keyboard layout.|
 |`src/error.rs`|`AxError`, `DisplayReadError` and mapping to `BackendError`.|
@@ -83,7 +83,7 @@ This crate obeys `tessera-backend`: it decides nothing and has no rule of its ow
 
 - Workspace: `tessera-backend`, `tessera-core`
 - External (AppKit family, only here and in tessera-ui-macos): `block2`, `objc2`, `objc2-app-kit`, `objc2-application-services`, `objc2-core-foundation`, `objc2-core-graphics`, `objc2-foundation`
-- External: `libc` (macOS only), `thiserror`, `tracing`, `tracing-subscriber`
+- External: `libc` (macOS only), `thiserror`, `tracing`; `tracing-subscriber` (dev only)
 
 ## Known deviations
 

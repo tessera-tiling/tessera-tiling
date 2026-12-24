@@ -9,7 +9,7 @@
 
 Why a crate of its own: the two providers do not depend on each other, so neither can carry the other's factory. Cargo also builds every crate type of a dependency (rust-lang/cargo#11232). A `cdylib` in `tessera-ui-gtk` would link a GTK shared object in every build of the `tessera-app` tests. No crate depends on this one, so it needs no `rlib`.
 
-This crate obeys `tessera-ui`: it decides nothing and has no rule of its own (root `AGENTS.md`, "The neutral crates decide, the adapters obey").
+This crate must obey `tessera-ui`: it must decide nothing and hold no rule of its own (root `AGENTS.md`, "The neutral crates decide, the adapters obey"). A rule that it still holds is a known deviation, never a model for new code.
 
 ## Main files
 

@@ -7,7 +7,7 @@
 
 This crate is the Qt 6 / QML / Kirigami UI provider for KDE Plasma and LXQt sessions on Linux. It is responsible for the Preferences window and the HUD drawn in QML, the `cxx-qt` bridges that feed them from `tessera-ui` trees, and the Qt runtime (application object, single instance on the session bus, timers, clipboard). It is a plain library (`rlib`, library name `tessera_ui_qt`): the plugin library `tessera-ui-plugin-qt` exports `QtProvider` as the runtime shared library `libtessera_ui_plugin_qt.so`, because only plugin libraries are `cdylib` (`dependency_rules`, R4) and Cargo builds every crate type of a dependency (rust-lang/cargo#11232). The `links = "tessera_ui_qt"` key carries the build script's `qt_available` metadata to that crate, so it builds empty exactly when this crate is the stub without Qt. The `tessera` binary links no Qt libraries at compile time. This crate does not decide what a screen shows or how it looks.
 
-This crate obeys `tessera-ui`: it decides nothing and has no rule of its own (root `AGENTS.md`, "The neutral crates decide, the adapters obey").
+This crate must obey `tessera-ui`: it must decide nothing and hold no rule of its own (root `AGENTS.md`, "The neutral crates decide, the adapters obey"). A rule that it still holds is a known deviation, never a model for new code.
 
 ## Owns
 
@@ -105,7 +105,7 @@ Obeys `tessera-ui` (`AGENTS.md`, *UI rules for `tessera-ui` and `tessera-ui-*`*)
 
 ## Known deviations
 
-- QML views (`RowDelegate.qml`, `Sidebar.qml`, `RulesPagePanel.qml`, `LayoutGalleryPanel.qml`, `AboutPanel.qml`) and Rust bridge modules (`src/platform/bridge.rs`, `src/preferences/pictures.rs`, `src/platform/areas.rs`, `src/platform/bridge/rows.rs`) still hold rule-editing policy, layout cycle-order splitting, area destination logic, and hardcoded control anchor strings, and `Translation.qml`, `Toast.qml`, `GuideWindow.qml` and `WelcomeWindow.qml` hold design values. All of them belong in `tessera-ui`.
+- QML views (`RowDelegate.qml`, `Sidebar.qml`, `RulesPagePanel.qml`, `LayoutGalleryPanel.qml`, `AboutPanel.qml`) and Rust bridge modules (`src/platform/bridge.rs`, `src/platform/areas.rs`, `src/platform/bridge/rows.rs`) still hold rule-editing policy, layout cycle-order splitting, area destination logic, and hardcoded control anchor strings, and `Translation.qml`, `Toast.qml`, `GuideWindow.qml` and `WelcomeWindow.qml` hold design values. All of them belong in `tessera-ui`.
 - `src/platform/bridge.rs` (six `QObject` types in one bridge) and large QML files (`RulesPagePanel.qml`, `LayoutGalleryPanel.qml`, `PreferencesWindow.qml`) mix several responsibilities. Split them into focused controllers and subviews.
 - Qt test binaries still duplicate process-startup scaffolding. Some include source-text or harness tests that should be removed or merged.
 

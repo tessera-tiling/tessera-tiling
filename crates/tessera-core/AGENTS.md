@@ -5,7 +5,7 @@
 
 ## Responsibility
 
-`tessera-core` decides where windows go. It is the pure domain engine: the `Session` state (observed, intent, model, policy), the tiling layouts and their geometry, window rules, window limits, natural sizes, overflow handling, and the conciliation that converges observed windows toward the wanted placements. The reducer `apply_command` takes a `&mut Session` and a `Command` and returns `Result<Vec<Effect>, CoreError>`. An error leaves the session unchanged. It does not talk to a window manager, read configuration, render UI, or touch the OS, the clock, or the environment.
+`tessera-core` decides where windows go. It is the pure domain engine: the `Session` state (observed, intent, model, policy), the tiling layouts and their geometry, window rules, window limits, natural sizes, overflow handling, and the conciliation that converges observed windows toward the wanted placements. The reducer `apply_command` takes a `&mut Session` and a `Command` and returns `Result<Vec<Effect>, CoreError>`. An error leaves the session unchanged. It does not talk to a window manager, read configuration, render UI, or touch the OS, the clock, or the environment, except for the process files under Known deviations.
 
 ## Main files
 
@@ -17,7 +17,7 @@
 | `src/error.rs` | `CoreError`, the command-layer failure enum. |
 | `src/actions.rs` | Parameterless application actions, `ShortcutAction`, and `ConfigurableAction`. |
 | `src/actions/ids.rs`, `shortcut.rs`, `table.rs` | Canonical action IDs, the shortcut action type, and the action table. |
-| `src/model.rs` | `Session` and its core accessors; `model/` holds `ids.rs`, `policy.rs`, `slots.rs`, `presets.rs`, `focus.rs`, `membership.rs`, `limits.rs` and `layouts.rs`. |
+| `src/model.rs` | `Session` and its core accessors; `model/` holds `ids.rs`, `policy.rs`, `slots.rs`, `presets.rs`, `focus.rs`, `membership.rs`, `limits.rs`, `layouts.rs`, `arrangement.rs`, `renumber.rs`, `scope.rs` and `topology.rs`. |
 | `src/profiles.rs` | Context profiles: `ProfileName` and the condition grammar (`Condition`, `OutputsCondition`, `TimeCondition`, `Weekday`, `LocalMinute`, `NetworkCondition`). |
 | `src/profiles/select.rs` | Context facts (`Fact`, `UnknownReason`, `ContextFacts`), the `NetworkSource` port, condition evaluation (unknown is false) and the pure `select` with precedence, settle times per `Trigger`, `FOCUSED_APP_HOLD` and `next_check`. |
 | `src/profiles/clock.rs` | `WallClock` port (local weekday and minute) and `next_change_after`, the minutes until a `time` condition next changes value. |
@@ -29,7 +29,7 @@
 | `src/layout/` | One file per layout algorithm (`tall.rs`, `wide.rs`, `grid.rs`, `bsp.rs`, `column.rs`, ...) and the shared `split.rs`, `margins.rs`, and `weights.rs`. |
 | `src/capabilities.rs` | `FullscreenSupport` gate: whether the `open-fullscreen` window rule may use the real OS mode, or is refused and names the fallback. |
 | `src/geometry.rs` | `Rect`, `Insets` and directions; `geometry/` holds `scale.rs` (`RationalScale`, `Rotation`, `Point`), `space.rs` (`CoordinateSpace`), `edges.rs`, `frames.rs` and `monitors.rs`. |
-| `src/conciliation.rs` | Conciliation module root; `conciliation/` holds `conciliator.rs`, `gate.rs`, `ledger.rs`, `order.rs`, `report.rs`, `settle.rs`, and `verdict.rs`. |
+| `src/conciliation.rs` | Conciliation module root; `conciliation/` holds `conciliator.rs`, `frame_ledger.rs`, `gate.rs`, `ledger.rs`, `order.rs`, `report.rs`, `settle.rs`, and `verdict.rs`. |
 | `src/resync.rs` | `SessionValidity`: whether the session may act on its last snapshot. |
 | `src/saved_session.rs` | Saved window sessions: `SavedSession`, `SessionEntry`, `AppKey`, `SessionName`, `RelativeRect`, capture from a `Session`, `match_windows` (`saved_session/matcher.rs`), `plan_entry` (`saved_session/planner.rs`), the `Launcher` port with `UnsupportedLauncher` (`saved_session/launcher.rs`), the `RestoreRun` progress of one restore with its 20 s per application and 60 s total timeouts (`saved_session/run.rs`), and `RestoreOutcome`/`RestoreReport`. |
 | `src/rules.rs` | Window rules and rule sets; `rules/` holds `evaluator.rs` (placement verdict, managed verdict, inventory eligibility), `float.rs` (float verdicts), `kind.rs` (window kinds, managed verdicts), `pattern.rs` and `workspace.rs`. |
@@ -61,7 +61,7 @@
   - `commands`: reducer `Command` variants, `Effect` outputs, and `apply_command`.
   - `conciliation`: `LayoutConciliator`, `Ledger`, `Gate`, and `Reconciliation` state machines that converge observed window state toward desired placements.
   - `error`: `CoreError` command-layer failure enum.
-  - `geometry`: `Rect`, `Point`, `Size`, `Direction`, `CoordinateSpace`, `RationalScale`, and `Rotation`.
+  - `geometry`: `Rect`, `Point`, `Direction`, `CoordinateSpace`, `RationalScale`, and `Rotation`.
   - `handle`: `SessionEpoch` tokens that prevent recycled window-handle races.
   - `layout`: `LayoutId`, `BspTree`, `Placement`, `compute_layout_with_floors`, `apply_floors`, and `LayoutError`.
   - `mcp`: pure MCP admission, `Mode`, `ToolClass`, `TokenBucket` rate limiter, `Outcome`, `RejectCode`, `permits`, and `allows`.
@@ -98,7 +98,7 @@
 ## 3. Must not
 
 - Depend on any `tessera-*` crate, GUI toolkit (`gtk4`, `cxx-qt`), display or OS library (`x11rb`, `zbus`, `windows`, `objc2`), YAML parser (`serde-saphyr`), i18n crate (`i18n-embed`), JS engine (`rquickjs`), or async runtime (`tokio`).
-- Use any platform `cfg` attribute (`target_os`, `target_arch`, `target_env`, `target_abi`, `target_vendor`, `target_family`, `unix`, `windows`). This crate has zero exceptions; the reviewer checks this in the diff.
+- Use any platform `cfg` attribute (`target_os`, `target_arch`, `target_env`, `target_abi`, `target_vendor`, `target_family`, `unix`, `windows`). The one exception is the `unix` gate on the folder-owner check in `process_folders.rs`; the reviewer checks this in the diff.
 - Read process environment variables (`std::env::var`, `var_os`, `vars`, `vars_os`, `home_dir`), or the system clock (`Instant::now`), or read the filesystem outside `src/process_folders.rs` and `src/own_processes.rs`.
 - Hold user-facing localized text or UI presentation state (widget tokens, section rows, or view models). The core keeps no presentation text. The shell builds all text from core values.
 
@@ -108,7 +108,7 @@
   - `CoreError` (`src/error.rs`)
   - `LayoutError` (`src/layout.rs`)
   - `CoordinateError`, `DpiError` (`src/geometry/scale.rs`), `FrameError` (`src/geometry/frames.rs`)
-  - `ParseCustomCommandError` (`src/actions.rs`)
+  - `ParseCustomCommandError` (`src/actions/shortcut.rs`), `ChordError`, `UnknownModifierGroup`, `InvalidAccelerator` (`src/actions/chord.rs`), `InvalidProfileName` (`src/profiles.rs`), `SessionNameError` (`src/saved_session.rs`), `LaunchError` (`src/saved_session/launcher.rs`), `LayoutError` (`src/geometry/monitors.rs`)
   - `SnapshotError` (`src/sync/snapshot.rs`), `SyncFolderError` (`src/sync/folder.rs`)
 - **Conversion rules:**
   - `CoreError` wraps `LayoutError` through `#[from]`.

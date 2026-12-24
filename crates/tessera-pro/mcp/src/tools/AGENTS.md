@@ -16,7 +16,7 @@ The static tool table (`REGISTRY`) and the argument tables each entry declares: 
 ### Working In This Directory
 - Every schema is closed (`additionalProperties: false`); keep schema and parser in lockstep through the shared argument tables.
 - A new `tessera_core` `Command` must be reachable through a tool or excluded on purpose, or `tests/command_parity.rs` fails the build.
-- Update the array length of `REGISTRY` when adding a tool.
+- Add each new tool as one `ToolSpec` entry of `REGISTRY`.
 
 ### Testing Requirements
 `cargo nextest run --locked -p tessera-mcp --test mcp_behavior tools_schema:: command_parity::`.

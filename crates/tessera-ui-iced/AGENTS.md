@@ -7,7 +7,7 @@
 
 Experimental, opt-in iced provider of the neutral tree on Linux (GNOME, KDE Plasma, Xfce),
 macOS and Windows. One `MirrorStore` holds the resolved node of every live peer; each
-surface is planned from that store at the frames `layout::solve` returns through `IcedTable`. Tray and notifications delegate to the platform backends; the HUD is
+surface but the HUD card is planned from that store at the frames `layout::solve` returns through `IcedTable`. Tray and notifications delegate to the platform backends; the HUD is
 an iced window or a wlr layer surface. Never changes the realizer, the diff or the
 neutral event path, and never forks iced (upstream 0.14, `iced_layershell` 0.19).
 
@@ -36,7 +36,7 @@ neutral event path, and never forks iced (upstream 0.14, `iced_layershell` 0.19)
 - `tests/smoke_hud_live.rs` and `tests/smoke_tray_live.rs` (`harness = false`, `test = false`;
   run each with `--test <name>`): the live HUD and tray checks; UNRUN without a session.
 
-This crate obeys `tessera-ui`: it decides nothing and has no rule of its own (root `AGENTS.md`, "The neutral crates decide, the adapters obey").
+This crate must obey `tessera-ui`: it must decide nothing and hold no rule of its own (root `AGENTS.md`, "The neutral crates decide, the adapters obey"). A rule that it still holds is a known deviation, never a model for new code.
 
 ## Key Files
 
@@ -56,7 +56,7 @@ This crate obeys `tessera-ui`: it decides nothing and has no rule of its own (ro
 - Decide structure, sizes, spaces, colors or order: those come from the node
   `tessera-ui` resolves. This crate only mirrors nodes and maps widgets to them.
 - Depend on a backend crate (`tessera-backend*`) or `tessera-config` in production
-  dependencies, or use `unsafe` beyond the documented blocks: the HUD dress in
+  dependencies, or use `unsafe` beyond the documented blocks: the HUD dress and the Windows reduced-motion query in
   `src/platform.rs`, the timer boxes in `src/shell/shared.rs`, and the macOS
   `accesskit_macos::SubclassingAdapter::new` in `src/a11y/adapter.rs` (a valid `NSView`: the
   live window's content view, inside `window::run` on the main thread), and the native folder

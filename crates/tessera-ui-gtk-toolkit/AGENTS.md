@@ -7,7 +7,7 @@
 
 This crate turns the neutral trees of `tessera-ui` into plain GTK 4.18 widgets on Linux. It is the non-provider GTK realization both GTK providers share: `tessera-ui-gtk` (plain GTK) and `tessera-ui-adwaita` (libadwaita) depend on it and never on each other. It is responsible for the Preferences window, the HUD window, the tray and clipboard glue, AT-SPI announcements, and the `GtkLook` seam that `tessera-ui-adwaita` implements. It implements no `UiProvider`, does not decide what a screen shows or how it looks, does not link libadwaita, and does not hold application state.
 
-This crate obeys `tessera-ui`: it decides nothing and has no rule of its own (root `AGENTS.md`, "The neutral crates decide, the adapters obey").
+This crate must obey `tessera-ui`: it must decide nothing and hold no rule of its own (root `AGENTS.md`, "The neutral crates decide, the adapters obey"). A rule that it still holds is a known deviation, never a model for new code.
 
 ## Owns
 
@@ -66,7 +66,7 @@ Obeys `tessera-ui` (`AGENTS.md`, *UI rules for `tessera-ui` and `tessera-ui-*`*)
 |`src/hud.rs`|`GtkHud`: the HUD and its hide timer; the window is `src/hud/window.rs`.|
 |`src/platform.rs`|Application builder, icon resources, `on_display`, `runtime_initialized`, X11 work area, screen-reader announcements.|
 |`src/platform/appearance.rs`|`GtkSystemAppearance`: the theme accent and the GTK settings that change it, behind the core's system appearance port.|
-|`tessera-ui-tables::gtk`|The native design values (GNOME HIG, Greybird) live in the `tessera-ui-tables` crate; this crate holds none.
+|`tessera-ui-tables::gtk`|The native design values (GNOME HIG, Greybird) live in the `tessera-ui-tables` crate; literal values left in `preferences/welcome.rs` and `preferences/style/rules.rs` are known deviations.
 |`src/peers/factory.rs`|`GtkFactory`: one native peer per node; each kind is realized in a part under `src/peers/factory/`.|
 |`src/profile.rs`|The GTK 4 widget that realizes each kind of node.|
 |`src/peers/recorder.rs`|Peer of the shortcut recorder.|

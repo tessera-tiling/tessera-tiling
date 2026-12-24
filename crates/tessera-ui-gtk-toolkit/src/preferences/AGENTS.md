@@ -18,7 +18,7 @@ The GTK Preferences window. It is the host of the core `WindowController` (`tess
 | `test_support.rs` | Test only: display check, label walk, `pump_until`. |
 | `pictures.rs`, `style.rs`, `widgets.rs` | Module roots of the subdirectories of the same name. |
 | `widgets/common.rs` | Small labels and helpers: `children`, `find_where`, `weight`, `bold`, `heading`, `heading_with_level`, `repaint_whole_line`, focus and accessibility helpers. |
-| `welcome.rs` | The Welcome window |
+| `welcome.rs` | The Welcome window (known deviation: its 640x540 default size is set here, not in `tessera-ui`) |
 | `welcome/margins.rs` | Where the parts of the open Welcome window stand, read from GTK after layout |
 
 ## Subdirectories

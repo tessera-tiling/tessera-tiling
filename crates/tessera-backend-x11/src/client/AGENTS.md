@@ -17,7 +17,7 @@ The two parts of the X client seam declared in `../client.rs`.
 | Directory | Purpose |
 |---|---|
 | `batch/` | Cookie collection, read cache and transport (see `batch/AGENTS.md`) |
-| `controller/` | The X side of geometry requests and window lifecycle: it supplies observed extents and instants to the shared frame ledger in `tessera-backend` and debounces map/unmap |
+| `controller/` | The X side of geometry requests and window lifecycle: it supplies observed extents and instants to the shared frame ledger in `tessera-backend`; `../controller.rs` still debounces map/unmap (known deviation: the rule belongs in `tessera-backend`) |
 
 ## For AI Agents
 

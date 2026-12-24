@@ -9,7 +9,7 @@
 
 Integration is strictly opt-in. The user explicitly installs and enables the extension, or approves the consent flow in `tessera-app`. An installed extension that differs from the shipped one keeps its operations while it speaks one of `ACCEPTED_PROTOCOL_VERSIONS`, reported as degraded. While the extension is absent, disabled, disconnected, or of another protocol, this crate fails closed: every mutating operation returns `OperationResult::Unsupported` with `DiagnosticCode::CapabilityUnavailable` and never claims `OperationResult::Applied`.
 
-This crate obeys `tessera-backend`: it decides nothing and has no rule of its own (root `AGENTS.md`, "The neutral crates decide, the adapters obey").
+This crate must obey `tessera-backend`: it must decide nothing and hold no rule of its own (root `AGENTS.md`, "The neutral crates decide, the adapters obey"). A rule that it still holds is a known deviation, never a model for new code.
 
 ## Main files
 
@@ -27,7 +27,7 @@ This crate obeys `tessera-backend`: it decides nothing and has no rule of its ow
 |`src/session.rs`, `src/session/`|`GnomePlatform` and `GnomeSessionDriver`: the `CompositorPlatform` (`platform.rs`), resync, atomic confirmations.|
 |`src/reads.rs`, `src/inspection.rs`|Workspace, inspection and pointer reads.|
 |`src/hotkeys.rs`|Global hotkey registration and collision reporting.|
-|`src/indicator.rs`|Byte-level channel to the extension's panel indicator (`GnomeIndicatorChannel`), its error type and the limits the shipped extension enforces. The indicator's menu model belongs to `tessera-ui-platform-freedesktop`.|
+|`src/indicator.rs`|Byte-level channel to the extension's panel indicator (`GnomeIndicatorChannel`), its error type and the limits the shipped extension enforces (known deviation: the image sizes, opacities and padding belong in `tessera-ui`). The indicator's menu model belongs to `tessera-ui-platform-freedesktop`.|
 |`src/integrity.rs`|Read-only drift check of the installed extension files.|
 |`src/doubles/` (declared inline in `src/lib.rs`)|Fake shell, scripted peers, wire-DTO builders, the bridge-transport helper `doubles::transport::submitted` and the nested-shell live helper, compiled only with the non-default `test-doubles` feature; no shipped target enables it. The module allows `clippy::disallowed_methods` because the live helper reads the environment the test harness sets.|
 |`extension/`|Shipped GNOME Shell extension (`extension.js`, `mutations.js`, `inspection.js`, `hotkeys.js`, `indicator.js`, `transport.js`, `policy.js`, `prelude.js`, `metadata.json`).|
@@ -73,7 +73,7 @@ This crate obeys `tessera-backend`: it decides nothing and has no rule of its ow
 
 - GNOME extension wire DTOs, socket transport, peer credential checks, and `ExtensionIntegrity`: here.
 - Packaged GNOME Shell extension code (`extension/extension.js`) and its Node behavioral tests (`tests/js_*.rs` driving `tests/js/*.mjs`): here.
-- Extension installation and user consent flow: `tessera-app`.
+- Writing and removing the extension files and the `gnome-extensions` / `gsettings` calls: `src/extension.rs`, here. User consent flow: `tessera-app`.
 - Shared compositor bridge faults, confirmation driver, backoff, and capability rules: `tessera-backend`.
 - Window eligibility verdicts and tiling policy: `tessera-core`.
 
@@ -95,7 +95,7 @@ This crate obeys `tessera-backend`: it decides nothing and has no rule of its ow
 ## Known deviations
 
 - The policy block in `extension/policy.js` is generated from `protocol::extension_policy()`. The `js_ops` test `the_extension_enforces_the_policy_rust_owns` keeps the two equal. Do not edit the block by hand.
-- `src/client.rs` waits for a reply with `tessera_backend::timing::IPC_COMMAND_DEADLINE` and an `InterleavedEventLimit`, not with the driver of `tessera-backend`. The connector dials once per call and reports the result; the retry is in `GnomePlatform::tick` (`src/session/platform.rs`) over `tessera_core::backoff::Backoff`. Both belong in the neutral crate.
+- `src/client.rs` waits for a reply with `tessera_backend::timing::IPC_COMMAND_DEADLINE` and an `InterleavedEventLimit`, not with the driver of `tessera-backend`. The connector dials once per call and reports the result; `Redialer` (`src/connector.rs`) holds the pace of the retry over `tessera_core::backoff::Backoff`, and `GnomePlatform::tick` (`src/session/platform.rs`) calls it. Both belong in the neutral crate.
 - The adapter emits no `BackendEvent::PointerEntered`: the extension observes no pointer entry into a window (it only answers `request_pointer` reads), so focus-follows-mouse stays undeclared on GNOME.
 
 ## Manual Notes

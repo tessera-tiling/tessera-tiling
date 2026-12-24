@@ -15,13 +15,13 @@ Integration tests of `tessera-config`. Each topic directory has a `main.rs` and 
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
-| `bindings/` | Test target `bindings`: shortcut bindings read from and written to the configuration |
+| `bindings/` | Module `bindings` of the `config_behavior` target: shortcut bindings read from and written to the configuration |
 | `persistence/` | Module `persistence` of the `config_behavior` target: load and save of the YAML file, comment and unknown-key preservation, atomic saves and save failures |
 | `preferences/` | Module `preferences` of the `config_behavior` target: each typed preference key round-trips, malformed or unknown values are reported and kept, and saves write only what the user changed |
 | `projection/` | Module `projection` of the `config_behavior` target: the stored configuration projected onto the pure core and converted to and from `tessera-settings` values |
-| `schema/` | Test target `schema`: the key table `CONFIG_KEYS`, the JSON Schema, defaults and value validation stay consistent |
-| `windows_rules/` | Test target `windows_rules`: window rules decoded from the configuration into core rules |
-| `workspaces/` | Test target `workspaces`: per-workspace and per-output layout storage and window-to-workspace assignments |
+| `schema/` | Module `schema` of the `config_behavior` target: the key table `CONFIG_KEYS`, the JSON Schema, defaults and value validation stay consistent |
+| `windows_rules/` | Module `windows_rules` of the `config_behavior` target: window rules decoded from the configuration into core rules |
+| `workspaces/` | Module `workspaces` of the `config_behavior` target: per-workspace and per-output layout storage and window-to-workspace assignments |
 | `support/` | Shared fixtures for the `tessera-config` integration tests, including self-cleaning temporary directories |
 | `fixtures/` | Static YAML and text inputs (`full-config.yml`, `unknown-keys.yml`, `default-bindings.txt`, `wm-defaults/`, ...) |
 

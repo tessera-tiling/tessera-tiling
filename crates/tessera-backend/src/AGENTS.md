@@ -16,7 +16,7 @@ The whole backend port: capability declarations, atomic facet traits, the reques
 | `driver.rs` | `drive`: template for synchronous mutating operations (one write, one reread) |
 | `confirm.rs` | Confirmation engine for asynchronous frame requests (`FrameRequestLedger`, `Observation`); the ledger is in `confirm/ledger.rs` |
 | `operation.rs` | `OperationResult`, `OperationId`, `DiagnosticCode`, `Clock`, `SystemClock` |
-| `error.rs`, `classify.rs` | `BackendError` and its reasons; `ErrorClass` for every error type |
+| `error.rs`, `classify.rs` | `BackendError` and its reasons; `ErrorClass` and `Classify` |
 | `registry.rs` | Selection types: `BackendFactory`, `BackendSlug`, `SessionFacts`, `Probe`; `BackendRegistry` is in `registry/backend_registry.rs` |
 | `session.rs` | `SessionDriver` and the selected `BackendSession` (children in `session/`) |
 | `tracker.rs` | `TopLevelTracker` and `Heartbeat` window bookkeeping and resync timing |
@@ -25,7 +25,7 @@ The whole backend port: capability declarations, atomic facet traits, the reques
 | `monitor_identity.rs` | `EdidIdentity`, `parse_edid`, `OutputHandle`, and `output_storage_keys`, the only composer of monitor keys |
 | `inspection.rs` | Neutral debug models and `group_apps` |
 | `endpoint.rs`, `link.rs`, `integration.rs`, `package.rs`, `ipc_trust.rs` | Compositor-side integration lifecycle, link state, installable package and peer attestation contracts |
-| `timing.rs`, `limits.rs`, `trace.rs` | Every backend duration; resource bounds; the logging contract |
+| `timing.rs`, `limits.rs`, `trace.rs` | The shared backend durations; resource bounds; the logging contract |
 | `desktop_name.rs` | Linux `.desktop` localized application name (Linux only) |
 
 ## Subdirectories

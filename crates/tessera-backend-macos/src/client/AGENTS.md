@@ -25,7 +25,7 @@ Implementations and helpers behind the `AxClient` trait declared in `../client.r
 ### Working In This Directory
 - `AxClient` implementations are `Send + Sync`; AX calls from background threads need run-loop handling.
 - `unsafe` is permitted here only in `system`, `hotkey` and `keyboard`.
-- Keep pure decisions in `notification.rs`-style modules so they test on Linux.
+- Keep protocol facts (such as AX notification names) in `notification.rs`-style modules so they test on Linux; policy belongs in `tessera-backend`.
 
 ### Testing Requirements
 `cargo nextest run --locked -p tessera-backend-macos --test macos_behavior`

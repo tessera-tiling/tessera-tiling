@@ -37,7 +37,7 @@ The shared semantic contract suite a backend adapter must pass before it may be 
 `cargo nextest run --locked -p tessera-backend --test port_behavior --test contract conformance_kit:: contract_reference:: contract_cases::`
 
 ### Common Patterns
-Checker functions take a `&dyn SessionDriver` and return `Vec<String>` of tagged violations; the conformance kit collects them as `Violation`.
+Checker functions take a `&ContractSubject` and a `&ContractFixture` and return `Vec<String>` of tagged violations; the conformance kit collects them as `Violation`.
 
 ## Dependencies
 

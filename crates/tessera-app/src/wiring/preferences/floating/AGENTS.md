@@ -1,7 +1,7 @@
 # crates/tessera-app/src/wiring/preferences/floating
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 Floating-rule and workspace-assignment changes from the preferences window.
@@ -30,7 +30,7 @@ Rule semantics (`should_float_with_title_and_size`, rule sets) belong to `tesser
 ## Dependencies
 
 ### Internal
-`tessera_core`, `tessera_backend`, `super` (the session).
+`tessera_core`, `tessera_i18n`, `tessera_ui`, `super` (the session).
 
 ## Manual Notes
 

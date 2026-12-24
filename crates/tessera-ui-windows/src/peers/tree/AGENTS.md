@@ -19,7 +19,7 @@ Modules of `../tree.rs`, which draws a neutral tree as WinUI 3 controls and send
 | `rows.rs` | Settings, window, radio, checkbox, filter and layout cycle rows |
 | `surfaces.rs` | Dialogs, sheets, cards and folds |
 | `tests.rs` | Unit tests of heading levels, glyphs, frames and text sizes |
-| `appearance.rs` | Declarations that the painter of the Windows preferences uses |
+| `appearance.rs` | Unit tests of painter declarations: permission segments, verdict frame, vertical lead gap and swatch colour |
 | `window_row.rs` | Window names, status tags and actions on the Areas page |
 
 ## For AI Agents

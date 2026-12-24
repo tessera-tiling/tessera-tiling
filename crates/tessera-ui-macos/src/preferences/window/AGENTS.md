@@ -14,13 +14,13 @@ The Preferences window controller, split by concern.
 | `imp/drive.rs` | How the window carries out the controller's commands, tasks, timers and language. |
 | `imp/question.rs` | The question sheet, focus, the search field, and the texts and lists shown again. |
 | `imp/picks.rs` | The window picker, search hits, closing and the size the window fits to. |
-| `imp/facts.rs` | `ShellFacts` for the tests. They are Tier 4. |
+| `imp/facts.rs` | `ShellFacts`, read by the Tier 4 tests. |
 | `imp/build.rs` | Builds pages and controls. |
 | `imp/build/sidebar.rs`, `imp/build/header.rs` | The sidebar column and the organization header of a page. |
 | `imp/folder.rs` | The folder chooser of the window: one existing local directory, cancellation or failure. |
 | `imp/search.rs` | The search box, the list of its hits and what opening a hit does. |
 | `imp/permission_poll.rs` | Accessibility permission poll timer. |
-| `imp/harness.rs` | Native test harness. They are Tier 4. |
+| `imp/harness.rs` | Native test harness of the Tier 4 tests. |
 | `tests.rs` | Tests of the native window. |
 
 ## Subdirectories

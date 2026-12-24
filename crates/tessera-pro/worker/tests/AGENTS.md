@@ -12,13 +12,13 @@ Integration tests of `tessera-worker`, split into three test binaries, one per a
 | `engine/` | Test target `engine`: drives `LayoutEngine` directly, without a sidecar process, for evaluation, limits, timeouts and error recovery |
 | `service/` | Test target `service`: `CustomLayoutService` against the real sidecar (see `service/AGENTS.md`) |
 | `sandbox/` | Test target `sandbox`: OS sandbox and environment scrubbing (see `sandbox/AGENTS.md`) |
-| `support/` | Fixtures shared by the `engine`, `service` and `sandbox` test binaries. Not a test target: each binary includes the files it needs with `#[path = "../support/<file>.rs"]` |
+| `support/` | Fixtures shared by the `engine` and `service` test binaries. Not a test target: each binary includes the files it needs with `#[path = "../support/<file>.rs"]` |
 
 ## For AI Agents
 
 ### Working In This Directory
 - A new test goes in a module of one of the three binaries and is declared in that binary's `main.rs`. Do not add a top-level `tests/<name>.rs`.
-- `engine/`: Tests are gated with `#![cfg(feature = "sidecar")]` where they use `LayoutEngine`. Keep deadlines short only in tests whose subject is the timeout.
+- `engine/`: `sidecar` is a default feature; only some files that use `LayoutEngine` carry `#![cfg(feature = "sidecar")]`. Keep deadlines short only in tests whose subject is the timeout.
 - `support/`: Include a helper only from the binaries that use it so `allow(dead_code)` is never needed. Do not add a `tests/support.rs` target.
 
 ### Testing Requirements

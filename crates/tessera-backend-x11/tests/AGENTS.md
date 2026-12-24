@@ -50,10 +50,10 @@ Each test target declares `mod common;` once at its root and its modules `use cr
 ## Dependencies
 
 ### Internal
-`tessera-backend`, `tessera-backend-test-support`, `tessera-backend-x11` (with `test-hooks`), `tessera-core`.
+`tessera-backend`, `tessera-backend-test-support`, `tessera-backend-x11` (with `test-doubles`), `tessera-core`.
 
 ### External
-`x11rb` (with `res`), `gio` (`wake_fd_live.rs`).
+`x11rb` (with `damage` and `res`), `rustix`, `gio` (`wake_fd_live.rs`).
 
 ## Manual Notes
 

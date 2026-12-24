@@ -1,7 +1,7 @@
 # crates/tessera-app/src/wiring/preferences
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 Handlers for each change the preferences window sends, plus the model snapshot it renders. The session stays the source of truth: a change is applied, saved and rolled back on failure.
@@ -37,7 +37,7 @@ Handlers for each change the preferences window sends, plus the model snapshot i
 ## Dependencies
 
 ### Internal
-`tessera_ui`, `tessera_settings`, `tessera_config`, `tessera_core`, `tessera_i18n`, `super`.
+`tessera_backend`, `tessera_config`, `tessera_core`, `tessera_i18n`, `tessera_settings`, `tessera_ui`, `super`.
 
 ## Manual Notes
 

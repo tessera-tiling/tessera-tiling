@@ -16,7 +16,7 @@ Parts of the controller tick in `../poller.rs`.
 ## For AI Agents
 
 ### Working In This Directory
-- Add no new policy here; `../poller.rs` already holds a known deviation of the crate charter.
+- Add no new policy here.
 
 ### Testing Requirements
 `cargo nextest run --locked -p tessera-app --lib runtime::poller`.

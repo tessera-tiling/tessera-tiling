@@ -44,7 +44,7 @@ The sources of the iced provider. The crate description is in `../AGENTS.md`.
 | `surface_draw/` | Draw plan and row drag state (see `surface_draw/AGENTS.md`) |
 
 ## For AI Agents
-- Surfaces are planned from the mirror. Sizes, colours and order come from `tessera-ui`.
+- Surfaces but the HUD card are planned from the mirror. Sizes, colours and order come from `tessera-ui`.
 - `cargo nextest run --locked -p tessera-ui-iced`.
 - `a11y/`: The macOS adapter needs `unsafe` with a valid `NSView`, on the main thread.
 

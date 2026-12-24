@@ -1,10 +1,10 @@
 # .github/workflows/containers/xfce-session
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
-Image recipe for a private Xorg dummy server (two RandR outputs) with `xfce4-session` as the only window manager, the profile of the first supported backend (xfwm4 on X11).
+Image recipe for a private Xorg dummy server (two RandR outputs) with `xfce4-session` and its window manager xfwm4 as the only window manager, the profile of the first supported backend (xfwm4 on X11).
 
 ## Key Files
 | File | Description |

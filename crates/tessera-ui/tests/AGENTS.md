@@ -65,7 +65,7 @@ Integration tests of `tessera-ui`. Four test targets, `ui_a` to `ui_d`, hold eve
 - Snapshots under `snapshots/` change only when the declared tree changes on purpose.
 - `ui_c/general_page/`: `narrow.rs` reads `narrow_430.jsonl`; regenerate it only from a new measurement.
 - `ui_c/src_units/`: `cargo nextest run --locked -p tessera-ui -E 'binary(=ui_c) and test(/^src_units::/)'`
-- `common/`: Helpers only, `#![allow(dead_code)]` because each target uses a subset. A change here affects every target that includes it: `action_catalog`, `pages_rows`, `pages_settings`, `pages_shell`, `pages_shortcuts`, `rich_page_state`, `rules_state`, `tray_menu`, `ui_provider_registry`, and the top-level `plugin_abi`, `provider_selection`, `rules_edit`, `rules_undo`, `tray_menu_localization` and `neutral_ui_model_and_provider_registry_parity`.
+- `common/`: Helpers only, `#![allow(dead_code)]` because each target uses a subset. A change here affects every target that includes it: `action_catalog`, `pages_rows`, `pages_settings`, `pages_shell`, `pages_shortcuts`, `rich_page_state`, `rules_state`, `tray_menu`, `ui_provider_registry`, and the modules `plugin_abi`, `provider_selection`, `rules_edit`, `rules_undo`, `tray_menu_localization` and `neutral_ui_model_and_provider_registry_parity`.
 
 ### Testing Requirements
 - All: `cargo nextest run --locked -p tessera-ui --all-features`.

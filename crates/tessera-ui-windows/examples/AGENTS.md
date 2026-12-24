@@ -1,7 +1,7 @@
 # crates/tessera-ui-windows/examples
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 Preview binaries that produce real Windows UI for screen capture. They are fixtures for evidence, not part of the shipped application.
@@ -25,7 +25,7 @@ Build check: `cargo check -p tessera-ui-windows --examples` (the examples are Wi
 ## Dependencies
 
 ### Internal
-`tessera-ui-windows`, `tessera-core`, `tessera-i18n`, `tessera-ui`, `tessera-ui-platform-windows`. Bodies are `#[cfg(windows)]`.
+`tessera-ui-windows`, `tessera-core`, `tessera-i18n`, `tessera-ui`, `tessera-ui-platform-windows`, `tessera-settings`, `tessera-ui-test-support`. Bodies are `#[cfg(windows)]`.
 
 ## Manual Notes
 

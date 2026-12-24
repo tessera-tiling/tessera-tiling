@@ -1,7 +1,7 @@
 # tessera-license
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Responsibility
 
@@ -39,7 +39,7 @@ Paths are relative to `crates/tessera-pro/licensing/`.
 
 ## Must not
 
-- Read a file, the clock or `std::env`, or name `std::fs`, `std::net`, `std::env`, `std::process`, `std::time` or `tokio` (`tessera-backend` test `dependency_rules`).
+- Read a file, the clock or `std::env`, or name `std::fs`, `std::net`, `std::env`, `std::process`, `std::time` or `tokio` (`tessera-pro` test `dependency_rules` checks the dependency list).
 - Log or format a key or a holder name. `Debug` of `License` omits the holder.
 - Depend on any other `tessera-*` crate, a UI toolkit or a platform API, or hold a platform `cfg`.
 - Use a production private key; tests use the published `test1` seed `[7; 32]`.

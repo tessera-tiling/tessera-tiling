@@ -12,7 +12,7 @@ Integration tests of the WinUI provider. Two kinds: host-neutral tests (pure pee
 | `peer_factory.rs` | Control class per node kind, peer conformance, and (Windows only) every swept page against the layout invariants. |
 | `winui_provider_contract.rs`, `winui_dialogs.rs`, `winui_pages.rs`, `winui_rows_conform.rs`, `winui_rules_switch.rs`, `winui_autostart_switch.rs` | Host-neutral: control class per node kind, provider contract, dialogs as `ContentDialog`, page trees. |
 | `page_paint.rs`, `headings_uia.rs`, `missing_capabilities.rs`, `windows_saved_toast.rs`, `no_preferences_window.rs` | Host-neutral: page layouts, heading levels, About-only capability reasons, the "Saved." toast, no legacy Preferences window. |
-| `prefs_metrics.rs` | `PrefsMetrics`: the row title weight, the radio glyph and the indents of the radio column and row title. |
+| `prefs_metrics.rs` | `PrefsMetrics`: the indents of the radio column and row title. |
 | `winui_chrome.rs`, `winui_banner.rs`, `winui_notices.rs`, `winui_content_dialog.rs`, `winui_rule_dialog_focus.rs`, `winui_nav_badge.rs`, `winui_row_spacing.rs` | Live window tests (`cfg(windows)`), driven through UI Automation. |
 | `winui_areas_compact.rs`, `winui_min_width_longest_locale.rs` | Live layout and size tests (`cfg(windows)`). |
 | `tray_popup_menu.rs`, `wake_registration.rs`, `winui_toast_native.rs` | Live tray, wake trigger and toast tests (`cfg(windows)`). |
@@ -51,7 +51,7 @@ Integration tests of the WinUI provider. Two kinds: host-neutral tests (pure pee
 `tessera-ui`, `tessera-ui-test-support` (conformance), `tessera-app-test-support` (the live Undo scenario, `cfg(windows)`), `tessera-ui-platform-windows`, `tessera-ui-tables`, `tessera-core`, `tessera-i18n`, `tessera-settings`.
 
 ### External
-`windows` (live tests).
+`windows` (live tests), `windows-reactor` with its `test` feature, `tracing-subscriber`.
 
 ## Manual Notes
 

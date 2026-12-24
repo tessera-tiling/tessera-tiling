@@ -1,7 +1,7 @@
 # crates/tessera-config/src/codec
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 The YAML codec: decode a document into an `AppConfig` with its diagnostics, encode a configuration back into a document, and accept the loose spellings a user may write.
@@ -28,7 +28,7 @@ The YAML codec: decode a document into an `AppConfig` with its diagnostics, enco
 ## Dependencies
 
 ### Internal
-`crate::schema`, `crate::error`, `tessera-core`, `tessera-i18n`.
+`crate::schema`, `crate::error`, `tessera-core`, `tessera-settings`.
 
 ### External
 `serde`, `serde-saphyr`, `yaml-edit`.

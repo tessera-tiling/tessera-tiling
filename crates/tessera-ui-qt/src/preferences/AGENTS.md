@@ -33,7 +33,7 @@ The Preferences window on the Rust side: state with no Qt type, the rich panels 
 ### Working In This Directory
 - State here has no Qt type so tests can drive it directly; keep it so. Which pages exist and in what order is declared by `tessera-ui`.
 - `app/`: Screen policy and text come from `tessera-ui`; here only pass them on.
-- `pictures/`: The core paints; here only record and encode. `pictures.rs` is listed in the crate charter's Known deviations for layout cycle-order splitting; do not add policy to it.
+- `pictures/`: The core paints; here only record and encode. Do not add policy to `pictures.rs`.
 
 ### Testing Requirements
 `env QT_QPA_PLATFORM=offscreen cargo test -p tessera-ui-qt --test qt_ui` (`tests/qt_ui/window/`); `cargo nextest run --locked -p tessera-ui-qt` for the pure state tests.

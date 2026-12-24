@@ -19,7 +19,7 @@ The handlers of the Preferences window state machine (`../window_controller.rs`)
 ## For AI Agents
 
 ### Working In This Directory
-Tests only; `../window_controller.rs` declares the module under `#[cfg(test)]`.
+`../window_controller.rs` declares these modules; only the tests are under `#[cfg(test)]`.
 
 ### Testing Requirements
 `cargo nextest run --locked -p tessera-ui --lib preferences::window_controller`.

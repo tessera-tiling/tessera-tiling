@@ -10,12 +10,12 @@ The HUD overlay: pure staging of the card on the root-chosen monitor, and the Wi
 | File | Description |
 |---|---|
 | `stage.rs` | HUD card without Win32: the monitor holds the work area the root hands over (`HudSurface::place_within`), the monitor scale and the core `fit_card` result; lengths in device pixels unless logical. |
-| `window.rs` | The HUD card window on the WinUI shell: borderless overlay shown without activation, click-through unless the card has buttons, and closed when its time is up; it draws the core metrics and decides nothing. |
+| `window.rs` | The HUD card window on the WinUI shell: borderless overlay shown without activation, click-through unless the card has buttons, and closed when its time is up; it draws the core metrics. Known deviation: it estimates the text size with its own factors (0.56 of the font size per character, 1.4 per line) and gives each button its own width margin and height (40). |
 
 ## For AI Agents
 
 ### Working In This Directory
-- The HUD picks no screen of its own: placement and size come from the core (`place_within`, `fit_card`). Convert logical to device pixels with `util::to_logical` helpers, not ad hoc math.
+- The HUD picks no screen of its own: placement and size come from the core (`place_within`, `fit_card`). Convert between logical and device pixels with the `util` helpers (`scale_dpi` to device, `to_logical` back), not ad hoc math.
 - `window.rs` is Windows-only FFI: `SAFETY` comments and no leaked GDI objects.
 
 ### Testing Requirements

@@ -32,7 +32,7 @@ Backend event reconciliation: each tick's events and what each asks of the sessi
 ## Dependencies
 
 ### Internal
-`tessera_core`, `tessera_backend`, `super` (the session).
+`tessera_backend`, `tessera_core`, `tessera_i18n`, `tessera_ui`, `super` (the session).
 
 ## Manual Notes
 

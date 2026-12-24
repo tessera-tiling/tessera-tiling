@@ -39,7 +39,7 @@ The `preferences` test target: the libadwaita Preferences window, section by sec
 ## Dependencies
 
 ### Internal
-`tessera-ui::preferences`, `tessera-ui-gtk`, `tessera-settings`, `tessera-core`.
+`tessera-ui::preferences`, `tessera-ui-gtk-toolkit`, `tessera-settings`, `tessera-core`.
 
 ### External
 `gtk4`.

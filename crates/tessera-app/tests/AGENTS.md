@@ -4,7 +4,7 @@
 **Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
-Integration tests of `tessera-app`, in three tiers. Display-free wiring tests live in seven domain targets, one directory with a `main.rs` each: `cli`, `commands`, `layouts`, `licensing`, `lifecycle`, `mcp` and `preferences`. Each `main.rs` declares one module per former target or subject (`commands/commands_and_focus.rs` with its `commands/commands_and_focus/` directory, `licensing/wiring_profiles.rs`, ...); a former grouping root still `mod`s its own directory with `#[path]`. Platform session targets (`gnome.rs`, `kde_and_x11.rs`, `macos.rs`, `windows_and_platform.rs`) group one desktop family each, and the `smoke_*` and `*_live` targets drive real sessions. The shared fake backend, fixtures, session builders and live-session harness live in `tessera-app-test-support`; a module imports them with `use tessera_app_test_support::harness as common;` or `tessera_app_test_support::harness::session`. Tests check Tessera's own behavior; they do not read source files as text.
+Integration tests of `tessera-app`, in three tiers. Display-free wiring tests live in seven domain targets, one directory with a `main.rs` each: `cli`, `commands`, `layouts`, `licensing`, `lifecycle`, `mcp` and `preferences`. Each `main.rs` declares one module per subject (`commands/commands_and_focus.rs` with its `commands/commands_and_focus/` directory, `licensing/wiring_profiles.rs`, ...); a former grouping root still `mod`s its own directory with `#[path]`. Platform session targets (`gnome.rs`, `kde_and_x11.rs`, `macos.rs`, `windows_and_platform.rs`) group one desktop family each, and the `smoke_*` and `*_live` targets drive real sessions. The shared fake backend, fixtures, session builders and live-session harness live in `tessera-app-test-support`; a module imports them with `use tessera_app_test_support::harness as common;` or `tessera_app_test_support::harness::session`. Tests check Tessera's own behavior; they do not read source files as text, except `licensing/license_gate.rs`.
 
 ## Key Files
 | File | Description |
@@ -42,7 +42,7 @@ Integration tests of `tessera-app`, in three tiers. Display-free wiring tests li
 | `windows_and_platform/` | Platform-seam tests: backend selection, relaunch, service and autostart, the GUI executable, Windows look row and WinUI runtime staging. Included by `tests/windows_and_platform.rs` together with `service_manager_fake` |
 
 ## Tier 4 smoke targets
-Every test that needs a real session is `#[ignore]`d and lives in a `smoke_*` target, one per physical resource; Tier 3 targets hold hermetic tests only (the two `#[ignore]`d self-exec helpers `commands/commands_and_focus/signal_force_exit.rs` and `commands/commands_dispatch/startup_reload.rs` stay where their parent test spawns them).
+A test that needs a real session is `#[ignore]`d. Most live in a `smoke_*` target, one per physical resource; others are in the `lifecycle`, `preferences` and `preferences_session_live` targets. The `#[ignore]`d self-exec helpers stay where their parent test spawns them.
 
 | Target | Resource | Modules |
 |---|---|---|

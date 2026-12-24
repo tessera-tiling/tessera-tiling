@@ -51,7 +51,7 @@ Reference drivers and fault-injecting doubles from `tessera-backend-test-support
 `tessera-backend`, `tessera-backend-test-support`, `tessera-core`.
 
 ### External
-`tempfile`, `serde_json` (reads `cargo metadata`), `tracing-subscriber`.
+`rstest`, `tempfile`, `serde_json` (reads `cargo metadata`), `tracing-subscriber`.
 
 ## Manual Notes
 

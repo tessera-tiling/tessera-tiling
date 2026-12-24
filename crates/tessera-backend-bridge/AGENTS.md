@@ -12,7 +12,7 @@
 - The paged snapshot, resync, cache and inspection core (`BridgeSessionCore`, `CompositorBridgeClient`).
 - The wire policy both scripts enforce (`ExtensionPolicy`): one value, one renderer per artifact (the GNOME `POLICY` block, the KWin script constants).
 
-This crate obeys `tessera-backend`: it decides nothing and has no rule of its own (root `AGENTS.md`, "The neutral crates decide, the adapters obey").
+This crate must obey `tessera-backend`: it must decide nothing and hold no rule of its own (root `AGENTS.md`, "The neutral crates decide, the adapters obey"). A rule that it still holds is a known deviation, never a model for new code.
 
 ## Main files
 
@@ -20,7 +20,7 @@ This crate obeys `tessera-backend`: it decides nothing and has no rule of its ow
 |---|---|
 | `src/lib.rs` | Module list and the public re-exports (including `gate`) |
 | `Cargo.toml` | Manifest; the conformance kit (`tessera-backend-test-support`) is a dev-dependency only |
-| `src/preapply.rs` | Geometry rules decided from the last snapshot before a request is sent |
+| `src/preapply.rs` | Known deviation (the rules belong in `tessera-backend`): geometry rules decided from the last snapshot before a request is sent |
 | `src/kernel_edid.rs` | `kernel_edid`: the EDID of a port from `/sys/class/drm`, for both compositors |
 | `src/wire.rs` | Wire types, `OperationReply`, `WireRect` conversions |
 | `src/driver.rs` | `BridgeSessionDriver` and its `SessionDriver` implementation |

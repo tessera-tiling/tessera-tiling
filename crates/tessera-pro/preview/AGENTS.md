@@ -1,7 +1,7 @@
 # crates/tessera-pro/preview
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-23 · **Updated:** 2026-12-23
+**Generated:** 2026-12-23 · **Updated:** 2026-12-24
 
 ## Purpose
 `tessera-pro-preview`: the provider Preferences previews with the Pro pages, for the prototype parity gate. It needs no licence key and no backend. The source is under the Elastic License 2.0.
@@ -20,7 +20,7 @@
 | `src/` | `lib.rs` only |
 
 ## For AI Agents
-- The licensed state is the default fixture. The support, Profiles, Sync and Window sessions captures use the Free state and keep the rows visible.
+- The licensed state is the default fixture. Only the Activate (`pro`) capture uses the Free state; the feature pages show the licensed sample data.
 - Test with `cargo nextest run --locked -p tessera-pro-preview`.
 
 ## Manual Notes

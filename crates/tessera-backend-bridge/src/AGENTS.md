@@ -12,7 +12,7 @@ What the GNOME and KWin extension backends share: serde wire types, one session 
 | `lib.rs` | Module list and public re-exports, including `gate` |
 | `kernel_edid.rs` | The EDID of a port from `/sys/class/drm`, read only when one connected port fits |
 | `wire.rs` | Shared wire types, `OperationReply`, `WireRect` conversions |
-| `preapply.rs` | Refuses or clamps a geometry request from the last snapshot before it is sent |
+| `preapply.rs` | Known deviation (the rule belongs in `tessera-backend`): refuses or clamps a geometry request from the last snapshot before it is sent |
 | `driver.rs` | `BridgeSessionDriver` and its `SessionDriver` implementation; the rest is in `driver/` |
 | `session.rs` | `BridgeSessionCore`, `CompositorBridgeClient`: paged snapshot (`MAX_WINDOWS_PER_PAGE`), epoch mapping, `ResyncTracker` gating, `SnapshotCache` reuse |
 | `transport.rs` | Mutation transport, reply-judging strategies, the mutation facets on `BridgeSessionCore` |

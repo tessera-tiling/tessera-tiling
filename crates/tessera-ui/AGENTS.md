@@ -13,7 +13,7 @@
 
 |File|Responsibility|
 |---|---|
-|`src/lib.rs`|Module list, public re-exports, named application actions, and UI error enums.|
+|`src/lib.rs`|Module list, public re-exports, and named application actions.|
 |`src/extension.rs`|The UI ports an extension fills: `SectionContribution` (a page `PageSet` opens before the core one), `IconBundle` and its process registry (`register_icons`, `registered_icons`) the providers draw contributed section icons from.|
 |`src/preferences/model.rs`|`PreferencesModel`: the values the Preferences window renders.|
 |`src/preferences/change.rs`|`PreferencesChange`: the edits a window reports, and their mapping to application actions.|
@@ -61,7 +61,7 @@
 ## Owns
 
 - `src/preferences/` and `src/view_model/`: see `## Main files`.
-- `src/provider/` and `src/application/`: `UiProvider`, `UiProviderFactory`, `UiRegistry`, the application duty traits (`AppLifecycle`, `ActionBus`, `Timers`, `Clipboard`, `HudHost`, `PreferencesHost`, `TrayHost`), `ApplicationHandle`, and the named application actions (`PERMISSIONS_ACTION`, `RESET_LAYOUTS_ACTION`, `SET_LANGUAGE_ACTION` and the rest in `src/lib.rs`).
+- `src/provider/` and `src/application/`: `UiProviderFactory`, `UiRegistry`, the application duty traits (`AppLifecycle`, `ActionBus`, `Timers`, `Clipboard`, `HudHost`, `PreferencesHost`, `TrayHost`), `ApplicationHandle`, and the named application actions (`PERMISSIONS_ACTION`, `RESET_LAYOUTS_ACTION`, `SET_LANGUAGE_ACTION` and the rest in `src/lib.rs`).
 - `src/plugin.rs`, `src/plugin/` (`plugin.rs` the ABI header and exported entry, `validate.rs` the header checks): the C-ABI v5 plugin contract (`ABI_VERSION = 5`, `ENTRY_SYMBOL = b"tessera_ui_plugin\0"`, `PluginHeader` with the plugin's own `register_sections`, `register_icons` and `register_bundles`, which the loader calls with the sections, icons and message catalogs the binary registered, `ValidatedPlugin`, and `export_ui_plugin!`, which exports `tessera_ui_plugin` and the optional `tessera_ui_plugin_set_language`, `tessera_ui_plugin_set_scheme` and `tessera_ui_plugin_set_accent`). The loader calls the matching function on every loaded plugin after a language, colour scheme or accent change. A plugin without them still loads. This is the only module in the crate allowed to use `unsafe`.
 - `src/tray/`, `src/notification/`, and `src/autostart/`: neutral desktop service traits (`TrayProvider`, `ShellIndicatorChannel`, `NotificationStrategy`, `AutostartProvider`) and in-memory test fakes (`InMemoryTrayBackend`, `UnsupportedTrayBackend`).
 - `src/hud/`, `src/preview/`, `src/thumbnail.rs`, `src/wcag.rs`, `src/brand.rs`, `src/stacking.rs`, `src/trust.rs`, `src/redact.rs`, and `src/integration.rs`: HUD placement math, layout previews, thumbnail raster, WCAG contrast math, brand constants, window stacking contracts, file-trust rules, report redaction, and compositor integration flows.

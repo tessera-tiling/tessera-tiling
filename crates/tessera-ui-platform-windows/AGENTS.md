@@ -7,9 +7,9 @@
 
 The Windows OS service mechanisms of Tessera's user interface: the notification-area tray and its WinUI `MenuFlyout`, the Windows App SDK `AppNotificationManager` toast backend, the Registry `Run` autostart provider, the HUD overlay window, the Win32 message-loop runtime (`SetTimer` / `PostMessageW`), clipboard writes, the single-instance named mutex, the fatal-start message box, GDI text measurement, and appearance/key-capture adapters. They implement the toolkit-neutral ports of `tessera-ui` (`NativeTrayBackend`, `NativeNotificationBackend`, `AutostartProvider`, `HudSurface`, `Timers`) and decide no UI behaviour. `tessera-ui-windows` and `tessera-ui-iced` both consume them, so no provider depends on another. It is the non-provider Windows counterpart of `tessera-ui-platform-freedesktop` and `tessera-ui-platform-macos`.
 
-`unsafe` Win32 FFI is confined here (alongside the WinUI preferences window in `tessera-ui-windows`); off Windows `#![cfg_attr(not(windows), forbid(unsafe_code))]` applies. Every `unsafe` block carries a `SAFETY` comment.
+`unsafe` Win32 FFI is used here; off Windows `#![cfg_attr(not(windows), forbid(unsafe_code))]` applies. Every `unsafe` block carries a `SAFETY` comment.
 
-This crate obeys `tessera-ui`: it decides nothing and has no rule of its own (root `AGENTS.md`, "The neutral crates decide, the adapters obey").
+This crate must obey `tessera-ui`: it must decide nothing and hold no rule of its own (root `AGENTS.md`, "The neutral crates decide, the adapters obey"). A rule that it still holds is a known deviation, never a model for new code.
 
 ## Owns
 
@@ -42,7 +42,7 @@ This crate decides no position, size, colour, text or state. It receives the pla
 
 ## Error model
 
-`Win32UiError`, `WinUiCallbackFailure`, `NativeFailure`, `Win32NativeError`, and `WinUiBootstrapError` (`src/error.rs`) derive `thiserror::Error`. `Display` is the catalog id and its data, never translated text. Ports convert them into `tessera_ui::tray::TrayError`, `tessera_ui::notification::NotificationError`, `tessera_ui::autostart::AutostartError`, `tessera_ui::FatalAlertError`, or `tessera_ui::UiRuntimeFailure`. Never names `AppError` and never returns `Result<_, String>`.
+`Win32UiError`, `WinUiCallbackFailure`, `NativeFailure`, `Win32NativeError`, and `WinUiBootstrapError` (`src/error.rs`) derive `thiserror::Error`. `Display` is the catalog id and its data; `Win32NativeError` shows the text of an OS, thread or channel error as it is. Ports convert them into `tessera_ui::tray::TrayError`, `tessera_ui::notification::NotificationError`, `tessera_ui::autostart::AutostartError`, `tessera_ui::FatalAlertError`, or `tessera_ui::UiRuntimeFailure`. Never names `AppError` and never returns `Result<_, String>`.
 
 ## Where new code goes
 

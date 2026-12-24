@@ -37,7 +37,7 @@ Paths are relative to `crates/tessera-config/`.
 | `src/windows_rules/` | Floating rules (`floating.rs`), their undo (`src/windows_rules.rs`) and window-to-workspace assignments (`workspace_assignments.rs`). |
 | `src/layouts/` | Custom layout script discovery (`src/layouts.rs`) and per-output, per-workspace layout memory (`workspace_layouts/`). |
 | `examples/generate_schema.rs` | Prints the JSON Schema derived from `CONFIG_KEYS`. |
-| `tests/` | One `config_behavior` test binary with a module per topic: `persistence`, `preferences`, `bindings`, `windows_rules`, `workspaces`, `projection`, `schema`, `sync_projection`. `tests/support/mod.rs` holds shared fixtures. |
+| `tests/` | One `config_behavior` test binary with a module per topic: `persistence`, `preferences`, `bindings`, `windows_rules`, `workspaces`, `projection`, `schema`, `sync_projection`, `first_frames`. `tests/support/mod.rs` holds shared fixtures. |
 | `examples/tessera.yml` | Complete, commented example configuration; `tests/schema/example.rs` saves and reloads it. |
 | `schema/tessera.schema.json` | JSON Schema (draft 2020-12, `additionalProperties: true`) rendered from `CONFIG_KEYS`. |
 
@@ -68,7 +68,7 @@ Paths are relative to `crates/tessera-config/`.
 
 ## Error model
 
-- Every error type derives `thiserror::Error`: `ConfigError`, `RowProblem` and `ValueError` (`src/error.rs`), `ShortcutError` (`src/bindings.rs`), `Unaddressable` (`src/store/preserve/find.rs`), `MalformedExtension`, `LayoutReason` and `LayoutProblem` (`src/layouts/workspace_layouts.rs`).
+- Every error type derives `thiserror::Error`: `ConfigError`, `RowProblem` and `ValueError` (`src/error.rs`), `ShortcutError` (`src/bindings.rs`), `InvalidReason` (`src/error.rs`), `ProfileError` (`src/profiles.rs`), `SessionFileError` (`src/session_files.rs`), `SyncStateError` (`src/sync_state.rs`), `Unaddressable` (`src/store/preserve/find.rs`), `MalformedExtension`, `LayoutReason` and `LayoutProblem` (`src/layouts/workspace_layouts.rs`).
 - Non-fatal load problems emit `ConfigDiagnostic` values carrying a `tessera-i18n` message id (`error-config-*`), untranslated detail and Fluent arguments.
 - `tessera-app` converts `ConfigError` into `AppError` at the composition root.
 
@@ -77,12 +77,12 @@ Paths are relative to `crates/tessera-config/`.
 - A new preference: define the neutral type, default and bounds in `tessera-settings` first. Then add the key in `src/schema/keys.rs`, the typed field and conversion in `src/preferences.rs` and `src/settings.rs`, and update `tests/preferences/flags.rs` and `tests/schema/schema_parity.rs`. Read it through `AppConfig::preferences` or a typed accessor, never raw `extra`.
 - A default that is also a tiling rule: keep the constant in `tessera-core` and reference it here.
 - Config load, merge and atomic write mechanics: `src/store/persistence.rs`, `src/store.rs` (merge) and `src/store/preserve.rs`. When to reload or save belongs in `tessera-app`.
-- `examples/`: The committed `schema/tessera.schema.json` is exactly the output of `generate_schema`; regenerate it with `cargo run -p tessera-config --example generate_schema > crates/tessera-config/schema/tessera.schema.json` after changing `src/schema/keys/`. Keep `tessera.yml` valid against the key table in `src/schema/keys/`; the example is exercised by the `schema` test target. Tests: `cargo nextest run --locked -p tessera-config --test config_behavior schema::`
+- `examples/`: The committed `schema/tessera.schema.json` is exactly the output of `generate_schema`; regenerate it with `cargo run -p tessera-config --example generate_schema > crates/tessera-config/schema/tessera.schema.json` after changing `src/schema/keys/`. Keep `tessera.yml` valid against the key table in `src/schema/keys/`; the example is exercised by the `schema` module of `config_behavior`. Tests: `cargo nextest run --locked -p tessera-config --test config_behavior schema::`
 - `schema/`: Do not edit `tessera.schema.json` by hand. Regenerate it: `cargo run -p tessera-config --example generate_schema > crates/tessera-config/schema/tessera.schema.json`. The source of truth is the key table in `src/schema/keys/` and the renderer in `src/schema/json.rs`.
 
 ## Testing and focal command
 
-- Integration tests in `crates/tessera-config/tests/` are one module per topic of the `config_behavior` binary (`tests/<topic>/main.rs` plus one module per concern): `persistence` (YAML round-trips, comment and unknown-key preservation, atomic and symlink-resolved saves, failed saves), `preferences`, `bindings`, `windows_rules`, `workspaces`, `projection` (`tessera-settings` and core conversion), `schema` (schema parity against `CONFIG_KEYS`, the JSON schema and the example) and `sync_projection` (folder-sync keys and the `shared.yml` codec). Shared fixtures live in `tests/support/mod.rs`. A new test goes into the module of its topic, not into a new top-level file.
+- Integration tests in `crates/tessera-config/tests/` are one module per topic of the `config_behavior` binary (`tests/<topic>/main.rs` plus one module per concern): `persistence` (YAML round-trips, comment and unknown-key preservation, atomic and symlink-resolved saves, failed saves), `preferences`, `bindings`, `windows_rules`, `workspaces`, `projection` (`tessera-settings` and core conversion), `schema` (schema parity against `CONFIG_KEYS`, the JSON schema and the example) and `sync_projection` (folder-sync keys and the `shared.yml` codec). `first_frames.rs` covers the first-frames record. Shared fixtures live in `tests/support/mod.rs`. A new test goes into the module of its topic, not into a new top-level file.
 - Test against temporary directories (`tempfile`) and in-memory YAML fixtures, never the user's home directory or host files.
 - Focal command: `cargo nextest run --locked -p tessera-config`
 

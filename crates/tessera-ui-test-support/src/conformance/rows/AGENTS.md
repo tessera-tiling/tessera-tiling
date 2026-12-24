@@ -1,10 +1,10 @@
 # crates/tessera-ui-test-support/src/conformance/rows
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
-The preference row table and the checks over it. `table.rs` declares what each searchable row of every section of `SECTIONS` asks of the application; `checks.rs` verifies coverage, dispatch and provider conformance.
+The preference row table and the checks over it. `table.rs` declares what each searchable row of every section of `SECTIONS` asks of the application, except the search-only rows that `SEARCH_ONLY` in `checks.rs` lists; `checks.rs` verifies coverage, dispatch and provider conformance.
 
 ## Key Files
 | File | Description |

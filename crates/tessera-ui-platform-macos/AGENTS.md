@@ -7,9 +7,9 @@
 
 The macOS service mechanisms of Tessera's user interface: the `NSStatusItem` tray, the `UserNotifications` backend, the LaunchAgent autostart, the `NSApplication` run loop with its main menu and reopen hand-off, and the layout thumbnails drawn with `NSImage`. They implement the toolkit-neutral ports of `tessera-ui` (`NativeTrayBackend`, `NativeNotificationBackend`, `AutostartProvider` through `NativeAutostartBackend`, `Timers` through the run loop) and decide no UI behaviour. `tessera-ui-macos` and `tessera-ui-iced` both consume them, so no provider depends on another. It is the non-provider counterpart of `tessera-ui-platform-freedesktop`.
 
-`unsafe` is confined here and in `tessera-ui-macos`: `#![deny(unsafe_code)]` with an `allow` per module that calls AppKit, Foundation or Core Foundation, and a `SAFETY` comment on every block.
+`unsafe` is used here: `#![deny(unsafe_code)]` with an `allow` per module that calls AppKit, Foundation or Core Foundation, and a `SAFETY` comment on every block.
 
-This crate obeys `tessera-ui`: it decides nothing and has no rule of its own (root `AGENTS.md`, "The neutral crates decide, the adapters obey").
+This crate must obey `tessera-ui`: it must decide nothing and hold no rule of its own (root `AGENTS.md`, "The neutral crates decide, the adapters obey"). A rule that it still holds is a known deviation, never a model for new code.
 
 ## Owns
 
@@ -43,7 +43,7 @@ This crate decides no position, size, colour, text or state. It receives the pla
 
 ## Error model
 
-`NativeError` (`src/error.rs`) and `ServiceError` (`src/autostart/service.rs`) derive `thiserror::Error`. `Display` is the catalog id and its data, never translated text. The ports convert them into `tessera_ui::tray::TrayError`, `tessera_ui::notification::NotificationError` and `tessera_ui::autostart::AutostartError`. Never names `AppError` and never returns `Result<_, String>`.
+`NativeError` (`src/error.rs`) and `ServiceError` (`src/autostart/service.rs`) derive `thiserror::Error`. `Display` is the catalog id and its data, except `ServiceError::Io` and `ServiceError::Autostart`, which show the text of their cause. The ports convert them into `tessera_ui::tray::TrayError`, `tessera_ui::notification::NotificationError` and `tessera_ui::autostart::AutostartError`. Never names `AppError` and never returns `Result<_, String>`.
 
 ## Where new code goes
 

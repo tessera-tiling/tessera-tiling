@@ -49,10 +49,10 @@ Paths are relative to `crates/tessera-app/`.
 ## Owns
 
 - The compiled-in backend set (`NativePlatform::compiled_backends`, used by `src/platform.rs` and `src/platform/entry.rs`), platform seam (`src/platform/`), base directory lookup (`platform::dirs()`) and runtime Linux UI plugin loading (`libloading` in `src/platform/ui_plugin.rs`). Which adapters are compiled in is decided in `tessera-app`, never in `tessera-backend`.
-- The only process environment reads (`std::env::var`, `var_os`, `vars`, `vars_os`, `home_dir`) and the only non-adapter platform `cfg` blocks, confined to `src/platform.rs` and `src/platform/`.
+- The only process environment reads (`std::env::var`, `var_os`, `vars`, `vars_os`, `home_dir`) and the non-adapter platform `cfg` blocks (the recorded exceptions are under Known deviations), confined to `src/platform.rs` and `src/platform/`.
 - CLI grammar, shell completions and manpage generation (`build.rs`, `src/cli.rs`, `src/cli/args.rs`, `src/cli/`), daemon lifecycle, signals, single-instance lock and panic hook (`src/runtime/daemon.rs`, `src/runtime/poller.rs`, `src/runtime/wakeup.rs`, `src/runtime.rs`, `src/platform/signals.rs`, `src/platform/single_instance.rs`).
 - Subsystem assembly (`src/wiring/`) and explicit user-consent mechanisms (`src/cli/gnome_extension.rs`, `src/platform/gnome.rs`).
-- Conversion of lower-level port and adapter errors into `AppError` (`src/error/app_error.rs`), choice of `tessera-i18n` message ids (`message_ids` in `src/error/ids.rs`) and mapping `tessera-config` into core values and neutral preferences.
+- Conversion of lower-level port and adapter errors into `AppError` (`src/error/conversions.rs`), choice of `tessera-i18n` message ids (`message_ids` in `src/error/ids.rs`) and mapping `tessera-config` into core values and neutral preferences.
 
 ## Must not
 
@@ -64,8 +64,8 @@ Paths are relative to `crates/tessera-app/`.
 
 ## Error model
 
-- Every error type derives `thiserror::Error`: `AppError` (`src/error/app_error.rs`), `UiRefusal` (`src/cli/debug_cli.rs`), `WakeUnavailable` (`src/runtime/wakeup.rs`), `PlatformDirError` (`src/platform/dirs.rs`), `LinkIntoReplaced` (`src/platform/dirs/legacy.rs`) and `OutputIdentitySpaceExhausted` (`src/wiring/observe/outputs.rs`).
-- Lower-level crates return their own `thiserror` enums and never name `AppError`. `tessera-app` converts them (`impl From<...> for AppError`) and binds each variant to a `tessera-i18n` catalog id in `src/error/`.
+- Every error type derives `thiserror::Error`: `AppError` (`src/error/app_error.rs`), `UiRefusal` (`src/cli/debug_cli.rs`), `WakeUnavailable` (`src/runtime/wakeup.rs`), `PlatformDirError` (`src/platform/dirs.rs`), `LinkIntoReplaced` (`src/platform/dirs/legacy.rs`) `OutputIdentitySpaceExhausted` (`src/wiring/observe/outputs.rs`), `SyncError` (`src/wiring/sync/error.rs`) and `ProfileChoiceError` (`src/wiring/profiles.rs`).
+- Lower-level crates return their own `thiserror` enums and never name `AppError`. `tessera-app` converts them (constructors in `src/error/conversions.rs`, or `impl From<...> for AppError` beside the caller) and binds each variant to a `tessera-i18n` catalog id in `src/error/`.
 - Never return `Result<_, String>` or hand-write `Display` or `Error` impls (the reviewer checks this in the diff; no test reads source code as text).
 
 ## Where new code goes
@@ -74,7 +74,7 @@ Paths are relative to `crates/tessera-app/`.
 - An OS or window-manager call: put it behind a trait in the adapter crate and select it here.
 - A new environment read: read it once in `src/platform.rs` into the session environment value and pass that value down.
 - A new CLI verb: add the `clap` grammar in `src/cli/args.rs`, a thin handler here and the logic in the owning crate.
-- A new error id: add the `From` conversion in `src/error/app_error.rs` and the `message_ids` constant in `src/error/ids.rs`, with a catalog entry in `tessera-i18n`.
+- A new error id: add the constructor in `src/error/conversions.rs` and the `message_ids` constant in `src/error/ids.rs`, with a catalog entry in `tessera-i18n`.
 - `examples/`: Includes `src/cli.rs` and `build/cli_assets.rs` with `#[path]`, so it compiles only the grammar, not the library. Tests: `cargo run -p tessera-app --example generate_cli_assets`.
 
 ## Session budget
@@ -109,7 +109,7 @@ Why `tessera-ui-gtk`, `tessera-ui-gtk-toolkit`, `tessera-ui-adwaita`, `gtk4` and
 - Availability matrix and macOS shortcut withholding (`src/wiring/`): move to `tessera-ui` and `tessera-backend-macos`.
 - Cross-provider parity tests in `tests/preferences/ui_and_parity/`: they drive the app session or its composition (backend ports, UI providers and platform services together), so no single provider crate can hold them.
 - Integration tests in `tests/` gate only Unix-only items with `#[cfg(unix)]`: SIGHUP handling, file modes and the Unix helpers of `tessera-app-test-support`. The `cfg` names this platform limit, not an app branch.
-- Platform `cfg` outside `src/platform*` that stays, each because the gated item cannot compile elsewhere (the reason is the platform, not an app branch): `src/cli.rs` module declarations of `gnome_extension`, `kwin_script` and `service_cli` (Linux-only mechanism); `src/wiring/language.rs` and `src/wiring/startup/ui_bridge.rs` plugin broadcasts (`platform::ui_plugin` exists only on Linux with the `ui-plugins` feature). Test-only gates (`src/paths.rs`, `src/wiring/shortcuts/tests.rs`, `src/wiring/layout_suggestions/tests/suggestion.rs`, `src/wiring/tray/tests/provider.rs`) are exempt.
+- Platform `cfg` outside `src/platform*` that stays, each because the gated item cannot compile elsewhere (the reason is the platform, not an app branch): `src/cli.rs` module declarations of `gnome_extension`, `kwin_script` and `service_cli` (Linux-only mechanism); `src/wiring/language.rs` and `src/wiring/live_settings.rs` plugin broadcasts (`platform::ui_plugin` exists only on Linux with the `ui-plugins` feature). Test-only gates (`src/paths.rs`, `src/wiring/shortcuts/tests.rs`, `src/wiring/layout_suggestions/tests/suggestion.rs`, `src/wiring/tray/tests/provider.rs`) are exempt.
 
 ## Manual Notes
 

@@ -1,7 +1,7 @@
 # crates/tessera-i18n/src
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 The localization API: `Localizer`, locale negotiation from injected sources, and the mapping of domain error codes to catalog message ids.
@@ -34,7 +34,7 @@ Pure functions of injected inputs; `Localizer::with_locale` for tests.
 `tessera-core` (error types).
 
 ### External
-`fluent`, `fluent-langneg`, `fluent-syntax`, `i18n-embed`, `rust-embed`.
+`fluent`, `fluent-langneg`, `fluent-syntax`, `i18n-embed`, `rust-embed`, `serde`.
 
 ## Manual Notes
 

@@ -19,7 +19,7 @@ The crate sources. `lib.rs` declares the modules (the crate compiles to nothing 
 | `platform.rs` | `probe_with`, `toolkit_with`, `library_path`, `DEFAULT_LIBRARY`, `LIBRARY_PATH_VARIABLE`; declares `appearance`, `color_scheme`, `requirements`, `loader`; tests in `platform/tests.rs`. |
 | `preferences.rs` | `page`, `group_frame`, `AdwDialogs`, `AdwPage`: the frames and dialogs of the look; declares `chrome` and `widgets`. |
 | `test_support.rs` | `#[cfg(test)]` shim: binds the hooks of `tessera-ui-linux-test-support::adwaita` (`TESSERA_EXPECT_LIBADWAITA`) to this copy of the crate for the unit tests. |
-| `error/reason.rs` | Constants `CANNOT_LOAD`, `NO_VERSION`, `TOO_OLD` and the missing-symbol cause, each a `tessera_i18n::Message`; a test checks every id exists in the English catalog. |
+| `error/reason.rs` | Constants `CANNOT_LOAD`, `NO_VERSION`, `TOO_OLD`, `LACKS`, `NOT_IN_SYSTEM_DIRS` and `UNSAFE_LOCATION`, each a `tessera_i18n::Message`; a test checks every id exists in the English catalog. |
 
 ## Subdirectories
 | Directory | Purpose |

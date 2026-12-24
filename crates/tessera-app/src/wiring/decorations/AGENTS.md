@@ -1,7 +1,7 @@
 # crates/tessera-app/src/wiring/decorations
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 The `window-decorations` policy glue. The adapter keeps the memento on the window; the policy here decides which change each window is owed and when it is asked again.
@@ -27,7 +27,7 @@ The `window-decorations` policy glue. The adapter keeps the memento on the windo
 ## Dependencies
 
 ### Internal
-`tessera_core`, `tessera_backend`, `super` (the session).
+`tessera_backend`, `tessera_core`, `tessera_i18n`, `super` (the session).
 
 ## Manual Notes
 

@@ -23,7 +23,7 @@ The opt-in GNOME Shell extension `tessera-integration@tesseratiling.app`, shippe
 ## For AI Agents
 
 ### Working In This Directory
-- Never edit the generated block of `policy.js`; change `protocol::extension_policy()` in `../src/protocol.rs`. The `js_ops` test `the_extension_enforces_the_policy_rust_owns` keeps the two equal.
+- Never edit the generated block of `policy.js`; change `protocol::extension_policy()` in `../src/protocol/policy.rs`. The `js_ops` test `the_extension_enforces_the_policy_rust_owns` keeps the two equal.
 - Any change here changes the shipped bytes; `../src/integrity.rs` (`SHIPPED_EXTENSION_FILES`) must still list every module.
 - No arbitrary JavaScript evaluation, shell commands or filesystem paths over the socket.
 
@@ -33,7 +33,7 @@ The opt-in GNOME Shell extension `tessera-integration@tesseratiling.app`, shippe
 ## Dependencies
 
 ### Internal
-Embedded by `../src/integrity.rs`; policy generated from `../src/protocol.rs`.
+Embedded by `../src/integrity.rs`; policy generated from `../src/protocol/policy.rs`.
 
 ## Manual Notes
 

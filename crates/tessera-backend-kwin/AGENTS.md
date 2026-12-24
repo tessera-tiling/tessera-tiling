@@ -9,7 +9,7 @@
 
 Integration is strictly opt-in. The user explicitly installs and enables the KWin script, or approves the consent flow in `tessera-app`. While the script is absent, disabled, unverified, or disconnected, this crate fails closed: every mutating operation returns `OperationResult::Unsupported` with `DiagnosticCode::CapabilityUnavailable` and never claims `OperationResult::Applied`.
 
-This crate obeys `tessera-backend`: it decides nothing and has no rule of its own (root `AGENTS.md`, "The neutral crates decide, the adapters obey").
+This crate must obey `tessera-backend`: it must decide nothing and hold no rule of its own (root `AGENTS.md`, "The neutral crates decide, the adapters obey"). A rule that it still holds is a known deviation, never a model for new code.
 
 ## Main files
 
@@ -70,7 +70,7 @@ This crate obeys `tessera-backend`: it decides nothing and has no rule of its ow
 
 - KWin D-Bus service methods, compositor origin attestation, wire DTOs, `ScriptInstall` integrity, the package renderer, and `script/body.js`: here. A wire constant of the script is added to `src/package.rs`, never typed into `script/body.js`.
 - Node behavioral tests for `main.js` (`tests/script_settle.rs` and `tests/script_contract.rs` driving `tests/js/*.js`): here.
-- KWin script installation and user consent flow: `tessera-app`.
+- Writing, enabling and removing the KWin script: `src/install.rs`, here. User consent flow: `tessera-app`.
 - Shared confirmation driver, pick state machine, and capability contracts: `tessera-backend`.
 - Window eligibility verdicts and tiling policy: `tessera-core`.
 
@@ -91,7 +91,7 @@ This crate obeys `tessera-backend`: it decides nothing and has no rule of its ow
 
 ## Known deviations
 
-- `src/client/bridge.rs`, `src/client/wake.rs` and `src/session/platform.rs` still judge a slow snapshot walk, a late key press and a lost link. These rules belong in `tessera-backend`. Every duration already comes from `tessera_backend::timing`.
+- `src/client/bridge.rs`, `src/client/wake.rs` and `src/session/platform.rs` still judge a slow snapshot walk, a late key press and a lost link. These rules belong in `tessera-backend`. Their durations come from `tessera_backend::timing`; `src/client.rs` still holds its own `FAREWELL` duration.
 
 ## Manual Notes
 

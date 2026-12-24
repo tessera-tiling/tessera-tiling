@@ -47,7 +47,7 @@ The X11 and xfwm4 protocol of the adapter: EWMH and ICCCM properties, RandR outp
 `tessera-backend`, `tessera-core`.
 
 ### External
-`x11rb` (only here), `rustix`, `thiserror`, `tracing`.
+`x11rb`, `rustix`, `thiserror`, `tracing`.
 
 ## Manual Notes
 

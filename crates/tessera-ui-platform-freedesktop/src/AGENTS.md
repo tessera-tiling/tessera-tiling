@@ -11,8 +11,8 @@ Source of the FreeDesktop mechanisms behind the `tessera-ui` ports: StatusNotifi
 |---|---|
 | `lib.rs` | Module list and public exports; Linux gate and `forbid(unsafe_code)`. |
 | `tray.rs` | `FreedesktopTrayHost`, the one `TrayHost` of a Linux session; re-exports the tray providers and the Flatpak probe. |
-| `notification.rs`, `notification/` | `SystemNotificationBackend`, `system_notification_provider`, capability probing, markup escaping; `notification/breaker.rs`: `DeliveryBreaker`; unit tests in `notification/tests.rs` and `notification/breaker/tests.rs`. |
-| `autostart.rs` | `XdgSystemdAutostart` module root; re-exports `is_managed_autostart_entry`, `ServiceError`. |
+| `notification.rs`, `notification/` | `SystemNotificationBackend`, `system_notification_provider`, capability probing; `notification/breaker.rs`: `DeliveryBreaker`; unit tests in `notification/tests.rs` and `notification/breaker/tests.rs`. |
+| `autostart.rs` | `XdgSystemdAutostart` module root; re-exports `is_managed_autostart_entry`; defines `ServiceError`. |
 | `contracts.rs` | Neutral `tessera-ui` desktop service implementations for Linux: `FreedesktopApplicationCatalog`, `UnixSingleInstanceGuard`, `LinuxSingleInstancePort`, `FreedesktopFatalAlert`. |
 | `desktop_entry.rs` | `DesktopEntry` parsing and `DesktopEntryError`. |
 | `atomic_write.rs` | `write_atomically`: crash-safe temp-file-and-rename. |

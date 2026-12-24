@@ -44,7 +44,7 @@ Keep helpers free of `env!("CARGO_BIN_EXE_*")` and `env!("CARGO_TARGET_TMPDIR")`
 ## Dependencies
 
 ### External
-`pretty_assertions`, `rustix`, `serde_json`, `tempfile`, `x11rb`; `tessera-app` and the adapter and test-support crates the live helpers drive.
+`pretty_assertions`, `rustix`, `serde_json`, `tempfile`, `tracing`, `tracing-subscriber`, `x11rb`; `tessera-app` and the adapter and test-support crates the live helpers drive.
 
 ## Manual Notes
 

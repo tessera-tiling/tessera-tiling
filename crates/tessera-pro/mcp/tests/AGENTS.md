@@ -17,7 +17,7 @@ Behaviour tests of the MCP server, one module per topic file of the single test 
 | `resources.rs`, `resource_policy.rs`, `resource_busy.rs`, `list_outputs.rs` | Resource listing, redaction, allow-list and rate limits, typed `busy` refusal, `list_outputs`. |
 | `skills_protocol.rs` | The skills extension, catalog and transport. |
 | `audit.rs` | The audit event of every call (`tracing` caches callsite interest for the whole process, so this test needs the separate process that Nextest gives each test). |
-| `ipc_security.rs`, `bridge.rs` | Unix socket permissions and endpoint checks; stdio bridge and its peer UID rejection (`#![cfg(unix)]`). |
+| `ipc_security.rs`, `bridge.rs` | Unix socket permissions and endpoint checks; stdio bridge and its peer UID rejection (gated with `#[cfg(unix)]` in `mcp_behavior.rs`; `ipc_windows.rs` covers the Windows pipes). |
 | `mcp_behavior.rs` | Root of the test binary; declares `common` and every topic module. |
 
 ## Subdirectories

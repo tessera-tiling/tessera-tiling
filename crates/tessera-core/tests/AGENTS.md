@@ -10,7 +10,7 @@ Integration tests of `tessera-core`. The crate sets `autotests = false`; `Cargo.
 | File | Description |
 |---|---|
 | `core_behavior.rs` | Target `core_behavior`: modules `conciliation`, `model`, `native_commands`, `pointer`, `r3_features`, `rules`, `saved_session`, `shell_component`, `shortcut_keys`, `sync`, `action_catalog`, `command_gate`, `footprint`, `settle_verdict`, `window_verdicts`, `workspace_registry`, `zoom_scratchpad_rules`. |
-| `core_geometry.rs` | Target `core_geometry`: modules `geometry`, `geometry_policy`, `layout`, `layouts`, `native_layout`, `overflow`, `resize`, `work_area`. |
+| `core_geometry.rs` | Target `core_geometry`: modules `geometry`, `geometry_policy`, `layout`, `layouts`, `native_layout`, `overflow`, `resize`, `work_area`, `first_frame`. |
 | `profiles.rs` | Target `profiles`: context profile conditions, selection (precedence, settle times, focused-application hold) and `time` boundaries. |
 | `<topic>.rs` | Module root of a topic directory (declares its files with `#[path]` and the shared `support/` files it needs). |
 | `pointer.rs`, `shell_component.rs`, `shortcut_keys.rs`, `window_verdicts.rs`, `workspace_registry.rs`, `geometry_policy.rs`, `work_area.rs`, `r3_features.rs`, `zoom_scratchpad_rules.rs`, `saved_session.rs` | Stand-alone test modules without a directory. |

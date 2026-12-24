@@ -10,7 +10,7 @@ The daemon-side facade over the D-Bus service: `KWinIpcClient`, snapshot assembl
 | File | Description |
 |---|---|
 | `../client.rs` | `KWinIpcClient` |
-| `snapshot.rs` | Page decoding and assembly (256 windows per page), sequence-gap gating, output geometry records |
+| `snapshot.rs` | Page decoding and assembly (256 windows per page), output geometry records; the sequence-gap gate is driven from `../client.rs` and `../service.rs` |
 | `submit.rs` | Operation submission and outcome decoding |
 | `settle.rs` | Daemon-owned settlement: the watch armed before a command, the signals the script pushes after its answer, judged by `tessera_backend::confirm` under the daemon's deadline; its tests are in `settle/tests.rs` |
 | `pick.rs` | Click-pick state; its durations come from `tessera_backend::timing` |

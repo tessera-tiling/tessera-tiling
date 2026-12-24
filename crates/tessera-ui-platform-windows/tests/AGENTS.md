@@ -25,7 +25,7 @@ Host-neutral integration tests of the Windows OS service crate: they need no vis
 ## Dependencies
 
 ### Internal
-`tessera-ui`, `tessera-ui-platform-windows` (with `test-support`).
+`tessera-ui`, `tessera-ui-platform-windows`, `tessera-ui-test-support` (conformance).
 
 ## Manual Notes
 

@@ -25,7 +25,7 @@ Charter rules apply (`../AGENTS.md`): no new literal size, colour, font or icon,
 ## Dependencies
 
 ### Internal
-`tessera-ui` (`preferences::pages::dialogs`, `toolkit::layout`, `toolkit::component`), `tessera-ui-gtk` (`PageFrame`, `DialogHost`, `GroupFrame`), `crate::platform::loader::Adw`.
+`tessera-ui` (`preferences::pages::dialogs`, `toolkit::layout`, `toolkit::component`), `tessera-ui-gtk-toolkit` (`PageFrame`, `DialogHost`, `GroupFrame`), `crate::platform::loader::Adw`.
 
 ### External
 `gtk4`, `glib`.

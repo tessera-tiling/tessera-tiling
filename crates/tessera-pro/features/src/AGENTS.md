@@ -35,7 +35,7 @@ The source of `tessera-pro`: the parts `extensions()` adds to the core. `../AGEN
 | Directory | Purpose |
 |---|---|
 | `custom_layout/` | The custom-layout engine (see `custom_layout/AGENTS.md`) |
-| `mcp/` | The MCP listener of the daemon on a Unix socket. The job bridge is in `mcp.rs` |
+| `mcp/` | The MCP listener of the daemon on a local endpoint (Unix socket or Windows pipe). The job bridge is in `mcp.rs` |
 | `preferences/` | Pages and their state machines (see `preferences/AGENTS.md`) |
 | `profiles/` | `context.rs`, the facts for profile conditions, and the network sources |
 | `profiles/context/` | The network source of each OS for context-profile conditions. `profiles/context.rs` selects one |

@@ -7,7 +7,7 @@
 
 This crate is the plain GTK 4 provider of `tessera-ui`: `GtkProvider` registers the provider id, probes for a display and opens the application over the plain look. Everything drawn with GTK (preferences window, HUD, peers, runtime, `GtkLook`, `PlainLook`) lives in `tessera-ui-gtk-toolkit`; this crate decides only which provider serves.
 
-This crate obeys `tessera-ui`: it decides nothing and has no rule of its own (root `AGENTS.md`, "The neutral crates decide, the adapters obey").
+This crate must obey `tessera-ui`: it must decide nothing and hold no rule of its own (root `AGENTS.md`, "The neutral crates decide, the adapters obey"). A rule that it still holds is a known deviation, never a model for new code.
 
 ## Key Files
 | File | Description |

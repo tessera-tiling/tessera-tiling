@@ -53,7 +53,7 @@ Source of `tessera-config`: the YAML codec, the store (load, merge, atomic save,
 
 ### Common Patterns
 - Each topic has a module root file (`codec.rs`, `store.rs`, `layouts.rs`, ...) next to a directory of the same name.
-- Public types re-exported from `lib.rs`; most submodules are `pub(crate)`.
+- Public types re-exported from `lib.rs`; most submodules are private.
 
 ## Dependencies
 

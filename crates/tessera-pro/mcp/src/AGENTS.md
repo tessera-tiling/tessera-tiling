@@ -4,7 +4,7 @@
 **Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
-Source of the embedded MCP server: the `rmcp` handler, the static tool registry, read-only resources, bundled skills, the policy gates, the `ControlPort` the server reaches the daemon through, the Unix socket listener helpers and the stdio bridge.
+Source of the embedded MCP server: the `rmcp` handler, the static tool registry, read-only resources, bundled skills, the policy gates, the `ControlPort` the server reaches the daemon through, the local endpoint helpers (Unix socket, Windows pipe) and the stdio bridge.
 
 ## Key Files
 | File | Description |
@@ -31,12 +31,12 @@ Source of the embedded MCP server: the `rmcp` handler, the static tool registry,
 ## For AI Agents
 
 ### Working In This Directory
-- Platform `cfg` only in `lib.rs` and `ipc.rs` (the Unix socket seams); `bridge` and `ipc` are `#[cfg(unix)]`.
+- Platform `cfg` only in `lib.rs`, `ipc.rs`, its submodules and `bridge.rs` (the local transport seams); `bridge` is `#[cfg(any(unix, windows))]` and `ipc` is not gated.
 - Never perform a window operation here: submit a `tessera_control::Request` over `ControlPort`.
 - Never expose a window title; `WindowView` has no title field.
 - No `std::env` reads; the runtime directory is passed in.
 - Pure mode, token bucket and reject-code rules belong in `tessera-core` (`mcp.rs`).
-- `server/`: Refusals map to `tessera_core::mcp::RejectCode` through `port::reject_text`. Every call leaves an audit event. Tests: `cargo nextest run --locked -p tessera-mcp --test mcp_behavior server_protocol:: audit:: session_limits:: policy::`.
+- `server/`: Refusals map to `tessera_core::mcp::RejectCode` through `tessera_control::reject_text`. Every call leaves an audit event. Tests: `cargo nextest run --locked -p tessera-mcp --test mcp_behavior server_protocol:: audit:: session_limits:: policy::`.
 
 ### Testing Requirements
 `cargo nextest run --locked -p tessera-mcp` (tests are in `../tests/`).
@@ -50,7 +50,7 @@ Errors are `thiserror` enums per module (`ServerError`, `BridgeError`, `IpcError
 `tessera-core`, `tessera-control`.
 
 ### External
-`rmcp`, `serde`, `serde-saphyr`, `serde_json`, `sha2`, `thiserror`, `tokio`, `tracing`; on Unix `rustix`.
+`rmcp`, `serde`, `serde-saphyr`, `serde_json`, `sha2`, `thiserror`, `tokio`, `tracing`; on Unix `rustix`; on Windows `windows`.
 
 ## Manual Notes
 

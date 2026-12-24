@@ -9,7 +9,7 @@ Source of the neutral UI crate. `lib.rs` lists the modules and re-exports; each 
 ## Key Files
 | File | Description |
 |---|---|
-| `lib.rs` | Module list, public re-exports, named application actions and UI error enums |
+| `lib.rs` | Module list, public re-exports, and named application actions |
 | `accent.rs`, `brand.rs`, `color_scheme.rs` | Accent colour in force, brand colours per scheme, requested and resolved colour scheme |
 | `headless.rs` | OS-neutral headless `ApplicationHandle` runtime for daemon-only sessions and tests |
 | `integration.rs` | Opt-in window-manager integration kinds, states and actions |
@@ -62,7 +62,7 @@ The crate charter (`crates/tessera-ui/AGENTS.md`) applies: pure data and rules, 
 `tessera-core`, `tessera-i18n`, `tessera-settings`.
 
 ### External
-`percent-encoding`, `serde`, `serde_json`, `strum`, `thiserror`, `unicode-normalization`.
+`percent-encoding`, `serde`, `serde_json`, `strum`, `thiserror`, `tracing`, `unicode-normalization`.
 
 ## Manual Notes
 

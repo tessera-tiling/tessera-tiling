@@ -11,7 +11,7 @@ The macOS AppKit UI provider (`APPKIT_PROVIDER_ID = "appkit"`). It renders the t
 - Consumes the macOS services of `tessera-ui-platform-macos` (tray, notification, LaunchAgent autostart, run loop, main menu, thumbnails); it never reimplements them.
 - Follows the macOS Accessibility rule of the root `AGENTS.md` for any live run that needs Accessibility trust. Package with `TESSERA_BUNDLE_ID=app.tesseratiling.Smoke` and `TESSERA_CODESIGN_IDENTITY="Tessera Local Signing"`, and launch under `lockf -k /tmp/tessera-mac-ax.lock`.
 
-This crate obeys `tessera-ui`: it decides nothing and has no rule of its own (root `AGENTS.md`, "The neutral crates decide, the adapters obey").
+This crate must obey `tessera-ui`: it must decide nothing and hold no rule of its own (root `AGENTS.md`, "The neutral crates decide, the adapters obey"). A rule that it still holds is a known deviation, never a model for new code.
 
 ## Owns
 

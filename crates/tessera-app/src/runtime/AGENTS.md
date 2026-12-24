@@ -10,7 +10,7 @@ Daemon lifecycle and loop: service-manager notifications, signal intents, the co
 | File | Description |
 |---|---|
 | `daemon.rs` | `DaemonNotifier`, `Notification`, `SignalIntent`, `ReadinessEvent`, `ReadinessState`. |
-| `poller.rs` | Controller ticks on the GTK main loop: `PollContext`, `install`, `apply_reload`, `stop_controller`, `stop_after_backend_failure`. |
+| `poller.rs` | Controller ticks on the UI provider's main loop: `PollContext`, `install`, `apply_reload`, `stop_controller`, `stop_after_backend_failure`. |
 | `poller/tick.rs` | `TickState`: what one tick drains, applies and reports. |
 | `wakeup.rs` | When the controller loop runs: descriptor, nearest deadline or heartbeat, and input queued from another thread. |
 | `hud_controller.rs` | HUD and diagnostic reporting: `show_feedback`, `announce`, `report`, `report_diagnostic`, `render_shortcut_collision`. |
@@ -25,7 +25,7 @@ Daemon lifecycle and loop: service-manager notifications, signal intents, the co
 ## For AI Agents
 
 ### Working In This Directory
-- Charter known deviations: backend-failure streak and limit in `poller.rs`, HUD and shortcut-collision text in `hud_controller.rs`; add no new policy there.
+- Charter known deviation: shortcut-collision text in `hud_controller.rs`; add no new policy there.
 - Signals and service-manager calls come from `crate::platform`; do not add platform `cfg` here.
 - `wakeup/`: Keep `machine.rs` pure: callers pass instants and events in. The descriptor substrate comes from `crate::platform::wake`.
 

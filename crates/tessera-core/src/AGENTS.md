@@ -53,7 +53,7 @@ Source of `tessera-core`, the protocol-neutral tiling domain. `lib.rs` lists the
 ## For AI Agents
 
 ### Working In This Directory
-- Charter rules apply: no `tessera-*` dependencies, no platform `cfg`, no environment, clock or filesystem access; time enters as a parameter.
+- Charter rules apply: no `tessera-*` dependencies, no platform `cfg` and no environment, clock or filesystem access outside `process_folders.rs` and `own_processes.rs`; time enters as a parameter.
 - `#![forbid(unsafe_code)]` is set in `lib.rs`.
 - Errors are `thiserror` enums; never return `AppError` or `Result<_, String>`.
 - Placement of new code by kind: see the table "Where new code goes" in `../AGENTS.md`.

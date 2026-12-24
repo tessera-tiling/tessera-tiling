@@ -50,7 +50,7 @@ Integration tests of the GTK toolkit shared by the plain GTK and libadwaita prov
 - `preferences_layouts/`: Spacing must come from the core knob gap; fail a check that finds provider padding.
 - `preferences_navigation_widgets/`: Add widget checks to `linux.rs`.
 - `reload_scenarios/`: Keep it free of a `main.rs`; the including target supplies `support`.
-- `src_units/`: Run with `cargo nextest run --locked -p tessera-ui-gtk-toolkit --test src_units`; add `--run-ignored only` under a private X server for the display tests. `support/`: Both guards clean up on drop; keep them bound for the whole test.
+- `src_units/`: Run with `cargo nextest run --locked -p tessera-ui-gtk-toolkit --test src_units`; add `--run-ignored only` under a private X server for the display tests. `src_units/support/`: Both guards clean up on drop; keep them bound for the whole test.
 - `support/`: A change affects every including binary; keep them building. Add a helper here only when more than one test file needs it.
 - `tray_clipboard/`: Keep this a single-test binary.
 - `wake_trigger/`: Keep this a single-test binary.

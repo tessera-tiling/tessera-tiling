@@ -42,7 +42,7 @@ macOS packaging: assembles and signs `Tessera.app`, writes the release `.zip` an
 - Do not use private macOS APIs in packaging steps.
 
 ### Testing Requirements
-None: the release-note sentences live in the repository-root `.releaserc.json`.
+On a Mac, `check-adhoc-bundle.sh <bin-dir>` checks that ad-hoc bundling stays warning-only.
 
 ## Manual Notes
 

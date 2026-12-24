@@ -44,7 +44,7 @@ Integration tests of the libadwaita look. Each subdirectory with a `main.rs` is 
 ## Dependencies
 
 ### Internal
-`tessera-ui-adwaita` (`test-support` feature), `tessera-ui-test-support`, `tessera-ui`, `tessera-core`, `tessera-settings`, `tessera-i18n`.
+`tessera-ui-adwaita`, `tessera-ui-test-support`, `tessera-ui`, `tessera-core`, `tessera-settings`, `tessera-i18n`.
 
 ### External
 `gtk4`, `gdk4-x11`, `x11rb`, `zbus`, `tempfile`.

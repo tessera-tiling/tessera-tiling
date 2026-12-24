@@ -18,9 +18,9 @@ Recipes for the CI images: three digest-pinned distribution base images (Contain
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
-| `base-archlinux/` | Base CI image recipe for Arch Linux. The `Containerfile` holds the digest-pinned `FROM` line; the `images` jobs in the workflows read that line, and Dependabot updates it |
-| `base-debian-trixie/` | Base CI image recipe for Debian 13 (trixie). The `Containerfile` holds the digest-pinned `FROM` line; the `images` jobs in the workflows read that line, and Dependabot updates it |
-| `base-fedora-43/` | Base CI image recipe for Fedora 43. The `Containerfile` holds the digest-pinned `FROM` line; the `images` jobs in the workflows read that line, and Dependabot updates it |
+| `base-archlinux/` | Base CI image recipe for Arch Linux. The `Containerfile` holds the digest-pinned `FROM` line; the `images` job of `release.yml` reads that line, and Dependabot updates it |
+| `base-debian-trixie/` | Base CI image recipe for Debian 13 (trixie). The `Containerfile` holds the digest-pinned `FROM` line; the `images` job of `release.yml` reads that line, and Dependabot updates it |
+| `base-fedora-43/` | Base CI image recipe for Fedora 43. The `Containerfile` holds the digest-pinned `FROM` line; the `images` job of `release.yml` reads that line, and Dependabot updates it |
 | `gnome-session/` | Headless GNOME Shell (Wayland) session (see `gnome-session/AGENTS.md`) |
 | `kwin-session/` | Headless `kwin_wayland` session (see `kwin-session/AGENTS.md`) |
 | `weston-session/` | Headless weston session (see `weston-session/AGENTS.md`) |

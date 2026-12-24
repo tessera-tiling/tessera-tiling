@@ -74,7 +74,7 @@
 
 - List the compiled-in backends, name a concrete adapter (`Xfwm4`, `Gnome`, `KWin`, `Macos`, `Windows`), or depend on `tessera-backend-*`, `tessera-config`, `tessera-settings`, `tessera-i18n`, `tessera-ui*`, or `tessera-app`.
 - Expose OS, display-server, or toolkit handles (`x11rb::*`, `zbus::*`, `HWND`, `AXUIElement`, `gtk::*`) in facet signatures.
-- Add platform `cfg` attributes only in the `WakeDescriptor`, `WakePipe` and Linux `desktop_name` exceptions recorded in this charter (`src/lib.rs`, `src/desktop_name.rs`, `src/session.rs`, `src/wake/pipe.rs`, `src/wake/descriptor.rs`).
+- Add platform `cfg` attributes outside the `WakeDescriptor`, `WakePipe` and Linux `desktop_name` exceptions recorded in this charter (`src/lib.rs`, `src/desktop_name.rs`, `src/session.rs`, `src/wake/pipe.rs`, `src/wake/descriptor.rs`).
 - Declare a backend's operation set by hand: derive it from the facets it serves (`OperationSet::serving`, or `OperationSet::announced` for a peer's names). `clippy.toml` bans `OperationSet::from_slice` outside tests in every backend crate.
 - Read process environment variables (`std::env::var`, `var_os`, `vars`, `vars_os`, `home_dir`). `tessera-app` reads the environment and passes `SessionFacts` down as values.
 

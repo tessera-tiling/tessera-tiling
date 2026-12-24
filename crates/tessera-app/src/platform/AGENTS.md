@@ -55,7 +55,7 @@ The one place for platform `cfg`, process-environment reads and OS seams of the 
 ## Dependencies
 
 ### Internal
-`tessera_backend`, `tessera_backend_gnome`, `tessera_backend_kwin`, `tessera_backend_macos`, `tessera_backend_windows`, `tessera_backend_x11`, `tessera_ui`, `tessera_ui_platform_freedesktop`, `tessera_ui_platform_macos`, `tessera_ui_platform_windows`, `tessera_i18n`.
+`tessera_backend`, `tessera_backend_gnome`, `tessera_backend_kwin`, `tessera_backend_macos`, `tessera_backend_windows`, `tessera_backend_x11`, `tessera_config`, `tessera_control`, `tessera_core`, `tessera_settings`, `tessera_ui_iced`, `tessera_ui_macos`, `tessera_ui_windows`, `tessera_ui`, `tessera_ui_platform_freedesktop`, `tessera_ui_platform_macos`, `tessera_ui_platform_windows`, `tessera_i18n`.
 
 ### External
 `rustix`, `signal-hook`, `ctrlc`, `sd-notify`, `libloading`, `open`, `tempfile`, `windows` (Windows only), `zbus` (Linux).
