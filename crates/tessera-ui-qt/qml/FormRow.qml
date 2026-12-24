@@ -150,11 +150,12 @@ GridLayout {
         Layout.maximumWidth: root.wide ? root.labelWidth : Number.POSITIVE_INFINITY
         Layout.alignment: root.card && root.description !== "" ? Qt.AlignBottom : Qt.AlignVCenter
         horizontalAlignment: root.wide ? Text.AlignRight : Text.AlignLeft
-        // `Bus.revision` is read so a language switch re-evaluates the catalog text.
+        // The title of a card has the lines of the font, by which the core measures the row.
         // Qt keeps the font's own height for one line whatever `lineHeight` says.
-        Layout.preferredHeight: lineCount * lineHeight
-        lineHeight: Translation.textLineHeight(font.pointSize)
-        lineHeightMode: Text.FixedHeight
+        Layout.preferredHeight: root.card ? -1 : lineCount * lineHeight
+        lineHeight: root.card ? 1 : Translation.textLineHeight(font.pointSize)
+        lineHeightMode: root.card ? Text.ProportionalHeight : Text.FixedHeight
+        // `Bus.revision` is read so a language switch re-evaluates the catalog text.
         verticalAlignment: Text.AlignVCenter
         font.pointSize: Translation.fontPointSizeBody
         text: root.stacked || root.card ? root.label : (Bus.revision, TextCatalog.trFormLabel(root.label))
