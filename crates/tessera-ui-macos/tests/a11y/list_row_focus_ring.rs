@@ -298,8 +298,25 @@ mod native {
             (true, unsafe { NSAppearanceNameDarkAqua }),
         ] {
             let look = NSAppearance::appearanceNamed(look).expect("a system appearance");
-            let wanted = tessera_ui::accent::legible_user_accent(dark)
-                .map(|accent| tessera_ui::accent::accent_text(accent, dark).map(i32::from));
+            let wanted = std::cell::Cell::new(None);
+            look.performAsCurrentDrawingAppearance(&block2::RcBlock::new(|| {
+                let ground = NSColor::controlBackgroundColor()
+                    .colorUsingColorSpace(&NSColorSpace::sRGBColorSpace())
+                    .map(|color| {
+                        channels(&color)
+                            .map(|channel| u8::try_from(channel).expect("a colour channel"))
+                    });
+                wanted.set(
+                    ground
+                        .zip(tessera_ui::accent::legible_user_accent(dark))
+                        .map(|(ground, accent)| {
+                            tessera_ui::accent::AccentPaint::new(accent, dark, ground)
+                                .text()
+                                .map(i32::from)
+                        }),
+                );
+            }));
+            assert!(wanted.get().is_some(), "dark {dark}: an accent is chosen");
             for text in ["Active in", "Add layout"] {
                 let found = std::cell::Cell::new(None);
                 look.performAsCurrentDrawingAppearance(&block2::RcBlock::new(|| {
@@ -307,7 +324,7 @@ mod native {
                 }));
                 assert_eq!(
                     found.get(),
-                    wanted,
+                    wanted.get(),
                     "{text}, dark {dark}: the accent chosen last"
                 );
             }

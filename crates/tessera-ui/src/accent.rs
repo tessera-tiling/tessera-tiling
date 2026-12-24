@@ -214,19 +214,6 @@ pub fn legible_text(ink: [u8; 3], fills: &[[u8; 3]], scheme: ColorScheme) -> [u8
     legible(ink, fills, scheme, AA_NORMAL_TEXT_RATIO)
 }
 
-/// `accent` as the ink of small text in `dark` or light: it reads on every surface that text in the
-/// accent stands on, a chosen row included ([`legible_text`]).
-#[must_use]
-pub fn accent_text(accent: [u8; 3], dark: bool) -> [u8; 3] {
-    let scheme = if dark {
-        ColorScheme::Dark
-    } else {
-        ColorScheme::Light
-    };
-    let palette = AccentPalette::new(&crate::toolkit::names::DefaultThemePalette, accent);
-    legible_text(accent, &palette.grounds(scheme), scheme)
-}
-
 /// `color` moved toward the text extreme of `scheme` (black on light, white on dark), in the
 /// fewest 5% steps that give it `ratio` against every surface; unchanged when it already has it.
 fn legible(color: [u8; 3], surfaces: &[[u8; 3]], scheme: ColorScheme, ratio: f64) -> [u8; 3] {
@@ -297,12 +284,18 @@ impl AccentPaint {
         }
     }
 
-    /// Small coloured text on the reported surface and on a chosen row of it: the rule of
-    /// [`accent_text`] for a surface that the library knows.
+    /// Small coloured text on the reported surface and on a chosen row of it, whether the row is
+    /// tinted with the accent or with the colour of the text.
     #[must_use]
     pub fn text(self) -> [u8; 3] {
-        let row = self.over(self.accent, SELECTED_WASH_PERCENT);
-        self.on(&[self.ground, row], AA_NORMAL_TEXT_RATIO)
+        let tinted = self.over(self.accent, SELECTED_WASH_PERCENT);
+        let picked = self.over(
+            Color::Text.srgb(self.scheme.is_dark()),
+            crate::toolkit::drawn::DrawnValues::default()
+                .layouts
+                .selected_fill_percent,
+        );
+        self.on(&[self.ground, tinted, picked], AA_NORMAL_TEXT_RATIO)
     }
 
     /// A mark without a label, including the edge of a selection.
