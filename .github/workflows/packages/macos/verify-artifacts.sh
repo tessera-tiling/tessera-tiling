@@ -54,6 +54,7 @@ check_app() {
     cmp -s "$app/Contents/Resources/LICENSE" "$licence" || fail "$app: Contents/Resources/LICENSE is not $licence"
     bash "$script_dir/../check-edition.sh" "$edition" "$app/Contents/MacOS/tessera"
     bash "$script_dir/../release/check-notices.sh" "$app/Contents/Resources"
+    bash "$script_dir/../release/check-test-doubles.sh" "$app"
     # --version exits before the AppKit loop and the Accessibility backend start.
     [ "$("$app/Contents/MacOS/tessera" --version | awk '{print $NF}')" = "$version" ] || fail "$app: tessera --version mismatch"
     codesign --verify --strict --deep --all-architectures "$app"

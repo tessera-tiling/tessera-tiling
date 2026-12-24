@@ -74,4 +74,5 @@ done
 # The app archive by its exact name: the archive of the debug symbols lies beside it and holds no notices.
 for archive in artifacts/**/tessera-"$RELEASE_VERSION"-macos-universal.zip "${windows_zip[@]}" artifacts/**/tessera-"$RELEASE_VERSION"-linux-*.tar.gz; do
   bash "$(dirname "$0")/check-notices.sh" "$archive"
+  bash "$(dirname "$0")/check-test-doubles.sh" "$archive"
 done
