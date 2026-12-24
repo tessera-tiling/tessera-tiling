@@ -389,15 +389,10 @@ impl Painter<'_, '_> {
         let values = DrawnValues::for_design(Design::Windows).layouts;
         let inline = f64::from(values.row_padding_inline);
         let block = f64::from(values.row_padding_block);
-        let id = node.id.clone();
         let row = Border::new()
             .padding(Thickness::new(inline, block, inline, block))
             .border_thickness(Thickness::new(0.0, 1.0, 0.0, 0.0))
             .border_brush(ThemeBrush::CardStroke)
-            .on_pointer_released(
-                self.context
-                    .callback(move |_: PointerEventInfo| Message::Control(id.clone(), Edit::Press)),
-            )
             .content(
                 StackPanel::new()
                     .orientation(Orientation::Horizontal)

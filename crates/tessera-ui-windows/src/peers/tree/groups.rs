@@ -490,7 +490,6 @@ impl Painter<'_, '_> {
         let sender = self.context.sender();
         let list = ListView::new()
             .automation_name(self.spoken(node))
-            .selection_mode(ListViewSelectionMode::None)
             .can_drag_items(true)
             .can_reorder_items(true)
             .allow_drop(true)
@@ -503,6 +502,24 @@ impl Painter<'_, '_> {
                     let _ = sender.send(Message::Reorder(ids[from].clone(), ids[to].clone()));
                 }
             });
+        // Native selection covers keyboard and pointer input. Only cycle rows
+        // have a detail view. Other draggable lists keep their own controls.
+        let list = if rows.first().is_some_and(|row| row.look == Look::CycleRow) {
+            let selected = rows
+                .iter()
+                .position(|row| row.state == NodeState::Checked(true));
+            let targets: Vec<_> = rows.iter().map(|row| row.id.clone()).collect();
+            let sender = self.context.sender();
+            list.selection_mode(ListViewSelectionMode::Single)
+                .selected_index(selected)
+                .on_selection_changed(move |index: Option<usize>| {
+                    if let Some(id) = index.and_then(|i| targets.get(i)) {
+                        let _ = sender.send(Message::Control(id.clone(), Edit::Press));
+                    }
+                })
+        } else {
+            list.selection_mode(ListViewSelectionMode::None)
+        };
         let mut views = vec![KeyedView::new("rows", list)];
         views.extend(
             rest.into_iter().map(|child| {
