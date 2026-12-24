@@ -12,6 +12,7 @@ Parts of the local control port in `../control.rs`.
 | `wire.rs` | `WireCommand`: the JSON line of one control command, as the client writes it and the port reads it. |
 | `transport.rs` | The port socket: a Unix domain socket in the runtime directory, or a loopback TCP port elsewhere. |
 | `tests.rs` | Unit tests: wire round trips, replies and requests that cross the port. |
+| `tests/runtime_folder.rs` | Unit tests for Linux and macOS: the folders the port refuses, and every command through the folder of the system in a private home. |
 
 ## For AI Agents
 
