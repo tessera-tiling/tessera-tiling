@@ -135,7 +135,10 @@ pub fn rules(scope: &str, window: &str, scheme: &SchemeValues, drawn: &DrawnValu
 {window}:not(.{SYSTEM_ACCENT_CLASS}) *:focus-visible {{ outline: {OUTLINE_WIDTH} solid {focus}; outline-offset: {FOCUS_OFFSET}; }}
 {window}:not(.{SYSTEM_ACCENT_CLASS}) *:focus-visible:not(:focus):not(entry):not(spinbutton) \
  {{ outline: none; }}
-{window}:not(.{SYSTEM_ACCENT_CLASS}) row.tessera-cycle-row:focus-visible {{ outline-offset: -{OUTLINE_WIDTH}; }}
+{window}:not(.{SYSTEM_ACCENT_CLASS}) row.tessera-cycle-row:focus-visible, \
+{window}:not(.{SYSTEM_ACCENT_CLASS}) button.tessera-add-row:focus-visible {{ outline-offset: -{OUTLINE_WIDTH}; }}
+{window}:not(.{SYSTEM_ACCENT_CLASS}):not(.{XFCE_CLASS}) row.tessera-cycle-row:first-child {{ border-top-left-radius: {card_radius}; border-top-right-radius: {card_radius}; }}
+{window}:not(.{SYSTEM_ACCENT_CLASS}):not(.{XFCE_CLASS}).{compact} .tessera-boxed button.tessera-add-row {{ border-radius: 0 0 {card_radius} {card_radius}; }}
 {window}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-sidebar .navigation-sidebar row:focus-visible, \
 {window}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-sidebar .navigation-results button:focus-visible \
  {{ outline: {OUTLINE_WIDTH} solid {ring}; outline-offset: -{OUTLINE_WIDTH}; }}
