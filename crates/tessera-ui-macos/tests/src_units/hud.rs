@@ -151,12 +151,13 @@ fn the_notice_thumbnail_draws_the_plus_n_pill_where_the_core_puts_it() {
     let fill = at(r.x + r.width / 2.0, r.y + 1.5);
     assert_pixel_matches(fill, badge.fill, "badge fill");
 }
-/// The HUD accent parts follow the live system accent, never the prototype teal.
+/// The HUD accent parts follow the live system accent in the shade the core paints it with in each
+/// appearance, never the prototype teal.
 #[test]
 fn hud_follows_control_accent() {
     use block2::StackBlock;
     use objc2_app_kit::{
-        NSAppearance, NSAppearanceName, NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSColor,
+        NSAppearance, NSAppearanceName, NSAppearanceNameAqua, NSAppearanceNameDarkAqua,
         NSColorSpace,
     };
     use std::cell::Cell;
@@ -165,19 +166,23 @@ fn hud_follows_control_accent() {
     use tessera_ui::toolkit::hud::HudParts;
     use tessera_ui::toolkit::names::{Color, ColorSpec};
 
-    fn drawn_in(name: &NSAppearanceName, color: &NSColor) -> [f64; 4] {
+    /// The sRGB bytes and the opacity of `spec`, resolved while `name` draws, as the thumbnail does.
+    fn drawn_in(name: &NSAppearanceName, spec: ColorSpec) -> ([u8; 3], f64) {
         let appearance = NSAppearance::appearanceNamed(name).expect("a system appearance");
-        let parts = Cell::new([0.0; 4]);
+        let parts = Cell::new(([0; 3], 0.0));
+        let byte = |c: f64| (c * 255.0).round() as u8;
         appearance.performAsCurrentDrawingAppearance(&StackBlock::new(|| {
-            let srgb = color
+            let srgb = tessera_ui_macos::peers::spec_color(spec)
                 .colorUsingColorSpace(&NSColorSpace::sRGBColorSpace())
                 .expect("an sRGB color");
-            parts.set([
-                srgb.redComponent(),
-                srgb.greenComponent(),
-                srgb.blueComponent(),
+            parts.set((
+                [
+                    byte(srgb.redComponent()),
+                    byte(srgb.greenComponent()),
+                    byte(srgb.blueComponent()),
+                ],
                 srgb.alphaComponent(),
-            ]);
+            ));
         }));
         parts.get()
     }
@@ -213,34 +218,26 @@ fn hud_follows_control_accent() {
         [0x16, 0x40, 0x3c],
         [0x06, 0x30, 0x2c],
     ];
-    for name in [light, dark] {
-        let accent = drawn_in(name, &tessera_ui_macos::peers::accent_color());
-        let accent_byte = [
-            (accent[0] * 255.0).round() as u8,
-            (accent[1] * 255.0).round() as u8,
-            (accent[2] * 255.0).round() as u8,
-        ];
+    let system = tessera_ui_macos::peers::system_accent_rgb();
+    for (name, is_dark) in [(light, false), (dark, true)] {
+        let accent = tessera_ui::accent::painted_accent(system, is_dark);
         assert!(
-            !TEAL.contains(&accent_byte),
-            "the system accent is non-teal: {accent_byte:?}"
-        );
-        let main = drawn_in(
-            name,
-            &tessera_ui_macos::peers::spec_color(ColorSpec::role(Color::Accent)),
-        );
-        assert_eq!(main, accent, "the main tile draws the system accent");
-        let tinted = drawn_in(
-            name,
-            &tessera_ui_macos::peers::spec_color(DRAWN.hud.tile_fill),
+            !TEAL.contains(&accent),
+            "the system accent is non-teal: {accent:?}"
         );
         assert_eq!(
-            tinted[..3],
-            accent[..3],
-            "a tinted tile keeps the accent hue"
+            drawn_in(name, ColorSpec::role(Color::Accent)),
+            (accent, 1.0),
+            "{name:?}: the main tile draws the accent as the core paints it"
+        );
+        let (tinted, alpha) = drawn_in(name, DRAWN.hud.tile_fill);
+        assert_eq!(
+            tinted, accent,
+            "{name:?}: a tinted tile keeps the accent hue"
         );
         assert!(
-            (tinted[3] - 0.20).abs() < 1e-6,
-            "a tinted tile keeps the prototype step"
+            (alpha - 0.20).abs() < 1e-6,
+            "{name:?}: a tinted tile keeps the prototype step"
         );
     }
 }

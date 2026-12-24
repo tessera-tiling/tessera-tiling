@@ -319,12 +319,10 @@ crate::support::qt_tests! {
     fn the_cards_stand_right_under_their_titles() {
         let panel = open_sized(1120, |_| {});
         let bottom = |object: &str| panel.corner(object)[1] + panel.number(object, "height");
-        // A card of the strip keeps the margin the core draws a card with.
-        let margin = f64::from(tessera_ui::toolkit::drawn::DrawnValues::for_design(tessera_ui::Design::Kde).card.margin);
-        for (title, below, margin) in [("diag-health-heading", "diag-health-compositor", margin), ("diag-help-title", "diag-help-card", 0.0)] {
+        for (title, below) in [("diag-health-heading", "diag-health-compositor"), ("diag-help-title", "diag-help-card")] {
             let gap = panel.corner(below)[1] - bottom(title);
             // The core places on whole pixels, so the band of the title can be a part of one taller.
-            assert!((gap - margin).abs() < 1.0, "{below} is {gap} px under {title}");
+            assert!(gap.abs() < 1.0, "{below} is {gap} px under {title}");
         }
         let band = panel.number("diag-health-heading", "height") - 19.56;
         assert!((band - 8.0).abs() < 1.0, "the title leaves 8 px under its line, not {band}");
