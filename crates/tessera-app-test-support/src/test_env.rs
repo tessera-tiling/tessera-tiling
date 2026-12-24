@@ -7,7 +7,9 @@ pub use tessera_backend_test_support::live_session::{
 };
 
 /// Whether this is the child [`rerun_with_env`] started. The child uses the folders its parent
-/// gave it; no other test program can reach the folders of the person.
+/// gave it; in any other test program `platform::dirs()` is an error. Only that function is
+/// locked: `platform::runtime_dir()`, a path built another way and a command started without
+/// [`own_home`] still reach the session.
 pub fn is_rerun() -> bool {
     let child = tessera_backend_test_support::live_session::is_rerun();
     if child {
