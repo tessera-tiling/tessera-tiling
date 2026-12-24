@@ -170,6 +170,7 @@ pub struct StaticDriver {
     geometry: GeometryFn,
     hotkeys: bool,
     sticky: bool,
+    lists_workspaces: bool,
 }
 
 impl StaticDriver {
@@ -183,6 +184,7 @@ impl StaticDriver {
             geometry: Box::new(|window, _| Err(BackendError::WindowGone { window })),
             hotkeys: false,
             sticky: false,
+            lists_workspaces: true,
         }
     }
 
@@ -208,6 +210,12 @@ impl StaticDriver {
 
     pub fn sticky(mut self) -> Self {
         self.sticky = true;
+        self
+    }
+
+    /// Lists no workspace, like macOS and Windows.
+    pub fn without_workspaces(mut self) -> Self {
+        self.lists_workspaces = false;
         self
     }
 }
@@ -243,7 +251,8 @@ impl SessionDriver for StaticDriver {
         Some(&self.workspace)
     }
     fn workspace_enumeration(&self) -> Option<&dyn WorkspaceEnumeration> {
-        Some(&self.workspace)
+        self.lists_workspaces
+            .then_some(&self.workspace as &dyn WorkspaceEnumeration)
     }
     fn workspace_activation(&self) -> Option<&dyn WorkspaceActivation> {
         Some(&self.workspace)
