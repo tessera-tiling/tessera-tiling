@@ -207,7 +207,7 @@ pub(crate) fn card_element<M: Clone + 'static>(
 }
 
 /// A square of the card that `program` paints.
-fn square<M: 'static>(
+pub(crate) fn square<M: 'static>(
     side: u32,
     program: impl canvas::Program<M> + 'static,
 ) -> Element<'static, M> {
@@ -219,8 +219,8 @@ fn square<M: 'static>(
 
 /// The icon of Tessera, as the tray shows it.
 /// shortcut: one rectangle for each pixel of the raster, upgrade when iced draws images here.
-struct Mark {
-    alpha: f32,
+pub(crate) struct Mark {
+    pub(crate) alpha: f32,
 }
 
 impl<Message> canvas::Program<Message> for Mark {
@@ -242,12 +242,15 @@ impl<Message> canvas::Program<Message> for Mark {
             return Vec::new();
         };
         let step = bounds.width / size as f32;
+        // Each square reaches under its neighbour: on a scale like 1.25 their soft edges would let
+        // the card through as thin lines.
+        let side = step + 0.5;
         for (index, pixel) in pixels.chunks_exact(4).enumerate() {
             let index = index as u32;
             if pixel[3] > 0 {
                 frame.fill_rectangle(
                     Point::new((index % size) as f32 * step, (index / size) as f32 * step),
-                    Size::new(step, step),
+                    Size::new(side, side),
                     Color::from_rgba8(
                         pixel[0],
                         pixel[1],
