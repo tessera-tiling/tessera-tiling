@@ -558,3 +558,54 @@ fn icon_tile_centres_an_ignored_glyph() {
         assert_eq!(icon.accessible_role(), gtk4::AccessibleRole::Presentation);
     });
 }
+
+/// Tab passes the shortcut lines of the first window: a list of plain text has nothing to press.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn the_shortcut_lines_of_the_first_window_are_no_tab_stops() {
+    use tessera_ui::preferences::{PreferencesModel, Welcome, welcome};
+
+    if !crate::preferences::display_available(
+        "the_shortcut_lines_of_the_first_window_are_no_tab_stops",
+    ) {
+        return;
+    }
+    gtk4::test_synced(|| {
+        let localizer = Rc::new(Localizer::with_locale("en"));
+        let mut model =
+            PreferencesModel::from_config(tessera_settings::Settings::default(), &localizer);
+        model.welcome = Some(Welcome {
+            can_arrange: true,
+            start_at_login: Some(true),
+            needs_permission: false,
+        });
+        let tree = Tree::of(welcome::tree(&model).expect("the first window"));
+        let mut realizer = Realizer::new(GtkFactory::new(
+            &test_app(),
+            Rc::clone(&localizer),
+            Rc::new(|_| {}),
+        ));
+        realizer
+            .realize(
+                &tree,
+                &DrawnValues::DEFAULT,
+                &localizer,
+                Placement::Containers,
+            )
+            .expect("realize succeeds");
+        let lines: Vec<_> = tree
+            .nodes()
+            .filter(|node| {
+                node.text
+                    .as_ref()
+                    .is_some_and(|text| text.resolve(&localizer).contains("Alt+Shift+"))
+            })
+            .filter_map(|node| realizer.factory().native(&node.id))
+            .filter_map(|line| line.ancestor(gtk4::ListBoxRow::static_type()))
+            .collect();
+        assert_eq!(lines.len(), 5, "the five lines stand in rows");
+        for row in lines {
+            assert!(!row.is_focusable(), "Tab stops on a line of text");
+        }
+    });
+}
