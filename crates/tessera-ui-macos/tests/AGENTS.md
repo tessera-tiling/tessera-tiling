@@ -46,7 +46,7 @@ Integration tests of the provider. Top-level targets are `native_views` and `nat
 ## For AI Agents
 
 ### Working In This Directory
-A new case is a module with `pub fn run` in the matching subdirectory, registered in `native_views.rs` or `native_loop.rs` through a `#[cfg(target_os = "macos")] #[path = ...] mod` entry. A single-file target in a subdirectory needs a `[[test]]` entry in `Cargo.toml`. Every harness-less test that builds an `AppKitRuntimeAdapter` calls `common::grant(&adapter)` before `configure_preferences`. Never run bare binaries that ask for Accessibility. Tests check Tessera behavior only.
+A new case is a module with `pub fn run` in the matching subdirectory, registered in `native_views.rs` or `native_loop.rs` through a `#[cfg(target_os = "macos")] #[path = ...] mod` entry. A single-file target in a subdirectory needs a `[[test]]` entry in `Cargo.toml`. Every harness-less test that builds an `AppKitRuntimeAdapter` calls `common::grant(&adapter)` before `configure_preferences`. A window, sheet or panel that a test hides is hidden with `common::make_invisible`, never with `setAlphaValue(0.0)` alone: a real click on it would reach the test and take the keyboard from the logged-in person, and the run fails. Never run bare binaries that ask for Accessibility. Tests check Tessera behavior only.
 
 ### Testing Requirements
 `cargo nextest run --locked -p tessera-ui-macos` (cross-platform tests). Native cases: `cargo test -p tessera-ui-macos --test native_views -- <case> --exact`; runs that need Accessibility trust use the `app.tesseratiling.Smoke` bundle under `/tmp/tessera-mac-ax.lock` (see the crate charter). Single-file targets: `hud_accent_color`, `rule_editor_save`, `rows_conform`, `preferences_open_failures`, `provider_core_values`.
