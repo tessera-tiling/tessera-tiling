@@ -704,7 +704,7 @@ fn session_recorder_tracks_the_row_and_refuses_a_bare_key_before_submit() {
     sessions.handle_event(&other, Edit::Toggle(false));
     assert!(active(&sessions));
     assert!(!sessions.tree().get(&other).unwrap().recording);
-    let refused = TextRef::new(tessera_i18n::ids::UI_SHORTCUT_NEEDS_MODIFIER);
+    let refused = tessera_ui::preferences::pages::recorder::modifier_hint(Default::default());
     assert!(changes(sessions.handle_event(&key, Edit::Text("a".into())).unwrap()).is_empty());
     assert!(has_text(sessions.tree(), &refused));
     assert!(active(&sessions));

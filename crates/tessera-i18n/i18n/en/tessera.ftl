@@ -1675,7 +1675,7 @@ ui-areas-move-selected-to = Move selected windows to
 ui-shortcuts-conflict-system-uses = The system already uses this combination.
 ui-shortcuts-group-label = Show
 ui-shortcut-more-for = More options for { $action }
-ui-shortcut-needs-modifier = Include Ctrl, Alt or Super in the combination.
+ui-shortcut-needs-modifier = Include { $ctrl }, { $alt } or { $super } in the combination.
 ui-shortcuts-bases-saved = Saved. { $count ->
        [one] 1 shortcut changed.
        *[other] { $count } shortcuts changed.

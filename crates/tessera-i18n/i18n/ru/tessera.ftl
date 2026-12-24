@@ -1730,7 +1730,7 @@ ui-areas-move-selected-to = Переместить выбранные окна �
 ui-shortcuts-conflict-system-uses = Система уже использует это сочетание.
 ui-shortcuts-group-label = Показать
 ui-shortcut-more-for = Дополнительно для «{ $action }»
-ui-shortcut-needs-modifier = Добавьте в сочетание Ctrl, Alt или Super.
+ui-shortcut-needs-modifier = Добавьте в сочетание { $ctrl }, { $alt } или { $super }.
 ui-shortcuts-bases-saved = Сохранено. { $count ->
        [one] Изменено { $count } сочетание.
        [few] Изменено { $count } сочетания.

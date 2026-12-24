@@ -224,7 +224,9 @@ fn a_combination_the_page_refuses_itself_is_said_under_its_row() {
     assert_eq!(shown.kind, NodeKind::Note);
     assert_eq!(
         shown.text,
-        Some(TextRef::new(tessera_i18n::ids::UI_SHORTCUT_NEEDS_MODIFIER))
+        Some(tessera_ui::preferences::pages::recorder::modifier_hint(
+            Default::default()
+        ))
     );
 }
 
