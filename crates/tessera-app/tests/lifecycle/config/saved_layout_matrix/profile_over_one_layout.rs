@@ -107,10 +107,23 @@ fn a_restart_during_the_profile_keeps_the_layout_of_the_user(#[values(false, tru
 #[rstest]
 fn a_layout_chosen_during_the_profile_is_the_one_of_all_monitors(
     #[values(false, true)] areas: bool,
+    #[values(false, true)] tray: bool,
 ) {
     let mut fx = session(areas, 2);
     let wall = follow_profiles_at(&mut fx, 19);
-    let pick = on_a(&fx, Command::SelectLayout(Column));
+    let pick = if tray {
+        // The session keeps the monitor of the last focus, so the command must clear that too.
+        let desk = &fx.shared.inventory;
+        desk.lock().unwrap().as_mut().unwrap().active_window = None;
+        fx.push_event(tessera_backend::BackendEvent::ActiveWindowChanged(None));
+        settle(&mut fx.session);
+        fx.handle(Input::Command(Command::SetActiveWindow(None)))
+            .unwrap();
+        assert_eq!(fx.session.state().command_output(), None);
+        Input::Tray(tessera_ui::tray::TrayAction::SelectLayout(Column))
+    } else {
+        on_a(&fx, Command::SelectLayout(Column))
+    };
     fx.handle(pick).unwrap();
     assert_eq!(layouts(&fx), [Column, Column]);
     fx.handle(Input::Reload).unwrap();

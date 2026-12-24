@@ -106,10 +106,17 @@ impl Session {
         (shared && !cover.is_over_profile()).then_some(cover)
     }
 
-    /// The user chose for `output`: the shared layout shows there until the profile switches.
+    /// A choice without a target supersedes the profile on every output it retiles.
+    /// A targeted choice only supersedes the profile on that output.
     pub(crate) fn uncover(&mut self, output: Option<OutputId>) {
-        if let Some(cover) = output.and_then(|output| self.profile_covers.get_mut(&output)) {
-            cover.keep_over_profile();
+        if self.profile_covers.is_empty() {
+            return;
+        }
+        let outputs = output.map_or_else(|| self.tiled_outputs(), |id| vec![id]);
+        for id in outputs {
+            if let Some(cover) = self.profile_covers.get_mut(&id) {
+                cover.keep_over_profile();
+            }
         }
     }
 
@@ -347,11 +354,10 @@ impl Session {
 
     /// Sets the active layout choice (`Native` or `Custom(key)`) for `output`.
     pub fn set_layout_choice(&mut self, output: Option<OutputId>, choice: LayoutChoice) {
-        if self.cover(output).is_some() {
-            if choice == LayoutChoice::Native {
-                return;
-            }
-            self.uncover(output);
+        match &choice {
+            LayoutChoice::Custom(_) => self.uncover(output),
+            LayoutChoice::Native if self.cover(output).is_some() => return,
+            LayoutChoice::Native => {}
         }
         let scope = self.slot_scope(output);
         self.slot_mut(scope.slot.output).choose(choice);
