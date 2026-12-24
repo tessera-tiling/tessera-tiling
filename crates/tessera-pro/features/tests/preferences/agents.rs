@@ -361,11 +361,58 @@ fn agents_show_only_known_state() {
             .count(),
         12
     );
-    assert!(
-        !tree
-            .nodes()
-            .any(|n| n.id.key("group") == Some("ui-mcp-activity-title"))
-    );
+    let loc = Localizer::with_locale("en");
+    for listener in [
+        McpListenerState::Stopped,
+        McpListenerState::Running,
+        McpListenerState::Failed,
+    ] {
+        let mut m = model("en", McpMode::ReadOnly, &[]);
+        m.general.mcp_enabled = listener != McpListenerState::Stopped;
+        m.general.mcp_listener = listener;
+        if listener == McpListenerState::Failed {
+            m.general.mcp_listener_failure = Some("in use".into());
+        }
+        let state = state_of(m);
+        let tree = state.tree();
+        assert!(state.dialog().is_none(), "{listener:?}");
+        for node in tree.nodes() {
+            let id = &node.id;
+            // No handshake dialog, undo details, counts or history in an empty session.
+            assert!(
+                id.key("group") != Some("ui-mcp-activity-title")
+                    && !matches!(id.key("row"), Some("undo" | "activity"))
+                    && !matches!(
+                        id.name(),
+                        Some("wait" | "undone" | "see-all" | "undo-last-agent-action")
+                    )
+                    && !matches!(id.key("sheet"), Some("connect-agent" | "agent-activity"))
+                    && id.key("action").is_none(),
+                "{listener:?} unexpectedly shows {id}"
+            );
+        }
+
+        let row = agents::page_id(&content())
+            .keyed("group", "ui-mcp-permission-title")
+            .child("card")
+            .keyed("row", "connect");
+        if listener == McpListenerState::Running {
+            // With no reports there is no name, last-seen time or attribution.
+            for (id, key) in [
+                (row.child("copy").child("title"), "ui-mcp-none-connected"),
+                (row.child("copy").child("description"), "ui-mcp-choose"),
+                (row.child("connect"), "ui-mcp-connect-button"),
+            ] {
+                let text = tree.get(&id).unwrap().text.as_ref().unwrap();
+                assert_eq!(text.resolve(&loc), loc.text(key), "{id}");
+            }
+        } else {
+            assert!(
+                !tree.nodes().any(|n| n.id.key("row") == Some("connect")),
+                "{listener:?}"
+            );
+        }
+    }
 }
 
 #[test]
@@ -408,12 +455,71 @@ fn agents_level_keeps_unknown_names_and_enables_batch() {
 }
 
 #[test]
+fn agents_approved_permissions() {
+    let loc = Localizer::with_locale("en");
+    let mut m = model("en", McpMode::ReadOnly, &[]);
+    m.general.mcp_enabled = false;
+    m.general.mcp_listener = McpListenerState::Stopped;
+    let state = state_of(m);
+    let tree = state.tree();
+    let group = agents::page_id(&content()).keyed("group", "ui-mcp-tools-title");
+    let text = |id: &NodeId| tree.get(id).unwrap().text.as_ref().unwrap().resolve(&loc);
+    assert_eq!(tree.get(&group).unwrap().look, Look::Headed);
+    assert_eq!(text(&group), "What an agent may do");
+    assert_eq!(
+        text(&group.child("result")),
+        "Once on, an agent sees these subjects and changes nothing."
+    );
+    for (key, detail) in [
+        ("windows", "Sees which ones are open, without titles."),
+        ("layouts", "Sees the current layout and the presets."),
+        ("places", "Sees which ones exist."),
+        ("settings", "Sees your rules and preferences."),
+    ] {
+        let copy = group.child("card").keyed("row", key).child("copy");
+        assert_eq!(
+            tree.get(&copy.child("title")).unwrap().look,
+            Look::Borderless
+        );
+        assert_eq!(text(&copy.child("description")), detail);
+    }
+    let words = tree
+        .nodes()
+        .filter_map(|n| n.text.as_ref().map(|t| t.resolve(&loc)))
+        .collect::<Vec<_>>();
+    for expected in [
+        "Allow agents to connect",
+        "Off: no agent can reach Tessera.",
+    ] {
+        assert!(words.iter().any(|w| w == expected), "{expected}");
+    }
+    let mixed = tree_in(McpMode::Control, &["focus_window"]);
+    let summary = mixed
+        .get(&group.child("result"))
+        .unwrap()
+        .text
+        .as_ref()
+        .unwrap()
+        .resolve(&loc);
+    assert!(summary.starts_with("An agent sees and changes: windows."));
+    assert!(summary.ends_with("With exceptions: windows."));
+}
+
+#[test]
 fn agents_layout_invariants() {
     use tessera_ui::toolkit::drawn::DrawnValues;
     use tessera_ui::toolkit::layout::{Direction, Size, Viewport, solve};
     use tessera_ui_test_support::test_support::TestTable;
     let tree = tree_in(McpMode::Control, &[]);
-    for width in [430, 1120] {
+    for (width, dark) in [(430, false), (430, true), (1120, false), (1120, true)] {
+        let drawn = DrawnValues::DEFAULT;
+        let (track, fill, _) = drawn.levels();
+        assert!(
+            tessera_ui::wcag::contrast_ratio(
+                track.srgb(dark).map(f64::from),
+                fill.srgb(dark).map(f64::from)
+            ) >= 3.0
+        );
         let viewport = Viewport {
             size: Size {
                 width,
@@ -426,7 +532,7 @@ fn agents_layout_invariants() {
             &TestTable,
             viewport,
             Direction::Ltr,
-            &DrawnValues::DEFAULT,
+            &drawn,
             |_, room| Size {
                 width: room.min(84),
                 height: 24,
@@ -437,11 +543,30 @@ fn agents_layout_invariants() {
             .filter(|f| f.id.key("level").is_some())
             .collect::<Vec<_>>();
         assert_eq!(chips.len(), 12);
-        assert!(
-            chips
-                .iter()
-                .all(|f| f.rect.width > 0 && f.rect.width <= width)
-        );
+        for (i, chip) in chips.iter().enumerate() {
+            let a = chip.rect;
+            assert!(
+                a.width > 0 && a.height > 0 && a.x + a.width <= width,
+                "{a:?}"
+            );
+            for other in &chips[i + 1..] {
+                let b = other.rect;
+                assert!(
+                    a.x + a.width <= b.x
+                        || b.x + b.width <= a.x
+                        || a.y + a.height <= b.y
+                        || b.y + b.height <= a.y,
+                    "{a:?} overlaps {b:?}"
+                );
+            }
+        }
+        let result = frames
+            .iter()
+            .find(|f| f.id.name() == Some("result"))
+            .unwrap()
+            .rect;
+        assert!(result.width > 0 && result.x + result.width <= width);
+        assert!(chips.iter().all(|f| result.y + result.height <= f.rect.y));
     }
 }
 
@@ -819,7 +944,7 @@ fn agents_failed_raise_keeps_the_effective_summary() {
             .as_ref()
             .unwrap()
             .resolve(&Localizer::with_locale("en"))
-            .contains("Agents can view")
+            .contains("An agent sees these subjects and changes nothing.")
     );
 }
 
@@ -838,8 +963,12 @@ fn only_a_failed_listener_is_a_boxed_notice() {
         let strip = page
             .children
             .iter()
-            .find(|node| node.kind == NodeKind::Banner)
-            .expect("status banner");
+            .find(|node| node.kind == NodeKind::Banner);
+        if listener != McpListenerState::Failed {
+            assert!(strip.is_none());
+            continue;
+        }
+        let strip = strip.expect("status banner");
         assert_eq!(strip.look, look, "{listener:?}");
         assert_eq!(strip.layout.bar, None);
         assert_eq!(
@@ -849,9 +978,7 @@ fn only_a_failed_listener_is_a_boxed_notice() {
                 .any(|node| node.id.name() == Some("retry")),
             listener == McpListenerState::Failed
         );
-        if look == Look::StatusLine {
-            assert!(strip.children.is_empty());
-        }
+
         assert_eq!(strip.layout.pad.is_some(), look == Look::StatusBanner);
     }
 }

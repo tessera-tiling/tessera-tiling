@@ -45,17 +45,23 @@ try:
         walk(*start)
         if end:
             dragged = True
-            btn(True); time.sleep(0.25)
-            for _ in range(20): rel((end[0] - x) / 20, (end[1] - y) / 20)
-            x, y = end
-            time.sleep(0.3); btn(False)
+            btn(True)
+            try:
+                time.sleep(0.25)
+                for _ in range(20): rel((end[0] - x) / 20, (end[1] - y) / 20)
+                x, y = end
+                time.sleep(0.3)
+            finally:
+                btn(False)
         print("ok", flush=True)
 finally:
     # A press beside a window opens a menu of the Shell, which holds the input of every later test.
-    if dragged:
-        for down in (True, False): call(s, S, "NotifyKeyboardKeysym", GLib.Variant("(ub)", (0xff1b, down)))
-        time.sleep(0.3)
-    call(s, S, "Stop")
+    try:
+        if dragged:
+            for down in (True, False): call(s, S, "NotifyKeyboardKeysym", GLib.Variant("(ub)", (0xff1b, down)))
+            time.sleep(0.3)
+    finally:
+        call(s, S, "Stop")
 "#;
 
 /// The pointer of the live Shell. It stays where it was moved last.
@@ -82,8 +88,10 @@ impl Pointer {
 
     /// Puts the pointer on the first monitor, whose top left corner is the origin. Mutter opens a
     /// new window on the monitor under the pointer, and by default only this one has workspaces.
-    pub fn on_the_first_monitor(dir: &Path) {
-        Self::start(dir).move_to(960, 540);
+    pub fn on_the_first_monitor(dir: &Path) -> Self {
+        let mut pointer = Self::start(dir);
+        pointer.move_to(960, 540);
+        pointer
     }
 
     pub fn move_to(&mut self, x: i32, y: i32) {
@@ -112,7 +120,47 @@ impl Pointer {
 
 impl Drop for Pointer {
     fn drop(&mut self) {
+        if std::thread::panicking() {
+            ShellState::record("before pointer cleanup");
+        }
         drop(self.input.take());
         let _ = self.child.wait();
+    }
+}
+
+/// Capture the input grab before a test acts and again if it unwinds. Eval is available
+/// on the headless test Shell only. A refused probe must preserve the original failure.
+pub struct ShellState;
+
+impl ShellState {
+    #[must_use]
+    pub fn observe() -> Self {
+        Self::record("before input");
+        Self
+    }
+
+    pub fn record(phase: &str) {
+        let query = r"(() => {
+            const [x, y] = global.get_pointer();
+            const monitor = Main.layoutManager.monitors.findIndex(m =>
+                x >= m.x && x < m.x + m.width && y >= m.y && y < m.y + m.height);
+            return {actionMode: Main.actionMode, modalCount: Main.modalCount, monitor, x, y};
+        })()";
+        match super::gnome_live::gdbus("/org/gnome/Shell", "org.gnome.Shell.Eval", &[query]) {
+            Ok(out) => eprintln!(
+                "Shell {phase}: {}{}",
+                String::from_utf8_lossy(&out.stdout).trim(),
+                String::from_utf8_lossy(&out.stderr).trim()
+            ),
+            Err(error) => eprintln!("Shell {phase}: {error}"),
+        }
+    }
+}
+
+impl Drop for ShellState {
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            Self::record("on failure");
+        }
     }
 }

@@ -20,6 +20,7 @@ pub mod notices;
 pub mod page_set;
 pub mod permission;
 pub mod previews;
+pub mod recorder;
 pub mod rows;
 pub mod rule_editor;
 pub mod rules;

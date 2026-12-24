@@ -38,7 +38,15 @@ FormCard.AbstractFormDelegate {
             objectName: root.objectName + "-icon"
             source: Ui.symbol(root.symbol)
             isMask: true
-            color: root.statusOn ? Kirigami.Theme.positiveTextColor : Ui.mutedText
+            color: {
+                switch (root.symbol) {
+                case "level(info)": return Translation.colorAccent;
+                case "level(warning)": return Translation.colorWarning;
+                case "level(failure)": return Translation.colorDanger;
+                case "level(success)": return Translation.colorSuccess;
+                default: return root.statusOn ? Kirigami.Theme.positiveTextColor : Ui.mutedText;
+                }
+            }
             implicitWidth: Translation.iconRegular
             implicitHeight: Translation.iconRegular
             Accessible.ignored: true

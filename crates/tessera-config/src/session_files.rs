@@ -4,10 +4,11 @@
 //! A file Tessera cannot read (corrupt, too large, or from a newer version) is never
 //! overwritten; only a forced delete removes it.
 
-use std::io::{Read, Write};
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
+use tempfile::NamedTempFile;
 use tessera_core::saved_session::{SESSION_FORMAT_VERSION, SavedSession, SessionName};
 use thiserror::Error;
 
@@ -123,16 +124,31 @@ pub fn misnamed_session_files(dir: &Path) -> Vec<String> {
 /// [`SessionFileError`] when the session is too large, the existing file is unreadable,
 /// or the folder or file cannot be written.
 pub fn write_session(dir: &Path, session: &SavedSession) -> Result<(), SessionFileError> {
+    write_session_with_replace(dir, session, true)
+}
+
+/// Writes a session atomically, creating it exclusively unless replacement is allowed.
+///
+/// # Errors
+/// Returns [`SessionFileError::Exists`] if another writer claimed the name and
+/// replacement is disabled, or the errors of [`write_session`].
+pub fn write_session_with_replace(
+    dir: &Path,
+    session: &SavedSession,
+    replace: bool,
+) -> Result<(), SessionFileError> {
     let path = session_path(dir, &session.name);
     if session.entries.len() > SESSION_MAX_ENTRIES {
         return Err(SessionFileError::TooLarge(path));
     }
-    match read_session(dir, &session.name) {
-        Ok(_) | Err(SessionFileError::NotFound(_)) => {}
-        Err(error) => return Err(error),
+    if replace {
+        match read_session(dir, &session.name) {
+            Ok(_) | Err(SessionFileError::NotFound(_)) => {}
+            Err(error) => return Err(error),
+        }
     }
     let raw = serde_json::to_value(session).map_err(|_| SessionFileError::Corrupt(path.clone()))?;
-    write_raw(&path, &raw, true)
+    write_raw(&path, &raw, replace)
 }
 
 /// Renames a session, keeping every field of its file, including fields this version
@@ -227,19 +243,46 @@ pub(crate) fn write_raw(path: &Path, raw: &Value, replace: bool) -> Result<(), S
     let failed = |source| io_error(path, source);
     let parent = path.parent().unwrap_or(Path::new("."));
     std::fs::create_dir_all(parent).map_err(failed)?;
-    let mut temp = tempfile::NamedTempFile::new_in(parent).map_err(failed)?;
+    let mut temp = NamedTempFile::new_in(parent).map_err(failed)?;
     temp.write_all(&bytes).map_err(failed)?;
     temp.as_file().sync_all().map_err(failed)?;
     if replace {
         return crate::replace_file(temp, path).map_err(failed);
     }
-    match temp.persist_noclobber(path) {
-        Ok(_) => Ok(()),
-        Err(error) if error.error.kind() == std::io::ErrorKind::AlreadyExists => {
+    match publish_new(temp, path, &bytes, |temp| {
+        temp.persist_noclobber(path)
+            .map(drop)
+            .map_err(|refused| refused.error)
+    }) {
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
             Err(SessionFileError::Exists(path.to_owned()))
         }
-        Err(error) => Err(failed(error.error)),
+        published => published.map_err(failed),
     }
+}
+
+/// Gives the finished `temp` the name `path` with `publish`, only if nothing has that name.
+///
+/// Some file systems have neither an exclusive rename nor hard links, and each system reports
+/// that with another error. After any refusal but a taken name, the file is created under its
+/// own name, which also fails when the name is taken; dropping it before `keep` removes it.
+fn publish_new(
+    temp: NamedTempFile,
+    path: &Path,
+    bytes: &[u8],
+    publish: impl FnOnce(NamedTempFile) -> io::Result<()>,
+) -> io::Result<()> {
+    match publish(temp) {
+        Err(error) if error.kind() != io::ErrorKind::AlreadyExists => {}
+        published => return published,
+    }
+    let mut file = tempfile::Builder::new()
+        .prefix(path.file_name().unwrap_or_default())
+        .rand_bytes(0)
+        .tempfile_in(path.parent().unwrap_or(Path::new(".")))?;
+    file.write_all(bytes)?;
+    file.as_file().sync_all()?;
+    file.keep().map(drop).map_err(|refused| refused.error)
 }
 
 pub(crate) fn io_error(path: &Path, source: std::io::Error) -> SessionFileError {
@@ -250,5 +293,29 @@ pub(crate) fn io_error(path: &Path, source: std::io::Error) -> SessionFileError 
             path: path.to_owned(),
             source,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_new_session_needs_no_exclusive_rename_and_no_hard_link() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("desk.json");
+        let save = |bytes: &[u8]| {
+            let temp = NamedTempFile::new_in(dir.path()).unwrap();
+            publish_new(temp, &path, bytes, |_| {
+                Err(io::ErrorKind::Unsupported.into())
+            })
+        };
+
+        save(b"first").unwrap();
+        let refused = save(b"second").unwrap_err();
+
+        assert_eq!(refused.kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(std::fs::read(&path).unwrap(), b"first");
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
     }
 }

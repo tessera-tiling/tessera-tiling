@@ -371,6 +371,11 @@ fn reader_and_tab_publish_the_same_pane_focus_without_repainting() {
     a11y::adapter::expect(window, state.panes.scenes[&1].tree());
     let read = || a11y::adapter::initial_tree(window).unwrap().focus;
     assert_eq!(read(), a11y::ROOT);
+    for target in [&second, &root.child("off"), &root.child("missing")] {
+        shared.send_pane(PaneCommand::Focus(1, target.clone()));
+        let _ = update(&mut state, Message::Sink, &shared);
+        assert_eq!(read(), a11y::node_id(&second));
+    }
     let request = |state: &mut State, target: &NodeId| {
         shared.send_action(
             window,

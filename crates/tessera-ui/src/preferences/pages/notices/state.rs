@@ -264,9 +264,11 @@ impl NoticesState {
             .retain(|failure| !same_target(&failure.change, change));
     }
 
-    /// The session went from `before` to `now`: a write that failed is offered again only while
-    /// its setting is the one it was asked over.
+    /// The session went from `before` to `now`: the bands of the broken file and of the stop come
+    /// and go with it, and a write that failed is offered again only while its setting is the one
+    /// it was asked over.
     pub fn follow(&mut self, before: &PreferencesModel, now: &PreferencesModel) {
+        self.follow_configuration(now);
         if let Some(style) = &self.unsaved_style {
             if now.debug.last_write_failure.is_some() {
                 if before.general.ui_style != *style {

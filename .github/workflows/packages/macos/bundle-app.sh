@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Assemble the release Tessera.app and sign it.
 # Usage: bundle-app.sh <version> <bin-dir> [out-dir]
-#   <bin-dir> holds `tessera` and `tessera-layout-worker` (universal or thin).
+#   <bin-dir> holds `tessera` and, for official builds, `tessera-layout-worker` (universal or thin).
 #   CODESIGN_IDENTITY set -> Developer ID signature (hardened runtime, timestamp);
 #   unset                 -> ad-hoc signature, prints "signing=adhoc" last.
 #   TESSERA_CODESIGN_IDENTITY (local self-signed or any keychain identity) signs
@@ -18,6 +18,7 @@ script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 out_dir=${3:-$(cd "$script_dir/../../../.." && pwd)/target/macos}
 # shellcheck source=bundle-common.sh
 . "$script_dir/bundle-common.sh"
+bundle_settings
 app="$out_dir/Tessera.app"
 macos="$app/Contents/MacOS"
 stage="$out_dir/.stage"
@@ -42,20 +43,21 @@ if [ -n "$identity" ]; then
     identity=$(bundle_resolve_identity "$identity")
 fi
 
-for exe in tessera tessera-layout-worker; do
+for exe in "${binaries[@]}"; do
     [ -x "$bin_dir/$exe" ] || {
         echo "missing $bin_dir/$exe" >&2
         exit 1
     }
 done
 executable=$(bundle_executable)
+binaries[0]=$executable
 
 rm -rf "$app"
 mkdir -p "$macos" "$app/Contents/Resources"
 # The app spawns its layout worker from its own directory, so both live in MacOS.
 if [ -n "$identity" ]; then
     cp "$bin_dir/tessera" "$macos/$executable"
-    cp "$bin_dir/tessera-layout-worker" "$macos/"
+    if [ "$edition" = official ]; then cp "$bin_dir/tessera-layout-worker" "$macos/"; fi
 else
     # A universal binary carries no signature on its cross-built slice, and a
     # bundle signature does not cover nested code: sign the binaries before
@@ -63,12 +65,12 @@ else
     rm -rf "$stage"
     mkdir -p "$stage"
     cp "$bin_dir/tessera" "$stage/$executable"
-    cp "$bin_dir/tessera-layout-worker" "$stage/"
-    for exe in tessera-layout-worker "$executable"; do
+    if [ "$edition" = official ]; then cp "$bin_dir/tessera-layout-worker" "$stage/"; fi
+    for exe in "${binaries[@]}"; do
         codesign --force --sign - "$stage/$exe"
         bundle_verify "$stage/$exe"
     done
-    cp "$stage/$executable" "$stage/tessera-layout-worker" "$macos/"
+    cp "$stage/"* "$macos/"
 fi
 
 bundle_install_metadata "$app" "$version"
@@ -77,8 +79,9 @@ if [ "$bundle_id" != app.tesseratiling.Tessera ]; then
 fi
 
 if [ -n "$identity" ]; then
-    # Sign nested code first; --deep is deprecated for signing.
-    for exe in tessera-layout-worker "$executable"; do
+    # Sign nested code first; --deep is deprecated for signing. binaries[0] is the main program:
+    # inside the bundle its signature covers the whole bundle, so it comes last.
+    for exe in "${binaries[@]:1}" "$executable"; do
         codesign --force --options runtime $timestamp --sign "$identity" "$macos/$exe"
         bundle_verify "$macos/$exe"
     done

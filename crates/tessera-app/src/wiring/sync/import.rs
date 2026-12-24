@@ -362,7 +362,7 @@ impl App {
         } in merged.conflicts
         {
             let mut edits = remote.edits.get(&key).cloned().unwrap_or_default();
-            let theirs = theirs.as_ref().and_then(to_json::<RawValue>);
+            let theirs = to_json(&theirs);
             // The answer to this value is one to every computer that holds it.
             if let Some(before) = link.conflict(&key)
                 && before.remote == theirs

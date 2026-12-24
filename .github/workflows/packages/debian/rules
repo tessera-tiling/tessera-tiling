@@ -16,7 +16,6 @@ export CXXFLAGS += -ffile-prefix-map=$(CARGO_TARGET_DIR)=/build/tessera/target
 # The core archive omits the official package settings.
 -include crates/tessera-pro/packaging.env
 LICENSE_FILE := $(or $(TESSERA_LICENSE_FILE),$(TESSERA_OFFICIAL_LICENSE),LICENSE)
-NOTICES_FILE := THIRD_PARTY_LICENSES.txt
 
 BIN := $(CARGO_TARGET_DIR)/release
 # The base binary carries no UI toolkit: the providers arrive as the plugin
@@ -51,7 +50,7 @@ endif
 override_dh_auto_install:
 	install -Dm755 $(BIN)/$(or $(TESSERA_OFFICIAL_BIN),tessera) $(DESTDIR_ROOT)/usr/bin/tessera
 	install -Dm644 $(LICENSE_FILE) $(DESTDIR_ROOT)/usr/share/licenses/tessera/LICENSE
-	install -Dm644 $(NOTICES_FILE) $(DESTDIR_ROOT)/usr/share/licenses/tessera/THIRD_PARTY_LICENSES.txt
+	while read -r name; do install -m644 "$$name" $(DESTDIR_ROOT)/usr/share/licenses/tessera/ || exit 1; done < .github/workflows/packages/notices.list
 ifdef TESSERA_OFFICIAL_PACKAGE
 	install -Dm755 $(BIN)/tessera-layout-worker $(DESTDIR_ROOT)/usr/bin/tessera-layout-worker
 endif

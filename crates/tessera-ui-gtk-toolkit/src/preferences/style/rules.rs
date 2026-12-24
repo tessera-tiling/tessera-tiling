@@ -87,6 +87,7 @@ pub fn rules(scope: &str, window: &str, scheme: &SchemeValues, drawn: &DrawnValu
 {scope}headerbar.tessera-sidebar .title {{ color: {ink}; }}
 {scope}.tessera-search-bar {{ background-color: {sidebar}; padding: {SEARCH_BAR_PADDING}; }}
 {scope}.tessera-search-bar entry > text {{ padding-right: {SEARCH_TEXT_END}; }}
+{scope}popover.tessera-search-results {{ background: none; border: none; box-shadow: none; }}
 {scope}popover.tessera-search-results > contents {{ border-radius: {card_radius}; \
  padding: {POPOVER_PADDING}; box-shadow: {SHADOW_POPOVER}; }}
 {scope}.tessera-compact-nav {{ background-color: {sidebar}; border-bottom: {hairline} solid {line}; \

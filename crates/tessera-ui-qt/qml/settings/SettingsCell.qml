@@ -103,6 +103,13 @@ Item {
                         checked: modelData.checked === true
                         checkable: true
                         highlighted: checked
+                        contentItem: QQC2.Label {
+                            text: parent.text
+                            textFormat: Text.PlainText
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                            color: parent.checked ? Translation.colorOnAccent : Ui.textColor
+                        }
                         Accessible.name: Ui.text(cell.heading) + " " + text
                         // Qt clears the mark on a press; the page decides which level is chosen.
                         onClicked: {
@@ -646,6 +653,8 @@ Item {
             case "Switch": return formSwitch;
             case "Button": return formButton;
             case "Group": return formGroup;
+            case "ShortcutRecorder": return formRecorder;
+            case "Note": return formNote;
             default: return null;
             }
         }
@@ -670,9 +679,41 @@ Item {
                 FormControl {
                     required property int index
                     entry: group.children[index] ?? null
+                    // A note takes a line of its own and never widens the controls.
+                    readonly property bool note: entry?.kind === "Note"
+                    Layout.columnSpan: note ? columns : 1
+                    Layout.fillWidth: note
+                    Layout.preferredWidth: note ? 0 : -1
                     Layout.alignment: Ui.alignment(group, across)
                 }
             }
+        }
+    }
+
+    Component {
+        id: formRecorder
+
+        RecorderControl {
+            node: parent ? parent.entry : null
+            name: "settings-row-" + cell.anchor + "-" + (node ? node.name : "")
+            subject: Ui.text(cell.formLines[0] ?? null)
+            controller: cell.controller
+        }
+    }
+
+    Component {
+        id: formNote
+
+        QQC2.Label {
+            readonly property var entry: parent ? parent.entry : null
+            readonly property string nodeId: entry?.id ?? ""
+            textFormat: Text.PlainText
+            objectName: "settings-row-" + cell.anchor + "-" + (entry ? entry.name : "")
+            text: Ui.text(entry)
+            wrapMode: Text.Wrap
+            font: Kirigami.Theme.smallFont
+            color: entry && entry.level === "failure" ? Kirigami.Theme.negativeTextColor : Ui.mutedText
+            Accessible.name: text
         }
     }
 

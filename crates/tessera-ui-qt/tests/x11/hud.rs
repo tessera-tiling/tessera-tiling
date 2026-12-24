@@ -80,8 +80,8 @@ crate::support::qt_tests! {
         root.invoke("dismiss");
     }
 
-    /// A press held on the card leaves the keyboard with the window in use, for two cards in a
-    /// row, and its release runs the action.
+    /// A press held on the button of the card leaves the keyboard with the window in use, for two
+    /// cards in a row, and its release runs the action.
     fn a_press_on_the_card_does_not_take_the_focus() {
         use tessera_ui::hud::{Hud, HudNotice, HudSurface, NoticeAction};
         use tessera_ui::toolkit::component::TextRef;
@@ -124,13 +124,20 @@ crate::support::qt_tests! {
             support::settle();
             let root = support::track(shim::top_window("hud")).expect("the HUD window is loaded");
             let id = root.window_id();
-            let (width, height) = x11::geometry(id);
+            let [left, top, width, height] =
+                root.item_rect("hudButton0").expect("the card has a button");
+            let window: f64 = root
+                .text_of("hud", "width")
+                .and_then(|text| text.parse().ok())
+                .expect("the card has a width");
+            let scale = f64::from(x11::geometry(id).0) / window;
+            let middle = |start: f64, size: f64| ((start + size / 2.0) * scale).round().to_string();
             xdotool(&[
                 "mousemove",
                 "--window",
                 &id.to_string(),
-                &(width / 2).to_string(),
-                &(height / 2).to_string(),
+                &middle(left, width),
+                &middle(top, height),
             ]);
             support::settle();
             xdotool(&["mousedown", "1"]);

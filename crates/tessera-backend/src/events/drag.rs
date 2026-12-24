@@ -25,6 +25,8 @@ pub use tessera_core::ops::DRAG_POLL;
 /// What a drag asks the adapter to report.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum DragStep {
+    /// A targeted press released without moving or resizing a window.
+    Clicked(WindowId),
     /// The held window is moving: its frame, for a live preview.
     Moving { window: WindowId, frame: Rect },
     /// The held window is being resized: its frame, so the neighbours adapt while the button
@@ -44,6 +46,8 @@ pub enum DragStep {
 /// A left-button press: which windows it could be dragging, and when it was seen released.
 #[derive(Clone, Debug)]
 struct Press {
+    /// Only a native hit test can identify a click through overlapping frames.
+    click_target: Option<WindowId>,
     /// Windows whose frame (plus margin) held the pointer at the press; `None` when the pointer
     /// was unreadable, which excludes no window.
     over: Option<Vec<WindowId>>,
@@ -125,11 +129,25 @@ impl DragTracker {
             "drag: press seen by mouse-down notification"
         );
         self.press = Some(Press {
+            click_target: None,
             over,
             inside,
             released_at: None,
             notified_up: Some(false),
         });
+    }
+
+    /// Add a native hit to the current notified press without restarting its grace.
+    /// A late answer can arrive before the first poll after the deadline.
+    pub fn confirm_click_target(&mut self, window: WindowId, now: Instant) {
+        if let Some(press) = &mut self.press
+            && press.notified_up.is_some()
+            && press
+                .released_at
+                .is_none_or(|at| now.saturating_duration_since(at) < LATE_MOVE_GRACE)
+        {
+            press.click_target = Some(window);
+        }
     }
 
     /// The button went up, as the mouse-up notification reports it: a press heard from the
@@ -178,6 +196,7 @@ impl DragTracker {
             let over = point.map(|point| windows_at(frames, point));
             tracing::debug!(?point, ?over, "drag: press seen by polling");
             self.press = Some(Press {
+                click_target: None,
                 over,
                 inside: Vec::new(),
                 released_at: None,
@@ -200,12 +219,13 @@ impl DragTracker {
                 return None;
             }
         }
-        let was_pressed = self.press.take().is_some();
+        let press = self.press.take();
         self.reported = None;
         self.user_change = None;
         let Some((window, moving)) = self.held.take() else {
-            if was_pressed {
+            if let Some(press) = press {
                 tracing::debug!("drag: button released with no window held");
+                return press.click_target.map(DragStep::Clicked);
             }
             return None;
         };

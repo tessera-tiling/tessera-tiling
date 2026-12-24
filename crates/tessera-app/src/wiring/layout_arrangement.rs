@@ -40,13 +40,17 @@ impl App {
     }
 
     /// Restores the entries of the monitors when the arrangement in force has just started to
-    /// give each monitor its own layout: a shared arrangement refuses them.
+    /// give each monitor its own layout: a shared arrangement refuses them. In both directions the
+    /// monitors of the active profile keep its layout.
     pub(super) fn restore_monitors_after(
         &mut self,
         before: ArrangementMode,
     ) -> Result<(), AppError> {
-        if before == self.state.policy.arrangement || before != ArrangementMode::Shared {
+        if before == self.state.policy.arrangement {
             return Ok(());
+        }
+        if before != ArrangementMode::Shared {
+            return self.show_profile_layouts();
         }
         // Reading the entries again does not end what the user chose over the profile.
         let chosen = self.state.chosen_over_profile();

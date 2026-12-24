@@ -121,6 +121,8 @@ pub enum BackendEvent {
     WindowMetadataChanged(WindowId),
     /// Debounced hover, not a request to steal focus from modal clients.
     PointerEntered(WindowId),
+    /// A completed primary click on a managed window, excluding moves and resizes.
+    WindowClicked(WindowId),
     /// Position-only change observed while a pointer button was held.
     /// Policy (swap versus float) belongs to the application.
     WindowDragged {
@@ -201,6 +203,7 @@ impl BackendEvent {
             | Self::SessionInvalidated { .. }
             | Self::SnapshotReady { .. } => true,
             Self::PointerEntered(_)
+            | Self::WindowClicked(_)
             | Self::KeyboardLayoutChanged
             | Self::ShortcutTriggered(_)
             | Self::WindowPicked { .. }

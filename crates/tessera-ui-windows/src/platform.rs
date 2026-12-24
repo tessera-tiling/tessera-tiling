@@ -69,6 +69,32 @@ pub(crate) fn open(
         }),
     )
 }
+/// The same inspectable preferences component as `open_trees`, for a recording host.
+#[doc(hidden)]
+pub fn recorded_tree(tree: tessera_ui::toolkit::component::Tree) -> windows_reactor::View {
+    use crate::preferences::window::{PreferencesWindow, WinUiInit};
+    let (channel, _owner) = OwnerChannel::detached();
+    let model = PreferencesModel::new(&Localizer::with_locale("en"));
+    windows_reactor::View::component::<PreferencesWindow>(
+        WinUiInit::new(
+            model,
+            OpenWindows::Unsupported,
+            channel,
+            SectionId::Application,
+        )
+        .with_trees(vec![tree]),
+    )
+}
+
+/// Resolve a declared colour against the same system contrast settings as the painter.
+#[doc(hidden)]
+pub fn recorded_ink(
+    spec: tessera_ui::toolkit::names::ColorSpec,
+    dark: bool,
+) -> windows_reactor::Color {
+    crate::peers::tree::ink(spec, dark)
+}
+
 /// Opens the preferences window painting `trees` directly with node automation IDs exposed,
 /// bypassing the normal section chrome. Returns the [`DetachedOwner`](crate::preferences::window::DetachedOwner)
 /// guard that keeps the window's owner channel open while the caller inspects the live UIA tree.

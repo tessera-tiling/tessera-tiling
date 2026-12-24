@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use serde_json::json;
-use tessera_control::{StateView, WindowView};
+use tessera_control::{ArrangementSnapshot, StateView, WindowView};
 use tessera_core::geometry::Rect;
 use tessera_core::layout::{LayoutId, WindowId};
 use tessera_core::model::{ArrangementMode, LayoutChoice, OutputId, Session, WorkspaceId};
@@ -117,6 +117,38 @@ fn state_view_lists_the_layout_of_every_monitor() {
     );
     assert_eq!(outputs(&session)[0]["layout"], json!("tall"));
     assert_eq!(outputs(&session)[1]["layout"], json!("spiral"));
+}
+
+/// All monitors share one layout, and a profile shows another one on the first.
+#[test]
+fn an_undo_gives_a_monitor_the_layout_of_the_profile_back() {
+    let mut session = Session::default();
+    session.outputs = vec![output(0), output(1)];
+    let first = OutputId::new(0);
+    assert!(session.cover_with_profile_layout(first, LayoutId::Wide));
+    for command in [
+        Command::SelectLayout(LayoutId::Grid),
+        Command::SetMainPaneRatio(0.7),
+    ] {
+        let before = session.clone();
+        let command = Command::OnOutput {
+            output: first,
+            command: Box::new(command),
+        };
+        apply_command(&mut session, command).unwrap();
+        let shown = |session: &Session| {
+            let entry = session.effective(Some(first));
+            (entry.layout(), entry.options.main_pane_ratio)
+        };
+        assert_ne!(shown(&session), shown(&before));
+        let undo = ArrangementSnapshot::of_change(before.clone(), &session);
+        assert!(!undo.keeps_later_changes(&session));
+        for command in undo.commands(&session) {
+            apply_command(&mut session, command).unwrap();
+        }
+        undo.restore_hidden(&mut session);
+        assert_eq!(shown(&session), shown(&before));
+    }
 }
 
 #[test]

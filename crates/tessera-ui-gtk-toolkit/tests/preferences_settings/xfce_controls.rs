@@ -103,6 +103,43 @@ fn open_xfce(
     (exclusive, open)
 }
 
+/// The search results paint only their own card: the room for its shadow shows the window behind.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn the_xfce_search_results_stand_in_no_box() {
+    if !crate::test_env::require_profile(
+        "the_xfce_search_results_stand_in_no_box",
+        &["x11-bare", "x11", "all"],
+    ) {
+        return;
+    }
+    gtk4::test_synced(|| {
+        let (_exclusive, open) = open_xfce("xfce.results", SectionId::Application, 1120);
+        let search = descendants(open.window.upcast_ref())
+            .into_iter()
+            .find_map(|w| w.downcast::<gtk4::SearchEntry>().ok())
+            .expect("the window has a search field");
+        search.set_text("spacing");
+        let popover =
+            || mapped_with_class(open.window.upcast_ref(), "tessera-search-results").pop();
+        settle_until("the results open", || popover().is_some());
+        pump_frames(&open.window, 3);
+        let (bytes, w, h) = paint(&open.window, &popover().expect("the results are open"));
+        let alpha = |x: usize, y: usize| bytes[(y * w + x) * 4 + 3];
+        assert_eq!(alpha(w / 2, h / 2), 255, "the card is painted");
+        let corners = [
+            alpha(1, 1),
+            alpha(w - 2, 1),
+            alpha(1, h - 2),
+            alpha(w - 2, h - 2),
+        ];
+        assert!(
+            corners.iter().all(|alpha| *alpha < 32),
+            "the corners around the card are painted: {corners:?}"
+        );
+    });
+}
+
 /// A chooser is grey like a button, 24 px high, with its arrow at the end.
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]

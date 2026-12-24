@@ -146,7 +146,7 @@ pub(super) fn policy() -> tessera_backend_bridge::ExtensionPolicy {
                 "image_width": crate::indicator::INDICATOR_IMAGE_WIDTH,
                 "dimmed_opacity": crate::indicator::INDICATOR_DIMMED_OPACITY,
                 "fallback_icon": crate::indicator::INDICATOR_FALLBACK_ICON,
-                "hint_color": crate::indicator::INDICATOR_HINT_COLOR,
+                "hint_opacity": crate::indicator::INDICATOR_HINT_OPACITY,
                 "hint_padding_px": crate::indicator::INDICATOR_HINT_PADDING_PX,
                 "kinds": crate::indicator::INDICATOR_KINDS,
                 "image_height": crate::indicator::INDICATOR_IMAGE_HEIGHT,

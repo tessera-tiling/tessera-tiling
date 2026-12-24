@@ -52,7 +52,7 @@ using System.Windows.Automation;
 public static class NoticeListener {
     static int pid = int.Parse(Environment.GetEnvironmentVariable("NOTICE_PID"));
     public static void Listen() {
-        Automation.AddAutomationEventHandler(AutomationElement.LiveRegionChangedEvent,
+        Automation.AddAutomationEventHandler(AutomationElementIdentifiers.LiveRegionChangedEvent,
             AutomationElement.RootElement, TreeScope.Subtree, Heard);
     }
     static void Heard(object sender, AutomationEventArgs args) {

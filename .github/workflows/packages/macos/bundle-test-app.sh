@@ -24,6 +24,7 @@ out_dir=${3:-target/macos}
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=bundle-common.sh
 . "$script_dir/bundle-common.sh"
+bundle_settings
 version=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$script_dir/../../../../Cargo.toml" | head -n 1)
 bundle_id=${TESSERA_BUNDLE_ID:-app.tesseratiling.Tessera}
 app="$out_dir/Tessera.app"

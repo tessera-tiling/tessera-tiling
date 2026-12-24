@@ -259,14 +259,7 @@ pub(super) fn switch_row(
         .with_child(
             TreeNode::new(row.child("description"), NodeKind::Note)
                 .with_text(TextRef::new(help))
-                .with_look(Look::Help)
-                // The second line of the row: in the narrow form its text starts under the
-                // switch's label.
-                .with_layout(LayoutSpec {
-                    pad: Some(Spacing::CompactIndent),
-                    compact: Compact::Indent,
-                    ..LayoutSpec::of(NodeKind::Note)
-                }),
+                .with_look(Look::Help),
         )
         .with_child(
             TreeNode::new(row.child("control"), NodeKind::Switch)
@@ -304,4 +297,20 @@ fn move_menu(
             }),
             None,
         )
+}
+
+#[test]
+fn switch_description_starts_at_the_title_edge() {
+    use crate::toolkit::{drawn::DrawnValues, id::Surface, layout::container_form};
+    let row = switch_row(
+        &NodeId::root(Surface::Preferences),
+        ControlId::Arrangement,
+        tessera_i18n::ids::UI_TOOLTIP_INDEPENDENT_PER_OUTPUT,
+        false,
+    );
+    let note = &row.children[0];
+    for compact in [true, false] {
+        let hint = container_form(&note.layout, note.look, compact, &DrawnValues::DEFAULT);
+        tessera_ui_test_support::assert_eq!(hint.pad, None);
+    }
 }

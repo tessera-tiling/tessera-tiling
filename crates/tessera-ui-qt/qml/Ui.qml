@@ -147,6 +147,10 @@ QtObject {
         case "ownapplication":
             return "app.tesseratiling.Tessera";
         // The state of a listener or a permission, `⊘` and `✓`.
+        case "level(info)": return "dialog-information-symbolic";
+        case "level(warning)": return "dialog-warning-symbolic";
+        case "level(failure)": return "dialog-error-symbolic";
+        case "level(success)": return "emblem-ok-symbolic";
         case "statusdenied": return "action-unavailable-symbolic";
         case "statusgranted": return "object-select-symbolic";
         case "copy": return "edit-copy-symbolic";
