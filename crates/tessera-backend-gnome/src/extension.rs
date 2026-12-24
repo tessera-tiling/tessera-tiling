@@ -363,9 +363,29 @@ pub fn install_files_with_home(data_home: &Path, home: &Path) -> std::io::Result
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
         Err(error) => return Err(error),
     };
-    if let Err(error) = std::fs::rename(&new, &dir) {
-        if replaced && std::fs::rename(&old, &dir).is_err() {
-            // The earlier copy could not go back: keep it on the disk.
+    let mut moved = Vec::new();
+    let mut publish = || {
+        if replaced && std::fs::symlink_metadata(&old)?.is_dir() {
+            // Move local entries intact, including directories and dangling links.
+            for entry in std::fs::read_dir(&old)? {
+                let name = entry?.file_name();
+                if name == PEERS_FILE
+                    || SHIPPED_EXTENSION_FILES.iter().any(|file| name == file.name)
+                {
+                    continue;
+                }
+                std::fs::rename(old.join(&name), new.join(&name))?;
+                moved.push(name);
+            }
+        }
+        std::fs::rename(&new, &dir)
+    };
+    if let Err(error) = publish() {
+        let restored = moved
+            .iter()
+            .try_for_each(|name| std::fs::rename(new.join(name), old.join(name)));
+        if replaced && (std::fs::rename(&old, &dir).is_err() || restored.is_err()) {
+            // Keep any entries that could not go back on disk.
             let _ = stage.keep();
         }
         return Err(error);
