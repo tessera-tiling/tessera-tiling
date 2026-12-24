@@ -719,7 +719,7 @@ fn a_notice_beside_a_setting_told_before_does_not_say_that_the_rest_is_in_use() 
     let file = state.path().join("told-settings.json");
     for (text, says) in [("first: 1\n", true), ("first: 1\nsecond: 1\n", false)] {
         let (_home, mut app) = session_with_config(text);
-        let _ = app.handle(Input::Language("en".into()));
+        assert!(app.handle(Input::Language("en".into())).feedback.is_empty());
         let clock = FakeClock::new();
         app.set_clock(Box::new(clock.clone()));
         app.problems = super::ProblemNotices::load(Some(file.clone()));
