@@ -572,6 +572,18 @@ crate::support::qt_tests! {
             assert!((0.0..=1.0).contains(&(next - y - h)), "{pair:?} share one card: {y} + {h}, {next}");
         }
         assert_eq!(open.text("settings-row-stacked-card", "visible"), "false");
+        HEARD.with_borrow_mut(Vec::clear);
+        for (key, line) in LINES.iter().zip(&lines) {
+            let button = format!("settings-action-{key}-use");
+            let ([_, y, _, h], [_, top, _, high]) = (rect(&button), rect(line));
+            assert!(y >= top && y + h <= top + high, "{button} stands in {line}");
+            open.click(&button, "press the button of a line");
+        }
+        let card = page().child("list").child("card");
+        assert_eq!(
+            HEARD.with_borrow(Vec::clone),
+            LINES.map(|key| (card.keyed("line", key).child("use").to_string(), Edit::Press))
+        );
         keep_both_schemes(open.root, "contributed-lists");
     }
 
