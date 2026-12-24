@@ -1,12 +1,21 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Assert the installed base binary links no UI toolkit and can load a UI plugin. Shared by
-# the deb, rpm and arch native-install CI legs.
+# Assert the installed base binary links no UI toolkit and can load a UI plugin, and that the
+# application menu of each supported desktop shows Tessera. Shared by the deb, rpm and arch
+# native-install CI legs.
 # Usage: assert-native-install.sh [root]   (root defaults to /)
 set -euo pipefail
 
 root=${1:-/}
 binary="${root%/}/usr/bin/tessera"
+entry="${root%/}/usr/share/applications/app.tesseratiling.Tessera.desktop"
+
+for desktop in GNOME KDE XFCE; do
+    if ! grep -qE "^OnlyShowIn=(.*;)?$desktop;" "$entry"; then
+        echo "the application menu of $desktop does not show $entry" >&2
+        exit 1
+    fi
+done
 
 readelf -d "$binary"
 if readelf -d "$binary" | grep -i adwaita >/dev/null; then

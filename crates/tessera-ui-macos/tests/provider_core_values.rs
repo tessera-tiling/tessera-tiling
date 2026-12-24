@@ -461,7 +461,7 @@ fn main() {
         "a_control_that_is_off_says_why",
         || a_control_that_is_off_says_why(mtm)
     ));
-    assert!(common::the_keys_stayed());
+    assert!(common::the_person_kept_the_mac());
 }
 
 /// The permissions page once the grant stands, with windows organized or not.
@@ -1079,7 +1079,7 @@ impl NativeKeyboard for MacKeyboard {
         });
         self.settle();
         if let Some(sheet) = self.sheet() {
-            sheet.setAlphaValue(0.0);
+            common::make_invisible(&sheet);
             sheet.makeKeyWindow();
         }
         self.settle();
