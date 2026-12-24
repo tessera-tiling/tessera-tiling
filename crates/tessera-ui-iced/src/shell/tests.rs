@@ -363,6 +363,20 @@ fn check_notice_press(screen_reader: bool) {
     );
 }
 
+/// The part of the card whose `count` children stand one below the other. A picture beside them
+/// puts them one level deeper.
+fn stacked(
+    layout: iced::advanced::layout::Layout<'_>,
+    count: usize,
+) -> Option<iced::advanced::layout::Layout<'_>> {
+    let places: Vec<_> = layout.children().map(|part| part.bounds()).collect();
+    let below = |pair: &[iced::Rectangle]| pair[0].x == pair[1].x && pair[0].y < pair[1].y;
+    if places.len() == count && places.windows(2).all(below) {
+        return Some(layout);
+    }
+    layout.children().find_map(|part| stacked(part, count))
+}
+
 fn click_card(state: &State, label: &str, button: bool) -> Vec<Message> {
     use iced::advanced::{
         Shell, clipboard,
@@ -389,8 +403,7 @@ fn click_card(state: &State, label: &str, button: bool) -> Vec<Message> {
             .layout(&mut tree, &renderer, &layout::Limits::new(Size::ZERO, size));
     let layout = Layout::new(&node);
     let frame = layout.bounds();
-    let lines = layout.child(0);
-    assert_eq!(lines.children().len(), 1 + slot.view.labels.len());
+    let lines = stacked(layout, 1 + slot.view.labels.len()).expect("the text and the buttons");
     let at = if !button {
         assert_eq!(label, slot.view.title);
         lines.child(0).child(0).bounds().center()

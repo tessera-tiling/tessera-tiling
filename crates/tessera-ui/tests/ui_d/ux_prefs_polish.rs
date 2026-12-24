@@ -19,9 +19,7 @@ use tessera_ui::preferences::{
     CycleState, OpenWindowRow, OpenWindows, PreferencesModel, RulesState, WorkspaceAssignmentRow,
 };
 use tessera_ui::preview::{PreviewColor, PreviewPalette, WindowColors, spacing_plan};
-use tessera_ui::toolkit::component::{
-    NodeKind, NodeState, PreviewSpacing, SpacingHighlight, TreeNode,
-};
+use tessera_ui::toolkit::component::{NodeKind, PreviewSpacing, SpacingHighlight, TreeNode};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::id::{NodeId, Surface};
 use tessera_ui::toolkit::layout::Weight;

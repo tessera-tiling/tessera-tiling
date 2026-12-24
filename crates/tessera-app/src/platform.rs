@@ -229,14 +229,13 @@ pub use dirs::{
     BaseDirs, ConfigMigration, PlatformDirError, PlatformDirs, dirs, migrate_config_dir,
     use_session_folders,
 };
-pub(crate) use entry::leave_integrations;
 pub(crate) use entry::loaded_ui_plugins;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub(crate) use entry::service_io_failure;
 pub use entry::{
     HostFact, backend_registry, backend_registry_for, claim_single_instance,
-    connect_integrations_for, host_facts, integration_for, run_gnome_extension, run_kwin_script,
-    run_service, serve_integrations, serve_integrations_for,
+    connect_integrations_for, host_facts, integration_for, leave_integrations, run_gnome_extension,
+    run_kwin_script, run_service, serve_integrations, serve_integrations_for,
 };
 pub(crate) use env::RUNNING_OS;
 #[cfg(unix)]
