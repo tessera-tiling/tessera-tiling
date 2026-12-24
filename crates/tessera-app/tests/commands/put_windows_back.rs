@@ -130,7 +130,8 @@ fn the_tray_offers_the_put_back_only_while_a_window_is_away_from_its_place() {
         .handle(Input::Action("restore-window-positions".into()))
         .result
         .unwrap();
-    settle(&mut fx.session);
+    fx.tick();
+    fx.tick();
     assert!(off(&fx), "every window is back");
 }
 

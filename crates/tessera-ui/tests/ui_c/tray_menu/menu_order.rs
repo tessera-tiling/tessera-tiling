@@ -444,10 +444,7 @@ fn restore_is_available_with_tiling_off_but_requires_permission() {
             .tree_items(&Localizer::with_locale("en"));
         let restore = entry(&menu, &TrayAction::RestoreWindowPositions);
         assert_eq!(restore.is_enabled(), !missing);
-        assert_eq!(
-            place_of(&menu, restore),
-            place_of(&menu, entry(&menu, &TrayAction::ToggleTiling)) + 1
-        );
+        assert_eq!(place_of(&menu, restore), 2, "under the switch");
     }
 }
 

@@ -137,7 +137,7 @@ mod tests {
             &localizer,
             1,
         );
-        let layouts = &indicator.items[2];
+        let layouts = &indicator.items[3];
         assert!(!layouts.enabled, "the tree greys the submenu");
         let kinds: Vec<_> = layouts.children.iter().map(|child| child.kind).collect();
         assert_eq!(

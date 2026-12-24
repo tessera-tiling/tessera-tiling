@@ -49,7 +49,7 @@ fn a_greyed_submenu_keeps_the_entries_the_tree_gives_it() {
     let tree = tray_menu(&model);
     let menu = map(&tray_items(&tree, &localizer));
 
-    let MenuItem::SubMenu(layouts) = &menu[2] else {
+    let MenuItem::SubMenu(layouts) = &menu[3] else {
         panic!("the layouts stay a submenu");
     };
     assert!(!layouts.enabled, "the tree greys the submenu");
@@ -68,7 +68,7 @@ fn the_layout_submenu_keeps_its_single_choice_mark() {
         &localizer,
     );
     let menu = map(&items);
-    let MenuItem::SubMenu(layouts) = &menu[2] else {
+    let MenuItem::SubMenu(layouts) = &menu[3] else {
         panic!("layouts must be a submenu");
     };
     let MenuItem::RadioGroup(group) = &layouts.submenu[0] else {
@@ -142,6 +142,6 @@ fn an_entry_the_tree_marks_for_attention_is_a_warning() {
 
     assert!(matches!(&menu[1], MenuItem::Standard(organize)
         if organize.disposition == ksni::menu::Disposition::Warning));
-    assert!(matches!(&menu[3], MenuItem::Standard(reevaluate)
+    assert!(matches!(&menu[4], MenuItem::Standard(reevaluate)
         if reevaluate.disposition == ksni::menu::Disposition::Normal));
 }

@@ -120,26 +120,26 @@ fn the_menu_maps_every_entry_faithfully() {
     let MenuItem::SubMenu(layouts) = &menu[3] else {
         panic!("layouts must be a submenu");
     };
-    assert_eq!(layouts.label, items[2].label);
+    assert_eq!(layouts.label, items[3].label);
     assert_eq!(
         layouts.submenu.len(),
-        items[2].submenu.len() - items[2].choices.len() + 1,
+        items[3].submenu.len() - items[3].choices.len() + 1,
         "the choices are one radio group, the rest keep their entries"
     );
     let MenuItem::RadioGroup(group) = &layouts.submenu[0] else {
         panic!("layouts must be one radio group");
     };
     let labels: Vec<&str> = group.options.iter().map(|o| o.label.as_str()).collect();
-    let declared: Vec<&str> = items[2]
+    let declared: Vec<&str> = items[3]
         .choices
         .iter()
-        .map(|&index| items[2].submenu[index].label.as_str())
+        .map(|&index| items[3].submenu[index].label.as_str())
         .collect();
     assert_eq!(labels, declared);
     assert!(group.options.iter().all(|option| option.enabled));
     assert_eq!(group.selected, 0);
 
-    for index in [3, 4, 6, 7, 10] {
+    for index in [2, 4, 6, 7, 10] {
         assert!(
             matches!(&menu[index], MenuItem::Standard(entry) if entry.label == items[index].label)
         );

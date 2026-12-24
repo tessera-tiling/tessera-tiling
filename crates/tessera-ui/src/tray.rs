@@ -279,7 +279,7 @@ mod layout_submenu_tests {
             )),
             &localizer,
         );
-        let children = items[2].children();
+        let children = items[3].children();
         assert_eq!(
             children
                 .iter()
