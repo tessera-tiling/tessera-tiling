@@ -387,10 +387,11 @@ impl Painter<'_, '_> {
             NodeKind::Dialog => self.dialog(node),
             NodeKind::Card | NodeKind::Question => self.card(node),
             NodeKind::Sheet => self.sheet(node),
-            NodeKind::Group if matches!(node.look, Look::Verdict) => Border::new()
-                .background(rgb(verdict_fill(node.level, is_dark())))
-                .content(self.group(node))
-                .into(),
+            NodeKind::Group if matches!(node.look, Look::Verdict) => {
+                verdict_frame(node.level, is_dark())
+                    .content(self.group(node))
+                    .into()
+            }
             NodeKind::List if node.reorderable => self.reorderable_list(node),
             // `.list.boxed`: the list carries the border its heading stands over.
             NodeKind::List if matches!(node.look, Look::Boxed) => {
@@ -485,20 +486,22 @@ impl Painter<'_, '_> {
             .filter(|child| {
                 shown(child, self.compact) && !paint::is_consumed_description(child, &node.children)
             })
-            .map(|child| {
+            .enumerate()
+            .map(|(index, child)| {
                 let view = self.member(child, &node.children);
                 let aligned: View = match axis {
                     Axis::Horizontal => Border::new()
                         .vertical_alignment(cross_vertical(align, self.child_hint(child).form_span))
                         .content(view)
                         .into(),
-                    Axis::Vertical => Border::new()
-                        .horizontal_alignment(cross_horizontal(
-                            align,
-                            self.child_hint(child).form_span,
-                        ))
-                        .content(view)
-                        .into(),
+                    Axis::Vertical => vertical_cell(
+                        cross_horizontal(align, self.child_hint(child).form_span),
+                        index,
+                        self.child_hint(child).lead,
+                        self.gap(node),
+                    )
+                    .content(view)
+                    .into(),
                 };
                 KeyedView::new(child.id.to_string(), aligned)
             })
@@ -514,5 +517,38 @@ impl Painter<'_, '_> {
     }
 }
 
+fn level_segment(text: String, checked: bool) -> Border {
+    crate::preferences::WinUiThemePalette::level_label(text, checked)
+}
+
+fn verdict_frame(level: Level, dark: bool) -> Border {
+    Border::new().background(rgb(verdict_fill(level, dark)))
+}
+
+fn wrapped_cell(view: View, _align: Align, _span: Span) -> View {
+    view
+}
+
+fn vertical_cell(
+    align: HorizontalAlignment,
+    _index: usize,
+    _lead: Option<Spacing>,
+    _gap: f64,
+) -> Border {
+    Border::new().horizontal_alignment(align)
+}
+
+fn swatch_rgb(
+    state: &NodeState,
+    _fallback: impl FnOnce() -> tessera_ui::preview::PreviewColor,
+) -> [u8; 3] {
+    match state {
+        NodeState::Text(text) => tessera_ui::accent::parse_hex_rgb(text).unwrap_or_default(),
+        _ => [0; 3],
+    }
+}
+
+#[cfg(test)]
+mod appearance;
 #[cfg(test)]
 mod tests;

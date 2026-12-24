@@ -235,7 +235,14 @@ impl Painter<'_, '_> {
                     let cells: Vec<KeyedView> = run
                         .iter()
                         .map(|child| {
-                            KeyedView::new(child.id.to_string(), self.member(child, &node.children))
+                            KeyedView::new(
+                                child.id.to_string(),
+                                wrapped_cell(
+                                    self.member(child, &node.children),
+                                    hints.align,
+                                    self.child_hint(child).form_span,
+                                ),
+                            )
                         })
                         .collect();
                     views.push(KeyedView::new(

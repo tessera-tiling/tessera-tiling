@@ -34,7 +34,7 @@ impl Painter<'_, '_> {
             Edit::Toggle(true)
         };
         let label: View = if node.kind == NodeKind::Chip {
-            crate::preferences::WinUiThemePalette::level_label(self.text(node), checked).into()
+            level_segment(self.text(node), checked).into()
         } else {
             TextBlock::new().text(self.text(node)).into()
         };
