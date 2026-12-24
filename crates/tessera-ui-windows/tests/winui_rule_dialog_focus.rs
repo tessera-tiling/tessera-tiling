@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The new rule dialog gives keyboard focus to the application field.
+//! The keyboard focus on the Rules page: in the new rule dialog, and after a rule is removed.
 #![cfg(windows)]
 
 use std::cell::{Cell, RefCell};
@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use common::uia::{has_named_element, invoke_named, process_window, wait_until, with_uia};
 use tessera_i18n::Localizer;
+use tessera_settings::FloatingBundle;
 use tessera_ui::preferences::navigation::{SectionId, preferences_page_action};
 use tessera_ui::preferences::{
     ClickPickOutcome, OpenWindows, PickStartError, PreferencesModel, WindowPicker,
@@ -195,4 +196,109 @@ fn pick_by_click_fills_the_application_and_returns_focus() {
         Some("notepad"),
         "a cancelled pick leaves the application as it was"
     );
+}
+
+/// The focus never lands on "Remove" of the rule that takes the place: a second Enter would remove
+/// that rule too.
+#[test]
+fn a_removed_rule_never_hands_the_focus_to_the_next_remove() {
+    let localizer = Localizer::with_locale("en");
+    let remove =
+        |app: &str| localizer.text_with_pairs("ui-rules-remove-for", &[("app", app.to_owned())]);
+    let adapter = Win32RuntimeAdapter::new();
+    let mut model = PreferencesModel::new(&localizer);
+    model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
+    model.workspace_assignment_rows = Vec::new();
+    model.floating.applications = ["Alpha", "Beta", "Gamma"]
+        .map(|app| FloatingBundle {
+            bundle_id: app.to_owned(),
+            window_titles: Vec::new(),
+            enabled: true,
+            open_in_main: false,
+            sticky: false,
+            open_fullscreen: false,
+            float_placement: None,
+        })
+        .into();
+    let held = Rc::new(RefCell::new(model.clone()));
+    let (read, write) = (Rc::clone(&held), Rc::clone(&held));
+    adapter.configure_preferences(
+        model,
+        Rc::new(move || read.borrow().clone()),
+        Rc::new(|| OpenWindows::Listed(Vec::new())),
+        None,
+        Rc::new(move |change| {
+            tessera_ui::preferences::capture::keep(&mut write.borrow_mut(), &change);
+            Ok(())
+        }),
+    );
+    adapter.activate_action(&preferences_page_action(SectionId::Rules));
+    let timeout = Duration::from_secs(20);
+    let window = wait_until(timeout, process_window).expect("the Rules window appears");
+    // The first rule, the last one, then the only one that is left.
+    for (app, next) in [
+        ("Alpha", Some("Beta")),
+        ("Gamma", Some("Beta")),
+        ("Beta", None),
+    ] {
+        let button = remove(app);
+        wait_until(timeout, || has_named_element(window, &button).then_some(()))
+            .unwrap_or_else(|| panic!("no {button:?}"));
+        let focused = || {
+            with_uia(window, |automation, _| {
+                // SAFETY: a read of the live focus element.
+                unsafe { Ok(automation.GetFocusedElement()?.CurrentName()?.to_string()) }
+            })
+        };
+        with_uia(window, |automation, root| {
+            // SAFETY: a focus call on a live element of the tree.
+            unsafe { common::uia::named_element(automation, root, &button)?.SetFocus() }
+        })
+        .expect("the button takes the focus");
+        wait_until(timeout, || (focused()? == button).then_some(()))
+            .expect("the button has the focus");
+        press_enter(window);
+        let expected = next.map_or_else(
+            || localizer.text("ui-rules-new"),
+            |name| localizer.text_with_pairs("ui-rules-edit-for", &[("app", name.to_owned())]),
+        );
+        wait_until(timeout, || {
+            (!has_named_element(window, &button) && focused()? == expected).then_some(())
+        })
+        .unwrap_or_else(|| {
+            panic!(
+                "after {button:?} expected {expected:?}, got {:?}",
+                focused()
+            )
+        });
+        common::uia::pump_for(Duration::from_secs(1));
+        assert_eq!(
+            focused(),
+            Some(expected),
+            "focus after redraw of {button:?}"
+        );
+    }
+}
+
+fn press_enter(window: windows::Win32::Foundation::HWND) {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VK_RETURN,
+    };
+    let event = |flags| INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: VK_RETURN,
+                dwFlags: flags,
+                ..Default::default()
+            },
+        },
+    };
+    let keys = [event(Default::default()), event(KEYEVENTF_KEYUP)];
+    // SAFETY: only read the foreground handle. Never send keys to another window.
+    let front = unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow() };
+    assert_eq!(front, window);
+    // SAFETY: both keyboard events are initialized and live through the call.
+    let sent = unsafe { SendInput(&keys, size_of::<INPUT>() as i32) };
+    assert_eq!(sent, 2);
 }

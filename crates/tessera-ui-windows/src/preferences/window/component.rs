@@ -185,13 +185,9 @@ pub(crate) fn page_has_recorder(node: &TreeNode) -> bool {
     node.kind == NodeKind::ShortcutRecorder || node.children.iter().any(page_has_recorder)
 }
 
-/// Whether `tree` contains a node with `id`.
-pub(crate) fn contains_node(node: &TreeNode, target: &NodeId) -> bool {
-    node.id == *target
-        || node
-            .children
-            .iter()
-            .any(|child| contains_node(child, target))
+/// Find the requested control within this surface.
+pub(crate) fn find_node<'a>(node: &'a TreeNode, target: &NodeId) -> Option<&'a TreeNode> {
+    node.nodes().find(|child| child.id == *target)
 }
 
 /// The native title of a page dialog or sheet: the title text declared on its surface root.
