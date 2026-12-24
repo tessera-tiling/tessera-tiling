@@ -46,6 +46,36 @@ fn mouse_resize_open() {
     run("mouse_resize_open", "resize-open");
 }
 
+#[test]
+#[ignore = "private Windows desktop"]
+fn mouse_resize_failure_includes_log_tail() {
+    if !common::test_env::require_profile("mouse_resize_failure_includes_log_tail", &["windows"]) {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let script = dir.path().join("failure.ps1");
+    std::fs::write(
+        &script,
+        concat!(
+            "$Dir = $PSScriptRoot\n$cellA = @(0,0,100,100)\n$cellB = @(20,0,120,100)\n",
+            include_str!("resize.ps1")
+        ),
+    )
+    .unwrap();
+    let log = format!("old entry\n{}last entry\n", "detail\n".repeat(79));
+    std::fs::write(dir.path().join("app.err"), log).unwrap();
+    let output = Command::new("powershell.exe")
+        .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
+        .arg(script)
+        .output()
+        .expect("PowerShell");
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert!(!output.status.success());
+    assert!(error.contains("expected side-by-side tiles"), "{error}");
+    assert!(error.contains("last entry"), "{error}");
+    assert!(!error.contains("old entry"), "{error}");
+}
+
 pub(super) fn run(test: &'static str, mode: &str) {
     if !common::test_env::require_profile(test, &["windows"]) {
         return;
@@ -74,6 +104,18 @@ pub(super) fn run(test: &'static str, mode: &str) {
         output.status.success(),
         "Windows drag test failed: {}",
         output.status
+    );
+    let hit = match mode {
+        "resize-left" => 10,
+        "resize-right" | "resize-off" | "resize-open" => 11,
+        _ => return,
+    };
+    let expected = format!("resize press owner=True hit={hit} loop=True");
+    assert!(
+        String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .any(|line| line == expected),
+        "missing {expected}"
     );
 }
 
