@@ -339,10 +339,7 @@ impl HudNotice {
             Some(RestoreOutcome::Empty) => HudMessage::WindowsEmpty,
             None => HudMessage::WindowsUnavailable,
         };
-        let notice = Self {
-            always: true,
-            ..Self::new(key, localizer)
-        };
+        let notice = Self::new(key, localizer);
         if outcome.is_none() {
             return notice;
         }

@@ -403,7 +403,8 @@ fn problem_notice_does_not_prompt() {
 fn the_put_back_notice_is_the_card_and_the_system_only_without_one() {
     use tessera_ui::hud::RestoreOutcome;
     let en = Localizer::with_locale("en");
-    let notice = HudNotice::restored(Some(RestoreOutcome::Moved), &en);
+    let mut notice = HudNotice::restored(Some(RestoreOutcome::Moved), &en);
+    notice.always = true;
     let text = "Windows are back in place\nTessera stopped arranging windows.";
     let (system, hud) = (
         Rc::new(SummaryRecorder::default()),

@@ -247,6 +247,7 @@ impl App {
                     let level = notice.level.max(refusal.level);
                     notice = notice.with_line(&refusal.text).with_level(level);
                 }
+                notice.always = true;
                 self.push_feedback(notice);
                 confirmed.map_err(EffectFailure::Fatal)?;
             }

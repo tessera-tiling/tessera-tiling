@@ -112,6 +112,28 @@ fn shown_not_back(feedback: &[tessera_ui::hud::HudNotice]) {
     let cards = feedback.iter().filter(|card| card.text.contains(&text));
     assert_eq!(cards.count(), 1, "{feedback:?}");
 }
+/// The entry of the tray is on while a window still has a place to go back to, and its answer
+/// always reaches the user.
+#[test]
+fn the_tray_offers_the_put_back_only_while_a_window_is_away_from_its_place() {
+    let off = |fx: &Fixture| tessera_app::wiring::tray_model(&fx.session).nothing_to_put_back;
+    let mut fx = recorded();
+    assert!(!off(&fx));
+    *fx.shared.apply_frames.lock().unwrap() = false;
+    let refused = fx
+        .session
+        .handle(Input::Action("restore-window-positions".into()));
+    assert!(refused.feedback.iter().all(|notice| notice.always));
+    assert!(!off(&fx), "a window did not answer");
+    *fx.shared.apply_frames.lock().unwrap() = true;
+    fx.session
+        .handle(Input::Action("restore-window-positions".into()))
+        .result
+        .unwrap();
+    settle(&mut fx.session);
+    assert!(off(&fx), "every window is back");
+}
+
 /// A key that cannot put a window back is an answer to the user, not a failure of the session.
 #[test]
 fn a_shortcut_that_cannot_put_a_window_back_says_so_and_the_session_goes_on() {
