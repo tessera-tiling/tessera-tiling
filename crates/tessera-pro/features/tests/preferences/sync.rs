@@ -51,6 +51,7 @@ pub(super) fn pro_with_conflict() -> SyncPaneModel {
             label: "desktop".into(),
             local: Some(8.into()),
             remote: Some(12.into()),
+            answer_key: "8-12".into(),
         }],
         restored: Vec::new(),
         last_error: None,
@@ -225,14 +226,14 @@ fn the_buttons_ask_for_their_sync_changes() {
         (
             sync::take_id(&id, "gaps.inner", false),
             change(SyncChange::Resolve {
-                key: "gaps.inner".into(),
+                key: pro_with_conflict().conflicts[0].answer_key.clone(),
                 take_remote: false,
             }),
         ),
         (
             sync::take_id(&id, "gaps.inner", true),
             change(SyncChange::Resolve {
-                key: "gaps.inner".into(),
+                key: pro_with_conflict().conflicts[0].answer_key.clone(),
                 take_remote: true,
             }),
         ),
@@ -243,6 +244,48 @@ fn the_buttons_ask_for_their_sync_changes() {
                 .expect("a bound control"),
             vec![SyncEffect::Change(change)]
         );
+    }
+}
+
+/// The text here changed after the page was drawn: the refused answer shows it, and the next press
+/// answers for it.
+#[test]
+fn an_answered_conflict_is_read_again_also_after_a_refusal() {
+    use tessera_ui::preferences::ChangeFailure;
+    use tessera_ui::preferences::pages::driver::{PageEffect, PreferencesPage};
+
+    tessera_pro::i18n::register();
+    for take_remote in [false, true] {
+        for outcome in [Err(ChangeFailure::Rejected("changed".into())), Ok(())] {
+            let mut data = pro_with_conflict();
+            let session = Rc::new(std::cell::RefCell::new(model(data.clone())));
+            let read = Rc::clone(&session);
+            let mut page = SyncPageState::new(content(), Rc::new(move || read.borrow().clone()));
+            let press = |page: &mut SyncPageState| {
+                let button = sync::take_id(&page.page_id(), "gaps.inner", take_remote);
+                match page.handle_event(&button, Edit::Press).unwrap().remove(0) {
+                    SyncEffect::Change(change) => change,
+                    other => panic!("{other:?}"),
+                }
+            };
+            data.conflicts[0].local = Some("saved later".into());
+            data.conflicts[0].answer_key = "later-12".into();
+            *session.borrow_mut() = model(data);
+            let sent = press(&mut page);
+            assert_eq!(
+                PreferencesPage::change_answered(&mut page, &sent, &outcome),
+                [PageEffect::Realize]
+            );
+            let text = page
+                .tree()
+                .nodes()
+                .filter_map(|n| n.text.as_ref())
+                .map(|text| text.resolve(&Localizer::with_locale("en")))
+                .collect::<Vec<_>>()
+                .join("\n");
+            assert!(text.contains("saved later"), "{text}");
+            assert_ne!(press(&mut page), sent);
+        }
     }
 }
 
@@ -391,6 +434,7 @@ fn the_page_shows_no_control_character_of_a_script() {
     sync.conflicts[0].key = key.into();
     sync.conflicts[0].remote = Some("one\n\u{202e}two".into());
     sync.last_error = Some(format!("unread: {key}"));
+    let answer = sync.conflicts[0].answer_key.clone();
     let mut page = state(sync);
     let tree = page.tree().clone();
     let localizer = Localizer::with_locale("en");
@@ -409,7 +453,7 @@ fn the_page_shows_no_control_character_of_a_script() {
         page.handle_event(&sync::take_id(&id, key, true), Edit::Press)
             .expect("a bound control"),
         vec![SyncEffect::Change(change(SyncChange::Resolve {
-            key: key.into(),
+            key: answer,
             take_remote: true,
         }))]
     );
@@ -540,4 +584,62 @@ fn broken_configuration_walk_allows_only_disable_in_sync() {
         }
     }
     assert!(disabled);
+}
+
+fn sync_text(page: &SyncPageState) -> String {
+    tessera_pro::i18n::register();
+    let locale = Localizer::with_locale("en");
+    page.tree()
+        .nodes()
+        .filter_map(|n| n.text.as_ref().map(|text| text.resolve(&locale)))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+#[test]
+fn turning_off_keeps_the_folder_choice_without_promising_delivery() {
+    crate::registered();
+    tessera_pro::i18n::register();
+    for unreachable in [false, true] {
+        let data = SyncPaneModel {
+            enabled: false,
+            unreachable,
+            folder: Some("/home/ana/Sync".into()),
+            ..Default::default()
+        };
+        let index = build_search_index(&Localizer::with_locale("en")).offered(&model(data.clone()));
+        assert!(
+            index
+                .entries()
+                .iter()
+                .all(|entry| entry.anchor != "sync.now")
+        );
+        let page = state(data);
+        let id = page.page_id();
+        assert!(page.tree().get(&sync::choose_id(&id)).unwrap().enabled);
+        assert!(page.tree().get(&sync::now_id(&id)).is_none());
+        let text = sync_text(&page);
+        for absent in [
+            "Up to date",
+            "What you change goes to the folder when it returns",
+            "Look again",
+        ] {
+            assert!(!text.contains(absent), "{text}");
+        }
+    }
+}
+
+#[test]
+fn the_first_exchange_shows_the_error_until_it_succeeds() {
+    let mut data = SyncPaneModel {
+        enabled: true,
+        folder: Some("/home/ana/Sync".into()),
+        last_error: Some("Folder unavailable".into()),
+        ..Default::default()
+    };
+    let text = sync_text(&state(data.clone()));
+    assert!(text.contains("Folder unavailable"), "{text}");
+    assert!(!text.contains("Up to date"), "{text}");
+    data.last_error = None;
+    assert!(sync_text(&state(data)).contains("Up to date"));
 }

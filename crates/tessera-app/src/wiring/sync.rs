@@ -8,7 +8,7 @@
 //! its files, the edits each entry includes and the generation seen of each
 //! machine. A conflict is one file under `<state>/sync/conflicts/`.
 
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -53,7 +53,7 @@ mod pane;
 use base::Base;
 pub use error::SyncError;
 use error::file_error;
-use files::{RemoteValue, conflict_name, place, remove_in, write_in};
+use files::{conflict_name, place, remove_in, write_in};
 use local::LocalFiles;
 
 type Files = BTreeMap<String, String>;
@@ -127,8 +127,6 @@ pub(super) struct SyncFollower {
     /// The file that this machine left out of the last snapshot of each machine: it is not a
     /// session, or has no place here.
     invalid: BTreeMap<String, String>,
-    /// The value here of each conflict, as the page or the command listed it last.
-    listed: RefCell<BTreeMap<String, Option<serde_json::Value>>>,
     last_error: Option<String>,
     /// The catalog id of `last_error` and the file it refused, for the preferences window.
     last_error_shown: Option<(tessera_i18n::Message, Option<String>)>,
@@ -518,15 +516,18 @@ impl App {
         result
     }
 
-    /// Settles the conflict on `key`: the other machine's value is applied
+    /// Settles the conflict identified by `answer`: the other machine's value is applied
     /// when `take_remote`, then the record goes and the result is exported.
     pub(crate) fn resolve_sync_conflict(
         &mut self,
-        key: &str,
+        answer: &str,
         take_remote: bool,
     ) -> Result<(), SyncError> {
         self.store.refuse_while_broken()?;
         let link = self.sync.link.as_ref().ok_or(SyncError::Off)?;
+        let answer = self.whole_answer(answer)?;
+        let shown = report::shown_key(&answer);
+        let key = shown.unwrap_or(&answer);
         let record = link
             .conflict(key)
             .filter(|record| record.key == key && link.has_place(key));
@@ -545,14 +546,19 @@ impl App {
         if let Some(error) = here.refusal(key) {
             return Err(error);
         }
-        if matches!(remote, Some(RemoteValue::File(_))) {
-            let local = here.text(key).map(serde_json::Value::from);
-            let listed = self.sync.listed.borrow().get(key).cloned();
-            if local != listed.unwrap_or_else(|| record.local.clone()) {
-                // The text in the file now was not listed when the user answered.
-                let path = self.synced_path(key).unwrap_or_default();
-                return Err(ConfigError::ChangedDuringSave { path }.into());
-            }
+        let values = entries(&here.known(&base.files), self.store.path())?;
+        let local = values.get(key).and_then(to_json);
+        // A plain key does not say what the user saw: it replaces only the value that the conflict
+        // began with.
+        let unseen = match shown {
+            Some(_) => answer != report::answer_key(key, local.as_ref(), record.remote.as_ref()),
+            None => take_remote && local != record.local,
+        };
+        if unseen {
+            let path = self
+                .synced_path(key)
+                .unwrap_or_else(|| self.store.path().to_owned());
+            return Err(ConfigError::ChangedDuringSave { path }.into());
         }
         if let Some(value) = remote {
             self.take_remote(key, value)?;

@@ -363,15 +363,18 @@ impl App {
         {
             let mut edits = remote.edits.get(&key).cloned().unwrap_or_default();
             let theirs = to_json(&theirs);
-            // The answer to this value is one to every computer that holds it.
-            if let Some(before) = link.conflict(&key)
-                && before.remote == theirs
-            {
-                include(&mut edits, &before.edits.unwrap_or_default());
+            let mut local = local.as_ref().and_then(to_json::<RawValue>);
+            if let Some(before) = link.conflict(&key) {
+                // The answer to this value is one to every computer that holds it.
+                if before.remote == theirs {
+                    include(&mut edits, &before.edits.unwrap_or_default());
+                }
+                // A plain answer replaces only the value that the conflict began with.
+                local = before.local;
             }
             link.record(&ConflictRecord {
                 key,
-                local: local.as_ref().and_then(to_json::<RawValue>),
+                local,
                 remote: theirs,
                 machine: manifest.machine.clone(),
                 label: manifest.label.clone(),

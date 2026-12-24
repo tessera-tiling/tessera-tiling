@@ -17,7 +17,7 @@ use tokio::sync::oneshot;
 
 use crate::session::licensed_session_with_config;
 
-fn ask(session: &mut App, request: Request) -> Value {
+pub(super) fn ask(session: &mut App, request: Request) -> Value {
     let (reply, mut receiver) = oneshot::channel();
     PendingOps::default().submit(
         session,
@@ -207,7 +207,7 @@ fn keeping_the_local_value_drops_the_record_only() {
         Request::Local(tessera_control::LocalRequest::SyncNow),
     );
     desk.edit("hud-duration-ms: 2500\n");
-    ask(
+    let now = ask(
         &mut desk.app,
         Request::Local(tessera_control::LocalRequest::SyncNow),
     );
@@ -215,7 +215,10 @@ fn keeping_the_local_value_drops_the_record_only() {
     let kept = ask(
         &mut desk.app,
         Request::Local(tessera_control::LocalRequest::ResolveSyncConflict {
-            key: "hud-duration-ms".to_owned(),
+            key: now["sync"]["conflicts"][0]["answer_key"]
+                .as_str()
+                .unwrap()
+                .to_owned(),
             take_remote: false,
         }),
     );
