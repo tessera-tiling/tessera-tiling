@@ -845,8 +845,8 @@ fn a_failure_shows_the_mark_and_a_sign_before_its_first_word() {
             (px(card.mark), px(card.mark))
         );
         assert_eq!(mark.valign(), gtk4::Align::Start, "the text is taller");
-        let painted = |role: ColorSpec| {
-            let want = hud_color(role);
+        let painted = |level| {
+            let want = card.sign_color(level, &hud_color).expect("a sign");
             let paintable = gtk4::WidgetPaintable::new(Some(&hud.window.card));
             let (width, height) = (hud.window.card.width(), hud.window.card.height());
             let mut node = None;
@@ -873,8 +873,10 @@ fn a_failure_shows_the_mark_and_a_sign_before_its_first_word() {
                 .count()
         };
         // The entrance fades in: the colour is the card's own once it is over.
-        pump_until("the sign to show its colour", || painted(card.failure) > 60);
-        assert_eq!(painted(card.warning), 0);
+        pump_until("the sign to show its colour", || {
+            painted(Level::Failure) > 60
+        });
+        assert_eq!(painted(Level::Warning), 0);
 
         let title = show(Level::Info);
         assert!(!title.next_sibling().expect("the area").is_visible());

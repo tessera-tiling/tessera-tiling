@@ -229,8 +229,9 @@ impl tessera_ui_test_support::conformance::RealizedHud for LiveHud {
             .into_iter()
             .filter(super::is_shown)
             .filter_map(|widget| {
+                // The artwork is smaller than its box, as the core declares for the mark.
                 if let Some(image) = widget.downcast_ref::<gtk4::Image>() {
-                    return Some((Symbol::BrandMark, image.pixel_size().unsigned_abs()));
+                    return Some((Symbol::BrandMark, image.width().unsigned_abs()));
                 }
                 let area = widget.downcast_ref::<gtk4::DrawingArea>()?;
                 let level = match area.widget_name().as_str() {

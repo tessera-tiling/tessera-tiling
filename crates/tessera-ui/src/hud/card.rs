@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+use crate::toolkit::component::Level;
 use crate::toolkit::layout::Weight;
-use crate::toolkit::names::{Color, ColorSpec};
+use crate::toolkit::names::{Color, ColorScheme, ColorSpec};
 
 /// One sRGB colour; `alpha_percent` runs from 0 (clear) to 100 (opaque).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -151,6 +152,38 @@ impl HudCard {
         text_height > self.mark
     }
 
+    /// The colour of the sign of `level`, `None` when the level has none. `resolve` gives the value
+    /// a role has now. The card is dark in both schemes, and a theme can name a red made for its
+    /// light windows: the sign keeps 3:1 on the card, also over a white page.
+    pub fn sign_color(
+        &self,
+        level: Level,
+        resolve: &dyn Fn(ColorSpec) -> HudColor,
+    ) -> Option<HudColor> {
+        let sign = resolve(match level {
+            Level::Warning => self.warning,
+            Level::Failure => self.failure,
+            Level::Info | Level::Success => return None,
+        });
+        let fill = resolve(self.background);
+        let over_white = |part: u8| {
+            let alpha = u32::from(fill.alpha_percent);
+            ((u32::from(part) * alpha + 255 * (100 - alpha)).div_ceil(100)) as u8
+        };
+        let ground = [fill.red, fill.green, fill.blue].map(over_white);
+        let [red, green, blue] = crate::accent::legible_accent(
+            [sign.red, sign.green, sign.blue],
+            &[ground],
+            ColorScheme::Dark,
+        );
+        Some(HudColor {
+            red,
+            green,
+            blue,
+            ..sign
+        })
+    }
+
     /// How far under the top of the first line of the title, `line_height` high, its sign starts:
     /// the sign stands in the middle of that line.
     pub fn sign_top(&self, line_height: f64) -> f64 {
@@ -282,6 +315,43 @@ mod tests {
                 assert!(ratio >= least, "{name}: {ratio:.2}:1");
             }
         }
+    }
+
+    /// The red of Adwaita and of Greybird for light windows is too dark for the card.
+    #[test]
+    fn a_sign_in_the_red_of_a_light_theme_becomes_readable_on_the_card() {
+        let theme_red = HudColor {
+            red: 204,
+            green: 0,
+            blue: 0,
+            alpha_percent: 100,
+        };
+        let light_theme = |spec: ColorSpec| {
+            if spec == HUD_CARD.failure {
+                theme_red
+            } else {
+                spec.resolve(true)
+            }
+        };
+        let sign = HUD_CARD.sign_color(Level::Failure, &light_theme).unwrap();
+        let ratio = |ink: HudColor| {
+            crate::wcag::contrast_ratio(
+                [ink.red, ink.green, ink.blue].map(f64::from),
+                [51.0, 51.0, 54.0],
+            )
+        };
+        assert!(ratio(theme_red) < 3.0 && ratio(sign) >= 3.0, "{sign:?}");
+        assert!(sign.red > sign.green && sign.red > sign.blue, "still red");
+        for level in [Level::Warning, Level::Failure] {
+            let own = HUD_CARD.sign_color(level, &|spec| spec.resolve(true));
+            let role = if level == Level::Warning {
+                HUD_CARD.warning
+            } else {
+                HUD_CARD.failure
+            };
+            assert_eq!(own, Some(role.resolve(true)), "a readable colour stays");
+        }
+        assert_eq!(HUD_CARD.sign_color(Level::Info, &light_theme), None);
     }
 
     #[test]

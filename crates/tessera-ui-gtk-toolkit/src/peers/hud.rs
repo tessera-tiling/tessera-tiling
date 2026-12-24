@@ -243,7 +243,7 @@ pub(crate) fn show_sign(title: &gtk4::Label, text: &str, level: Option<Level>, c
                 x: f64::from(origin.x()) + logical(held.x()) + start,
                 y: f64::from(origin.y())
                     + logical(line.y())
-                    + (logical(line.height()) - side) / 2.0,
+                    + card.sign_top(logical(line.height())),
                 width: side,
                 height: side,
             },

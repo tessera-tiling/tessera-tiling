@@ -64,7 +64,7 @@ fn the_card_draws_what_the_core_declares_in_both_schemes() {
             let icons: Vec<_> = all
                 .iter()
                 .filter_map(|w| w.downcast_ref::<gtk4::Image>())
-                .map(gtk4::Image::pixel_size)
+                .map(|icon| icon.width())
                 .collect();
             assert_eq!(icons, [HUD_CARD.thumbnail_mark as i32], "dark={dark}");
             let thumbnail = all
