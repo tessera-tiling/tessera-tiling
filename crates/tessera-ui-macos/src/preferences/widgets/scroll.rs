@@ -109,8 +109,7 @@ define_class!(
         #[unsafe(method(undo:))]
         fn undo(&self, sender: Option<&AnyObject>) {
             if self.owns_undo() {
-                use tessera_ui::preferences::window_controller::WindowInput;
-                crate::preferences::window::history_input(WindowInput::Undo);
+                crate::preferences::window::undo_key(self);
             } else {
                 // SAFETY: Forward the original sender to the inherited action.
                 let _: () = unsafe { msg_send![super(self), undo: sender] };

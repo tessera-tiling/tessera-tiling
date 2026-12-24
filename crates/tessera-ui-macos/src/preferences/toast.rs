@@ -355,6 +355,14 @@ impl Toast {
         self.toast.try_borrow().ok()?.factory().view_of(id)
     }
 
+    pub(crate) fn contains_focus(&self, focus: &NSView) -> bool {
+        self.placed.try_borrow().is_ok_and(|placed| {
+            placed
+                .as_ref()
+                .is_some_and(|view| focus.isDescendantOf(view))
+        })
+    }
+
     /// Whether a toast is on screen.
     pub fn shown(&self) -> bool {
         self.placed.borrow().is_some()

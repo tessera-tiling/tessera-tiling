@@ -557,7 +557,7 @@ QQC2.ApplicationWindow {
         objectName: "undo-shortcut"
         sequence: "Ctrl+Z"
         enabled: !window.editing(window.activeFocusItem)
-        onActivated: Bus.history("undo", "", false)
+        onActivated: Bus.history("undo", "", toast.undoFocused)
     }
     // Ctrl+K takes the reader to the search field, as in the other providers.
     Shortcut {
@@ -576,7 +576,7 @@ QQC2.ApplicationWindow {
         Keys.onPressed: event => {
             if (undoShortcut.enabled && event.key === Qt.Key_Z && event.modifiers === Qt.ControlModifier) {
                 event.accepted = true;
-                Bus.history("undo", "", false);
+                Bus.history("undo", "", toast.undoFocused);
             }
         }
         anchors.fill: parent

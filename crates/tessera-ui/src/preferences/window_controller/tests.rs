@@ -642,7 +642,23 @@ mod with_pages {
 
     #[test]
     fn undo_returns_focus_to_a_number_only_when_leaving_the_undo_button() {
-        for (by_key, focused) in [(true, false), (true, true), (false, true)] {
+        for (key, focused) in [
+            (Some(WindowInput::Undo), false),
+            (Some(WindowInput::Undo), true),
+            (None, true),
+            (
+                Some(WindowInput::UndoKey {
+                    button_focused: false,
+                }),
+                false,
+            ),
+            (
+                Some(WindowInput::UndoKey {
+                    button_focused: true,
+                }),
+                true,
+            ),
+        ] {
             let words = Rc::new(Localizer::with_locale("en"));
             let model = Rc::new(RefCell::new(PreferencesModel::new(&words)));
             model.borrow_mut().general.window_margins = true;
@@ -671,21 +687,20 @@ mod with_pages {
             w.handle(WindowInput::ChangeAnswered(change(old + 1), Ok(())), &mut h);
             h.clear();
             let button = w.notices().toast().unwrap().children[0].id.clone();
-            if focused {
+            if focused && matches!(key, Some(WindowInput::Undo)) {
                 w.handle(WindowInput::Focused(button.clone()), &mut h);
             }
-            if by_key {
-                w.handle(WindowInput::Undo, &mut h);
-            } else {
-                w.handle(WindowInput::Edit(button, Edit::Press), &mut h);
-            }
+            w.handle(
+                key.unwrap_or(WindowInput::Edit(button, Edit::Press)),
+                &mut h,
+            );
             assert!(h.contains(&WindowCommand::Submit(change(old))));
             model.borrow_mut().general.window_margin_size = old;
             w.handle(WindowInput::ChangeAnswered(change(old), Ok(())), &mut h);
             assert_eq!(
                 h.contains(&WindowCommand::Focus(gap)),
                 focused,
-                "by key: {by_key}, focused: {focused}"
+                "Undo button focused: {focused}"
             );
         }
     }

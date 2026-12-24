@@ -65,6 +65,17 @@ mod picks;
 pub(crate) fn history_input(input: WindowInput) {
     picks::post(input);
 }
+pub(crate) fn undo_key(window: &objc2_app_kit::NSWindow) {
+    let responder = window.firstResponder();
+    let focus = responder.as_ref().and_then(|r| r.downcast_ref::<NSView>());
+    let button_focused = PREFS
+        .with(|prefs| {
+            let prefs = prefs.try_borrow().ok()?;
+            Some(prefs.as_ref()?.toast.contains_focus(focus?))
+        })
+        .unwrap_or(false);
+    history_input(WindowInput::UndoKey { button_focused });
+}
 pub(crate) fn can_undo() -> bool {
     APP.with_borrow(|app| {
         app.as_ref()

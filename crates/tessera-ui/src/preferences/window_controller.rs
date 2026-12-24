@@ -81,6 +81,9 @@ pub enum FolderChoice {
 #[derive(Debug)]
 pub enum WindowInput {
     Undo,
+    UndoKey {
+        button_focused: bool,
+    },
     ToastHeld {
         toast: NodeId,
         held: bool,

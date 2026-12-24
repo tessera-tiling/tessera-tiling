@@ -191,6 +191,20 @@ impl Toasts {
         }
     }
 
+    pub(super) fn has_focus(&self) -> bool {
+        let Some(view) = self
+            .shown
+            .borrow()
+            .as_ref()
+            .and_then(|id| self.toast.borrow().native(id))
+        else {
+            return false;
+        };
+        view.root()
+            .and_then(|root| gtk4::prelude::RootExt::focus(&root))
+            .is_some_and(|focus| focus.is_ancestor(&view))
+    }
+
     /// Whether a toast is floating.
     pub(super) fn is_shown(&self) -> bool {
         self.shown.borrow().is_some()

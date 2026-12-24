@@ -84,7 +84,7 @@ pub(crate) enum PaneEvent {
         node: NodeId,
         onto: NodeId,
     },
-    Undo,
+    Undo(Option<NodeId>),
     Escape,
     /// The reader closed the window of this pane key (title bar, window manager).
     Closed(u64),
@@ -452,7 +452,10 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
     }
     let reported = match &message {
         Message::Hover(node, held) => Some(PaneEvent::Hover(node.clone(), *held)),
-        Message::Undo => Some(PaneEvent::Undo),
+        Message::Undo => {
+            let scene = state.panes.scenes.get(&crate::runtime::PREFERENCES_PANE);
+            Some(PaneEvent::Undo(scene.and_then(|s| s.focus.clone())))
+        }
         Message::Escape => Some(PaneEvent::Escape),
         Message::Control(_, msg) => Some(PaneEvent::Control(msg.clone())),
         Message::Dark(dark) => Some(PaneEvent::Dark(*dark)),

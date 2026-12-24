@@ -33,7 +33,12 @@ impl PreferencesWindow {
                 self.app.hold_notice(id.clone(), over || focused);
                 self.held_notice = Some((id, over, focused));
             }
-            Message::Undo => self.app.post(WindowInput::Undo),
+            Message::Undo => self.app.post(WindowInput::UndoKey {
+                button_focused: self
+                    .held_notice
+                    .as_ref()
+                    .is_some_and(|(_, _, focused)| *focused),
+            }),
             Message::FieldFocus(on) => self.field_focus = on,
             Message::WindowWidth(width) => {
                 self.width = width;
