@@ -257,6 +257,13 @@ fn accent_grid_and_system_colours_keep_labels_and_marks_legible() {
                 let edge = legible_accent(pick, &surfaces, scheme);
                 let text = legible_text(pick, &surfaces, scheme);
                 for surface in surfaces {
+                    let paint =
+                        tessera_ui::accent::AccentPaint::new(pick, scheme.is_dark(), surface);
+                    assert_eq!(paint.action(true), (solid, label));
+                    assert!(contrast_ratio(f(paint.mark()), f(surface)) >= 3.);
+                    assert!(contrast_ratio(f(paint.text()), f(surface)) >= 4.5);
+                    let (tint, ink) = paint.tag();
+                    assert!(contrast_ratio(f(ink), f(tint)) >= 4.5);
                     assert!(contrast_ratio(f(edge), f(surface)) >= 3.);
                     assert!(contrast_ratio(f(text), f(surface)) >= 4.5);
                 }
@@ -347,4 +354,19 @@ fn accent_custom_ground_can_be_opposite_to_the_window_scheme() {
         assert!(contrast_ratio(f(paint.text()), f(ground)) >= 4.5);
         assert!(contrast_ratio(f(paint.mark()), f(ground)) >= 3.0);
     }
+}
+
+#[test]
+fn accent_before_a_windows_report_uses_the_fluent_scheme() {
+    use tessera_ui::accent::windows_accent;
+    assert_eq!(windows_accent(false), [0, 95, 184]);
+    assert_eq!(windows_accent(true), [96, 205, 255]);
+    notify_accent(Some([205, 77, 32]));
+    for dark in [false, true] {
+        assert_eq!(
+            Some(windows_accent(dark)),
+            tessera_ui::accent::accent_in_force(dark)
+        );
+    }
+    notify_accent(None);
 }

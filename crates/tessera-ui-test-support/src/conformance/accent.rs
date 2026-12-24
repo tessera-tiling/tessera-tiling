@@ -108,7 +108,7 @@ pub fn assert_accent_paint(
     check: impl Fn(crate::accent::AccentPaint) -> [u8; 3],
 ) {
     let previous = crate::accent::user_accent();
-    for pick in [[53, 132, 228], [175, 255, 0], [30, 170, 70]] {
+    for pick in [[205, 77, 32], [53, 132, 228], [175, 255, 0], [30, 170, 70]] {
         crate::plugin::notify_accent(Some(pick));
         let paint = crate::accent::AccentPaint::new(accent_in_force(dark).unwrap(), dark, ground);
         assert_eq!(
