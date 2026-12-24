@@ -385,7 +385,9 @@ impl Painter<'_, '_> {
         let hints = container_hints(node, self.compact, &drawn);
         let row = StackPanel::new()
             .orientation(Orientation::Horizontal)
-            .spacing(self.gap(node))
+            .spacing(f64::from(
+                self.table.spacing(hints.gap.unwrap_or(Spacing::Related)),
+            ))
             .keyed_children(node.children.iter().map(|child| {
                 KeyedView::new(
                     child.id.to_string(),
