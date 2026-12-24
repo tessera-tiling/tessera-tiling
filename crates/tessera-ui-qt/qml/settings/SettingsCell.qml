@@ -314,7 +314,7 @@ Item {
             wrapMode: Text.Wrap
             text: Ui.text(cell.node)
             font: Kirigami.Theme.smallFont
-            color: Kirigami.Theme.disabledTextColor
+            color: Ui.mutedText
             Accessible.name: text
         }
     }
