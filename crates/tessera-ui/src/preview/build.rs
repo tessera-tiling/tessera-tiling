@@ -2,7 +2,10 @@
 //! Building a scene: the layout engine's arrangement of a layout, one arrival at a time.
 
 use tessera_core::geometry::Rect;
-use tessera_core::layout::{LayoutId, LayoutOptions, WindowId, WindowTile, compute_layout};
+use tessera_core::layout::{
+    LayoutId, LayoutOptions, LayoutRequest, OutputWidth, WindowId, WindowTile,
+    compute_layout_with_margins,
+};
 
 use super::scene::{PreviewScene, PreviewWindow, drawn_rect};
 use super::spacing::is_accent;
@@ -57,7 +60,12 @@ pub(crate) fn arrangement_in(
             window: WindowId::new(id),
         })
         .collect();
-    let placements = compute_layout(layout, area, &tiles, options).ok()?;
+    let mut request = LayoutRequest::new(layout, area, &tiles, options);
+    // The picture represents a desktop. Its canvas width is not a monitor measurement.
+    if layout == LayoutId::AdaptiveColumns {
+        request.width = OutputWidth::Estimated { mm: 697 };
+    }
+    let placements = compute_layout_with_margins(request).ok()?;
 
     tiles
         .iter()
@@ -193,7 +201,9 @@ mod tests {
                 window: WindowId::new(id),
             })
             .collect();
-        let placements = compute_layout(LayoutId::Column, PREVIEW_AREA, &tiles, &options).unwrap();
+        let placements =
+            tessera_core::layout::compute_layout(LayoutId::Column, PREVIEW_AREA, &tiles, &options)
+                .unwrap();
         assert_eq!(scene.windows.len(), 4);
         for (preview, placement) in scene.windows.iter().zip(&placements) {
             assert_eq!(preview.frame, placement.frame);
