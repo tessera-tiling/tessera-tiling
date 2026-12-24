@@ -69,10 +69,10 @@ pub(super) fn restart_plan(asked: Option<(bool, Option<u32>)>) -> RestartPlan {
     }
 }
 
-#[cfg(any(windows, test))]
+#[cfg_attr(not(windows), allow(dead_code))]
 const RESTART_POLLS: u32 = 50;
 
-#[cfg(any(windows, test))]
+#[cfg_attr(not(windows), allow(dead_code))]
 pub(super) fn finish_restart(
     asked: Option<(bool, Option<u32>)>,
     alive: impl Fn(u32) -> bool,
