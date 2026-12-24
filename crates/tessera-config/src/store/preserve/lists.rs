@@ -316,7 +316,7 @@ mod tests {
         let source = "floating:\n  - one\n\n  - two\n\n  - three\n\nother: true\n";
         let removed = source.replace("  - two\n", "");
         assert_eq!(
-            with_list_of(&removed, source, "floating").as_deref(),
+            with_list_of(&removed, source, &removed, "floating").as_deref(),
             Some(source)
         );
     }
