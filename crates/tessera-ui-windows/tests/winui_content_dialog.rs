@@ -248,6 +248,9 @@ fn the_add_to_cycle_sheet_is_an_in_window_content_dialog() {
         focus_restored.is_some(),
         "closing the sheet restores keyboard focus to the add row"
     );
+
+    assert!(invoke_named(window, &add), "the add row answers again");
+    wait_until(APPEAR, || dialog_snapshot(&title).flatten()).expect("the sheet opens again");
 }
 
 fn press_escape() -> bool {
