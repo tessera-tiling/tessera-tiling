@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.0.0-beta.4](https://github.com/tessera-tiling/tessera-tiling/compare/1.0.0-beta.3...1.0.0-beta.4) (2026-12-24)
+
+### 🐛 Bug Fixes
+
+* **release:** rebuild the macOS beta with Developer ID signing and notarization ([e20a63c](https://github.com/tessera-tiling/tessera-tiling/commit/e20a63c2dbcfd5f5ed4865821377b760915b7a92))
+
 ## [1.0.0-beta.3](https://github.com/tessera-tiling/tessera-tiling/compare/1.0.0-beta.2...1.0.0-beta.3) (2026-12-24)
 
 ### 🐛 Bug Fixes
