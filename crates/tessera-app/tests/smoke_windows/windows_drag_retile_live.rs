@@ -46,6 +46,36 @@ fn mouse_resize_open() {
     run("mouse_resize_open", "resize-open");
 }
 
+#[test]
+#[ignore = "private Windows desktop"]
+fn mouse_resize_failure_includes_log_tail() {
+    if !common::test_env::require_profile("mouse_resize_failure_includes_log_tail", &["windows"]) {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let script = dir.path().join("failure.ps1");
+    std::fs::write(
+        &script,
+        concat!(
+            "$Dir = $PSScriptRoot\n$cellA = @(0,0,100,100)\n$cellB = @(20,0,120,100)\n",
+            include_str!("resize.ps1")
+        ),
+    )
+    .unwrap();
+    let log = format!("old entry\n{}last entry\n", "detail\n".repeat(79));
+    std::fs::write(dir.path().join("app.err"), log).unwrap();
+    let output = Command::new("powershell.exe")
+        .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
+        .arg(script)
+        .output()
+        .expect("PowerShell");
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert!(!output.status.success());
+    assert!(error.contains("expected side-by-side tiles"), "{error}");
+    assert!(error.contains("last entry"), "{error}");
+    assert!(!error.contains("old entry"), "{error}");
+}
+
 pub(super) fn run(test: &'static str, mode: &str) {
     if !common::test_env::require_profile(test, &["windows"]) {
         return;
@@ -74,6 +104,18 @@ pub(super) fn run(test: &'static str, mode: &str) {
         output.status.success(),
         "Windows drag test failed: {}",
         output.status
+    );
+    let hit = match mode {
+        "resize-left" => 10,
+        "resize-right" | "resize-off" | "resize-open" => 11,
+        _ => return,
+    };
+    let expected = format!("resize press owner=True hit={hit} loop=True");
+    assert!(
+        String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .any(|line| line == expected),
+        "missing {expected}"
     );
 }
 
@@ -104,6 +146,35 @@ using System;
 using System.Runtime.InteropServices;
 public static class MouseTest {
     [StructLayout(LayoutKind.Sequential)] public struct RECT { public int left, top, right, bottom; }
+    [StructLayout(LayoutKind.Sequential)] public struct POINT { public int x, y; }
+    [StructLayout(LayoutKind.Sequential)] struct GUITHREADINFO {
+        public uint cbSize, flags;
+        public IntPtr active, focus, capture, menuOwner, moveSize, caret;
+        public RECT caretRect;
+    }
+    [DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT point);
+    [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(POINT point);
+    [DllImport("user32.dll")] static extern IntPtr SendMessageTimeoutW(IntPtr h, uint msg, UIntPtr wParam, IntPtr lParam, uint flags, uint timeout, out UIntPtr result);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, IntPtr processId);
+    [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint thread, ref GUITHREADINFO info);
+
+    public static int? HitTest(IntPtr h, POINT point) {
+        const uint WM_NCHITTEST = 0x84, SMTO_ABORTIFHUNG = 2;
+        IntPtr coords = new IntPtr((point.x & 0xffff) | (point.y << 16));
+        UIntPtr hit;
+        if (h == IntPtr.Zero || SendMessageTimeoutW(h, WM_NCHITTEST, UIntPtr.Zero, coords, SMTO_ABORTIFHUNG, 200, out hit) == IntPtr.Zero)
+            return null;
+        return unchecked((int)hit.ToUInt64());
+    }
+
+    public static IntPtr? MoveSizeWindow(IntPtr h) {
+        const uint GUI_INMOVESIZE = 2;
+        uint thread = GetWindowThreadProcessId(h, IntPtr.Zero);
+        GUITHREADINFO info = new GUITHREADINFO();
+        info.cbSize = (uint)Marshal.SizeOf(typeof(GUITHREADINFO));
+        if (thread == 0 || !GetGUIThreadInfo(thread, ref info)) return null;
+        return (info.flags & GUI_INMOVESIZE) != 0 ? info.moveSize : IntPtr.Zero;
+    }
     [StructLayout(LayoutKind.Sequential)] public struct MOUSEINPUT { public int dx, dy; public uint data, flags, time; public UIntPtr extra; }
     [StructLayout(LayoutKind.Explicit)] public struct INPUT { [FieldOffset(0)] public uint type; [FieldOffset(8)] public MOUSEINPUT mouse; }
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT rect);

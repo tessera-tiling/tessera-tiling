@@ -36,9 +36,7 @@ impl HudView {
     }
 
     /// Where `card_element` draws the button `index`: the buttons fill the lines' width and end at
-    /// the card's lower padding.
-    /// shortcut: a thumbnail taller than the lines centres them, upgrade when a card has both a
-    /// thumbnail and buttons.
+    /// the card's lower padding. Lines with a button are taller than the thumbnail beside them.
     fn button_bounds(&self, card: Rect, index: usize) -> accesskit::Rect {
         let look = &self.card;
         let beside = if self.thumbnail.is_some() {

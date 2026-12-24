@@ -20,6 +20,7 @@ pub(super) fn apply(state: &mut State, command: HudCommand) -> Option<Task<Messa
                 view: (*view).clone(),
                 area,
                 window: None,
+                attached: false,
                 shown: now,
                 deadline: None,
             });
@@ -86,6 +87,34 @@ pub(super) fn place(state: &mut State, id: u64) -> Task<Message> {
     }
 }
 
+/// Dresses the card, which shows it on macOS and Windows. A card whose accessibility adapter is
+/// not attached yet stays hidden: a later call dresses it.
+pub(super) fn dress(state: &mut State) {
+    state.dressed = state.may_dress()
+        && crate::platform::dress_hud_window(
+            state.slots.values().any(|slot| slot.view.press.enabled()),
+        );
+}
+
+/// Shows the card of `window`, whose accessibility adapter is attached now, without activation.
+pub(super) fn show_attached(state: &mut State, window: window::Id) -> Task<Message> {
+    let Some(slot) = state
+        .windows
+        .get(&window)
+        .and_then(|id| state.slots.get_mut(id))
+    else {
+        return Task::none();
+    };
+    slot.attached = true;
+    dress(state);
+    // The dress of an X11 window sets its input shape only. Such a window takes no focus.
+    if cfg!(target_os = "linux") {
+        window::set_mode(window, window::Mode::Windowed)
+    } else {
+        Task::none()
+    }
+}
+
 /// The window a HUD card opens: frameless, see-through and above everything,
 /// so only the card's own pixels touch the desktop.
 pub(super) fn hud_window_settings(origin: iced::Point, size: iced::Size) -> window::Settings {
@@ -95,6 +124,8 @@ pub(super) fn hud_window_settings(origin: iced::Point, size: iced::Size) -> wind
         level: window::Level::AlwaysOnTop,
         position: window::Position::Specific(origin),
         size,
+        // Until the accessibility adapter is attached, as for a pane window.
+        visible: false,
         #[cfg(target_os = "linux")]
         platform_specific: window::settings::PlatformSpecific {
             // Set at creation: the X11 window manager neither frames, focuses nor stacks it.
