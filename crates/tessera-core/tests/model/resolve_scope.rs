@@ -70,15 +70,15 @@ fn resolve_scope_independent_without_any_output_is_an_error() {
 }
 
 #[test]
-fn a_layout_command_before_any_focus_acts_on_the_primary_output() {
-    for (arrangement, reaches_b) in [
-        (ArrangementMode::Shared, true),
-        (ArrangementMode::IndependentPerOutput, false),
+fn a_layout_command_before_any_focus_acts_on_the_primary_output_or_on_all() {
+    for (arrangement, output, reaches_b) in [
+        (ArrangementMode::Shared, None, true),
+        (ArrangementMode::IndependentPerOutput, Some(A), false),
     ] {
         let mut session = unfocused_state();
         session.update_policy(|policy| policy.arrangement = arrangement);
         let other = session.effective(Some(B)).layout();
-        assert_eq!(session.command_output(), Some(A), "{arrangement:?}");
+        assert_eq!(session.command_output(), output, "{arrangement:?}");
 
         apply_command(&mut session, Command::SelectLayout(LayoutId::Wide)).unwrap();
 
