@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use tessera_app::wiring::{App, Input, StartupEnv, SystemClock};
-use tessera_app_test_support::undo_live::{RULES, TITLES, mac_windows};
+use tessera_app_test_support::undo_live::{RULES, TITLES};
 use tessera_app_test_support::{FakeContextProfiles, FakeWallClock};
 use tessera_backend_macos::client::{AxClient, SystemAxClient};
 use tessera_backend_test_support::own_windows::OwnWindows;
@@ -69,7 +69,7 @@ struct Desk {
     /// Where the windows stood before the session started.
     first: Vec<Rect>,
     beside: (WindowId, Seen),
-    _own: (OwnWindows, OwnWindows),
+    _own: OwnWindows,
     _dir: tempfile::TempDir,
 }
 
@@ -81,15 +81,21 @@ fn seen(client: &SystemAxClient, id: WindowId) -> Seen {
 impl Desk {
     fn open(config: &str, first_question: bool) -> Self {
         let client = SystemAxClient::new();
-        let (own, _) = mac_windows().expect("the windows of the test");
-        let mut other = OwnWindows::default();
-        let pid = other.open(&["tessera-beside"]);
+        let mut own = OwnWindows::default();
+        let (pid, other) = (own.open(&TITLES), own.open(&["tessera-beside"]));
         let deadline = Instant::now() + STEP;
         let (windows, beside) = loop {
             let all = client.windows().expect("the windows of the system");
-            let id = |title: &str| all.iter().find(|w| w.title == title).map(|w| w.window_id);
-            let beside = all.iter().find(|w| w.pid == Some(pid)).map(|w| w.window_id);
-            if let (Some(a), Some(b), Some(beside)) = (id(TITLES[0]), id(TITLES[1]), beside) {
+            let id = |pid: u32, title: &str| {
+                all.iter()
+                    .find(|w| w.pid == Some(pid) && w.title == title)
+                    .map(|w| w.window_id)
+            };
+            if let (Some(a), Some(b), Some(beside)) = (
+                id(pid, TITLES[0]),
+                id(pid, TITLES[1]),
+                id(other, "tessera-beside"),
+            ) {
                 break (vec![a, b], beside);
             }
             assert!(
@@ -133,7 +139,7 @@ impl Desk {
             windows,
             first: frames,
             beside,
-            _own: (own, other),
+            _own: own,
             _dir: dir,
         }
     }
@@ -235,6 +241,16 @@ fn reorganize() {
     );
     println!("wrong: {wrong:?}");
     desk.give(Input::Tray(TrayAction::Reevaluate));
+    // No tick here: a tick alone can put the windows back.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while desk.frames() != placed {
+        assert!(
+            Instant::now() < deadline,
+            "the command did not put the windows back: {:?}",
+            desk.frames()
+        );
+        std::thread::sleep(TURN);
+    }
     desk.settled("reorganized", |now| now == placed);
     desk.end();
 }
@@ -281,6 +297,7 @@ pub fn run(name: &str) {
             "this process has no Accessibility trust",
         );
     }
+    tessera_app::platform::use_session_folders();
     match name {
         "first_start" => first_start(),
         "reorganize" => reorganize(),

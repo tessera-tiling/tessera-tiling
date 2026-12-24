@@ -81,10 +81,12 @@ impl Desk {
             self.turn();
             while let Ok(answer) = self.answers.try_recv() {
                 if answer["id"] == id {
-                    println!(
-                        "{method} {params}: {}",
-                        answer["result"]["structuredContent"]
-                    );
+                    let content = &answer["result"]["structuredContent"];
+                    // The other windows of the session belong to a person: only their number.
+                    match content["windows"].as_array() {
+                        Some(windows) => println!("{method} {params}: {} windows", windows.len()),
+                        None => println!("{method} {params}: {content}"),
+                    }
                     assert!(answer["error"].is_null(), "{method}: {answer}");
                     return answer["result"].clone();
                 }
@@ -251,12 +253,9 @@ pub fn run() {
 
     #[cfg(any(target_os = "macos", windows))]
     {
-        let windows = desk.call("list_windows", json!({}));
-        let window = &windows["windows"][0]["id"];
-        assert!(window.is_u64(), "UNRUN: the desktop has no window");
         let refusal = desk.call(
             "move_window_to_workspace",
-            json!({"window": window, "workspace": 1}),
+            json!({"window": first, "workspace": 1}),
         );
         assert_eq!(refusal["outcome"], "unsupported", "{refusal}");
         assert_eq!(
