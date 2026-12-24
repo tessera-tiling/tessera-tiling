@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The picture beside a Mouse switch, handed to QML as text.
+//! The picture beside a Mouse switch and the sign on a HUD card, handed to QML as text.
 //!
 //! The core paints the picture (`paint_mouse_diagram`: the strokes, the tint of the drop zone,
 //! the solid pointer and the resize handle) onto a [`VectorPainter`]; here that painter records
-//! what it is asked to draw, in pixels of the picture, and `qml/RowDiagram.qml` replays the
+//! what it is asked to draw, in pixels of the picture, and `Ui.replay` (`qml/Ui.qml`) replays the
 //! records on a canvas. The model is one JSON object, so the QML holds no copy of the drawing:
 //! `{"width":64,"height":48,"light":[op,...],"dark":[op,...]}`, an op being
 //! `{"o":"fill","x":..,"y":..,"w":..,"h":..,"r":..,"c":"rgba(..)"}` (rounded rectangle),
@@ -11,10 +11,14 @@
 //! or `{"o":"poly","p":[[x,y],..],"c":..}`.
 
 use serde::Serialize;
+use tessera_ui::hud::HudCard;
 use tessera_ui::preferences::diagram::{DiagramGeometry, stroke_color};
+use tessera_ui::toolkit::component::Level;
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::layout::Weight;
-use tessera_ui::toolkit::paint::{PointF, RectF, Rgba, VectorPainter, paint_mouse_diagram};
+use tessera_ui::toolkit::paint::{
+    PointF, RectF, Rgba, VectorPainter, paint_level_sign, paint_mouse_diagram,
+};
 
 /// The picture of a Mouse option as the JSON object `RowDiagram.qml` parses: the size of the
 /// picture and what the core paints in it on each scheme.
@@ -48,6 +52,26 @@ pub fn shapes_json(drawn: &DrawnValues, geometry: &DiagramGeometry) -> String {
         dark: record(true),
     })
     .unwrap_or_default()
+}
+
+/// The sign of `level` on a HUD card, in a square of the side the core declares: the calls of the
+/// core as a JSON array.
+pub(crate) fn sign_json(card: &HudCard, level: Level) -> String {
+    let side = f64::from(card.sign);
+    let mut painter = Recorder::default();
+    paint_level_sign(
+        &mut painter,
+        card,
+        level,
+        RectF {
+            x: 0.0,
+            y: 0.0,
+            width: side,
+            height: side,
+        },
+        &|spec| crate::palette::resolve(spec, true),
+    );
+    serde_json::to_string(&painter.ops).unwrap_or_default()
 }
 
 /// The picture as the QML reads it.
@@ -93,8 +117,8 @@ enum Op {
     },
 }
 
-/// A [`VectorPainter`] that keeps the calls instead of drawing them. `paint_mouse_diagram`
-/// places everything itself, so the transform calls and the text have nothing to record.
+/// A [`VectorPainter`] that keeps the calls instead of drawing them. The two pictures place
+/// everything themselves, so the transform calls and the text have nothing to record.
 #[derive(Default)]
 struct Recorder {
     ops: Vec<Op>,
