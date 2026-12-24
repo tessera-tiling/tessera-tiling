@@ -538,27 +538,3 @@ mod color_tests {
         assert_eq!(T::color(none, true), T::role(Color::Text, true));
     }
 }
-
-#[cfg(test)]
-mod accent_roles {
-    use super::Win32Translation as T;
-    use tessera_ui::toolkit::names::Color;
-    #[test]
-    fn accent_roles_follow_live_green() {
-        for pick in [[53, 132, 228], [30, 170, 70]] {
-            tessera_ui::accent::report_system_accent(pick);
-            for dark in [false, true] {
-                let accent = tessera_ui::accent::accent_in_force(dark).unwrap();
-                let (fill, ink) = tessera_ui::accent::accent_fill(accent);
-                for (role, expected) in [
-                    (Color::Focus, accent),
-                    (Color::Selection, fill),
-                    (Color::OnSelection, ink),
-                    (Color::OnAccent, ink),
-                ] {
-                    assert_eq!(T::role(role, dark).to_le_bytes()[..3], expected);
-                }
-            }
-        }
-    }
-}

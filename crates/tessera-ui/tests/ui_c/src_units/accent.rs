@@ -300,3 +300,28 @@ fn accent_grid_and_system_colours_keep_labels_and_marks_legible() {
         check(parse_hex_rgb(hex).unwrap());
     }
 }
+
+#[test]
+fn accent_disabled_action_composites_both_channels_at_half_opacity() {
+    let paint = tessera_ui::accent::AccentPaint::new([0; 3], false, [200; 3]);
+    assert_eq!(paint.action(true), ([0; 3], [250, 250, 254]));
+    assert_eq!(paint.action(false), ([100; 3], [225, 225, 227]));
+}
+
+#[test]
+fn accent_small_text_and_marks_have_distinct_thresholds() {
+    let paint = tessera_ui::accent::AccentPaint::new([140; 3], false, [255; 3]);
+    assert_eq!(paint.mark(), [140; 3]);
+    assert!(contrast_ratio(f(paint.text()), [255.; 3]) >= 4.5);
+    assert_ne!(paint.text(), paint.mark());
+}
+
+#[test]
+fn accent_tag_text_reads_on_the_composited_custom_ground() {
+    for (dark, ground) in [(false, [221, 231, 241]), (true, [40, 50, 60])] {
+        let paint = tessera_ui::accent::AccentPaint::new([53, 132, 228], dark, ground);
+        let (tint, ink) = paint.tag();
+        assert_ne!(tint, ground);
+        assert!(contrast_ratio(f(ink), f(tint)) >= 4.5);
+    }
+}

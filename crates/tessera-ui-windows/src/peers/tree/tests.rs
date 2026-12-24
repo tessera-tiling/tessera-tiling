@@ -270,7 +270,7 @@ fn the_ink_on_the_accent_fill_reaches_four_point_five_to_one() {
         tessera_ui::preview::PreviewColor(0x00, 0x00, 0x00),
     ] {
         tessera_ui::plugin::notify_accent(Some([accent.0, accent.1, accent.2]));
-        let (fill, ink) = primary_colours();
+        let (fill, ink) = primary_pair(true);
         let ratio = contrast_ratio(
             [ink.r, ink.g, ink.b].map(f64::from),
             [fill.r, fill.g, fill.b].map(f64::from),
@@ -296,18 +296,6 @@ fn the_float_pill_takes_the_soft_accent_and_no_border_while_the_outlined_pills_t
             fx.fill,
             Some(rgb(Win32Translation::role(Role::Accent, dark)))
         );
-        let tint = fx.fill.unwrap();
-        let ink = rgb(Win32Translation::color(scheme.accent_soft_ink, dark));
-        let [r, g, b] = tessera_ui::accent::legible_text(
-            [ink.r, ink.g, ink.b],
-            &[[tint.r, tint.g, tint.b]],
-            if dark {
-                ColorScheme::Dark
-            } else {
-                ColorScheme::Light
-            },
-        );
-        assert_eq!(fx.ink, Color::rgb(r, g, b));
         let tag = tag_paint(Look::Tag(TagTone::Muted), dark);
         assert_eq!(tag.border_width, 1);
         assert_eq!(tag.fill, None);
@@ -427,7 +415,7 @@ fn a_picture_on_a_contrast_theme_is_drawn_for_the_window_under_it() {
 fn a_contrast_theme_gives_the_accent_its_highlight_pair() {
     crate::platform::theme::set_contrast(Some(ON_BLACK));
     assert_eq!(brand_color(accent()), rgb(ON_BLACK.highlight));
-    assert_eq!(primary_colours().1, rgb(ON_BLACK.highlight_text));
+    assert_eq!(primary_pair(true).1, rgb(ON_BLACK.highlight_text));
     // A glyph in the accent stands on the window.
     assert_eq!(accent_ink(), rgb(ON_BLACK.window_text));
     let accent = ColorSpec::role(Role::Accent);
@@ -649,76 +637,50 @@ fn row_text_wraps_and_trims_at_the_visible_edge() {
 }
 
 #[test]
-fn accent_primary_takes_the_shared_ink_and_system_contrast() {
+fn accent_primary_and_tag_follow_the_core() {
+    let dark = is_dark();
+    let card = rgb(Win32Translation::role(Role::Card, dark));
+    tessera_ui_test_support::conformance::assert_accent_paint(
+        dark,
+        [card.r, card.g, card.b],
+        |paint| {
+            let color = |[r, g, b]| Color::rgb(r, g, b);
+            for enabled in [true, false] {
+                let (fill, ink) = paint.action(enabled);
+                assert_eq!(primary_pair(enabled), (color(fill), color(ink)));
+            }
+            let fill = color(paint.action(true).0);
+            assert_eq!(
+                primary_resources(),
+                ResourceOverrides::new()
+                    .set("AccentButtonBackgroundPointerOver", fill)
+                    .set("AccentButtonBackgroundPressed", fill)
+                    .set(
+                        "AccentButtonBackgroundDisabled",
+                        color(paint.action(false).0)
+                    )
+            );
+            assert_eq!(
+                tag_paint(Look::Tag(TagTone::Brand), dark).ink,
+                color(paint.text())
+            );
+            for (role, expected) in [
+                (Role::Selection, paint.action(true).0),
+                (Role::OnSelection, paint.action(true).1),
+            ] {
+                assert_eq!(rgb(Win32Translation::role(role, dark)), color(expected));
+            }
+        },
+    );
+}
+
+#[test]
+fn accent_primary_preserves_system_contrast() {
     use crate::platform::theme;
-    tessera_ui::plugin::notify_accent(Some([53, 132, 228]));
-    let (_, [r, g, b]) =
-        tessera_ui::accent::accent_fill(tessera_ui::accent::accent_in_force(is_dark()).unwrap());
-    assert_eq!(primary_colours().1, Color::rgb(r, g, b));
     theme::set_contrast(Some(ON_BLACK));
     assert_eq!(
-        primary_colours(),
+        primary_pair(true),
         (rgb(ON_BLACK.highlight), rgb(ON_BLACK.highlight_text))
     );
     theme::set_contrast(None);
-    tessera_ui::plugin::notify_accent(None);
-}
-
-#[test]
-fn accent_primary_states_keep_an_opaque_pair() {
-    tessera_ui::plugin::notify_accent(Some([53, 132, 228]));
-    let (fill, ink) = primary_colours();
-    assert_eq!((fill.a, ink.a), (255, 255));
-    assert!(
-        tessera_ui::wcag::contrast_ratio(
-            [fill.r, fill.g, fill.b].map(f64::from),
-            [ink.r, ink.g, ink.b].map(f64::from)
-        ) >= 4.5
-    );
-    assert_eq!(
-        accent_fill(fill),
-        ResourceOverrides::new()
-            .set("AccentButtonBackgroundPointerOver", fill)
-            .set("AccentButtonBackgroundPressed", fill)
-            .set("AccentButtonBackgroundDisabled", fill)
-    );
-    tessera_ui::plugin::notify_accent(None);
-}
-
-#[test]
-fn accent_primary_refreshes_both_colours() {
-    for pick in [[53, 132, 228], [30, 170, 70]] {
-        tessera_ui::plugin::notify_accent(Some(pick));
-        let [fill, ink] = {
-            let (fill, ink) = tessera_ui::accent::accent_fill(
-                tessera_ui::accent::accent_in_force(is_dark()).unwrap(),
-            );
-            [fill, ink].map(|[r, g, b]| Color::rgb(r, g, b))
-        };
-        assert_eq!(primary_colours(), (fill, ink));
-    }
-    tessera_ui::plugin::notify_accent(None);
-}
-
-#[test]
-fn accent_tag_reads_on_its_card() {
-    tessera_ui::plugin::notify_accent(Some([53, 132, 228]));
-    for dark in [false, true] {
-        let scheme = if dark {
-            ColorScheme::Dark
-        } else {
-            ColorScheme::Light
-        };
-        let card = Win32Translation::role(Role::Card, dark).to_le_bytes();
-        let [r, g, b] = tessera_ui::accent::legible_text(
-            tessera_ui::accent::accent_in_force(dark).unwrap(),
-            &[[card[0], card[1], card[2]]],
-            scheme,
-        );
-        assert_eq!(
-            tag_paint(Look::Tag(TagTone::Brand), dark).ink,
-            Color::rgb(r, g, b)
-        );
-    }
-    tessera_ui::plugin::notify_accent(None);
 }

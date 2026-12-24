@@ -344,3 +344,20 @@ impl PreferencesHost for QtRuntime {
         );
     }
 }
+
+#[cfg(test)]
+mod accent_paint {
+    #[test]
+    fn accent_highlight_and_text_follow_the_core() {
+        for dark in [false, true] {
+            let ground = tessera_ui::toolkit::names::Color::WindowBackground.srgb(dark);
+            tessera_ui_test_support::conformance::assert_accent_paint(dark, ground, |paint| {
+                let ([r, g, b], [ir, ig, ib]) = paint.action(true);
+                assert_eq!(
+                    super::highlight_pair(dark, ground),
+                    Some(((r, g, b), (ir, ig, ib)))
+                );
+            });
+        }
+    }
+}

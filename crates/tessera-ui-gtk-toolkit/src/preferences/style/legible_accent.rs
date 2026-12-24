@@ -114,23 +114,50 @@ pub fn install(widget: &impl IsA<gtk4::Widget>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tessera_ui::toolkit::names::{Color, ColorScheme, DefaultThemePalette, ThemePalette};
-    use tessera_ui::wcag::contrast_ratio;
+    use tessera_ui::accent::AccentPaint;
 
-    /// The stock GTK blue is moved in the dark scheme and the rules hold both scopes.
+    fn check(css: &str, paint: AccentPaint) {
+        let (fill, ink) = paint.action(true);
+        let (tint, tag) = paint.tag();
+        assert!(css.contains(&format!(
+            "--accent-bg-color: {}; --accent-fg-color: {}",
+            to_hex(fill),
+            to_hex(ink)
+        )));
+        assert!(css.contains(&format!("button.suggested-action:enabled {{ background-image: none; background-color: {}; color: {}",to_hex(fill),to_hex(ink))));
+        assert!(css.contains(&format!(
+            ".tessera-tag-brand {{ background-color: {}; color: {}",
+            to_hex(tint),
+            to_hex(tag)
+        )));
+        assert!(css.contains(&format!(
+            "button.link label {{ color: {}",
+            to_hex(paint.text())
+        )));
+    }
+
     #[test]
-    fn the_rules_paint_a_legible_accent_in_each_scheme() {
-        let blue = [0x35, 0x84, 0xe4];
-        let css = rules(blue);
-        let dark = painted_accent(blue, true);
-        let surface = DefaultThemePalette.color(Color::Card, ColorScheme::Dark);
-        assert!(
-            contrast_ratio(
-                dark.map(f64::from),
-                [surface.red, surface.green, surface.blue].map(f64::from)
-            ) >= 3.0
+    fn accent_system_and_free_colours_reach_both_gtk_looks() {
+        let blue = [53, 132, 228];
+        for dark in [false, true] {
+            let ground = card(dark);
+            check(
+                &rules(blue),
+                AccentPaint::new(painted_accent(blue, dark), dark, ground),
+            );
+            tessera_ui_test_support::conformance::assert_accent_paint(dark, ground, |paint| {
+                check(&super::super::user_accent::rules(), paint);
+            });
+        }
+    }
+
+    #[test]
+    fn accent_custom_theme_ground_reaches_the_tag_and_link() {
+        let ground = [217, 227, 237];
+        let accent = [53, 132, 228];
+        check(
+            &label_rules("window", accent, false, ground),
+            AccentPaint::new(accent, false, ground),
         );
-        assert!(css.contains(&format!("--accent-bg-color: {}", to_hex(dark))));
-        assert!(css.contains(&format!(".{DARK_CLASS} {{ --accent-color")));
     }
 }

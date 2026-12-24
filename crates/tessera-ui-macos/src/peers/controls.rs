@@ -411,43 +411,20 @@ mod accent_tests {
 #[cfg(test)]
 mod accent_paint {
     use super::*;
-    use tessera_ui::accent::{accent_fill, legible_accent, legible_text};
-    use tessera_ui::toolkit::names::ColorScheme;
 
     #[test]
-    fn accent_bezel_uses_the_labelled_fill() {
-        tessera_ui::plugin::notify_accent(Some([53, 132, 228]));
+    fn accent_paints_the_supported_native_parts() {
         for dark in [false, true] {
-            let expected = accent_fill(accent_rgb(dark)).0;
-            assert_eq!(bezel_fill(dark), expected);
+            let card = tessera_ui::toolkit::names::Color::Card.srgb(dark);
+            tessera_ui_test_support::conformance::assert_accent_paint(dark, card, |paint| {
+                assert_eq!(bezel_fill(dark), paint.action(true).0);
+                assert_eq!(super::super::text::label_rgb(dark, card), paint.text());
+                assert_eq!(
+                    super::super::number::track_rgb(dark, card),
+                    Some(paint.mark())
+                );
+            });
+            assert_eq!(super::super::number::track_rgb(dark, card), None);
         }
-        tessera_ui::plugin::notify_accent(None);
-    }
-
-    #[test]
-    fn accent_label_reads_on_the_card() {
-        tessera_ui::plugin::notify_accent(Some([53, 132, 228]));
-        for scheme in [ColorScheme::Light, ColorScheme::Dark] {
-            let base = accent_rgb(scheme.is_dark());
-            let card = tessera_ui::toolkit::names::Color::Card.srgb(scheme.is_dark());
-            assert_eq!(
-                super::super::text::label_rgb(scheme.is_dark(), card),
-                legible_text(base, &[card], scheme)
-            );
-        }
-        tessera_ui::plugin::notify_accent(None);
-    }
-
-    #[test]
-    fn accent_track_returns_to_system_after_custom_tint() {
-        tessera_ui::plugin::notify_accent(Some([53, 132, 228]));
-        let ground = [192; 3];
-        let expected = legible_accent(accent_rgb(false), &[ground], ColorScheme::Light);
-        assert_eq!(
-            super::super::number::track_rgb(false, ground),
-            Some(expected)
-        );
-        tessera_ui::plugin::notify_accent(None);
-        assert_eq!(super::super::number::track_rgb(false, ground), None);
     }
 }

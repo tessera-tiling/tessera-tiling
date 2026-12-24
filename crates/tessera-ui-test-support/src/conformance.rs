@@ -28,7 +28,9 @@ mod rows;
 mod sweep;
 mod undo;
 mod window;
-pub use accent::{RealizedAccent, assert_accent_ceiling, assert_accent_refresh_conforms};
+pub use accent::{
+    RealizedAccent, assert_accent_ceiling, assert_accent_paint, assert_accent_refresh_conforms,
+};
 pub use announcements::RecordedAnnouncements;
 pub use chord::{NativeRecorder, RECORDED_PRESSES, RecorderOutcome, assert_recorder_follows_core};
 pub use cycle_rows::{RealizedCycleRow, assert_cycle_rows_conform};

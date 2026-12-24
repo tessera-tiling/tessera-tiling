@@ -597,17 +597,23 @@ fn drawn_pictures_are_not_placeholders() {
 }
 
 #[test]
-fn accent_roles_and_disabled_button_keep_the_primary_pair() {
-    tessera_ui::plugin::notify_accent(Some([53, 132, 228]));
+fn accent_button_states_follow_the_core() {
     for dark in [false, true] {
-        let native = theme(dark);
-        let primary = accent_button(&native, button::Status::Active);
-        assert_eq!(primary.text_color, role(Color::OnAccent, dark));
-        let disabled = accent_button(&native, button::Status::Disabled);
-        assert_eq!(disabled.background, primary.background);
-        assert_eq!(disabled.text_color, primary.text_color);
+        let [r, g, b, _] = role(Color::Card, dark).into_rgba8();
+        tessera_ui_test_support::conformance::assert_accent_paint(dark, [r, g, b], |paint| {
+            for status in [
+                button::Status::Active,
+                button::Status::Hovered,
+                button::Status::Pressed,
+                button::Status::Disabled,
+            ] {
+                let style = accent_button(&theme(dark), status);
+                let ([r, g, b], [ir, ig, ib]) = paint.action(status != button::Status::Disabled);
+                assert_eq!(style.background, Some(Rgb::from_rgb8(r, g, b).into()));
+                assert_eq!(style.text_color, Rgb::from_rgb8(ir, ig, ib));
+            }
+        });
     }
-    tessera_ui::plugin::notify_accent(None);
 }
 
 #[test]
