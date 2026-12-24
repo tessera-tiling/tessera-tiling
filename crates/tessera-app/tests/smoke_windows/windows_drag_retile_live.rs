@@ -180,6 +180,13 @@ public static class MouseTest {
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT rect);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr h);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int width, int height, uint flags);
+    public static bool Raise(IntPtr h) {
+        const uint SWP_NOSIZE = 1, SWP_NOMOVE = 2, SWP_NOACTIVATE = 16;
+        const uint flags = SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE;
+        IntPtr topmost = new IntPtr(-1), notTopmost = new IntPtr(-2);
+        return SetWindowPos(h, topmost, 0, 0, 0, 0, flags) && SetWindowPos(h, notTopmost, 0, 0, 0, 0, flags);
+    }
     [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] public static extern uint SendInput(uint count, INPUT[] input, int size);
     public static void Button(uint flags) { var i = new INPUT { type=0, mouse=new MOUSEINPUT { flags=flags } }; if (SendInput(1, new[]{i}, Marshal.SizeOf(typeof(INPUT))) != 1) throw new Exception("SendInput failed"); }
