@@ -138,6 +138,9 @@ mod native {
         type_in(&window, &names.count, "3");
         arrow(0.25);
         count("typed, then the lower arrow", 2);
+        type_in(&window, &names.count, "3");
+        arrow(0.25);
+        count("typed, then back to the number in use", 2);
         type_in(&window, &names.count, "x");
         arrow(0.75);
         assert_eq!(
