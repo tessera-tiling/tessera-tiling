@@ -192,7 +192,8 @@ fn shortcuts_panel_reads_winui_elements() {
     );
 }
 
-/// Nobody touches the panel before Esc, so only the panel itself can have taken the keyboard.
+/// Nobody touches the panel before Esc, so only the panel itself can have come to the front and
+/// taken the keyboard.
 #[test]
 #[ignore = "requires an isolated Windows VM desktop"]
 fn each_opening_takes_the_keyboard_once() {
@@ -202,7 +203,9 @@ fn each_opening_takes_the_keyboard_once() {
         guide.show(&panel);
         observe();
         let window = process_window().unwrap();
-        assert!(bring_to_foreground(window));
+        // SAFETY: reads the foreground window.
+        let front = || (unsafe { GetForegroundWindow() } == window).then_some(());
+        wait_until(WAIT, front).unwrap_or_else(|| panic!("opening {opening} is behind"));
         Keys(vec![VK_ESCAPE.0 as u8]).down();
         assert!(
             matches!(terminal(&mut guide), PanelEvent::Closed),
