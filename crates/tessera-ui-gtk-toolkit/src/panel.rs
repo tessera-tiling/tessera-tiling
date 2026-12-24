@@ -134,6 +134,9 @@ impl PanelSurface for Guide {
         for c in &scene.cells {
             let widget: gtk::Widget = if c.edit {
                 let button = gtk::Button::with_label(&c.text);
+                button.set_accessible_role(gtk::AccessibleRole::Link);
+                button.set_has_frame(false);
+                button.set_cursor_from_name(Some("pointer"));
                 let event = self.event.clone();
                 button.connect_clicked(move |b| {
                     put(&event, PanelEvent::Change);

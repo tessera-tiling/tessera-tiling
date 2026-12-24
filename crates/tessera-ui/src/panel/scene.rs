@@ -86,12 +86,9 @@ struct Colors {
     text: [u8; 3],
     soft: [u8; 3],
     key: [u8; 3],
-    /// A key to hold, while it is not held.
-    hold: [u8; 3],
     card: [u8; 3],
     tile: [u8; 3],
-    button: [u8; 3],
-    /// The word that marks the layout in use.
+    /// Accent text on the panel, or the requested high-contrast text.
     mark: [u8; 3],
     accent: [u8; 3],
     ink: [u8; 3],
@@ -106,10 +103,8 @@ impl Colors {
                 text: WHITE,
                 soft: SOFT,
                 key: [66, 66, 72],
-                hold: [67, 67, 73],
                 card: [49, 49, 54],
                 tile: [125, 125, 133],
-                button: [64, 64, 70],
                 mark: panel.accent,
                 accent: panel.accent,
                 ink: panel.ink,
@@ -122,10 +117,8 @@ impl Colors {
             text: asked.text,
             soft: asked.soft,
             key: asked.ground,
-            hold: asked.ground,
             card: asked.ground,
             tile: asked.ground,
-            button: asked.ground,
             mark: asked.text,
             accent,
             ink,
@@ -251,9 +244,23 @@ impl Panel {
             }
             s.label(x, 16, 1096 - x, &self.toggle_hint).ink = colors.soft;
         }
+        // Keep each description column aligned across bands, including paired keys.
+        let key_widths = [0_usize, 1, 2].map(|column| {
+            self.bands
+                .iter()
+                .flat_map(|band| &band.columns[column])
+                .map(|item| item.keys.iter().map(|key| cap_width(key) + 5).sum::<i32>())
+                .max()
+                .unwrap_or_default()
+        });
         let mut y = 62;
         let mut heads = true;
-        for b in &self.bands {
+        for (index, b) in self.bands.iter().enumerate() {
+            if index != 0 {
+                let divider = s.label(HOLD.0, y - 4, s.scene.width - 2 * HOLD.0, "");
+                divider.height = 1;
+                divider.fill = Some(colors.key);
+            }
             let down = held == b.modifiers
                 || (self.held != super::Held::default() && self.held == b.chord);
             let (left, right, step) = HOLD;
@@ -268,8 +275,8 @@ impl Panel {
                     x,
                     top,
                     key,
-                    if down { colors.accent } else { colors.hold },
-                    if down { colors.ink } else { colors.text },
+                    if down { colors.accent } else { colors.ground },
+                    if down { colors.ink } else { colors.mark },
                 );
             }
             let hold = s.label(left, top + step, right - left, &self.hold);
@@ -279,10 +286,22 @@ impl Panel {
             hold.name = format!("{} {}", self.hold, b.modifiers.join(" "));
             for (n, card) in b.cards.iter().enumerate() {
                 let x = 174 + n as i32 * 154;
+                let card_index = s.scene.cells.len();
                 let bg = s.label(x, y, 146, "");
                 bg.height = 128;
                 bg.radius = 12;
                 bg.fill = Some(colors.card);
+                if card.active {
+                    // The frame sits behind the card so it never shrinks its contents.
+                    let mut frame = bg.clone();
+                    frame.x -= 2;
+                    frame.y -= 2;
+                    frame.width += 4;
+                    frame.height += 4;
+                    frame.radius += 2;
+                    frame.fill = Some(colors.accent);
+                    s.scene.cells.insert(card_index, frame);
+                }
                 if let Some(layout) = LayoutId::ALL
                     .into_iter()
                     .find(|l| card.commands[0] == format!("select-{}-layout", l.key()))
@@ -301,7 +320,7 @@ impl Panel {
                         tile.fill = Some(if main { colors.accent } else { colors.tile });
                     }
                 }
-                s.cap(x + 7, y + 64, &card.keys[0], colors.accent, colors.ink);
+                s.cap(x + 7, y + 64, &card.keys[0], colors.key, colors.text);
                 let label = s.label(x + 42, y + 56, 101, &card.label);
                 label.name = card.accessible.clone();
                 label.height = if card.active { 54 } else { 66 };
@@ -328,9 +347,15 @@ impl Panel {
                     for item in col {
                         let mut x = 174 + n as i32 * 310;
                         for key in &item.keys {
-                            x += s.cap(x, top, key, colors.accent, colors.ink);
+                            x += s.cap(x, top + 4, key, colors.key, colors.text);
                         }
-                        let label = s.label(x + 3, top, 474 + n as i32 * 310 - x, &item.label);
+                        let offset = key_widths[n] + 3;
+                        let label = s.label(
+                            174 + n as i32 * 310 + offset,
+                            top,
+                            300 - offset,
+                            &item.label,
+                        );
                         label.name = item.accessible.clone();
                         label.height = 36;
                         top += 40;
@@ -344,8 +369,7 @@ impl Panel {
         let w = s.cap(24, y, "Esc", colors.key, colors.text);
         s.label(24 + w, y, 280, &self.close).ink = colors.soft;
         let edit = s.label(850, y, 246, &self.change);
-        edit.fill = Some(colors.button);
-        edit.radius = 8;
+        edit.ink = colors.mark;
         edit.edit = true;
         let bg = s.label(0, 0, 1120, "");
         bg.radius = 22;
