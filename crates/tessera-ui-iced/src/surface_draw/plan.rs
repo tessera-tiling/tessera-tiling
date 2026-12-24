@@ -438,12 +438,12 @@ fn row_inset(node: &ResolvedNode) -> u32 {
 
 fn notice_icon(symbol: Option<Symbol>) -> (&'static str, Color) {
     match symbol {
-        Some(Symbol::Level(Level::Info)) => ("ⓘ", Color::Accent),
+        Some(Symbol::Level(Level::Info)) => ("ℹ", Color::Accent),
         Some(Symbol::Level(Level::Failure)) => ("!", Color::Danger),
         Some(Symbol::Level(Level::Warning)) => ("⚠", Color::Warning),
         Some(Symbol::Level(Level::Success)) => ("✓", Color::Success),
         Some(Symbol::StatusDenied) => ("⊘", Color::DisabledText),
-        _ => ("ⓘ", Color::Text),
+        _ => ("ℹ", Color::Text),
     }
 }
 
