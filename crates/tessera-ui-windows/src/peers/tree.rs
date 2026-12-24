@@ -389,10 +389,11 @@ impl Painter<'_, '_> {
             NodeKind::Dialog => self.dialog(node),
             NodeKind::Card | NodeKind::Question => self.card(node),
             NodeKind::Sheet => self.sheet(node),
-            NodeKind::Group if matches!(node.look, Look::Verdict) => Border::new()
-                .background(rgb(verdict_fill(node.level, is_dark())))
-                .content(self.group(node))
-                .into(),
+            NodeKind::Group if matches!(node.look, Look::Verdict) => {
+                verdict_frame(node.level, is_dark())
+                    .content(self.group(node))
+                    .into()
+            }
             NodeKind::List if node.reorderable => self.reorderable_list(node),
             // `.list.boxed`: the list carries the border its heading stands over.
             NodeKind::List if matches!(node.look, Look::Boxed) => {
@@ -482,25 +483,26 @@ impl Painter<'_, '_> {
 
     /// The children of `node`, each aligned across `axis` as the core's layout asks.
     fn aligned_children(&self, node: &TreeNode, axis: Axis, align: Align) -> Vec<KeyedView> {
+        let gap = self.gap(node);
         node.children
             .iter()
             .filter(|child| {
                 shown(child, self.compact) && !paint::is_consumed_description(child, &node.children)
             })
-            .map(|child| {
+            .enumerate()
+            .map(|(index, child)| {
                 let view = self.member(child, &node.children);
+                let hint = self.child_hint(child);
                 let aligned: View = match axis {
-                    Axis::Horizontal => Border::new()
-                        .vertical_alignment(cross_vertical(align, self.child_hint(child).form_span))
-                        .content(view)
-                        .into(),
-                    Axis::Vertical => Border::new()
-                        .horizontal_alignment(cross_horizontal(
-                            align,
-                            self.child_hint(child).form_span,
-                        ))
-                        .content(view)
-                        .into(),
+                    Axis::Horizontal => wrapped_cell(view, align, hint.form_span),
+                    Axis::Vertical => vertical_cell(
+                        cross_horizontal(align, hint.form_span),
+                        index,
+                        hint.lead,
+                        gap,
+                    )
+                    .content(view)
+                    .into(),
                 };
                 KeyedView::new(child.id.to_string(), aligned)
             })
@@ -535,5 +537,66 @@ pub(crate) fn text_on_windows(
     }
 }
 
+fn level_segment(text: String, checked: bool) -> Border {
+    let drawn = DrawnValues::for_design(Design::Windows);
+    crate::preferences::WinUiThemePalette::level_label(text, checked)
+        .padding(Thickness::xy(
+            f64::from(drawn.chip.padding_inline),
+            f64::from(drawn.chip.padding_block),
+        ))
+        .corner_radius(f64::from(drawn.control_radius))
+}
+
+fn verdict_frame(level: Level, dark: bool) -> Border {
+    let rules = DrawnValues::for_design(Design::Windows).rules;
+    Border::new()
+        .background(rgb(verdict_fill(level, dark)))
+        .padding(Thickness::xy(
+            f64::from(rules.verdict_padding_inline),
+            f64::from(rules.verdict_padding_block),
+        ))
+}
+
+fn wrapped_cell(view: View, align: Align, span: Span) -> View {
+    Border::new()
+        .vertical_alignment(cross_vertical(align, span))
+        .content(view)
+        .into()
+}
+
+fn vertical_cell(
+    align: HorizontalAlignment,
+    index: usize,
+    lead: Option<Spacing>,
+    gap: f64,
+) -> Border {
+    let cell = Border::new().horizontal_alignment(align);
+    if index > 0
+        && let Some(lead) = lead
+    {
+        // StackPanel already inserts its gap between visible children.
+        let top = f64::from(WinUiTranslation::default().spacing(lead)) - gap;
+        cell.margin(Thickness::new(0.0, top, 0.0, 0.0))
+    } else {
+        cell
+    }
+}
+
+fn swatch_rgb(
+    state: &NodeState,
+    fallback: impl FnOnce() -> tessera_ui::preview::PreviewColor,
+) -> [u8; 3] {
+    if let NodeState::Text(text) = state
+        && let Some(rgb) = tessera_ui::accent::parse_hex_rgb(text)
+    {
+        return rgb;
+    }
+    // The core leaves the swatch empty until the system accent is reported.
+    let tessera_ui::preview::PreviewColor(red, green, blue) = fallback();
+    [red, green, blue]
+}
+
+#[cfg(test)]
+mod appearance;
 #[cfg(test)]
 mod tests;
