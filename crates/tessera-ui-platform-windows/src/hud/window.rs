@@ -9,12 +9,12 @@ use std::time::Duration;
 
 use tessera_core::geometry::Rect;
 use tessera_i18n::Localizer;
-use tessera_ui::hud::{HudCard, HudColor};
+use tessera_ui::hud::HudCard;
 use tessera_ui::toolkit::component::Level;
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::hud::HudParts;
 use tessera_ui::toolkit::layout::TranslationTable;
-use tessera_ui::toolkit::names::{Color as Role, ColorScheme, ColorSpec, Measure};
+use tessera_ui::toolkit::names::Measure;
 use tessera_ui_tables::windows::{ContrastTheme, Win32Translation};
 use windows::Win32::Foundation::{LPARAM, RECT};
 use windows::Win32::Graphics::Gdi::{
@@ -24,15 +24,17 @@ use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::WindowsAndMessaging::MONITORINFOF_PRIMARY;
 use windows::core::BOOL;
 use windows_reactor::{
-    AutomationLiveSetting, Border, Button, Color, Component, ComponentContext, ComponentTimer,
+    AutomationLiveSetting, Border, Button, Component, ComponentContext, ComponentTimer,
     CornerRadius, EncodedImage, FontWeight, Grid, HorizontalAlignment, Image, KeyedView,
     Orientation, StackPanel, Stretch, TextBlock, TextWrapping, Thickness, VerticalAlignment, View,
     ViewContext, WindowVisuals,
 };
 
+use super::colors::{brush, ground, ink, picture_scheme, sign_picture};
+use super::overlay::{card_style, card_window, set_opacity};
 use super::stage::{Monitor, Stage};
+use crate::render::miniature_svg;
 use crate::render::text::text_size;
-use crate::render::{miniature_svg, sign_svg};
 use crate::util::{scale_dpi, to_logical};
 
 /// The spaces that start a title with a sign, as wide as the sign and its gap: only the first line
@@ -90,16 +92,6 @@ pub(crate) struct HudInput(pub(crate) Option<Arc<HudShow>>);
 impl PartialEq for HudInput {
     fn eq(&self, other: &Self) -> bool {
         self.0.as_ref().map(|show| show.seq) == other.0.as_ref().map(|show| show.seq)
-    }
-}
-
-/// The appearance the miniature is drawn for: dark, like the card, or that of the window colour of
-/// the contrast theme.
-fn picture_scheme(contrast: Option<ContrastTheme>) -> ColorScheme {
-    if contrast.is_none_or(ContrastTheme::is_dark) {
-        ColorScheme::Dark
-    } else {
-        ColorScheme::Light
     }
 }
 
@@ -215,84 +207,6 @@ pub(crate) fn plan_show(
     })
 }
 
-/// Composes the shown card window titled `title` at `opacity` (`0.0..=1.0`) through its layered
-/// alpha. Nothing happens while no such window is on screen.
-pub(crate) fn set_opacity(title: &str, opacity: f64) {
-    use windows::Win32::Foundation::COLORREF;
-    use windows::Win32::UI::WindowsAndMessaging::{
-        GWL_EXSTYLE, GetWindowLongPtrW, LWA_ALPHA, SetLayeredWindowAttributes, SetWindowLongPtrW,
-        WS_EX_LAYERED,
-    };
-    let Some(hwnd) = card_window(title) else {
-        return;
-    };
-    let alpha = (opacity.clamp(0.0, 1.0) * 255.0).round() as u8;
-    // SAFETY: `hwnd` is this process's card window; the style and alpha calls only change how
-    // the desktop composes it.
-    unsafe {
-        let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-        if style & WS_EX_LAYERED.0 as isize == 0 {
-            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style | WS_EX_LAYERED.0 as isize);
-        }
-        let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), alpha, LWA_ALPHA);
-    }
-}
-
-/// Whether the whole title of `hwnd` is `title`.
-fn has_title(hwnd: windows::Win32::Foundation::HWND, title: &[u16]) -> bool {
-    use windows::Win32::UI::WindowsAndMessaging::InternalGetWindowText;
-    // The closing zero, and one unit more: a longer title is not cut to an equal one.
-    let mut text = vec![0u16; title.len() + 2];
-    // Read without a message: `GetWindowTextW` waits on the thread of a window of this
-    // process, which may itself be waiting on this one.
-    // SAFETY: a plain query into a buffer that outlives the call.
-    let len = unsafe { InternalGetWindowText(hwnd, &mut text) }.max(0) as usize;
-    text[..len] == *title
-}
-
-/// The visible window of this process titled `title`: the card on screen.
-fn card_window(title: &str) -> Option<windows::Win32::Foundation::HWND> {
-    use windows::Win32::Foundation::HWND;
-    use windows::Win32::System::Threading::GetCurrentProcessId;
-    use windows::Win32::UI::WindowsAndMessaging::{
-        EnumWindows, GetWindowThreadProcessId, IsWindowVisible,
-    };
-    struct Search {
-        title: Vec<u16>,
-        found: Option<HWND>,
-    }
-    unsafe extern "system" fn visit(hwnd: HWND, param: LPARAM) -> BOOL {
-        // SAFETY: `param` carries the `Search` of `card_window`, alive through the call.
-        let search = unsafe { &mut *(param.0 as *mut Search) };
-        // SAFETY: plain queries about the window being enumerated.
-        let matches = unsafe {
-            let mut process = 0u32;
-            GetWindowThreadProcessId(hwnd, Some(&raw mut process));
-            process == GetCurrentProcessId()
-                && has_title(hwnd, &search.title)
-                && IsWindowVisible(hwnd).as_bool()
-        };
-        if matches {
-            search.found = Some(hwnd);
-            false.into()
-        } else {
-            true.into()
-        }
-    }
-    if title.is_empty() {
-        return None;
-    }
-    let mut search = Search {
-        title: title.encode_utf16().collect(),
-        found: None,
-    };
-    // SAFETY: `visit` only touches the `Search` behind `lparam`, which outlives the enumeration.
-    unsafe {
-        let _ = EnumWindows(Some(visit), LPARAM((&raw mut search) as isize));
-    }
-    search.found
-}
-
 /// The corner in device pixels and the frame in 96-dpi lengths of a toolkit window that `fit`
 /// places on the work `area` the root hands over. `None` when no monitor holds the area.
 pub fn window_within(
@@ -356,60 +270,6 @@ fn report(monitor: HMONITOR) -> Option<Monitor> {
     })
 }
 
-/// The colour a role of the card names, in the HUD's dark palette.
-fn hud_color(spec: ColorSpec) -> HudColor {
-    if !matches!(
-        spec.role,
-        Role::Overlay
-            | Role::OnOverlay
-            | Role::OverlayAccent
-            | Role::Accent
-            | Role::Warning
-            | Role::Danger
-    ) {
-        unreachable!("the HUD does not name {:?}", spec.role);
-    }
-    of_bgr(
-        tessera_ui_tables::windows::Win32Translation::role(spec.role, true),
-        spec.alpha,
-    )
-}
-
-/// `bgr` as Windows writes a colour (`0x00BBGGRR`), at `alpha_percent`.
-const fn of_bgr(bgr: u32, alpha_percent: u8) -> HudColor {
-    HudColor {
-        red: (bgr & 0xff) as u8,
-        green: (bgr >> 8 & 0xff) as u8,
-        blue: (bgr >> 16 & 0xff) as u8,
-        alpha_percent,
-    }
-}
-
-/// The colour of a text or a line of the card. A contrast theme gives its own, whole: the person
-/// chose it.
-fn ink(spec: ColorSpec, contrast: Option<ContrastTheme>) -> HudColor {
-    contrast.map_or_else(
-        || hud_color(spec),
-        |theme| of_bgr(theme.ink(spec.role), 100),
-    )
-}
-
-/// The colour of the ground of the card, from the contrast theme like [`ink`].
-fn ground(spec: ColorSpec, contrast: Option<ContrastTheme>) -> HudColor {
-    contrast.map_or_else(|| hud_color(spec), |theme| of_bgr(theme.fill(spec), 100))
-}
-
-/// The sign of `level`, in the colours the card has now.
-fn sign_picture(level: Level, card: &HudCard, contrast: Option<ContrastTheme>) -> String {
-    sign_svg(card, level, &|spec| {
-        if spec.role == card.background.role {
-            ground(spec, contrast)
-        } else {
-            ink(spec, contrast)
-        }
-    })
-}
-
 /// The icon of Tessera in a square of `side`.
 fn mark_image(frame: &'static [u8], side: u32) -> Image {
     Image::new()
@@ -420,18 +280,6 @@ fn mark_image(frame: &'static [u8], side: u32) -> Image {
         .stretch(Stretch::Uniform)
         .horizontal_alignment(HorizontalAlignment::Left)
         .vertical_alignment(VerticalAlignment::Top)
-}
-
-fn brush(color: HudColor) -> Color {
-    let alpha = (u32::from(color.alpha_percent.min(100)) * 255 + 50) / 100;
-    Color::argb(alpha as u8, color.red, color.green, color.blue)
-}
-
-fn card_style(style: isize, buttons: bool) -> isize {
-    use windows::Win32::UI::WindowsAndMessaging::{WS_EX_NOACTIVATE, WS_EX_TRANSPARENT};
-    let style = style | WS_EX_NOACTIVATE.0 as isize;
-    let mask = WS_EX_TRANSPARENT.0 as isize;
-    if buttons { style & !mask } else { style | mask }
 }
 
 /// The timer that closes the window when the card's time is up; an empty input has none.
@@ -688,147 +536,11 @@ impl Component for HudWindow {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::mpsc;
-    use std::time::Duration;
-
-    use windows::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, DestroyWindow, MSG, PM_REMOVE, PeekMessageW, WINDOW_EX_STYLE,
-        WS_EX_NOACTIVATE, WS_OVERLAPPED, WS_POPUP,
-    };
-    use windows::core::{HSTRING, w};
-
-    #[test]
-    fn a_button_only_changes_pointer_transparency() {
-        use windows::Win32::UI::WindowsAndMessaging::{WS_EX_NOACTIVATE, WS_EX_TRANSPARENT};
-        let passive = super::card_style(0, false);
-        let active = super::card_style(passive, true);
-        assert_ne!(active & WS_EX_NOACTIVATE.0 as isize, 0);
-        assert_eq!(active & WS_EX_TRANSPARENT.0 as isize, 0);
-        assert_eq!(passive ^ active, WS_EX_TRANSPARENT.0 as isize);
-    }
-
-    /// A theme with a white window: its colours stand in no table of Tessera.
-    #[test]
-    fn a_contrast_theme_gives_the_card_its_colours() {
-        use super::{ColorScheme, Level, ground, hud_color, ink, of_bgr, picture_scheme};
-        let theme = tessera_ui_tables::windows::ContrastTheme {
-            window: 0x00FA_FFFF,
-            window_text: 0x0003_0201,
-            highlight: 0x0075_2D10,
-            highlight_text: 0x00FF_FFFE,
-            gray_text: 0x0000_7F00,
-        };
-        let normal = tessera_ui::hud::HUD_CARD;
-        let card = normal.with_more_contrast();
-        assert_eq!(
-            ground(card.background, Some(theme)),
-            of_bgr(theme.window, 100)
-        );
-        for spec in [card.text, card.detail] {
-            assert_eq!(ink(spec, Some(theme)), of_bgr(theme.window_text, 100));
-        }
-        assert_eq!(picture_scheme(Some(theme)), ColorScheme::Light);
-        for (level, own) in [
-            (Level::Warning, "rgb(252,225,0)"),
-            (Level::Failure, "rgb(255,153,164)"),
-        ] {
-            assert!(super::sign_picture(level, &normal, None).contains(own));
-            let sign = super::sign_picture(level, &card, Some(theme));
-            assert!(sign.contains("rgb(1,2,3)") && sign.contains("rgb(255,255,250)"));
-        }
-
-        assert_eq!(
-            ground(normal.background, None),
-            hud_color(normal.background)
-        );
-        assert_eq!(ink(normal.detail, None), hud_color(normal.detail));
-        assert_eq!(picture_scheme(None), ColorScheme::Dark);
-    }
-
     #[test]
     fn the_title_starts_where_the_sign_and_its_gap_end() {
         let card = tessera_ui::hud::HUD_CARD;
         let (size, weight) = (card.title_font_size, card.title_font_weight.css().into());
         let room = crate::render::text::text_width(&super::sign_room(&card), size, weight);
         assert!(room.abs_diff(card.sign + card.sign_gap) <= 1, "{room}");
-    }
-
-    #[test]
-    fn a_card_is_found_by_its_whole_name_however_long_it_is() {
-        // The last unit stands past the 512 the lookup once read; the emoji takes two units.
-        // The name alone: without a desktop to show it, Windows calls no window visible.
-        let name = format!("{}\u{1f600}!", "a very long announcement ".repeat(40));
-        // SAFETY: a plain top-level `STATIC` window owned by this thread.
-        let window = unsafe {
-            CreateWindowExW(
-                WS_EX_NOACTIVATE,
-                w!("STATIC"),
-                &HSTRING::from(&name),
-                WS_POPUP,
-                0,
-                0,
-                10,
-                10,
-                None,
-                None,
-                None,
-                None,
-            )
-        }
-        .expect("a window of this thread");
-        let units: Vec<u16> = name.encode_utf16().collect();
-        let whole = super::has_title(window, &units);
-        let shorter = super::has_title(window, &units[..units.len() - 1]);
-        // SAFETY: the window belongs to this thread.
-        let _ = unsafe { DestroyWindow(window) };
-        assert!(whole);
-        assert!(!shorter, "a longer title is not the name");
-    }
-
-    #[test]
-    fn finding_the_card_waits_on_no_thread_of_this_process() {
-        let (made, window_made) = mpsc::channel();
-        let (release, released) = mpsc::channel::<()>();
-        // A top-level window whose thread waits without pumping messages.
-        let owner = std::thread::spawn(move || {
-            // SAFETY: a plain top-level `STATIC` window owned by this thread.
-            let window = unsafe {
-                CreateWindowExW(
-                    WINDOW_EX_STYLE(0),
-                    w!("STATIC"),
-                    w!("busy"),
-                    WS_OVERLAPPED,
-                    0,
-                    0,
-                    10,
-                    10,
-                    None,
-                    None,
-                    None,
-                    None,
-                )
-            }
-            .expect("a window of this thread");
-            made.send(()).expect("the test waits");
-            let _ = released.recv();
-            let mut message = MSG::default();
-            // SAFETY: drains this thread's queue (and a message another thread sent) into `message`.
-            while unsafe { PeekMessageW(&raw mut message, None, 0, 0, PM_REMOVE) }.as_bool() {}
-            // SAFETY: the window belongs to this thread.
-            let _ = unsafe { DestroyWindow(window) };
-        });
-        window_made.recv().expect("the window is made");
-
-        let (done, finished) = mpsc::channel();
-        std::thread::spawn(move || {
-            let _ = done.send(super::card_window("card").is_some());
-        });
-        let answered = finished.recv_timeout(Duration::from_secs(5));
-        release.send(()).expect("the owner waits");
-        owner.join().expect("the owner ends");
-        assert!(
-            answered.is_ok(),
-            "the search waited on the thread of a window it read"
-        );
     }
 }
