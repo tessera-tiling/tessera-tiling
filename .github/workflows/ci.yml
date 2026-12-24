@@ -18,6 +18,12 @@ env:
   RUST_BACKTRACE: "1"
 
 # A red check hides no later one: the later steps run with `!cancelled()`, and the job still ends red.
+#
+# Each system is a matrix of parts that start together: the lint, slices of the tests, and what stands
+# alone. Each slice builds the test programs itself (3 to 6 minutes), so no slice waits for another job.
+# No system job uses a cache. In run 51474731298 most of the build went into the crates of the workspace
+# and their test programs, which rust-cache does not keep, and sccache answered 16 % of the Rust crates
+# on Debian and none on macOS, while the store stood above its 10 GB, which the release needs.
 jobs:
   # The digest-pinned base images, read from the `FROM` line Dependabot updates.
   images:
@@ -43,10 +49,19 @@ jobs:
           echo "images=$images" >> "$GITHUB_OUTPUT"
 
   linux:
-    name: Linux (Debian 13)
+    name: Linux (Debian 13), ${{ matrix.part }} ${{ matrix.slice }}
     needs: images
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: lint
+          - { part: tests, slice: 1/2 }
+          - { part: tests, slice: 2/2 }
+          - { part: Qt, slice: 1/2 }
+          - { part: Qt, slice: 2/2 }
     container:
       image: ${{ fromJSON(needs.images.outputs.images)['debian-trixie'] }} # zizmor: ignore[unpinned-images]
     env:
@@ -58,6 +73,7 @@ jobs:
       # fills the hosted runner's disk.
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
       CARGO_INCREMENTAL: "0"
+      SLICE: ${{ matrix.slice }}
     steps:
       # The stock image ships without git, and actions/checkout then falls back to a
       # tarball without `.git`.
@@ -79,69 +95,69 @@ jobs:
       - name: Set up Rust (pinned toolchain and cache)
         uses: ./.github/actions/setup-rust # zizmor: ignore[self-repository]
         with:
-          sccache: "true"
+          cache: "false"
 
       - name: Install cargo-nextest (pinned in mise.toml)
+        if: ${{ matrix.slice }}
         uses: ./.github/actions/install-nextest # zizmor: ignore[self-repository]
 
       - name: Format check
+        if: ${{ matrix.part == 'lint' }}
         run: cargo fmt --all --check
 
       - name: Lint
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'lint' }}
         run: |
           cargo clippy --workspace --all-targets --locked -- -D warnings
           python3 .github/scripts/lint-own-main.py linux --run
-      # The lint build and the test build share no artifact, so the lint output is dead
-      # weight: the hosted runner's disk ("No space left on device", run 48428168503) holds
-      # the test build only.
-      - name: Free the lint build output
-        if: ${{ !cancelled() }}
-        run: |
-          cargo clean
-          df -h .
 
       # Root ignores file permissions, so the tests that take a permission away need a normal
-      # user. Uid 1001 is the runner's own: it owns the folders the runner mounts. The sccache
-      # server stops here, because it would go on writing its output as root.
+      # user. Uid 1001 is the runner's own: it owns the folders the runner mounts.
       - name: Give the checkout to a normal user
-        if: ${{ !cancelled() }}
+        if: ${{ matrix.slice }}
         run: |
           useradd --uid 1001 --home-dir "$HOME" --no-create-home tester
-          sccache --stop-server || true
           chown -R tester: "$HOME" "$GITHUB_WORKSPACE" "$RUNNER_TEMP"
 
-      # Tier 3 under nextest, then the doctests (nextest runs none); the first red one gives the exit status.
+      # The first slice also runs what is not cut: the test that must exist by name (nextest fails when
+      # it finds none) and the doctests (nextest runs none). The first red run gives the exit status.
       - name: Test (Tier 3 and doctests; Xvfb and a private D-Bus session)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'tests' }}
         shell: setpriv --reuid=tester --regid=tester --init-groups bash --noprofile --norc -eo pipefail {0}
         run: |
-          set -o pipefail
           status=
-          xvfb-run -a dbus-run-session -- cargo nextest run --profile tier3 --workspace --all-targets --locked --no-fail-fast 2>&1 | tee "$RUNNER_TEMP/test.log" || status=${status:-$?}
-          xvfb-run -a dbus-run-session -- cargo test --workspace --doc --locked --no-fail-fast 2>&1 | tee -a "$RUNNER_TEMP/test.log" || status=${status:-$?}
-          grep -q 'PASS.*version_and_help_run_without_a_display_in_every_locale' "$RUNNER_TEMP/test.log" || status=${status:-$?}
+          desk() { xvfb-run -a dbus-run-session -- "$@" 2>&1 | tee -a "$RUNNER_TEMP/test.log" || status=${status:-$?}; }
+          tests=(--profile tier3 --workspace --all-targets --locked --no-fail-fast)
+          if [ "$SLICE" = 1/2 ]; then
+            desk cargo nextest run "${tests[@]}" -E 'test(version_and_help_run_without_a_display_in_every_locale)'
+            desk cargo test --workspace --doc --locked --no-fail-fast
+          fi
+          desk cargo nextest run "${tests[@]}" --partition "slice:$SLICE"
           # nextest drops the output of passing tests from its report; the JUnit file keeps it.
           { grep '^ *UNRUN:' "$RUNNER_TEMP/test.log"; grep -ho 'UNRUN:[^<]*' target/nextest/tier3/junit.xml; } >> "$GITHUB_STEP_SUMMARY" || true
           exit "${status:-0}"
 
-      # Native route, not a tier: the Qt offscreen binaries (`test = false`, `harness = false`)
-      # own the main thread and start before any `--list`, so nextest cannot run them. It
-      # stays an explicit `cargo test` step on every trigger of this job until a native
-      # cadence workflow exists.
+      # Native route, not a tier: the Qt offscreen binaries (`test = false`, `harness = false`) own the
+      # main thread. `qt_ui` and `runtime` answer `--list`, so nextest runs their tests side by side,
+      # each in a process of its own; `provider_core_values` stays one program.
       - name: Native route (Qt offscreen custom harness; Xvfb and a private D-Bus session)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'Qt' }}
         shell: setpriv --reuid=tester --regid=tester --init-groups bash --noprofile --norc -eo pipefail {0}
         env:
           # Without it the programs refuse to open windows and exit 3 (UNRUN).
           QT_QPA_PLATFORM: offscreen
         run: |
-          set -o pipefail
-          xvfb-run -a dbus-run-session -- cargo test -p tessera-ui-qt --test qt_ui --test runtime --test provider_core_values --locked --no-fail-fast 2>&1 | tee "$RUNNER_TEMP/native.log"
+          status=
+          desk() { xvfb-run -a dbus-run-session -- "$@" 2>&1 | tee -a "$RUNNER_TEMP/native.log" || status=${status:-$?}; }
+          if [ "$SLICE" = 1/2 ]; then
+            desk cargo test -p tessera-ui-qt --test provider_core_values --locked --no-fail-fast
+          fi
+          desk cargo nextest run -p tessera-ui-qt --test qt_ui --test runtime --locked --no-fail-fast --success-output immediate --partition "slice:$SLICE"
           { grep '^ *UNRUN:' "$RUNNER_TEMP/native.log" || true; } >> "$GITHUB_STEP_SUMMARY"
+          exit "${status:-0}"
 
       - name: Fail on a dirty checkout
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.slice }}
         shell: setpriv --reuid=tester --regid=tester --init-groups bash --noprofile --norc -eo pipefail {0}
         run: |
           if [ -n "$(git status --porcelain)" ]; then
@@ -150,9 +166,19 @@ jobs:
           fi
 
   macos:
-    name: macOS arm64
+    name: macOS arm64, ${{ matrix.part }} ${{ matrix.slice }}
     runs-on: xcode-27
     timeout-minutes: 60
+    # GitHub runs at most five macOS jobs of one account at the same time, and the release takes one.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: lint
+          - { part: tests, slice: 1/2 }
+          - { part: tests, slice: 2/2 }
+    env:
+      SLICE: ${{ matrix.slice }}
     steps:
       - name: Check out the workspace
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -163,40 +189,56 @@ jobs:
         uses: ./.github/actions/setup-rust # zizmor: ignore[self-repository]
         with:
           targets: aarch64-apple-darwin
-          sccache: "true"
+          cache: "false"
 
       - name: Install cargo-nextest (pinned in mise.toml)
+        if: ${{ matrix.slice }}
         uses: ./.github/actions/install-nextest # zizmor: ignore[self-repository]
 
       - name: Format check
+        if: ${{ matrix.part == 'lint' }}
         run: cargo fmt --all --check
 
       - name: Lint
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'lint' }}
         run: |
           cargo clippy --workspace --all-targets --locked --target aarch64-apple-darwin -- -D warnings
           python3 .github/scripts/lint-own-main.py macos --run --target aarch64-apple-darwin
 
       # The tests assert English messages: a runner locale must not pick another catalog.
       - name: Test (Tier 3)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'tests' }}
         run: |
-          set -o pipefail
-          env -u LANGUAGE -u TESSERA_LANG cargo nextest run --profile tier3 --workspace --all-targets --locked --no-fail-fast --target aarch64-apple-darwin 2>&1 | tee "$RUNNER_TEMP/test.log"
-          grep -q 'PASS.*version_and_help_run_without_a_display_in_every_locale' "$RUNNER_TEMP/test.log"
+          status=
+          tests=(--profile tier3 --workspace --all-targets --locked --no-fail-fast --target aarch64-apple-darwin)
+          # The test that must exist by name: nextest fails when it finds none.
+          [ "$SLICE" != 1/2 ] || env -u LANGUAGE -u TESSERA_LANG cargo nextest run "${tests[@]}" -E 'test(version_and_help_run_without_a_display_in_every_locale)' || status=$?
+          env -u LANGUAGE -u TESSERA_LANG cargo nextest run "${tests[@]}" --partition "slice:$SLICE" || status=${status:-$?}
+          exit "${status:-0}"
 
       # Native route, not a tier: the `harness = false` binaries of `tessera-ui-macos` own the
       # main thread, which nextest's one process per test does not give them. It stays an
       # explicit `cargo test` step on every trigger of this job until a native cadence
       # workflow exists.
       - name: Native route (tessera-ui-macos custom harness)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.slice == '1/2' }}
         run: env -u LANGUAGE -u TESSERA_LANG cargo test -p tessera-ui-macos --all-targets --locked --no-fail-fast --target aarch64-apple-darwin
 
   windows:
-    name: Windows x64
+    name: Windows x64, ${{ matrix.part }} ${{ matrix.slice }}
     runs-on: windows-2025
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: lint
+          - { part: tests, slice: 1/3 }
+          - { part: tests, slice: 2/3 }
+          - { part: tests, slice: 3/3 }
+          - part: package
+    env:
+      SLICE: ${{ matrix.slice }}
     defaults:
       run:
         shell: bash
@@ -215,17 +257,19 @@ jobs:
         uses: ./.github/actions/setup-rust # zizmor: ignore[self-repository]
         with:
           targets: x86_64-pc-windows-msvc
-          sccache: "true"
+          cache: "false"
 
       - name: Install cargo-nextest (pinned in mise.toml)
+        if: ${{ matrix.slice }}
         uses: ./.github/actions/install-nextest # zizmor: ignore[self-repository]
 
       - name: Format check
+        if: ${{ matrix.part == 'lint' }}
         shell: powershell
         run: ./.github/scripts/check-rustfmt.ps1
 
       - name: Lint
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'lint' }}
         run: |
           cargo clippy -p tessera-app -p tessera-backend-windows -p tessera-ui-platform-windows -p tessera-ui-windows --all-targets --locked --target x86_64-pc-windows-msvc -- -D warnings
           python .github/scripts/lint-own-main.py windows --run --target x86_64-pc-windows-msvc
@@ -235,7 +279,7 @@ jobs:
       # runtime files sit beside the executable, and no framework install helps.
       # Stage runtime.lock's x64 files into the debug target dir before Test.
       - name: Stage the pinned Windows App Runtime beside tessera.exe
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'tests' }}
         run: |
           set -euo pipefail
           lock=.github/workflows/packages/windows/runtime.lock
@@ -271,7 +315,7 @@ jobs:
       # the start of the window then shows an error box and each live test waits for its answer.
       # The version is `RUNTIME_VERSION` of windows-reactor-pre, which asks for that one or newer.
       - name: Install the Windows App Runtime framework for the test programs
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'tests' }}
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
@@ -287,21 +331,22 @@ jobs:
           Add-AppxPackage -Path "$dir\tools\MSIX\win10-x64\Microsoft.WindowsAppRuntime.2.msix"
           if (-not (Get-AppxPackage Microsoft.WindowsAppRuntime.2 | Where-Object { $_.Architecture -eq 'X64' -and [version]$_.Version -ge $version })) { throw 'the framework is not installed' }
 
-      # Tier 3 under nextest, then the doctests (nextest runs none); the first red one gives the exit status.
+      # The first slice also runs what is not cut, as on Linux. The first red run gives the exit status.
       - name: Test (Tier 3 and doctests)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'tests' }}
         run: |
-          set -o pipefail
           status=
           pkgs=(-p tessera-core -p tessera-backend -p tessera-backend-windows -p tessera-config -p tessera-i18n -p tessera-ui -p tessera-ui-platform-windows -p tessera-ui-windows -p tessera-app)
-          cargo nextest run --profile tier3 "${pkgs[@]}" --all-targets --locked --no-fail-fast --target x86_64-pc-windows-msvc 2>&1 | tee "$RUNNER_TEMP/test.log" || status=${status:-$?}
-          cargo test "${pkgs[@]}" --doc --locked --no-fail-fast --target x86_64-pc-windows-msvc 2>&1 | tee -a "$RUNNER_TEMP/test.log" || status=${status:-$?}
-          grep -q 'PASS.*version_and_help_run_without_a_display_in_every_locale' "$RUNNER_TEMP/test.log" || status=${status:-$?}
+          tests=(--profile tier3 "${pkgs[@]}" --all-targets --locked --no-fail-fast --target x86_64-pc-windows-msvc)
+          if [ "$SLICE" = 1/3 ]; then
+            cargo nextest run "${tests[@]}" -E 'test(version_and_help_run_without_a_display_in_every_locale)' || status=${status:-$?}
+            cargo test "${pkgs[@]}" --doc --locked --no-fail-fast --target x86_64-pc-windows-msvc || status=${status:-$?}
+          fi
+          cargo nextest run "${tests[@]}" --partition "slice:$SLICE" || status=${status:-$?}
           exit "${status:-0}"
 
-      # The product tests are the gate; the package below must not hide their result.
       - name: Install WiX
-        if: ${{ !cancelled() }}
+        if: ${{ matrix.part == 'package' }}
         run: | # zizmor: ignore[github-env]
           dotnet tool install --global wix --version 4.0.6
           "${USERPROFILE}/.dotnet/tools/wix" extension add --global WixToolset.UI.wixext/4.0.6
@@ -309,7 +354,7 @@ jobs:
 
       - name: Package the .zip and .msi
         id: package
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'package' }}
         run: .github/workflows/packages/windows/package.sh dist
 
       # llvm-readobj ships with the LLVM toolchain on the runner: found on PATH,
