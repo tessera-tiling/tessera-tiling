@@ -14,6 +14,7 @@ Section navigation and accessibility of the Preferences window.
 | ``nav_badge.rs`, `nav_group_header_shows_without_critical.rs`` | Badge and group header. |
 | ``nav_search_parity.rs`` | Search parity. |
 | ``page_switch_scroll.rs`` | A page switch starts at the top and takes the height of the shown page. |
+| ``pages_open_without_critical.rs`` | Every page opens without a critical line of GTK. |
 | ``preferences_hidpi_navigation.rs`, `preferences_sidebar_width.rs`, `responsive_widths_hierarchy.rs`` | Sizes and responsiveness. |
 | ``preferences_nav_hint.rs`, `preferences_navigation_release.rs`, `preferences_navigation_settings.rs`` | Hint, release and settings behaviour. |
 
