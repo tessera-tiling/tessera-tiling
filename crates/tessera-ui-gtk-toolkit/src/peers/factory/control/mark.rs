@@ -57,7 +57,7 @@ impl GtkFactory {
     ///
     /// The tile lies over the drawing area of the diagram, which GTK's profile names for the kind
     /// and which takes the size; the area paints nothing.
-    /// The About mark: the real Tessera icon (`tessera-window` in the icon theme), never a
+    /// The mark of Tessera on About and on the card of the HUD: the real icon, never a
     /// drawn stand-in. The area keeps the diagram's size and accessible name; the image paints.
     pub(in crate::peers::factory) fn own_application_mark(
         &mut self,
@@ -66,13 +66,12 @@ impl GtkFactory {
         let area = gtk4::DrawingArea::builder()
             .accessible_role(picture_role(node))
             .build();
-        let (side, _) = brand_mark_size(&DrawnValues::DEFAULT);
-        let side = icon_pixels_for_artwork(side);
-        let icon = gtk4::Image::builder()
-            .icon_name(tessera_ui::WINDOW_ICON_NAME)
-            .pixel_size(side)
-            .accessible_role(gtk4::AccessibleRole::Presentation)
-            .build();
+        let size: fn(&DrawnValues) -> (i32, i32) = if node.id.surface() == TreeSurface::Hud {
+            hud::mark_size
+        } else {
+            brand_mark_size
+        };
+        let icon = brand_icon(size(&node.drawn).0);
         icon.add_css_class("tessera-about-mark");
         let root = gtk4::Overlay::new();
         root.set_child(Some(&area));
@@ -85,7 +84,7 @@ impl GtkFactory {
             GtkDiagram {
                 core,
                 area,
-                size: brand_mark_size,
+                size,
                 picture: None,
             },
             node,

@@ -2,14 +2,16 @@
 //! Cairo implementation of [`VectorPainter`] for GTK 4 drawing areas and HUD cards.
 
 use gtk4::cairo;
+use tessera_ui::hud::HudCard;
 use tessera_ui::preview::PreviewRect;
 use tessera_ui::toolkit::drawn::DrawnValues;
-use tessera_ui::toolkit::names::ColorSpec;
+use tessera_ui::toolkit::names::{ColorScheme, ColorSpec, DefaultThemePalette};
 
 use super::style::hud_color;
 use crate::preferences::pictures::draw_rounded_rect;
+use tessera_ui::toolkit::component::Level;
 use tessera_ui::toolkit::layout::Weight;
-use tessera_ui::toolkit::paint::{PointF, RectF, Rgba, VectorPainter};
+use tessera_ui::toolkit::paint::{PointF, RectF, Rgba, VectorPainter, paint_level_sign};
 
 /// Cairo implementation of [`VectorPainter`] wrapping a borrowed [`cairo::Context`].
 pub struct CairoVectorPainter<'a> {
@@ -251,6 +253,18 @@ pub(crate) fn paint_thumbnail(
             let _ = cr.stroke();
         }
     }
+}
+
+/// Paints the sign of `level` in the square `place` with the colours of `card`.
+pub(crate) fn paint_sign(cr: &gtk4::cairo::Context, card: &HudCard, level: Level, place: RectF) {
+    paint_level_sign(
+        &mut CairoVectorPainter::new(cr),
+        card,
+        level,
+        place,
+        &DefaultThemePalette,
+        ColorScheme::Dark,
+    );
 }
 
 fn set_source(cr: &gtk4::cairo::Context, spec: ColorSpec) {

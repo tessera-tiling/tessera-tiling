@@ -177,6 +177,15 @@ impl HudWindow {
             gtk4::Orientation::Vertical,
             i32::try_from(text_width).unwrap_or(i32::MAX),
         );
+        // The mark stands at the top of a taller text, else beside its middle.
+        if let Some(mark) = self.card.first_child().filter(|_| !thumbnail) {
+            let taller = text_height.unsigned_abs() > self.style.get().mark;
+            mark.set_valign(if taller {
+                gtk4::Align::Start
+            } else {
+                gtk4::Align::Center
+            });
+        }
         let card = fit_card(
             &self.style.get(),
             work,

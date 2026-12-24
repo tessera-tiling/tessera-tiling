@@ -6,7 +6,7 @@ use tessera_ui::preview::{
     CellKind, PreviewColor, PreviewPalette, PreviewRect, ThumbnailCell, build_scene,
     scene_plan_settled, spacing_plan, thumbnail_plan,
 };
-use tessera_ui::toolkit::component::PreviewSpacing;
+use tessera_ui::toolkit::component::{Level, PreviewSpacing};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::layout::Weight;
 use tessera_ui::toolkit::names::{ColorScheme, DefaultThemePalette};
@@ -380,4 +380,50 @@ fn screen_gradient_ends_on_the_plan_end_colour() {
         })
         .expect("gradient painted");
     assert_eq!((end.red, end.green, end.blue), (want.0, want.1, want.2));
+}
+
+/// The sign tells a warning from a failure by its shape, not by its colour alone, and stays in its
+/// square; good news has none.
+#[test]
+fn a_warning_and_a_failure_have_signs_of_their_own_shape() {
+    let place = RectF {
+        x: 40.0,
+        y: 10.0,
+        width: 19.0,
+        height: 19.0,
+    };
+    let painted = |level| {
+        let mut p = DisplayListPainter::default();
+        paint_level_sign(
+            &mut p,
+            &HUD_CARD,
+            level,
+            place,
+            &DefaultThemePalette,
+            ColorScheme::Dark,
+        );
+        p.ops().to_vec()
+    };
+    let color = |c: tessera_ui::hud::HudColor| Rgba::from_hud(c);
+    let warning = painted(Level::Warning);
+    let DrawOp::FillPolygon { points, color: ink } = &warning[0] else {
+        panic!("a triangle first: {warning:?}");
+    };
+    assert_eq!((points.len(), *ink), (3, color(HUD_CARD.warning)));
+    assert!(points.iter().all(|point| {
+        (place.x..=place.x + place.width).contains(&point.x)
+            && (place.y..=place.y + place.height).contains(&point.y)
+    }));
+    let failure = painted(Level::Failure);
+    let DrawOp::FillRoundedRect {
+        rect,
+        radius,
+        color: ink,
+    } = &failure[0]
+    else {
+        panic!("a circle first: {failure:?}");
+    };
+    assert_eq!(*ink, color(HUD_CARD.failure));
+    assert!((radius * 2.0 - rect.width).abs() < 0.01 && rect.width <= place.width);
+    assert!(painted(Level::Info).is_empty() && painted(Level::Success).is_empty());
 }

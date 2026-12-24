@@ -197,6 +197,55 @@ pub fn paint_hud_card(
     }
 }
 
+/// Paints the sign of a warning or a failure in the square `place`: a filled triangle or a filled
+/// circle, each with an exclamation mark in the colour of the card, so the colour is not the only
+/// cue. Any other level has no sign.
+pub fn paint_level_sign(
+    painter: &mut dyn VectorPainter,
+    card: &HudCard,
+    level: Level,
+    place: RectF,
+    theme: &dyn ThemePalette,
+    scheme: ColorScheme,
+) {
+    // The artwork is on a grid of 24 units.
+    let unit = place.width / 24.0;
+    let at = |x: f64, y: f64| PointF {
+        x: place.x + x * unit,
+        y: place.y + y * unit,
+    };
+    let disc = |x: f64, y: f64, radius: f64| RectF {
+        x: place.x + (x - radius) * unit,
+        y: place.y + (y - radius) * unit,
+        width: 2.0 * radius * unit,
+        height: 2.0 * radius * unit,
+    };
+    let (top, bottom, dot) = match level {
+        Level::Warning => {
+            let color = Rgba::from_hud(card.warning);
+            let edge = [
+                at(12.0, 4.0),
+                at(22.0, 21.0),
+                at(2.0, 21.0),
+                at(12.0, 4.0),
+                at(22.0, 21.0),
+            ];
+            painter.fill_polygon(&edge[..3], color);
+            painter.stroke_polyline(&edge, color, 3.0 * unit, true);
+            (9.5, 14.0, 18.3)
+        }
+        Level::Failure => {
+            let color = Rgba::from_hud(card.failure);
+            painter.fill_rounded_rect(disc(12.0, 12.0, 11.0), 11.0 * unit, color);
+            (6.5, 12.8, 17.2)
+        }
+        Level::Info | Level::Success => return,
+    };
+    let ink = Rgba::from_hud(card.background.alpha(100).resolve_with(theme, scheme));
+    painter.stroke_polyline(&[at(12.0, top), at(12.0, bottom)], ink, 2.6 * unit, true);
+    painter.fill_rounded_rect(disc(12.0, dot, 1.5), 1.5 * unit, ink);
+}
+
 /// Paints a menu layout thumbnail into `painter` using `drawn` tokens.
 /// Returns `false` if `layout` has no valid arrangement frames.
 pub fn paint_menu_thumbnail(
