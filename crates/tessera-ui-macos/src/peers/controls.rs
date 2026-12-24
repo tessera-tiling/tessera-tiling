@@ -59,12 +59,12 @@ pub(crate) fn user_accent_color() -> Option<Retained<NSColor>> {
 }
 
 /// The platform accent, `NSColor.controlAccentColor`, as sRGB bytes.
-pub fn system_accent_rgb() -> [u8; 3] {
+pub fn system_accent_rgb() -> Option<[u8; 3]> {
     let system = NSColor::controlAccentColor();
     let byte = |c: f64| (c * 255.0).round().clamp(0.0, 255.0) as u8;
     system
         .colorUsingColorSpace(&objc2_app_kit::NSColorSpace::sRGBColorSpace())
-        .map_or([0, 0, 0], |srgb| {
+        .map(|srgb| {
             [
                 byte(srgb.redComponent()),
                 byte(srgb.greenComponent()),
@@ -77,7 +77,8 @@ pub fn system_accent_rgb() -> [u8; 3] {
 /// platform accent painted as the core paints one.
 pub(super) fn accent_rgb(dark: bool) -> [u8; 3] {
     tessera_ui::accent::accent_in_force(dark)
-        .unwrap_or_else(|| tessera_ui::accent::painted_accent(system_accent_rgb(), dark))
+        .or_else(|| system_accent_rgb().map(|rgb| tessera_ui::accent::painted_accent(rgb, dark)))
+        .unwrap_or_else(|| tessera_ui::toolkit::names::Color::Accent.srgb(dark))
 }
 
 pub(super) fn card_rgb(dark: bool) -> [u8; 3] {
