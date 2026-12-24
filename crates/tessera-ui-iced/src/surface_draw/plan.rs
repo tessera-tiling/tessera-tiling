@@ -138,6 +138,24 @@ fn tab_icon(symbol: Option<Symbol>) -> Option<TabIcon> {
     Some(TabIcon::Svg(icon.svg))
 }
 
+pub(super) fn accessible_name(node: &ResolvedNode) -> String {
+    let action = node.accessible_name.as_ref().or(node.text.as_ref());
+    if !node.keycaps.is_empty()
+        && let Some(spoken) = &node.spoken_label
+    {
+        // The core joins the keys without a sign: say them as they are drawn.
+        let spoken = match spoken.strip_suffix(&node.keycaps.concat()) {
+            Some(lead) => format!("{lead}{}", node.keycaps.join("+")),
+            None => spoken.clone(),
+        };
+        return match action {
+            Some(name) => format!("{name}, {spoken}"),
+            None => spoken,
+        };
+    }
+    action.cloned().unwrap_or_default()
+}
+
 fn widget_of(node: &ResolvedNode) -> Widget {
     let text = node.text.clone().unwrap_or_default();
     if let NodeState::Number(number) = &node.state {
@@ -216,6 +234,9 @@ fn widget_of(node: &ResolvedNode) -> Widget {
             },
             icon: glyph(node.symbol).map(|glyph| (glyph, node.drawn.sidebar_item.gap)),
         },
+        NodeKind::ShortcutRecorder if !node.recording && !node.keycaps.is_empty() => {
+            Widget::Button(node.keycaps.join("+"))
+        }
         NodeKind::Button
         | NodeKind::FieldButton
         | NodeKind::Link
@@ -426,12 +447,12 @@ fn row_inset(node: &ResolvedNode) -> u32 {
 
 fn notice_icon(symbol: Option<Symbol>) -> (&'static str, Color) {
     match symbol {
-        Some(Symbol::Level(Level::Info)) => ("ⓘ", Color::Accent),
+        Some(Symbol::Level(Level::Info)) => ("ℹ", Color::Accent),
         Some(Symbol::Level(Level::Failure)) => ("!", Color::Danger),
         Some(Symbol::Level(Level::Warning)) => ("⚠", Color::Warning),
         Some(Symbol::Level(Level::Success)) => ("✓", Color::Success),
         Some(Symbol::StatusDenied) => ("⊘", Color::DisabledText),
-        _ => ("ⓘ", Color::Text),
+        _ => ("ℹ", Color::Text),
     }
 }
 
