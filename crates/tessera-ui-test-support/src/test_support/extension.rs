@@ -169,11 +169,17 @@ pub fn fake_page(
     text: &str,
     refusal: Option<&str>,
 ) -> TreeNode {
+    use tessera_ui::toolkit::layout::{Inset, LayoutSpec};
     let id = fake_page_id(content);
     let panel = TreeNode::new(fake_panel_id(&id), NodeKind::Group)
         .with_child(
             TreeNode::new(fake_panel_id(&id).child("levels"), NodeKind::Group)
                 .with_look(tessera_ui::toolkit::component::Look::Levels)
+                .with_layout(LayoutSpec {
+                    axis: tessera_ui::toolkit::layout::Axis::Horizontal,
+                    wrap: true,
+                    ..LayoutSpec::of(NodeKind::Group)
+                })
                 .with_child(
                     TreeNode::new(
                         fake_panel_id(&id)
@@ -201,6 +207,15 @@ pub fn fake_page(
         )
         .with_child(
             TreeNode::new(fake_submit_id(&id), NodeKind::Button)
+                .with_look(tessera_ui::toolkit::component::Look::Borderless)
+                .with_layout(LayoutSpec {
+                    pad: Some(Inset::Drawn {
+                        inline: 0,
+                        block: 0,
+                        top: 0,
+                    }),
+                    ..LayoutSpec::of(NodeKind::Button)
+                })
                 .with_text(TextRef::verbatim(FAKE_SUBMIT))
                 .with_anchor(FAKE_ANCHOR),
         )
