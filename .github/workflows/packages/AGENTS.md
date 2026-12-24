@@ -4,7 +4,7 @@
 **Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
-Packaging recipes and scripts for every distribution channel: Debian, RPM, Arch, Flatpak, AppImage and tarball, macOS, Windows, Homebrew and winget. The repository-root `packages` is a symlink to this directory, so paths `packages/...` and `.github/workflows/packages/...` are the same files. Scripts and recipes refer to each other by the `.github/workflows/packages/...` path.
+Packaging recipes and scripts for every distribution channel: Debian, RPM, Arch, Flatpak, AppImage and tarball, macOS, Windows and winget. The Homebrew cask lives in its own repository. The repository-root `packages` is a symlink to this directory, so paths `packages/...` and `.github/workflows/packages/...` are the same files. Scripts and recipes refer to each other by the `.github/workflows/packages/...` path.
 
 ## Key Files
 | File | Description |
@@ -27,7 +27,6 @@ Packaging recipes and scripts for every distribution channel: Debian, RPM, Arch,
 | `debian/` | `debian/` source tree for `dpkg-buildpackage` (see `debian/AGENTS.md`) |
 | `flatpak/` | Flatpak manifest (see `flatpak/AGENTS.md`) |
 | `flathub/` | Flathub manifest template: the release tarball as extra-data, filled by `release/fill-manifests.sh` |
-| `homebrew/` | Homebrew cask template and README (see `homebrew/AGENTS.md`) |
 | `linux/` | Linux packaging and portable build scripts, launcher, AppImage runtime notice (see `linux/AGENTS.md`) |
 | `macos/` | App bundle, signing, `.zip`/`.dmg` scripts, `Info.plist`, icon; the `*.lproj` folders hold localized `InfoPlist.strings` (data, no AGENTS.md) (see `macos/AGENTS.md`) |
 | `rpm/` | Source and prebuilt RPM spec files (see `rpm/AGENTS.md`) |
@@ -45,7 +44,7 @@ Packaging recipes and scripts for every distribution channel: Debian, RPM, Arch,
 
 ### Common Patterns
 - Shell scripts start with `#!/usr/bin/env bash`, `set -euo pipefail`, a usage line and `exit 2` on wrong arguments.
-- Templates use `@VERSION@` (and `@DMG_SHA256@` in the cask) placeholders that the release workflow fills.
+- Templates use `@VERSION@` placeholders that the release workflow fills.
 
 ## Manual Notes
 
