@@ -2,7 +2,7 @@
 use super::*;
 use iced::keyboard::key::{Key, Named};
 use iced::widget::{operation, scrollable};
-use tessera_ui::panel::{LINE, Panel, Picture, Scene as GuideScene};
+use tessera_ui::panel::{Cell, LINE, Panel, Scene as GuideScene};
 
 /// The guide and the work area it stands in, when the session knows one.
 pub(crate) type Placed = (Panel, Option<Rect>);
@@ -159,11 +159,15 @@ pub(super) fn apply_guide(
 }
 
 pub(crate) fn guide_view<M: Clone + 'static>(g: &GuideWindow, change: M) -> Element<'_, M> {
-    render(g, change, |picture| {
-        iced::widget::canvas(crate::picture::CardPicture(picture.clone()))
+    render(g, change, |cell| match &cell.picture {
+        Some(picture) => iced::widget::canvas(crate::picture::CardPicture(picture.clone()))
             .width(iced::Fill)
             .height(iced::Fill)
-            .into()
+            .into(),
+        None => crate::hud_draw::square(
+            cell.width.unsigned_abs(),
+            crate::hud_draw::Mark { alpha: 1. },
+        ),
     })
 }
 
@@ -173,7 +177,7 @@ mod observation;
 fn render<M: Clone + 'static, R: iced::advanced::text::Renderer<Font = iced::Font> + 'static>(
     g: &GuideWindow,
     change: M,
-    drawing: impl Fn(&Picture) -> Element<'static, M, iced::Theme, R>,
+    drawing: impl Fn(&Cell) -> Element<'static, M, iced::Theme, R>,
 ) -> Element<'_, M, iced::Theme, R> {
     use iced::widget::{Stack, container, mouse_area, text};
     let color = |[r, g, b]: [u8; 3]| iced::Color::from_rgb8(r, g, b);
@@ -181,12 +185,13 @@ fn render<M: Clone + 'static, R: iced::advanced::text::Renderer<Font = iced::Fon
         .width(g.canvas.width as f32)
         .height(g.canvas.height as f32);
     for c in &g.canvas.cells {
-        let label: Element<'_, M, iced::Theme, R> = match &c.picture {
-            Some(picture) => drawing(picture),
-            None => text(c.text.as_str())
+        let label: Element<'_, M, iced::Theme, R> = if c.icon || c.picture.is_some() {
+            drawing(c)
+        } else {
+            text(c.text.as_str())
                 .size(c.size as f32)
                 .color(color(c.ink))
-                .into(),
+                .into()
         };
         let ring = if c.edit && g.focused { 2. } else { 0. };
         let tile = container(label)
