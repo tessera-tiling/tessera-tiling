@@ -7,7 +7,16 @@ use serde_json::Value;
 pub(super) fn answer_key(key: &str, local: Option<&Value>, remote: Option<&Value>) -> String {
     let pair = serde_json::json!([key, local, remote]);
     let digest = FileDigest::of(pair.to_string().as_bytes());
-    format!("{}:{key}", digest.sha256)
+    format!("{}:{key}", &digest.sha256[..STAMP])
+}
+
+/// The length of the digest in an answer key: short enough to type.
+const STAMP: usize = 16;
+
+/// The key in an answer key, `None` for a plain key.
+pub(super) fn shown_key(answer: &str) -> Option<&str> {
+    let (stamp, key) = answer.split_once(':')?;
+    (stamp.len() == STAMP && stamp.bytes().all(|b| b.is_ascii_hexdigit())).then_some(key)
 }
 
 impl crate::SyncConflict {

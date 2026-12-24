@@ -201,12 +201,7 @@ impl SyncCli<'_> {
             let pairs = [
                 (
                     "key",
-                    shown_name(
-                        conflict["answer_key"]
-                            .as_str()
-                            .or_else(|| conflict["key"].as_str())
-                            .unwrap_or_default(),
-                    ),
+                    shown_name(conflict["key"].as_str().unwrap_or_default()),
                 ),
                 ("local", self.value(&conflict["local"])),
                 (
@@ -216,6 +211,12 @@ impl SyncCli<'_> {
                 ("remote", self.value(&conflict["remote"])),
             ];
             writeln!(out, "{}", self.line(ids::CLI_SYNC_CONFLICT, pairs))?;
+            if let Some(key) = conflict["answer_key"].as_str() {
+                let key = quoted(&shown_name(key));
+                for side in ["local", "remote"] {
+                    writeln!(out, "  tessera sync resolve {key} --take {side}")?;
+                }
+            }
         }
         let mut restored = report["restored"]
             .as_array()
@@ -255,6 +256,15 @@ impl SyncCli<'_> {
         }
         self.localizer.text_with(id.as_str(), &args)
     }
+}
+
+/// `word` as one argument of a shell: another computer chose the name of a file.
+fn quoted(word: &str) -> String {
+    let plain = |c: char| c.is_ascii_alphanumeric() || "._-/:".contains(c);
+    if word.chars().all(plain) {
+        return word.to_owned();
+    }
+    format!("'{}'", word.replace('\'', r"'\''"))
 }
 
 fn request(action: &SyncAction) -> Request {

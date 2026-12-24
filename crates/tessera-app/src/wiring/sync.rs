@@ -525,10 +525,8 @@ impl App {
     ) -> Result<(), SyncError> {
         self.store.refuse_while_broken()?;
         let link = self.sync.link.as_ref().ok_or(SyncError::Off)?;
-        let key = answer
-            .split_once(':')
-            .filter(|(stamp, _)| stamp.len() == 64 && stamp.bytes().all(|b| b.is_ascii_hexdigit()))
-            .map_or(answer, |(_, key)| key);
+        let shown = report::shown_key(answer);
+        let key = shown.unwrap_or(answer);
         let record = link
             .conflict(key)
             .filter(|record| record.key == key && link.has_place(key));
@@ -549,7 +547,13 @@ impl App {
         }
         let values = entries(&here.known(&base.files), self.store.path())?;
         let local = values.get(key).and_then(to_json);
-        if answer != report::answer_key(key, local.as_ref(), record.remote.as_ref()) {
+        // A plain key does not say what the user saw: it replaces only the value that the conflict
+        // began with.
+        let unseen = match shown {
+            Some(_) => answer != report::answer_key(key, local.as_ref(), record.remote.as_ref()),
+            None => take_remote && local != record.local,
+        };
+        if unseen {
             let path = self
                 .synced_path(key)
                 .unwrap_or_else(|| self.store.path().to_owned());
