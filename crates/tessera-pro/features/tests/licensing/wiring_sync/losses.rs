@@ -1065,12 +1065,15 @@ fn a_file_saved_since_status_stays_here(
     if another_reader {
         status_key(&mut laptop, name);
     }
-    let refused = answer_from_status(&mut laptop, key);
-    assert_eq!(
-        refused["error_id"],
-        tessera_i18n::ids::ERROR_CONFIG_CHANGED_DURING_SAVE.as_str()
-    );
-    assert_eq!(std::fs::read(laptop.file(name)).unwrap(), later.as_bytes());
+    // Two readers saw the old text: the refusal of one does not let the other one through.
+    for old in [key.clone(), key, name.to_owned()] {
+        let refused = answer_from_status(&mut laptop, old);
+        assert_eq!(
+            refused["error_id"],
+            tessera_i18n::ids::ERROR_CONFIG_CHANGED_DURING_SAVE.as_str()
+        );
+        assert_eq!(std::fs::read(laptop.file(name)).unwrap(), later.as_bytes());
+    }
     let current = status_key(&mut laptop, name);
     assert_eq!(answer_from_status(&mut laptop, current)["ok"], true);
     assert_eq!(laptop.text(name), Some(other));
@@ -1100,4 +1103,40 @@ fn a_setting_saved_since_status_stays_here(#[values(false, true)] another_reader
     let current = status_key(&mut laptop, name);
     assert_eq!(answer_from_status(&mut laptop, current)["ok"], true);
     assert!(laptop.config_text().contains("hud-duration-ms: 2500"));
+}
+
+/// The documented command names only the file. It works while the file is the one that the conflict
+/// began with, also after another list, a restart or a new snapshot of the other computer.
+#[rstest::rstest]
+fn a_plain_answer_replaces_only_the_file_that_the_conflict_began_with(
+    #[values("layouts/grid.js", "sessions/work.json")] name: &str,
+    #[values(false, true)] edited: bool,
+) {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut desk, mut laptop) = pair(dir.path());
+    let [other, first, later] = versions(name);
+    desk.write(name, &other);
+    laptop.write(name, &first);
+    rounds(&mut [&mut desk, &mut laptop]);
+    let old = status_key(&mut laptop, name);
+    if edited {
+        laptop.write(name, &later);
+    }
+    desk.edit("hud-duration-ms: 2500\n");
+    rounds(&mut [&mut desk, &mut laptop]);
+    restart(&mut laptop);
+    status_key(&mut laptop, name);
+    if edited {
+        for answer in [old, name.to_owned()] {
+            let refused = answer_from_status(&mut laptop, answer);
+            assert_eq!(
+                refused["error_id"],
+                tessera_i18n::ids::ERROR_CONFIG_CHANGED_DURING_SAVE.as_str()
+            );
+            assert_eq!(laptop.text(name).as_ref(), Some(&later));
+        }
+    } else {
+        assert_eq!(answer_from_status(&mut laptop, name.to_owned())["ok"], true);
+        assert_eq!(laptop.text(name), Some(other));
+    }
 }

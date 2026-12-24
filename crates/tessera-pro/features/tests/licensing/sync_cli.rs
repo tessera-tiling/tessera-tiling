@@ -242,7 +242,7 @@ mod daemon {
         report["waiting"] = serde_json::json!([other.clone()]);
         report["last_export"] = 940.into();
         report["conflicts"] = serde_json::json!([{
-            "key": "theme", "answer_key": "seen:theme", "local": "dark", "remote": null,
+            "key": "layouts/my $(grid).js", "answer_key": "seen:layouts/my $(grid).js", "local": "dark", "remote": null,
             "machine": other.clone(), "label": "laptop", "generation": 3,
         }]);
         let daemon = fake_daemon(
@@ -272,12 +272,14 @@ mod daemon {
                 fixture.line(
                     pro_ids::CLI_SYNC_CONFLICT,
                     &[
-                        ("key", "seen:theme"),
+                        ("key", "layouts/my $(grid).js"),
                         ("local", "dark"),
                         ("label", "laptop"),
                         ("remote", &absent)
                     ]
                 ),
+                "  tessera sync resolve 'seen:layouts/my $(grid).js' --take local".to_owned(),
+                "  tessera sync resolve 'seen:layouts/my $(grid).js' --take remote".to_owned(),
             ]
         );
     }

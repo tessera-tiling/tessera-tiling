@@ -185,10 +185,7 @@ fn sync_now_imports_at_once_and_a_conflict_is_resolved_either_way() {
     let taken = ask(
         &mut desk.app,
         Request::Local(tessera_control::LocalRequest::ResolveSyncConflict {
-            key: now["sync"]["conflicts"][0]["answer_key"]
-                .as_str()
-                .unwrap()
-                .to_owned(),
+            key: "hud-duration-ms".to_owned(),
             take_remote: true,
         }),
     );
