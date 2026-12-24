@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The toast and the failure band of the preferences window: the toast pill is inverted (the
-//! label colour fills it, the window colour inks it) with the width cap, shadow and action of
-//! the drawn values, a screen reader hears it without the keyboard focus moving, and the failure
-//! band draws the bar its node declares.
+//! The toast and the failure band of the preferences window: the toast pill has the fill and
+//! the ink of the drawn values, the same in light and dark, with their width cap, shadow and
+//! action, a screen reader hears it without the keyboard focus moving, and the failure band
+//! draws the bar its node declares.
 //!
 //! `harness = false`: the pages are `NSView`s that only exist on the process main thread. The
 //! windows are opened through the application's preferences action, made transparent and
@@ -41,7 +41,7 @@ mod native {
     use tessera_ui::toolkit::drawn::DrawnValues;
     use tessera_ui::toolkit::id::{NodeId, Surface};
     use tessera_ui::toolkit::layout::TranslationTable;
-    use tessera_ui::toolkit::names::{Color, ColorSpec, Measure};
+    use tessera_ui::toolkit::names::{ColorSpec, Measure};
     use tessera_ui::toolkit::realize::{Placement, Realizer};
     use tessera_ui_macos::AppKitRuntimeAdapter;
     use tessera_ui_macos::peers::AppKitFactory;
@@ -212,11 +212,9 @@ mod native {
         let pill = pill_of(&notice);
         let cap = f64::from(AppKitTable.metric(Measure::ToastMaxWidth));
         assert!(pill.frame().size.width <= cap + 0.5, "wider than {cap}");
-        // The pill is inverted: the label colour fills it and the window colour inks it,
-        // resolved in the appearance the window draws in.
         let appearance = window.effectiveAppearance();
-        let owed = resolved(ColorSpec::role(Color::Text), &appearance);
-        assert_eq!(fill(&pill), rgba(&owed), "toast fill is the inverted label");
+        let owed = resolved(DRAWN.light.toast.background, &appearance);
+        assert_eq!(fill(&pill), rgba(&owed), "the fill of the drawn values");
         let field = notice.downcast_ref::<NSTextField>().expect("a label");
         // SAFETY: the localized text is nonempty and the range pointer may be null.
         let attributes = unsafe {
@@ -244,11 +242,8 @@ mod native {
         };
         assert_eq!(
             byte(&ink),
-            byte(&resolved(
-                ColorSpec::role(Color::WindowBackground),
-                &window.effectiveAppearance()
-            )),
-            "toast text is the inverted window colour"
+            byte(&resolved(DRAWN.light.toast.text, &appearance)),
+            "the ink of the drawn values"
         );
         let layer = pill.layer().expect("the pill draws in a layer");
         let values = DRAWN.toast;
@@ -406,6 +401,21 @@ mod native {
         );
         let action = undo.downcast_ref::<NSButton>().expect("Undo is a button");
         assert!(!action.isBordered(), "Undo keeps the bezel");
+        // SAFETY: the title is not empty, the range pointer may be null, and AppKit defines the key.
+        let style = unsafe {
+            action.attributedTitle().attribute_atIndex_effectiveRange(
+                objc2_app_kit::NSParagraphStyleAttributeName,
+                0,
+                std::ptr::null_mut(),
+            )
+        }
+        .and_then(|style| style.downcast::<objc2_app_kit::NSParagraphStyle>().ok())
+        .expect("the title has a paragraph style");
+        assert_eq!(
+            style.alignment(),
+            objc2_app_kit::NSTextAlignment::Center,
+            "the label starts at the edge of Undo"
+        );
         let layer = undo.layer().expect("Undo draws in a layer");
         // A layer rounds across and down apart: the radius stops at half the height.
         assert_eq!(
