@@ -10,7 +10,10 @@ use tessera_ui_gtk_toolkit::{PreferencesServices, configure_application_with_loo
 #[ignore = "private desktop with keyboard injection and AT-SPI"]
 fn welcome_tab_cycle() {
     let Ok(provider) = std::env::var("TESSERA_WELCOME_LOOK") else {
-        eprintln!("UNRUN: select gtk or adwaita on a private desktop");
+        support::test_env::skip(
+            "welcome_tab_cycle",
+            "TESSERA_WELCOME_LOOK names no look: gtk or adwaita, on a private desktop",
+        );
         return;
     };
     support::synced(move || {
@@ -43,13 +46,12 @@ fn welcome_tab_cycle() {
             .arg(std::process::id().to_string())
             .spawn()
             .expect("start the accessibility client");
-        let status = loop {
-            support::settle();
-            if let Some(status) = reader.try_wait().expect("accessibility client") {
-                break status;
-            }
-            std::thread::sleep(Duration::from_millis(10));
-        };
+        let mut status = None;
+        support::wait_until_within(Duration::from_secs(40), || {
+            status = reader.try_wait().expect("accessibility client");
+            status.is_some()
+        });
+        let status = status.expect("the accessibility client ends within its own 35 seconds");
         window.destroy();
         assert!(status.success(), "{provider} Welcome walk: {status}");
     });
