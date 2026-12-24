@@ -114,6 +114,14 @@ impl SectionId {
         self.descriptor().title_id
     }
 
+    /// Catalog id of the heading of the page: its own, or the section name.
+    pub const fn heading_id(self) -> tessera_i18n::Message {
+        match self.descriptor().heading_id {
+            Some(id) => id,
+            None => self.message_id(),
+        }
+    }
+
     /// Localized section name: the title of its stack page, its entry in the
     /// navigation, and its name in the search.
     pub fn title(self, localizer: &Localizer) -> String {
@@ -180,6 +188,9 @@ pub struct SectionDescriptor {
     /// Catalog id of the section name: the stack page title, the navigation
     /// entry, the search and the debug report headings.
     pub title_id: tessera_i18n::Message,
+    /// Catalog id of the heading of the page, for a page whose heading says more than the
+    /// section name; `None` heads the page with the name.
+    pub heading_id: Option<tessera_i18n::Message>,
     /// Catalog id of the supporting description under the heading.
     pub header_description_id: tessera_i18n::Message,
     /// Symbolic theme icon name, including application-shipped pictograms.
@@ -198,7 +209,7 @@ pub struct SectionDescriptor {
 }
 
 impl SectionDescriptor {
-    /// Every catalog id the row names.
+    /// The catalog ids of the section name and of its description.
     pub const fn catalog_ids(&self) -> [&'static str; 2] {
         [self.title_id.as_str(), self.header_description_id.as_str()]
     }
@@ -306,6 +317,7 @@ pub const SECTIONS: &[SectionDescriptor] = &[
         id: SectionId::Application,
         slug: "application",
         title_id: tessera_i18n::ids::UI_TAB_APPLICATION,
+        heading_id: None,
         header_description_id: tessera_i18n::ids::UI_HEADER_DESC_APPLICATION,
         icon_name: APPLICATION_ICON,
         glyph: Some("◫"),
@@ -318,6 +330,7 @@ pub const SECTIONS: &[SectionDescriptor] = &[
         id: SectionId::Session,
         slug: "session",
         title_id: tessera_i18n::ids::UI_TAB_SESSION,
+        heading_id: None,
         header_description_id: tessera_i18n::ids::UI_HEADER_DESC_SESSION,
         icon_name: "app.tesseratiling.Tessera-areas-symbolic",
         glyph: Some("▣"),
@@ -330,6 +343,7 @@ pub const SECTIONS: &[SectionDescriptor] = &[
         id: SectionId::Layouts,
         slug: "layouts",
         title_id: tessera_i18n::ids::UI_TAB_LAYOUTS,
+        heading_id: None,
         header_description_id: tessera_i18n::ids::UI_HEADER_DESC_LAYOUTS,
         icon_name: "app.tesseratiling.Tessera-layouts-symbolic",
         glyph: Some("▦"),
@@ -342,6 +356,7 @@ pub const SECTIONS: &[SectionDescriptor] = &[
         id: SectionId::Rules,
         slug: "rules",
         title_id: tessera_i18n::ids::UI_TAB_RULES,
+        heading_id: None,
         header_description_id: tessera_i18n::ids::UI_HEADER_DESC_RULES,
         icon_name: "app.tesseratiling.Tessera-rules-symbolic",
         glyph: Some("≡"),
@@ -354,6 +369,7 @@ pub const SECTIONS: &[SectionDescriptor] = &[
         id: SectionId::Spacing,
         slug: "spacing",
         title_id: tessera_i18n::ids::UI_TAB_SPACING,
+        heading_id: None,
         header_description_id: tessera_i18n::ids::UI_HEADER_DESC_SPACING,
         icon_name: "app.tesseratiling.Tessera-spacing-symbolic",
         glyph: Some("↔"),
@@ -366,6 +382,7 @@ pub const SECTIONS: &[SectionDescriptor] = &[
         id: SectionId::Shortcuts,
         slug: "shortcuts",
         title_id: tessera_i18n::ids::UI_TAB_SHORTCUTS,
+        heading_id: None,
         header_description_id: tessera_i18n::ids::UI_HEADER_DESC_SHORTCUTS,
         icon_name: "app.tesseratiling.Tessera-shortcuts-symbolic",
         glyph: Some("⌘"),
@@ -380,6 +397,7 @@ pub const SECTIONS: &[SectionDescriptor] = &[
         id: SectionId::Mouse,
         slug: "mouse",
         title_id: tessera_i18n::ids::UI_TAB_MOUSE,
+        heading_id: None,
         header_description_id: tessera_i18n::ids::UI_HEADER_DESC_MOUSE,
         icon_name: "app.tesseratiling.Tessera-mouse-symbolic",
         glyph: Some("↗"),
@@ -392,6 +410,7 @@ pub const SECTIONS: &[SectionDescriptor] = &[
         id: SectionId::About,
         slug: "about",
         title_id: tessera_i18n::ids::UI_TAB_ABOUT_DIAGNOSTICS,
+        heading_id: None,
         header_description_id: tessera_i18n::ids::UI_HEADER_DESC_ABOUT,
         icon_name: "app.tesseratiling.Tessera-about-symbolic",
         glyph: Some("ⓘ"),

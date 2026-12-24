@@ -15,6 +15,7 @@ macro_rules! page {
             id: SectionId::Contributed(ContributedSection::of(&$name)),
             slug: $slug,
             title_id: tessera_i18n::ids::$title,
+            heading_id: None,
             requires: $requires,
             offered: |model| model.pages.contains_key($slug),
             anchors: SectionAnchors::Controls(&[SearchAnchor::control(

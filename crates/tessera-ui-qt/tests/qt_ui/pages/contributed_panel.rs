@@ -39,6 +39,7 @@ static DESCRIPTOR: SectionDescriptor = SectionDescriptor {
     id: SectionId::Contributed(ContributedSection::of(&DESCRIPTOR)),
     slug: "tree-panel",
     title_id: ids::UI_TAB_APPLICATION,
+    heading_id: None,
     header_description_id: ids::UI_HEADER_DESC_APPLICATION,
     icon_name: "",
     glyph: None,

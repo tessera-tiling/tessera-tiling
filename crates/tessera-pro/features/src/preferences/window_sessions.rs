@@ -29,6 +29,7 @@ pub static DESCRIPTOR: SectionDescriptor = SectionDescriptor {
     id: SectionId::Contributed(ContributedSection::of(&DESCRIPTOR)),
     slug: "window-sessions",
     title_id: pro_ids::UI_TAB_WINDOW_SESSIONS,
+    heading_id: None,
     header_description_id: pro_ids::UI_HEADER_DESC_WINDOW_SESSIONS,
     icon_name: "app.tesseratiling.Tessera-window-sessions-symbolic",
     glyph: Some("❐"),

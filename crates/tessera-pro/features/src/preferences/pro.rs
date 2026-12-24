@@ -30,6 +30,7 @@ pub static DESCRIPTOR: SectionDescriptor = SectionDescriptor {
     id: SectionId::Contributed(ContributedSection::of(&DESCRIPTOR)),
     slug: "pro",
     title_id: pro_ids::UI_TAB_ACTIVATE,
+    heading_id: None,
     header_description_id: pro_ids::UI_HEADER_DESC_PRO,
     icon_name: "app.tesseratiling.Tessera-pro-symbolic",
     glyph: Some("⚿"),

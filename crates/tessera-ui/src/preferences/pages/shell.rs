@@ -73,7 +73,7 @@ pub fn headed(
 ) -> TreeNode {
     let line = page_head_line(&page.id);
     let title = TreeNode::new(page_head_id(&page.id).child("title"), NodeKind::Info)
-        .with_text(TextRef::new(section.message_id()))
+        .with_text(TextRef::new(section.heading_id()))
         .with_heading(HeadingLevel::One);
     let description = TreeNode::new(line.child("description"), NodeKind::Note)
         .with_text(TextRef::new(page_description_id(section, model)))
@@ -282,7 +282,7 @@ pub fn shell_with(
     let title_id = if options.permission == Some(true) {
         super::permission::GROUP_TITLE
     } else {
-        shown.message_id()
+        shown.heading_id()
     };
     // Without the permission nothing else in the header is true: no session reads a window.
     let missing = options.permission_missing;

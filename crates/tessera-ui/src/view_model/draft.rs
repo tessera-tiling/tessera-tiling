@@ -132,7 +132,7 @@ impl PreferencesDraft {
                     section,
                     slug: row.slug,
                     title: section.title(localizer),
-                    header_title: section.title(localizer),
+                    header_title: super::sections::section_header_title(section, localizer),
                     description: localizer
                         .text(page_description_id(section, &self.model.preferences).as_str()),
                     selected: active == section,
