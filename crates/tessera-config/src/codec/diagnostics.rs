@@ -93,7 +93,7 @@ pub(super) fn entry_diagnostics(
         diagnostics.push(ConfigDiagnostic::new(
             "error-config-invalid-shortcut",
             key,
-            key,
+            serde_json::to_string(value).unwrap_or_else(|_| format!("{value:?}")),
         ));
     }
     if !is_preference_key(key)

@@ -53,8 +53,7 @@ fn said(notice: &HudNotice, localizer: &Localizer) -> String {
     let id = match notice.level {
         Level::Warning => "hud-spoken-warning",
         Level::Failure => "hud-spoken-error",
-        _ if notice.text.contains("Tessera") => return notice.text.clone(),
-        _ => "hud-spoken",
+        _ => return notice.text.clone(),
     };
     localizer.text_with_pairs(id, &[("text", notice.text.clone())])
 }
@@ -242,7 +241,8 @@ fn a_card_shows_and_says_how_bad_its_news_is() {
     };
     for locale in shipped_locales() {
         let localizer = Localizer::with_locale(locale);
-        let good = HudNotice::new(HudMessage::ScopeChanged("Mail"), &localizer);
+        let mut good = HudNotice::from("saved".to_owned());
+        good.unasked = true;
         let bad = HudNotice::new(HudMessage::IgnoredSettings(2), &localizer);
         let worse = HudNotice::new(HudMessage::SizesUnsaved, &localizer);
         assert_eq!(sign(&good), None);
@@ -263,12 +263,33 @@ fn a_card_shows_and_says_how_bad_its_news_is() {
     }
 }
 
-/// A title that names Tessera is not told twice who speaks.
+/// The answer to a shortcut comes with every press, and a text that names Tessera needs no name.
 #[test]
-fn news_that_names_tessera_is_said_as_it_stands() {
+fn an_answer_and_news_that_names_tessera_are_said_as_they_stand() {
     let localizer = Localizer::with_locale("en");
-    let notice = HudNotice::from("Tessera is up to date".to_owned());
-    assert_eq!(spoken_text(&Hud::tree(&notice), &localizer), notice.text);
+    let mut named = HudNotice::from("Tessera is up to date".to_owned());
+    named.unasked = true;
+    for notice in [card(&localizer), named] {
+        assert_eq!(spoken_text(&Hud::tree(&notice), &localizer), notice.text);
+    }
+}
+
+/// The system draws its notification without the sign: an error says so with its first word.
+#[test]
+fn a_system_notification_names_an_error() {
+    let localizer = Localizer::with_locale("en");
+    let body = |notice: &HudNotice| {
+        let tree = crate::toolkit::tray::notification_of("Tessera", notice);
+        let (_, body) = crate::toolkit::tray::notification_text(&tree, &localizer).unwrap();
+        body.replace(['\u{2068}', '\u{2069}'], "")
+    };
+    let failed = HudNotice::new(HudMessage::SizesUnsaved, &localizer);
+    assert_eq!(body(&failed), format!("Error: {}", failed.text));
+    let warned = HudNotice::new(HudMessage::IgnoredSettings(2), &localizer);
+    assert_eq!(
+        body(&warned),
+        warned.text.replace(['\u{2068}', '\u{2069}'], "")
+    );
 }
 
 /// The card draws who speaks once: on the thumbnail, or beside the text when it has none.

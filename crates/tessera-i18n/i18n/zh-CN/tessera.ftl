@@ -1927,6 +1927,7 @@ hud-problem-held = 其他程序可能正在使用相同的按键。
 hud-spoken = Tessera：{ $text }
 hud-spoken-warning = Tessera，警告：{ $text }
 hud-spoken-error = Tessera，错误：{ $text }
+hud-notified-error = 错误：{ $text }
 hud-problem-settings = 配置文件中有 { $count } 项设置未被使用
 hud-problem-first = 首次排列窗口失败。
 hud-problem-start = 启动时有 { $count } 条通知

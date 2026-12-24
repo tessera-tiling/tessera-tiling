@@ -3,25 +3,25 @@ source: crates/tessera-ui/tests/ui_d/surfaces_hud.rs
 expression: "outlined(&[(\"card\", named), (\"place only\", place_only),\n(\"count only\", count_only), (\"bare\", bare),\n(\"message naming a layout\", message),])"
 ---
 # card
-hud/hud Hud Status hud-spoken text=<hud-layout-changed-in>
+hud/hud Hud Status hud-layout-changed-in name=<ui-layout-grid> detail=<hud-card-detail>
   hud/hud/preview:layout-grid Preview Image ui-layout-grid
   hud/hud/lines Group Group
     hud/hud/lines/title Info Label ui-layout-grid
     hud/hud/lines/detail Info Label hud-card-detail place="DP-1" windows=<hud-window-count>
 # place only
-hud/hud Hud Status hud-spoken text=<hud-layout-changed-in>
+hud/hud Hud Status hud-layout-changed-in name=<ui-layout-bsp> detail=<ui-verbatim>
   hud/hud/preview:layout-bsp Preview Image ui-layout-bsp
   hud/hud/lines Group Group
     hud/hud/lines/title Info Label ui-layout-bsp
     hud/hud/lines/detail Info Label ui-verbatim value="Work"
 # count only
-hud/hud Hud Status hud-spoken text=<hud-layout-changed-in>
+hud/hud Hud Status hud-layout-changed-in name=<ui-layout-bsp> detail=<hud-window-count>
   hud/hud/preview:layout-bsp Preview Image ui-layout-bsp
   hud/hud/lines Group Group
     hud/hud/lines/title Info Label ui-layout-bsp
     hud/hud/lines/detail Info Label hud-window-count count=5
 # bare
-hud/hud Hud Status hud-spoken text=<hud-layout-changed>
+hud/hud Hud Status hud-layout-changed name=<ui-layout-tall>
   hud/hud/preview:layout-tall Preview Image ui-layout-tall
   hud/hud/lines Group Group
     hud/hud/lines/title Info Label ui-layout-tall

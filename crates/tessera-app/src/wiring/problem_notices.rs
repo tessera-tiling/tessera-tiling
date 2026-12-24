@@ -10,7 +10,7 @@ pub(super) struct ProblemNotices {
     due: Option<Instant>,
     held: bool,
     told: Vec<Problem>,
-    /// The settings of the file that a notice named, in this session or an earlier one.
+    /// What a notice told about the file, in this session or an earlier one ([`told_as`]).
     named: BTreeSet<String>,
     file: Option<PathBuf>,
     pub(super) first_failure: Option<String>,
@@ -31,7 +31,7 @@ impl ProblemNotices {
             ..Self::default()
         }
     }
-    /// Keeps the names that the file has now, so a setting that comes back is told again.
+    /// Keeps what the file has now, so a setting that comes back is told again.
     fn remember(&mut self, now: BTreeSet<String>) {
         if self.named == now {
             return;
@@ -57,10 +57,19 @@ impl ProblemNotices {
     }
 }
 
+/// A warning as the memory of the notices knows it: the setting, the reason and the value, so a
+/// wrong value in place of another wrong one is news. The line in the file is not part of it.
+fn told_as(warning: &tessera_config::ConfigDiagnostic) -> String {
+    let name = warning.field.as_ref().unwrap_or(&warning.code);
+    format!("{name}: {}: {}", warning.code, warning.detail)
+}
+
 impl App {
-    /// Whether the first page or the page about the permission is up: a notice would cover it.
+    /// Whether the first page or the page about the permission is up or about to open: a notice
+    /// would cover it. A first page that cannot open yet holds nothing back.
     pub(super) fn first_page_shows(&self) -> bool {
-        self.login_pending || self.welcome_visible || self.accessibility_withheld()
+        let opens = self.login_pending && self.welcome().is_some_and(|w| w.can_arrange);
+        opens || self.welcome_visible || self.accessibility_withheld()
     }
     pub(super) fn report_scheduled_save(&mut self, result: Result<(), AppError>) {
         if let Err(error) = result {
@@ -117,10 +126,11 @@ impl App {
             && !self.problems.told.contains(&Problem::Shortcuts)
             || self.problems.start_end.is_some()
                 && !self.problems.told.contains(&Problem::Settings)
-                && self.store.file_warnings.iter().any(|warning| {
-                    let name = warning.field.as_ref().unwrap_or(&warning.code);
-                    !self.problems.named.contains(name)
-                })
+                && self
+                    .store
+                    .file_warnings
+                    .iter()
+                    .any(|warning| !self.problems.named.contains(&told_as(warning)))
         {
             self.problems.found(now);
         }
@@ -141,9 +151,18 @@ impl App {
         let mut model = preferences_model(self);
         if !self.problems.told.contains(&Problem::Settings) {
             let warnings = &mut model.debug.file_warnings;
-            let now = warnings.iter().map(|w| w.name.clone()).collect();
-            warnings.retain(|w| !self.problems.named.contains(&w.name));
-            self.problems.remember(now);
+            // The model lists the warnings of the file first, then those that name no setting.
+            let mut of_file = self.store.file_warnings.iter().map(told_as);
+            let all: Vec<_> = warnings
+                .iter()
+                .map(|w| of_file.next().unwrap_or_else(|| w.name.clone()))
+                .collect();
+            let mut each = all.iter();
+            warnings.retain(|_| {
+                each.next()
+                    .is_some_and(|told| !self.problems.named.contains(told))
+            });
+            self.problems.remember(all.into_iter().collect());
         }
         let mut pending = present_problems(&model);
         pending.retain(|kind| match kind {

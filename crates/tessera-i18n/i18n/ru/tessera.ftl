@@ -2037,6 +2037,7 @@ hud-problem-held = Возможно, другая программа уже ис
 hud-spoken = Tessera: { $text }
 hud-spoken-warning = Tessera, предупреждение: { $text }
 hud-spoken-error = Tessera, ошибка: { $text }
+hud-notified-error = Ошибка: { $text }
 hud-problem-settings = Неиспользованных настроек в файле — { $count }
 hud-problem-first = Не удалось расположить окна при запуске.
 hud-problem-start = Уведомлений при запуске — { $count }

@@ -1981,6 +1981,7 @@ hud-problem-held = Another program may already use the same keys.
 hud-spoken = Tessera: { $text }
 hud-spoken-warning = Tessera, warning: { $text }
 hud-spoken-error = Tessera, error: { $text }
+hud-notified-error = Error: { $text }
 hud-problem-settings = { $count ->
     [one] One setting in the file was not used
    *[other] { $count } settings in the file were not used
