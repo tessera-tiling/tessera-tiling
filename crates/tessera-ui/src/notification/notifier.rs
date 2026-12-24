@@ -85,6 +85,12 @@ impl Notifier {
         content: &HudNotice,
         localizer: &Localizer,
     ) -> Result<Option<NotificationError>, NotificationError> {
+        if content.always {
+            return match self.hud.try_deliver(title, content) {
+                Ok(()) => Ok(None),
+                Err(card) => self.system.try_deliver(title, content).map(|()| Some(card)),
+            };
+        }
         if content.unasked
             && self.style == NotificationStyle::System
             && self.system.access() == super::NotificationAccess::NotDetermined

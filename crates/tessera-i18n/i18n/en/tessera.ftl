@@ -1899,11 +1899,19 @@ ui-setting-cycle-added = “{ $name }” was added to the cycle.
 ui-setting-cycle-moved = “{ $name }” moved to position { $position } in the cycle.
 
 
-ui-command-restore-window-positions = Put my windows back
-hud-windows-restored = Windows are back in place. Tiling is off.
-hud-windows-already = Your windows are already in place. Tiling is off.
-hud-windows-empty = There is no window to put back. Tiling is off.
-hud-windows-unavailable = Tessera cannot read the windows now, so they were not put back. Tiling is off. Try again in a moment.
+ui-command-restore-window-positions = Stop arranging and put windows back
+hud-windows-restored =
+    Windows are back in place
+    Tessera stopped arranging windows.
+hud-windows-already =
+    Your windows are already in place
+    Tessera stopped arranging windows.
+hud-windows-empty =
+    There is no window to put back
+    Tessera stopped arranging windows.
+hud-windows-unavailable =
+    Windows are not back in place yet
+    Tessera stopped arranging windows but cannot read them now. Try again in a moment.
 ui-arrange-again = Arrange again
 hud-arrange-tray = In the tray, choose “{ $entry }”.
 

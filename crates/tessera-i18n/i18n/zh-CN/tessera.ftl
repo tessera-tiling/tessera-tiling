@@ -1848,11 +1848,19 @@ ui-setting-cycle-added = 已将“{ $name }”添加到循环。
 ui-setting-cycle-moved = 已将“{ $name }”移至循环中的第 { $position } 位。
 
 
-ui-command-restore-window-positions = 将窗口放回原位
-hud-windows-restored = 窗口已放回原位。 窗口整理已关闭。
-hud-windows-already = 窗口已在原位。 窗口整理已关闭。
-hud-windows-empty = 没有可还原的窗口。 窗口整理已关闭。
-hud-windows-unavailable = Tessera 暂时无法读取窗口，未将窗口放回原位。 窗口整理已关闭。 请稍后重试。
+ui-command-restore-window-positions = 停止整理并将窗口放回原位
+hud-windows-restored =
+    窗口已放回原位
+    Tessera 已停止整理窗口。
+hud-windows-already =
+    窗口已在原位
+    Tessera 已停止整理窗口。
+hud-windows-empty =
+    没有可还原的窗口
+    Tessera 已停止整理窗口。
+hud-windows-unavailable =
+    窗口尚未放回原位
+    Tessera 已停止整理窗口，但暂时无法读取窗口。请稍后重试。
 ui-arrange-again = 重新排列
 hud-arrange-tray = 在托盘中选择“{ $entry }”。
 

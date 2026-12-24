@@ -444,9 +444,14 @@ fn restore_is_available_with_tiling_off_but_requires_permission() {
             .tree_items(&Localizer::with_locale("en"));
         let restore = entry(&menu, &TrayAction::RestoreWindowPositions);
         assert_eq!(restore.is_enabled(), !missing);
-        assert_eq!(
-            place_of(&menu, restore),
-            place_of(&menu, entry(&menu, &TrayAction::Reevaluate)) + 1
-        );
+        assert_eq!(place_of(&menu, restore), 2, "under the switch");
     }
+}
+
+#[test]
+fn put_back_is_off_when_no_window_has_a_place_to_go_back_to() {
+    let mut model = TrayMenuModel::new(true, LayoutId::Tall, vec![LayoutId::Tall]);
+    model.nothing_to_put_back = true;
+    let menu = model.tree_items(&Localizer::with_locale("en"));
+    assert!(!entry(&menu, &TrayAction::RestoreWindowPositions).is_enabled());
 }

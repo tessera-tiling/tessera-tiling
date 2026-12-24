@@ -1848,11 +1848,19 @@ ui-setting-cycle-added = 「{ $name }」をサイクルに追加しました。
 ui-setting-cycle-moved = 「{ $name }」をサイクルの { $position } 番目に移動しました。
 
 
-ui-command-restore-window-positions = ウィンドウを元の位置に戻す
-hud-windows-restored = ウィンドウを元の位置に戻しました。 ウィンドウの整理はオフです。
-hud-windows-already = ウィンドウはすでに元の位置にあります。 ウィンドウの整理はオフです。
-hud-windows-empty = 戻すウィンドウがありません。 ウィンドウの整理はオフです。
-hud-windows-unavailable = Tessera はウィンドウを読み取れず、元の位置に戻せませんでした。 ウィンドウの整理はオフです。 しばらくしてから再試行してください。
+ui-command-restore-window-positions = 整理を停止してウィンドウを元の位置に戻す
+hud-windows-restored =
+    ウィンドウを元の位置に戻しました
+    Tessera はウィンドウの整理を停止しました。
+hud-windows-already =
+    ウィンドウはすでに元の位置にあります
+    Tessera はウィンドウの整理を停止しました。
+hud-windows-empty =
+    戻すウィンドウがありません
+    Tessera はウィンドウの整理を停止しました。
+hud-windows-unavailable =
+    ウィンドウはまだ元の位置に戻っていません
+    Tessera は整理を停止しましたが、ウィンドウを読み取れません。しばらくしてから再試行してください。
 ui-arrange-again = もう一度整列
 hud-arrange-tray = トレイで「{ $entry }」を選択してください。
 

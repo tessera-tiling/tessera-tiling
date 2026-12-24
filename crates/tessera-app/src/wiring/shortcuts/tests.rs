@@ -439,7 +439,12 @@ fn first_arrangement_waits_for_registration_and_survives_restart() {
             tick.feedback
                 .iter()
                 .filter(|n| n.text.contains("Your windows are arranged"))
-                .inspect(|n| assert!(n.actions.is_some() || n.text.contains("Put my windows back")))
+                .inspect(|n| {
+                    assert!(
+                        n.actions.is_some()
+                            || n.text.contains("Stop arranging and put windows back")
+                    )
+                })
                 .count()
         };
         assert_eq!(notices(&mut second), 0);

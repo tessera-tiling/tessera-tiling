@@ -74,6 +74,9 @@ pub struct Reorganized {
 pub struct HudNotice {
     /// Use the card if posting would ask for permission.
     pub unasked: bool,
+    /// The answer to a command that the user must see: the card shows it whatever the channel is,
+    /// also in the presentation mode.
+    pub always: bool,
     /// Primary button (also the card target) and optional second system button.
     pub actions: Option<(NoticeAction, Option<NoticeAction>)>,
     /// The whole announcement on one line.
@@ -128,6 +131,7 @@ impl HudNotice {
             level: Level::Info,
             actions: None,
             unasked: false,
+            always: false,
         }
     }
 
@@ -166,6 +170,7 @@ impl HudNotice {
                 detail: Some(detail.resolve(localizer)),
                 actions: None,
                 unasked: false,
+                always: false,
                 layout: None,
                 level: message.level(),
                 refs: NoticeRefs {
@@ -187,6 +192,7 @@ impl HudNotice {
         Self {
             layout: message.layout(),
             level: message.level(),
+            always: false,
             unasked: matches!(
                 message,
                 HudMessage::TilingLeftOff | HudMessage::FirstArrangement { .. }
@@ -233,6 +239,7 @@ impl HudNotice {
             level: Level::Info,
             actions: None,
             unasked: false,
+            always: false,
             refs: NoticeRefs {
                 summary,
                 title: Some(title),
@@ -288,6 +295,7 @@ impl HudNotice {
         };
         Self {
             unasked: self.unasked,
+            always: self.always,
             actions: self.actions.clone(),
             refs: NoticeRefs {
                 // A plain notice's title is its whole line: keep it as it was.
@@ -335,8 +343,7 @@ impl HudNotice {
         if outcome.is_none() {
             return notice;
         }
-        let line = message_text(HudMessage::ArrangeTray).resolve(localizer);
-        notice.with_line(&line).with_actions(
+        notice.with_actions(
             NoticeAction {
                 label: TextRef::new(tessera_i18n::ids::UI_ARRANGE_AGAIN),
                 action: crate::tray::TrayAction::ArrangeAgain,

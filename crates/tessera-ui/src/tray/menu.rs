@@ -262,6 +262,8 @@ pub struct TrayMenuModel {
     pub reevaluate_shortcut: Option<TrayShortcut>,
     /// The optional shortcut for returning windows to their original positions.
     pub restore_shortcut: Option<TrayShortcut>,
+    /// No open window has an original position to go back to.
+    pub nothing_to_put_back: bool,
     /// Direct `select-<layout>-layout` hints. A layout absent here, including
     /// every custom layout, shows no hint.
     pub layout_shortcuts: Vec<(LayoutId, TrayShortcut)>,
@@ -333,6 +335,7 @@ impl TrayMenuModel {
             layout_cycle,
             toggle_shortcut: None,
             restore_shortcut: None,
+            nothing_to_put_back: false,
             panel_shortcut: None,
             reevaluate_shortcut: None,
             layout_shortcuts: Vec::new(),

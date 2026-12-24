@@ -247,6 +247,7 @@ impl App {
                     let level = notice.level.max(refusal.level);
                     notice = notice.with_line(&refusal.text).with_level(level);
                 }
+                notice.always = true;
                 self.push_feedback(notice);
                 confirmed.map_err(EffectFailure::Fatal)?;
             }
@@ -424,10 +425,10 @@ impl App {
     }
 
     pub(in crate::wiring) fn push_feedback(&mut self, message: impl Into<HudNotice>) {
-        if self.state.presentation_mode {
+        let message = message.into();
+        if self.state.presentation_mode && !message.always {
             return;
         }
-        let message = message.into();
         if !self.feedback.contains(&message) {
             self.feedback.push(message);
         }

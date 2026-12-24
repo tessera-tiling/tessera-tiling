@@ -1892,11 +1892,19 @@ ui-setting-cycle-added = « { $name } » a été ajouté au cycle.
 ui-setting-cycle-moved = « { $name } » passe en position { $position } dans le cycle.
 
 
-ui-command-restore-window-positions = Remettre mes fenêtres en place
-hud-windows-restored = Les fenêtres ont retrouvé leur place. La disposition automatique est désactivée.
-hud-windows-already = Les fenêtres sont déjà en place. La disposition automatique est désactivée.
-hud-windows-empty = Aucune fenêtre à remettre en place. La disposition automatique est désactivée.
-hud-windows-unavailable = Tessera ne peut pas lire les fenêtres et ne les a pas remises en place. La disposition automatique est désactivée. Réessayez dans un instant.
+ui-command-restore-window-positions = Arrêter d’organiser et remettre les fenêtres en place
+hud-windows-restored =
+    Les fenêtres ont retrouvé leur place
+    Tessera n’organise plus les fenêtres.
+hud-windows-already =
+    Les fenêtres sont déjà en place
+    Tessera n’organise plus les fenêtres.
+hud-windows-empty =
+    Aucune fenêtre à remettre en place
+    Tessera n’organise plus les fenêtres.
+hud-windows-unavailable =
+    Les fenêtres n’ont pas encore retrouvé leur place
+    Tessera n’organise plus les fenêtres, mais ne peut pas les lire pour l’instant. Réessayez dans un instant.
 ui-arrange-again = Réorganiser
 hud-arrange-tray = Dans la zone de notification, choisissez « { $entry } ».
 
