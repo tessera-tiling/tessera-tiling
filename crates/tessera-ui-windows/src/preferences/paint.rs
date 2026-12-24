@@ -33,16 +33,12 @@ pub struct MonitorPaint {
     pub nodes: Vec<PlacedMonitor>,
 }
 
-/// The width a page `window` wide gives its content, in logical pixels: what the sidebar and the
-/// side padding leave, never over the page column.
-pub fn page_room(window: u32, compact: bool, drawn: &DrawnValues) -> u32 {
-    let (sidebar, side) = if compact {
-        (0, drawn.page_padding_compact)
-    } else {
-        (
-            Win32Translation.metric(Measure::SidebarWidth),
-            drawn.page_padding,
-        )
+/// The width a page `window` wide gives its content, in logical pixels: what a sidebar of the width
+/// `sidebar` and the side padding leave, never over the page column. The narrow page has no sidebar.
+pub fn page_room(window: u32, sidebar: Option<u32>, drawn: &DrawnValues) -> u32 {
+    let (sidebar, side) = match sidebar {
+        Some(sidebar) => (sidebar, drawn.page_padding),
+        None => (0, drawn.page_padding_compact),
     };
     window
         .saturating_sub(sidebar + 2 * side)

@@ -22,6 +22,7 @@ tracing = { workspace = true }
 # WinUI 3 preferences window (`src/platform/winui/`).
 [target.'cfg(windows)'.dependencies]
 windows = { workspace = true, features = [
+  "UI_ViewManagement",
   "Win32_Foundation",
   "Win32_Graphics_Dwm",
   "Win32_Graphics_Gdi",
