@@ -5,7 +5,6 @@ use tessera_i18n::Localizer;
 
 use crate::preferences::edit::{ControlId, WORKSPACE_ROW, choice_options};
 use crate::preferences::length_unit_message_on;
-use crate::preferences::sections::{AdjustmentDestination, main_pane_destination};
 use crate::preferences::{
     ArrangementChoice, layout_label, overflow_policy_option_id, workspace_display_name,
 };
@@ -263,12 +262,6 @@ impl PreferencesDraft {
         let prefs = &self.model.preferences;
         // There is no group for the main pane (the layout card holds it) and no
         // scope or monitor row: "Where to use" covers every connected monitor.
-        let main_note = match main_pane_destination(prefs) {
-            AdjustmentDestination::SessionOnly => {
-                tessera_i18n::ids::UI_SECTION_LAYOUTS_SESSION_HINT
-            }
-            saved => saved.hint_id(),
-        };
         let mut controls = vec![
             SectionControlDescriptor::plain(
                 localizer,
@@ -283,7 +276,10 @@ impl PreferencesDraft {
                 ControlId::MainPaneRatio.id(),
                 ControlKind::Slider,
                 true,
-                (tessera_i18n::ids::UI_LABEL_MAIN_PANE_RATIO, main_note),
+                (
+                    tessera_i18n::ids::UI_LABEL_MAIN_PANE_RATIO,
+                    tessera_i18n::ids::UI_DESTINATION_SAVED_HINT,
+                ),
                 prefs.main_pane_ratio_percent.to_string(),
             ),
         ];

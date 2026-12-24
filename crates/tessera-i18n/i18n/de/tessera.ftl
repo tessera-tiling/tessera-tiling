@@ -738,7 +738,6 @@ ui-permission-benefit-local = Fensterinformationen bleiben auf Ihrem Mac
 # Section groups and states
 ui-section-mouse-focus = Fokus und Mauszeiger
 ui-section-mouse-movement = Ziehen
-ui-section-layouts-session-hint = Die Anzahl der Fenster im Hauptbereich und das Größenverhältnis des Hauptbereichs gelten nur für diese Sitzung. Sie werden nicht in die Konfigurationsdatei geschrieben.
 ui-section-destination-group = { $title } – { $destination }
 ui-section-general-monitors = Bildschirme
 ui-section-application-notifications = Hinweise

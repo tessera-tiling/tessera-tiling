@@ -58,8 +58,7 @@ fn the_main_pane_controls_live_on_layouts() {
     }
 }
 
-/// The note under the main pane size says where it is saved: saved while
-/// the area memory is on, session-only otherwise.
+/// The note under the main pane size says that it is saved, with the area memory on or off.
 #[test]
 fn the_main_pane_note_agrees_with_where_it_is_saved() {
     let note = |per_area: bool| {
@@ -75,34 +74,10 @@ fn the_main_pane_note_agrees_with_where_it_is_saved() {
             .expect("the main pane size")
             .description_id
     };
-    assert_eq!(
-        note(true),
-        Some(tessera_i18n::ids::UI_DESTINATION_SAVED_HINT)
-    );
-    assert_eq!(
-        note(false),
-        Some(tessera_i18n::ids::UI_SECTION_LAYOUTS_SESSION_HINT)
-    );
-}
-
-/// The Areas card titles its main pane settings from one rule: saved while the area
-/// memory is on, for the session otherwise.
-#[test]
-fn the_main_pane_destination_follows_the_area_memory() {
-    use tessera_ui::preferences::sections::{AdjustmentDestination, main_pane_destination};
     for per_area in [true, false] {
-        let mut draft = PreferencesDraft::for_locale("en");
-        draft.model.preferences.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
-            .into_iter()
-            .collect();
-        draft.model.preferences.per_workspace_layouts = per_area;
         assert_eq!(
-            main_pane_destination(&draft.model.preferences),
-            if per_area {
-                AdjustmentDestination::SavedInConfiguration
-            } else {
-                AdjustmentDestination::SessionOnly
-            }
+            note(per_area),
+            Some(tessera_i18n::ids::UI_DESTINATION_SAVED_HINT)
         );
     }
 }

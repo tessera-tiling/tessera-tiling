@@ -732,7 +732,6 @@ ui-permission-benefit-local = ウィンドウの情報は Mac の外に出ませ
 # Section groups and states
 ui-section-mouse-focus = フォーカスとポインター
 ui-section-mouse-movement = ドラッグ
-ui-section-layouts-session-hint = メインペインのウィンドウ数とサイズはこのセッションにのみ適用されます。設定ファイルには書き込まれません。
 ui-section-destination-group = { $title }（{ $destination }）
 ui-section-general-monitors = ディスプレイ
 ui-section-application-notifications = お知らせ

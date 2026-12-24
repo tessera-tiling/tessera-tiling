@@ -17,8 +17,8 @@ mod shortcuts;
 
 pub use destinations::{
     AdjustmentDestination, SectionSummary, SnapshotState, destination_group_title,
-    main_pane_destination, main_pane_group_title, monitors_group_title, page_description_id,
-    section_header_description, section_header_description_id, section_header_title,
+    monitors_group_title, page_description_id, section_header_description,
+    section_header_description_id, section_header_title,
 };
 pub use mouse::{
     MouseControlAvailability, MouseControlDescription, MouseControlGroup, UNREACHABLE_REASON_ID,

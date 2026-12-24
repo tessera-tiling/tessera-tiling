@@ -732,7 +732,6 @@ ui-permission-benefit-local = 窗口信息只保留在您的 Mac 上
 # Section groups and states
 ui-section-mouse-focus = 焦点和指针
 ui-section-mouse-movement = 拖动
-ui-section-layouts-session-hint = 主窗格窗口数和大小仅对本次会话有效，不会写入配置文件。
 ui-section-destination-group = { $title }（{ $destination }）
 ui-section-general-monitors = 显示器
 ui-section-application-notifications = 通知

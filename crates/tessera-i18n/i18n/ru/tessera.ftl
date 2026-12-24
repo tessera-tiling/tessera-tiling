@@ -758,7 +758,6 @@ ui-permission-benefit-local = Сведения об окнах остаются 
 # Section groups and states
 ui-section-mouse-focus = Фокус и указатель
 ui-section-mouse-movement = Перетаскивание
-ui-section-layouts-session-hint = Число окон и размер главной области действуют только в этом сеансе. Они не записываются в файл конфигурации.
 ui-section-destination-group = { $title } ({ $destination })
 ui-section-general-monitors = Дисплеи
 ui-section-application-notifications = Уведомления

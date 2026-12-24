@@ -24,13 +24,19 @@ mod native {
     /// window list. It has no "When moving" group and no card of monitor or main-pane
     /// settings; the Layouts page has a size slider and no group title for them.
     fn the_areas_page_ends_at_the_window_list(adapter: &Session) {
-        use tessera_ui::preferences::sections::{main_pane_group_title, monitors_group_title};
+        use tessera_ui::preferences::sections::{
+            AdjustmentDestination, destination_group_title, monitors_group_title,
+        };
         adapter.switch_to("en");
         adapter.state.memory.set(true);
         adapter.state.monitors.set(true);
         let localizer = adapter.localizer();
         let titles = [
-            main_pane_group_title(&model(&adapter.state), &localizer),
+            destination_group_title(
+                &localizer.text("ui-section-main-pane"),
+                AdjustmentDestination::SavedInConfiguration,
+                &localizer,
+            ),
             monitors_group_title(&localizer),
         ];
         let gone = [localizer.text("ui-section-areas-on-move")];

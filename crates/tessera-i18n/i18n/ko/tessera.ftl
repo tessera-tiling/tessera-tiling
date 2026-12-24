@@ -732,7 +732,6 @@ ui-permission-benefit-local = 창 정보는 Mac 안에만 보관됩니다
 # Section groups and states
 ui-section-mouse-focus = 포커스와 포인터
 ui-section-mouse-movement = 끌기
-ui-section-layouts-session-hint = 주 영역 창 개수와 크기는 이번 세션에만 적용됩니다. 설정 파일에는 기록되지 않습니다.
 ui-section-destination-group = { $title }({ $destination })
 ui-section-general-monitors = 디스플레이
 ui-section-application-notifications = 안내

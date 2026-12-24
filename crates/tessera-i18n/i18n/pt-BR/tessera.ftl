@@ -743,7 +743,6 @@ ui-permission-benefit-local = As informações das janelas ficam no seu Mac
 # Grupos e estados das seções
 ui-section-mouse-focus = Foco e ponteiro
 ui-section-mouse-movement = Arrastar
-ui-section-layouts-session-hint = A quantidade de janelas e o tamanho da área principal valem apenas nesta sessão. Não são gravados no arquivo de configuração.
 ui-section-destination-group = { $title } ({ $destination })
 ui-section-general-monitors = Monitores
 ui-section-application-notifications = Avisos

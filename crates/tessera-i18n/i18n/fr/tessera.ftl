@@ -741,7 +741,6 @@ ui-permission-benefit-local = Les informations sur les fenêtres restent sur vot
 # Section groups and states
 ui-section-mouse-focus = Focus et pointeur
 ui-section-mouse-movement = Glisser
-ui-section-layouts-session-hint = Le nombre de fenêtres et la proportion de la zone principale ne s’appliquent qu’à cette session. Ils ne sont pas écrits dans le fichier de configuration.
 ui-section-destination-group = { $title } ({ $destination })
 ui-section-general-monitors = Écrans
 ui-section-application-notifications = Avis
