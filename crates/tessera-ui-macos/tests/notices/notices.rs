@@ -11,7 +11,9 @@
 #[cfg(target_os = "macos")]
 mod native {
     use crate::common::{grant, placed, settle, spin_for};
-    use objc2_app_kit::{NSAppearance, NSAppearanceNameAqua, NSAppearanceNameDarkAqua};
+    use objc2_app_kit::{
+        NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua, NSAppearanceNameDarkAqua,
+    };
     use tessera_ui::wcag::{AA_NORMAL_TEXT_RATIO, contrast_ratio};
 
     use std::cell::{Cell, RefCell};
@@ -558,8 +560,14 @@ mod native {
             host.setFrameSize(NSSize::new(460.0, 96.0));
             content.addSubview(&host);
             host.layoutSubtreeIfNeeded();
-            settle(window);
-            let _ = band_contrasts(&format!("{key} in {theme}"), &view);
+            // The view can stand in another appearance than the app: the window takes a new one of
+            // the app a moment later.
+            // SAFETY: the appearance name statics are valid on macOS.
+            for name in unsafe { [NSAppearanceNameAqua, NSAppearanceNameDarkAqua] } {
+                host.setAppearance(NSAppearance::appearanceNamed(name).as_deref());
+                settle(window);
+                let _ = band_contrasts(&format!("{key} on {name} in a {theme} app"), &view);
+            }
             host.removeFromSuperview();
         }
     }

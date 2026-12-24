@@ -1704,7 +1704,9 @@ fn assert_layout_tops(locale: &str) {
     let split = state.tree().get(&layouts::split_id(&page)).expect("split");
     let (list, card, title, hint) = wait_until(APPEAR, || {
         with_uia(window, |automation, root| {
-            // SAFETY: read the rectangles of the shared row and its two bodies on the UIA thread.
+            // The row of the title has no name, and UI Automation leaves a group without one out:
+            // read the title in it.
+            // SAFETY: read the rectangles of four descendants on the UIA thread.
             let bounds = |id: NodeId| unsafe {
                 let condition = automation.CreatePropertyCondition(
                     UIA_AutomationIdPropertyId,
@@ -1716,7 +1718,7 @@ fn assert_layout_tops(locale: &str) {
             Ok((
                 bounds(layouts::gallery_id(&page))?,
                 bounds(layouts::detail_id(&page))?,
-                bounds(split.children[0].children[0].id.clone())?,
+                bounds(split.children[0].children[0].children[0].id.clone())?,
                 bounds(split.children[1].children[0].id.clone())?,
             ))
         })
@@ -1731,8 +1733,8 @@ fn assert_layout_tops(locale: &str) {
     .expect("two visible columns");
     eprintln!("{locale}: list {list:?}, card {card:?}, title {title:?}, hint {hint:?}");
     assert!(
-        (title.bottom - title.top).abs_diff(hint.bottom - hint.top) <= 1,
-        "title {title:?}, hint {hint:?}"
+        title.bottom <= list.top && hint.bottom <= card.top,
+        "title {title:?} over list {list:?}, hint {hint:?} over card {card:?}"
     );
     assert!(
         list.top.abs_diff(card.top) <= 1,

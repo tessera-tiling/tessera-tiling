@@ -73,12 +73,16 @@ pub fn system_accent_rgb() -> [u8; 3] {
         })
 }
 
-/// [`accent_color`] for a named scheme: the accent the core holds in force, else the platform
-/// accent painted as the core paints one.
+/// [`accent_color`] for a named scheme, as sRGB bytes: the accent the core holds in force, else the
+/// platform accent painted as the core paints one.
+pub(super) fn accent_rgb(dark: bool) -> [u8; 3] {
+    tessera_ui::accent::accent_in_force(dark)
+        .unwrap_or_else(|| tessera_ui::accent::painted_accent(system_accent_rgb(), dark))
+}
+
 fn accent_for(dark: bool) -> Retained<objc2_app_kit::NSColor> {
-    let painted = tessera_ui::accent::accent_in_force(dark)
-        .unwrap_or_else(|| tessera_ui::accent::painted_accent(system_accent_rgb(), dark));
-    color_of_hex(&tessera_ui::accent::to_hex(painted)).unwrap_or_else(NSColor::controlAccentColor)
+    color_of_hex(&tessera_ui::accent::to_hex(accent_rgb(dark)))
+        .unwrap_or_else(NSColor::controlAccentColor)
 }
 
 /// The colour of `hex` (`#rrggbb`) in sRGB; `None` for anything else.

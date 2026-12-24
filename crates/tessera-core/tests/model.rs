@@ -454,6 +454,29 @@ mod session_model {
         assert_eq!(state.focused_output(), Some(OUT_B));
     }
 
+    /// The tray menu takes the front right after a focus shortcut.
+    #[test]
+    fn a_confirmed_focus_order_keeps_its_output_when_no_window_is_in_front() {
+        let ws = WorkspaceId::new(0);
+        let window = WindowId::new(1);
+        let mut state = two_output_session();
+        let outputs = state.outputs.clone();
+        let observe = |state: &mut Session, active| {
+            state.observe(ObservedChange::Rebuild(ObservedSnapshot {
+                outputs: outputs.clone(),
+                ..snapshot_with(ws, vec![Window::new(window, OUT_B, ws)], active)
+            }));
+        };
+        observe(&mut state, None);
+        apply_command(&mut state, Command::SetActiveWindow(Some(window))).unwrap();
+        observe(&mut state, Some(window));
+        assert_eq!(state.intent.active_window, None, "the order is confirmed");
+
+        observe(&mut state, None);
+
+        assert_eq!(state.command_output(), Some(OUT_B));
+    }
+
     #[test]
     fn window_title_is_redacted_in_debug() {
         let title = WindowTitle::new("Secret Bank Account");

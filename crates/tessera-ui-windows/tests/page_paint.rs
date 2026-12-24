@@ -458,10 +458,11 @@ fn shared_heights_keep_pictures_and_names_in_separate_rows() {
 #[test]
 fn crowded_rows_keep_a_readable_text_column_across_the_sidebar_transition() {
     let drawn = DrawnValues::for_design(Design::Windows);
+    let sidebar = Win32Translation.metric(Measure::SidebarWidth);
     let minimum = Win32Translation.metric(Measure::MinTextWidth);
     for width in 640..=1400 {
         for compact in [true, false] {
-            let room = paint::page_room(width, compact, &drawn);
+            let room = paint::page_room(width, (!compact).then_some(sidebar), &drawn);
             // A button group, a recorder with actions, and a long computer name.
             for fixed in [260, 420, 540, 800] {
                 let stacked = compact || paint::needs_stack(room, fixed, 8);
