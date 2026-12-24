@@ -10,6 +10,7 @@ Handlers of `LayoutsPageState` (`../layouts_state.rs`).
 | File | Description |
 |---|---|
 | `moves.rs` | Moving a layout of the cycle: by the Move menu, a drop or Alt plus an arrow |
+| `cycle.rs` | A layout added to the cycle or put in use, and what the page does once the session answered |
 | `answers.rs` | A change the page asks the session for, and what the answer does to the control that asked |
 
 ## For AI Agents

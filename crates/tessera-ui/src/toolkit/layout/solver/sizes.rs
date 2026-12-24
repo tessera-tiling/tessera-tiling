@@ -142,7 +142,6 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
         let mut left = main_space.map_or(0, |space| space.saturating_sub(fixed));
         let mut fills =
             u32::try_from(mains.iter().filter(|main| main.is_none()).count()).unwrap_or(u32::MAX);
-        let each = left.checked_div(fills).unwrap_or(0);
 
         children
             .iter()
@@ -151,8 +150,10 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
             .map(|(index, (child, (natural, main)))| {
                 let mut part = None;
                 let main = main.unwrap_or_else(|| {
+                    // Shared again at each part, so no part starts more than a pixel away from
+                    // its place and the last one takes what is left.
+                    let take = left / fills;
                     fills -= 1;
-                    let take = if fills == 0 { left } else { each };
                     left -= take;
                     part = Some(take);
                     take

@@ -116,6 +116,10 @@ mod hud_icon_unbundled;
 mod hud_notice_lifecycle;
 
 #[cfg(target_os = "macos")]
+#[path = "window/invisible_windows.rs"]
+mod invisible_windows;
+
+#[cfg(target_os = "macos")]
 #[path = "layouts/layouts_cycle_drag.rs"]
 mod layouts_cycle_drag;
 #[cfg(target_os = "macos")]
@@ -478,6 +482,7 @@ fn main() -> std::process::ExitCode {
             ("areas_resolution_refresh", areas_resolution_refresh::run),
             ("areas_live_refresh", areas_live_refresh::run),
             ("chip_fill_appearance", chip_fill_appearance::run),
+            ("push_button_ink", push_button_ink::run),
             ("chip_radius_and_tag_ink", chip_radius_and_tag_ink::run),
             ("chips_wrap", chips_wrap::run),
             ("choice_width_from_core", choice_width_from_core::run),
@@ -496,6 +501,7 @@ fn main() -> std::process::ExitCode {
             ("hud_icon_unbundled", hud_icon_unbundled::run),
             ("hud_notice_lifecycle", hud_notice_lifecycle::run),
             ("hud_notice_press", hud_notice_lifecycle::run_press),
+            ("invisible_windows", invisible_windows::run),
             ("layouts_cycle_drag", layouts_cycle_drag::run),
             ("layouts_cycle_row_cjk", layouts_cycle_row_cjk::run),
             ("layouts_cycle_row_columns", layouts_cycle_row_columns::run),
@@ -614,7 +620,6 @@ fn main() -> std::process::ExitCode {
             ("radio_group_ax", radio_group_ax::run),
             ("row_text_gives_way", row_text_gives_way::run),
             ("row_update", row_update::run),
-            ("push_button_ink", push_button_ink::run),
             ("rules_looks", rules_looks::run),
             ("rules_verdict_fits", rules_verdict_fits::run),
             ("shell_from_core_tree", shell_from_core_tree::run),
