@@ -71,6 +71,10 @@ pub(crate) fn assert_fixture_ready() {
         "python3 cannot import PyGObject GTK4+Gio, so no client window can appear: {}",
         String::from_utf8_lossy(&probe.stderr)
     );
+    let windows = observed_windows(&socket()).expect("HARNESS: cannot read GNOME windows");
+    if let Some((id, _)) = windows.first() {
+        panic!("HARNESS: foreign GNOME window {id}");
+    }
 }
 
 #[test]
