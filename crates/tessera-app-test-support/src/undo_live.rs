@@ -399,6 +399,50 @@ pub fn x11_windows() -> Result<impl Fn() -> Option<Vec<Rect>> + 'static, String>
     })
 }
 
+/// Two windows of an application that the test starts, and the reader of their places. Dropping the
+/// first value closes them. The process needs the Accessibility permission.
+#[cfg(target_os = "macos")]
+pub fn mac_windows() -> Result<
+    (
+        tessera_backend_test_support::own_windows::OwnWindows,
+        impl Fn() -> Option<Vec<Rect>> + 'static,
+    ),
+    String,
+> {
+    use tessera_backend_macos::client::{AxClient, SystemAxClient};
+
+    let client = SystemAxClient::new();
+    if !client.is_process_trusted() {
+        return Err("no Accessibility permission".to_owned());
+    }
+    let mut own = tessera_backend_test_support::own_windows::OwnWindows::default();
+    let pid = own.open(&TITLES);
+    let end = Instant::now() + STEP;
+    let windows = loop {
+        let windows: Vec<_> = client
+            .windows()
+            .map_err(|error| format!("{error:?}"))?
+            .into_iter()
+            .filter(|window| window.pid == Some(pid))
+            .map(|window| window.window_id)
+            .collect();
+        if windows.len() == TITLES.len() {
+            break windows;
+        }
+        if Instant::now() > end {
+            return Err(format!("{} of the two windows opened", windows.len()));
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    };
+    let frames = move || {
+        windows
+            .iter()
+            .map(|window| client.window(*window).ok().map(|window| window.frame))
+            .collect()
+    };
+    Ok((own, frames))
+}
+
 #[cfg(test)]
 mod tests {
     use super::{Rect, apart, saved_gap};

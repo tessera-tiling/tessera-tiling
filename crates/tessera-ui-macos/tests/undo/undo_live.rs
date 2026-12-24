@@ -3,9 +3,10 @@
 //! controls of its own AppKit window directly. That window is transparent and never activates its
 //! program: no mouse or key event reaches the desktop of the logged-in person.
 //!
-//! The session always tiles fake windows, also when this process has the Accessibility trust of
-//! its terminal: the real windows belong to that person. So the window and the file are proven, and
-//! the places of real windows are `UNRUN`.
+//! The session tiles fake windows, also when this process has the Accessibility trust of its
+//! terminal: the real windows belong to that person. So the window and the file are proven, and the
+//! places of real windows are `UNRUN`. Only with `TESSERA_DISPOSABLE_DESKTOP=1` does it tile two
+//! real windows of an application that it starts.
 
 use std::rc::Rc;
 
@@ -15,7 +16,9 @@ use objc2_app_kit::{
     NSAccessibility, NSApplication, NSApplicationActivationPolicy, NSButton, NSSlider, NSView,
     NSWindow,
 };
-use tessera_app_test_support::undo_live::{Desk, GapPage, undo_moves_the_windows_back};
+use tessera_app_test_support::undo_live::{
+    Desk, GapPage, mac_windows, undo_moves_the_windows_back,
+};
 use tessera_i18n::Localizer;
 
 fn find(view: &NSView, matches: &dyn Fn(&NSView) -> bool) -> Option<Retained<NSView>> {
@@ -122,6 +125,13 @@ pub fn run() {
     };
     let runtime = Rc::new(tessera_ui_macos::AppKitRuntimeAdapter::new());
     crate::common::grant(&runtime);
+    if std::env::var("TESSERA_DISPOSABLE_DESKTOP").as_deref() == Ok("1") {
+        let (own, frames) = mac_windows().expect("two windows of the test");
+        let desk = Desk::live().expect("the macOS session");
+        let result = undo_moves_the_windows_back(runtime, &desk, page, frames);
+        drop(own);
+        return assert_eq!(result, Ok(()));
+    }
     tessera_app_test_support::test_env::skip(
         "macos_undo_moves_real_windows_back",
         "the desktop belongs to the logged-in person; fake windows stand in",
