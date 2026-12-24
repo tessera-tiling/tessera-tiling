@@ -319,9 +319,6 @@ impl Component for PreferencesWindow {
             input.channel.clone(),
             platform,
         );
-        if input.model.welcome.is_none() {
-            app.offer_layout_suggestion();
-        }
         app.post(WindowInput::Open {
             page: Some(input.first_page.id().to_owned()),
         });

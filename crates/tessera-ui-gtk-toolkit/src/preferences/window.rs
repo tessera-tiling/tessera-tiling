@@ -240,7 +240,6 @@ impl App {
         .with_click_picker(services.click_picker.clone())
         .with_opener(Rc::clone(&services.opener))
         .with_sections(services.sections.clone());
-        session.offer_layout_suggestion();
         let general = model.general.clone();
         let window = Rc::new_cyclic(|me: &Weak<App>| {
             let pages = PageSet::<GtkProfile>::new(session.clone(), window_id(), content_id());
