@@ -743,7 +743,6 @@ ui-permission-benefit-local = Window information stays on your Mac
 # Section groups and states
 ui-section-mouse-focus = Focus & pointer
 ui-section-mouse-movement = Dragging
-ui-section-layouts-session-hint = The main pane count and size apply to this session only. They are not written to the configuration file.
 ui-section-destination-group = { $title } ({ $destination })
 ui-section-general-monitors = Monitors
 ui-section-application-notifications = Notices

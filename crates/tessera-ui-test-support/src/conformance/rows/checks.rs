@@ -207,7 +207,7 @@ pub fn anchors_match(expected: &[String], found: &[String]) {
 
 fn row_changes(row: &PreferenceRow) -> Vec<PreferencesChange> {
     let mut changes: Vec<PreferencesChange> = match &row.action {
-        RowAction::Persisted(make) | RowAction::MainPane(make) => {
+        RowAction::Persisted(make) => {
             vec![make(true), make(false)]
         }
         RowAction::Launches(change) => vec![change.clone()],
@@ -219,16 +219,12 @@ fn row_changes(row: &PreferenceRow) -> Vec<PreferencesChange> {
 
 /// Dispatches every change of the table through the application layer
 /// (`apply` is one fresh session per call): persisted rows save the two
-/// variants as different values that survive a reload, session rows leave the
-/// file alone, main pane rows do one or the other as [`main_pane_destination`]
-/// of the configuration before the change says, refused changes leave the
+/// variants as different values that survive a reload, refused changes leave the
 /// configuration unchanged.
 pub fn preference_rows_dispatch<C>(apply: &mut dyn FnMut(PreferencesChange) -> RowOutcome<C>)
 where
     C: std::fmt::Debug + PartialEq,
-    for<'a> &'a C: Into<Settings>,
 {
-    let localizer = Localizer::with_locale("en");
     for row in preference_rows() {
         let anchor = &row.anchor;
         match &row.action {
@@ -247,29 +243,6 @@ where
                     saved[0], saved[1],
                     "{anchor}: the two values are saved as one"
                 );
-            }
-            RowAction::MainPane(make) => {
-                let mut saved = Vec::new();
-                for on in [true, false] {
-                    let outcome = apply(make(on));
-                    assert_eq!(outcome.result, Ok(()), "{anchor}: {on} is refused");
-                    let model = PreferencesModel::from_config(&outcome.before, &localizer);
-                    if main_pane_destination(&model) == AdjustmentDestination::SessionOnly {
-                        assert_eq!(
-                            outcome.after, outcome.before,
-                            "{anchor}: the page says session only, the change reached the configuration"
-                        );
-                    } else {
-                        assert_eq!(
-                            outcome.reloaded, outcome.after,
-                            "{anchor}: the page says saved, {on} does not survive a reload"
-                        );
-                        saved.push(outcome.reloaded);
-                    }
-                }
-                if let [first, second] = saved.as_slice() {
-                    assert_ne!(first, second, "{anchor}: the two values are saved as one");
-                }
             }
             RowAction::Launches(_) | RowAction::ViewOnly(_) => {}
         }

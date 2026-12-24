@@ -32,7 +32,6 @@ const REDESIGN_KEYS: &[&str] = &[
     // Section states
     "ui-section-mouse-focus",
     "ui-section-mouse-movement",
-    "ui-section-layouts-session-hint",
     "ui-section-general-monitors",
     "ui-section-debug-summary",
     "ui-section-debug-details",

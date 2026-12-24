@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The shared rows-actions table (`tessera_ui_test_support::conformance`) through the real
-//! application layer: every change of every row is accepted and, where the
-//! table says so, saved in the file and read back from it; the changes the
+//! application layer: every change of every row is accepted, saved in the file
+//! and read back from it; the changes the
 //! table says must be refused leave the configuration and the file untouched.
 
 #[allow(unused_imports)]
@@ -17,10 +17,7 @@ use tessera_settings::NotificationStyle;
 use tessera_ui::notification::Notifier;
 use tessera_ui_test_support::conformance::{RowOutcome, preference_rows_dispatch};
 
-// Three area rules: the order row of the table moves the first one. The area
-// memory (`per-workspace-layouts`) is on by default, so the main pane rows are
-// saved with the area; with it off they stay out of the file
-// (main_pane_preferences_persistence).
+// Three area rules: the order row of the table moves the first one.
 const SEED: &str = "layouts:\n  - tall\n  - wide\nworkspace-assignments:\n  - id: a\n    workspace: 0\n  - id: b\n    workspace: 1\n  - id: c\n    workspace: 2\n";
 
 #[test]
