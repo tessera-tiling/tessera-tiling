@@ -360,8 +360,10 @@ QQC2.ScrollView {
                             onAskedChanged: if (!asked && recording) stop()
                             Connections {
                                 target: recorder.helper
+                                // A recording the core ended is no input: it would replace what the core just said.
                                 function onRecordingChanged() {
-                                    shortcuts.toggle(recorderWrap.nodeId, recorder.helper.isRecording);
+                                    if (recorder.helper.isRecording !== recorder.asked)
+                                        shortcuts.toggle(recorderWrap.nodeId, recorder.helper.isRecording);
                                 }
                             }
                         }
