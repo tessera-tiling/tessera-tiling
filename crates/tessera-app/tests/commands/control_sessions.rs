@@ -445,3 +445,32 @@ fn a_contributed_tray_entry_sits_before_the_window_entries_only_while_granted() 
         ))
     );
 }
+
+#[test]
+fn session_file_commands_notify_open_preferences() {
+    use tessera_control::LocalRequest::{DeleteSession, RenameSession, SaveSession};
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = session(dir.path(), Some(dir.path().join("sessions")), Rc::default());
+    pro(&mut app);
+    app.take_preferences_changes();
+    for request in [
+        SaveSession {
+            name: "work".into(),
+            replace: false,
+        },
+        RenameSession {
+            from: "work".into(),
+            to: "home".into(),
+        },
+        DeleteSession {
+            name: "home".into(),
+            force: false,
+        },
+    ] {
+        assert_eq!(ask(&mut app, Request::Local(request)), json!({"ok": true}));
+        assert!(
+            app.take_preferences_changes()
+                .contains(tessera_ui::SessionChange::Values)
+        );
+    }
+}

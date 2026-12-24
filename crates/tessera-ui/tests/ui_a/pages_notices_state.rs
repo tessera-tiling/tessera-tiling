@@ -1195,3 +1195,32 @@ fn a_reload_that_keeps_the_hud_duration_preserves_the_save_retry() {
         Some(NoticesRequest::Resend(vec![PreferencesChange::SaveNow]))
     );
 }
+
+#[test]
+fn retry_saves_the_dismissal_without_resending_the_missing_suggestion() {
+    use tessera_core::layout::{LayoutId, OutputClass};
+    use tessera_ui::preferences::LayoutSuggestionRow;
+    let mut notices = state();
+    let mut before = blocked_settings();
+    before.layout_suggestions = vec![LayoutSuggestionRow {
+        output: "DP-2".into(),
+        name: "Vertical".into(),
+        class: OutputClass::Portrait,
+        width_mm: 400,
+        measured: true,
+        layout: Some(LayoutId::Row),
+    }];
+    let dismiss = PreferencesChange::DismissLayoutSuggestion {
+        output: "DP-2".into(),
+    };
+    fail(&mut notices, &dismiss, not_saved("disk full"));
+    let mut after = before.clone();
+    after.layout_suggestions[0].layout = None;
+    notices.follow(&before, &after);
+    assert_eq!(
+        notices.on_event(&action(), Edit::Press),
+        Some(NoticesRequest::Resend(vec![PreferencesChange::SaveNow]))
+    );
+    saved(&mut notices, &PreferencesChange::SaveNow);
+    assert!(notices.band().is_none());
+}

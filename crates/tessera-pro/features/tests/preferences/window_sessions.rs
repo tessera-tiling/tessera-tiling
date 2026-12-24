@@ -813,3 +813,23 @@ fn session_recorder_tracks_the_row_and_refuses_a_bare_key_before_submit() {
     );
     assert!(!active(&sessions));
 }
+
+#[test]
+fn session_save_requires_a_nonblank_name_even_with_a_window_selected() {
+    let p = page();
+    let mut sessions = state(pro());
+    sessions
+        .handle_event(&window_sessions::choose_id(&p), Edit::Press)
+        .unwrap();
+    for (text, enabled) in [("", false), (" work ", true), ("  ", false)] {
+        sessions
+            .handle_event(&window_sessions::name_field_id(&p), Edit::Text(text.into()))
+            .unwrap();
+        assert_eq!(
+            node(sessions.tree(), &window_sessions::save_id(&p))
+                .unwrap()
+                .enabled,
+            enabled
+        );
+    }
+}
