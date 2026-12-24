@@ -212,7 +212,10 @@ pub fn high_contrast_rules() -> String {
         LINE_OPACITY_HIGH,
         LINE_OPACITY_HIGH,
     ) + &format!(
-        ".tessera-icon-tile {{ box-shadow: inset 0 0 0 {}px currentColor; }}\n\
+        "window.tessera-preferences.tessera-xfce .tessera-sidebar label.tessera-group-title, \
+         window.tessera-preferences.tessera-xfce label.tessera-tiling-state \
+         {{ color: @theme_fg_color; opacity: 1; }}\n\
+         .tessera-icon-tile {{ box-shadow: inset 0 0 0 {}px currentColor; }}\n\
          .keycap, .tessera-segments, .tessera-check-chip {{ border-color: alpha(currentColor, {LINE_OPACITY_HIGH}); }}\n\
          window.tessera-preferences label.tessera-secondary, window.tessera-preferences label.dim-label \
          {{ color: alpha(currentColor, {SECONDARY_OPACITY_HIGH}); }}\n",
@@ -225,4 +228,28 @@ pub fn high_contrast_rules() -> String {
 pub(super) fn hex(role: Color) -> String {
     let [r, g, b] = role.srgb(false);
     format!("#{r:02x}{g:02x}{b:02x}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn high_contrast_xfce_headings_and_state_use_full_theme_text() {
+        let css = high_contrast_rules();
+        for target in ["label.tessera-group-title", "label.tessera-tiling-state"] {
+            assert!(css.split('}').any(|rule| rule.contains(target)
+                && rule.contains("color: @theme_fg_color")
+                && rule.contains("opacity: 1")));
+        }
+        // Full foreground, sidebar and header sampled from the two Xfce themes.
+        for (text, sidebar, header) in [
+            ([39., 44., 46.], [255.; 3], [253., 253., 252.]),
+            ([243., 243., 241.], [51.; 3], [48.; 3]),
+        ] {
+            for background in [sidebar, header] {
+                assert!(tessera_ui::wcag::contrast_ratio(text, background) >= 7.);
+            }
+        }
+    }
 }

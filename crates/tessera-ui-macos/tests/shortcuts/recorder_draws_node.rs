@@ -11,9 +11,10 @@ use std::sync::Arc;
 
 use objc2::MainThreadMarker;
 use objc2_app_kit::{NSAccessibility, NSStackView, NSTextField, NSView};
+use objc2_foundation::NSString;
 use tessera_i18n::Localizer;
 use tessera_ui::UnsupportedOpener;
-use tessera_ui::toolkit::component::{NodeKind, NodeState, TreeNode};
+use tessera_ui::toolkit::component::{NodeKind, NodeState, TextRef, TreeNode};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::factory::{Position, ResolvedNode, ToolkitFactory};
 use tessera_ui::toolkit::id::{NodeId, Surface};
@@ -26,7 +27,8 @@ use tessera_ui_tables::macos::AppKitTable;
 /// The recorder node of an off shortcut, as the realizer hands it over, with `edit` applied.
 fn node(edit: impl FnOnce(&mut ResolvedNode)) -> ResolvedNode {
     let id = NodeId::root(Surface::Preferences).child("recorder");
-    let mut tree_node = TreeNode::new(id, NodeKind::ShortcutRecorder);
+    let mut tree_node = TreeNode::new(id, NodeKind::ShortcutRecorder)
+        .with_text(TextRef::verbatim("prompt-sentinel"));
     tree_node.state = NodeState::Text(String::new());
     let mut node = ResolvedNode::of(
         &tree_node,
@@ -36,16 +38,19 @@ fn node(edit: impl FnOnce(&mut ResolvedNode)) -> ResolvedNode {
         &Localizer::with_locale("en"),
         Rc::new(DrawnValues::DEFAULT),
     );
-    node.text = Some("prompt-sentinel".to_owned());
     edit(&mut node);
     node
 }
 
-/// The recorder view of `node`, its caps stack and the text of every cap.
+/// The caps stack of the recorder of `node`, the text of every cap and the value VoiceOver reads.
 fn drawn(
     mtm: MainThreadMarker,
     node: &ResolvedNode,
-) -> (objc2::rc::Retained<NSStackView>, Vec<String>) {
+) -> (
+    objc2::rc::Retained<NSStackView>,
+    Vec<String>,
+    Option<String>,
+) {
     let mut factory = AppKitFactory::new(mtm, Arc::new(UnsupportedOpener), Rc::new(|_| {}));
     let mut peer = factory.shortcut_recorder(node);
     peer.update(node);
@@ -67,12 +72,16 @@ fn drawn(
     for cap in caps.arrangedSubviews() {
         texts(&cap, &mut out);
     }
-    (caps, out)
+    let value = view
+        .accessibilityValue()
+        .and_then(|value| value.downcast::<NSString>().ok())
+        .map(|value| value.to_string());
+    (caps, out, value)
 }
 
 pub fn recorder_draws_what_the_node_declares(mtm: MainThreadMarker) {
     // Caps the accelerator ("") could never give, and a spoken label of the node's own.
-    let (caps, _) = drawn(
+    let (caps, _, _) = drawn(
         mtm,
         &node(|node| {
             node.keycaps = vec!["X".to_owned(), "Y".to_owned()];
@@ -91,7 +100,7 @@ pub fn recorder_draws_what_the_node_declares(mtm: MainThreadMarker) {
     );
 
     // The Mac draws a cap per key with a "+" between each two.
-    let (_, shown) = drawn(
+    let (_, shown, _) = drawn(
         mtm,
         &node(|node| node.state = NodeState::Text("<Alt><Shift>space".to_owned())),
     );
@@ -102,7 +111,7 @@ pub fn recorder_draws_what_the_node_declares(mtm: MainThreadMarker) {
     );
 
     // No caps: the off text of the node, not a catalog text of the library.
-    let (off_caps, shown) = drawn(
+    let (off_caps, shown, _) = drawn(
         mtm,
         &node(|node| {
             node.off_text = Some("none-sentinel".to_owned());
@@ -119,8 +128,20 @@ pub fn recorder_draws_what_the_node_declares(mtm: MainThreadMarker) {
         "an unset shortcut is presented as a padded pill"
     );
 
+    // A row with its keys beside the button: the button names its action, VoiceOver reads the keys.
+    let (_, shown, value) = drawn(
+        mtm,
+        &node(|node| {
+            node.shortcut_action = true;
+            node.text = Some("action-sentinel".to_owned());
+            node.state = NodeState::Text("<Alt><Shift>space".to_owned());
+        }),
+    );
+    assert_eq!(shown, ["action-sentinel"], "the action of the button");
+    assert_eq!(value.as_deref(), Some("\u{2325}\u{21e7}Space"));
+
     // Recording: the prompt of the node, in the text role it declares.
-    let (prompt_caps, shown) = drawn(
+    let (prompt_caps, shown, _) = drawn(
         mtm,
         &node(|node| {
             node.recording = true;

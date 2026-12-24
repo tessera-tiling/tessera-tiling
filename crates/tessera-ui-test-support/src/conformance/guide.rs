@@ -11,7 +11,7 @@ fn snapshot(title: &str, scene: &Scene) -> Value {
         .iter()
         .map(|c| {
             json!({
-                "text": c.text, "name": c.name, "edit": c.edit,
+                "text": c.text, "name": c.name, "edit": c.edit, "drawing": c.icon || c.picture.is_some(),
                 "x": c.x, "y": c.y, "width": c.width, "height": c.height,
                 "radius": c.radius, "size": c.size, "ink": c.ink, "fill": c.fill, "line": c.line,
             })
@@ -88,8 +88,9 @@ impl EnvironmentAppearance for Strong {
     }
 }
 
-/// A common input for all native probes.
-pub fn fixture() -> Panel {
+/// A common input for all native probes. The mode "light" has an orange accent and every other
+/// one a blue accent, so a colour that a toolkit fixes by itself fails one of them.
+pub fn fixture(mode: &str) -> Panel {
     let l = tessera_i18n::Localizer::with_locale("en");
     Panel::build(
         &tessera_ui::PreferencesModel::new(&l),
@@ -97,7 +98,11 @@ pub fn fixture() -> Panel {
         3,
         4,
         "tall",
-        [10, 132, 255],
+        if mode == "light" {
+            [255, 149, 0]
+        } else {
+            [10, 132, 255]
+        },
     )
 }
 
@@ -115,7 +120,7 @@ pub fn verify(
     frames: [Value; 3],
     events: [PanelEvent; 4],
 ) {
-    let panel = fixture();
+    let panel = fixture(mode);
     let [idle, held, released] = frames;
     let events = events.map(|event| match event {
         PanelEvent::Held(keys) if keys == panel.bands[0].chord => "held",
@@ -125,7 +130,7 @@ pub fn verify(
         PanelEvent::Held(keys) => panic!("unexpected panel input {keys:?}"),
     });
     let observed = json!({"idle":idle,"held":held,"released":released,"events":events});
-    let expected = native_reference(provider, contrast);
+    let expected = native_reference(provider, mode, contrast);
     if let Some(root) = std::env::var_os("TESSERA_NODE_DUMP_DIR") {
         let dir = std::path::PathBuf::from(root).join(provider);
         std::fs::create_dir_all(&dir).unwrap();
@@ -144,8 +149,8 @@ pub fn verify(
     assert!(compare(&expected, &drift).is_err());
 }
 
-fn native_reference(provider: &str, contrast: Option<Contrast>) -> Value {
-    let mut expected = reference(&fixture(), contrast).unwrap();
+fn native_reference(provider: &str, mode: &str, contrast: Option<Contrast>) -> Value {
+    let mut expected = reference(&fixture(mode), contrast).unwrap();
     for state in ["idle", "held", "released"] {
         // Preserve platform roles. A window control alone cannot establish a dialog subtype.
         expected[state]["role"] = json!(match provider {
@@ -153,16 +158,18 @@ fn native_reference(provider: &str, contrast: Option<Contrast>) -> Value {
             "winui" => "window",
             _ => "dialog",
         });
-    }
-    // The native system button draws its own bezel and ink.
-    if provider == "macos" {
-        for state in ["idle", "held", "released"] {
-            for cell in expected[state]["cells"].as_array_mut().unwrap() {
-                if cell["edit"] == true {
-                    for field in ["fill", "ink", "radius", "line"] {
-                        cell.as_object_mut().unwrap().remove(field);
-                    }
-                }
+        // iced has no SVG renderer, so the place of the icon, the first drawing, stays empty.
+        let mut empty = provider == "iced";
+        for cell in expected[state]["cells"].as_array_mut().unwrap() {
+            if cell["drawing"] != true {
+                continue;
+            }
+            if std::mem::take(&mut empty) {
+                cell["drawing"] = json!(false);
+            } else {
+                // A drawing has no text size and no text colour.
+                let cell = cell.as_object_mut().unwrap();
+                cell.retain(|field, _| field != "size" && field != "ink");
             }
         }
     }

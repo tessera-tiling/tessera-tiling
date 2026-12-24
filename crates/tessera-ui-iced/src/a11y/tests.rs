@@ -411,6 +411,12 @@ fn a_control_that_is_off_says_why() {
                 let key = node_id(id);
                 let (_, peer) = update.nodes.iter().find(|(id, _)| *id == key)?;
                 Some(ReaderControl {
+                    // AT-SPI does not expose string values on buttons.
+                    shortcut_value: if cfg!(target_os = "linux") || peer.role() != Role::Button {
+                        None
+                    } else {
+                        peer.value().map(str::to_owned)
+                    },
                     role: peer.role(),
                     name: peer.label().unwrap_or_default().to_owned(),
                     description: peer.description().unwrap_or_default().to_owned(),

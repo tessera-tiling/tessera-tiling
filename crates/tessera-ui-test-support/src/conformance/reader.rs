@@ -26,6 +26,8 @@ pub struct ReaderControl<R> {
     pub role: R,
     pub name: String,
     pub description: String,
+    /// Only a text value that reaches the reader on this platform.
+    pub shortcut_value: Option<String>,
     pub enabled: bool,
     pub state: ReaderState,
 }
@@ -40,6 +42,55 @@ fn state(node: &TreeNode) -> ReaderState {
         }
     }
     result
+}
+
+fn expect_shortcut<R>(
+    expected: &mut ReaderControl<R>,
+    node: &TreeNode,
+    words: &Localizer,
+    has_value: bool,
+) {
+    let NodeState::Text(binding) = &node.state else {
+        return;
+    };
+    let keys = crate::preferences::pages::shortcuts::keycap_titles(binding, words).join("+");
+    if keys.is_empty() {
+        return;
+    }
+    if has_value {
+        expected.shortcut_value = Some(keys.clone());
+    }
+    let line = if (node.shortcut_action || node.text == node.accessible_name)
+        && let Some(subject) = &node.subject
+    {
+        if let Some(text) = &node.text {
+            expected.name = text.resolve(words);
+        }
+        if has_value {
+            subject.resolve(words)
+        } else {
+            words.text_with_pairs(
+                "ui-shortcut-row-spoken",
+                &[
+                    ("action", subject.resolve(words)),
+                    ("combination", keys.clone()),
+                ],
+            )
+        }
+    } else if has_value {
+        return;
+    } else {
+        keys.clone()
+    };
+    if let Some(notes) = expected.description.strip_prefix(&format!("{keys} ")) {
+        expected.description = notes.to_owned();
+    }
+    if expected.description.is_empty() || expected.description == keys {
+        expected.description = line;
+    } else {
+        expected.description.push(' ');
+        expected.description.push_str(&line);
+    }
 }
 
 /// Present each tree in order, returning the provider's observation by stable id.
@@ -77,7 +128,9 @@ pub fn assert_reader_conforms<P: Profile, R: std::fmt::Debug + PartialEq, Read>(
             ) {
                 continue;
             }
-            let expected = ReaderControl {
+            let observed = read(&node.id);
+            let mut expected = ReaderControl {
+                shortcut_value: None,
                 role: role(node),
                 name: node
                     .accessible_name
@@ -89,7 +142,13 @@ pub fn assert_reader_conforms<P: Profile, R: std::fmt::Debug + PartialEq, Read>(
                 enabled: node.enabled,
                 state: state(node),
             };
-            crate::assert_eq!(read(&node.id), Some(expected), "{case} {}", node.id);
+            if node.kind == ShortcutRecorder && !node.recording {
+                let has_value = observed
+                    .as_ref()
+                    .is_some_and(|peer| peer.shortcut_value.is_some());
+                expect_shortcut(&mut expected, node, &words, has_value);
+            }
+            crate::assert_eq!(observed, Some(expected), "{case} {}", node.id);
         }
     };
     for section in SECTIONS.iter().map(|section| section.id) {

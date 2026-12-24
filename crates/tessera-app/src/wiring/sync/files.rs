@@ -41,10 +41,11 @@ impl App {
         &mut self,
         key: &str,
         remote: RemoteValue<'_>,
+        here: &LocalFiles,
     ) -> Result<(), SyncError> {
         match remote {
             RemoteValue::File(text) => {
-                if let Some(path) = self.put_synced_file(key, text)? {
+                if let Some(path) = self.put_synced_file(key, text, here)? {
                     return Err(SyncError::NameTaken(path));
                 }
             }

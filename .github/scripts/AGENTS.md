@@ -12,7 +12,8 @@ Helper scripts for pre-commit hooks, architecture-boundary lints and third-party
 | `pre-commit-clippy-scoped.sh` | Runs `cargo clippy -- -D warnings` only for crates with staged changes (`crates/<name>/...` maps to `-p <name>`); a staged root `Cargo.toml` or `Cargo.lock` runs the full workspace |
 | `pre-commit-test-scoped.sh` | Runs `cargo nextest run --profile tier3` for the staged crates, or the whole workspace when `Cargo.toml` or `Cargo.lock` is staged |
 | `tessera_lints.py` | Architecture lints over `crates/`: R1 no `Result<_, String>` in production `src`, R2 platform `cfg` allowlist, R3 environment reads only through the `tessera-app` platform seam or a toolkit's own variables |
-| `mutants_ratchet.py` | `check` or `update` of the missed-mutant ratchet `.cargo/mutants-missed.txt` from the `missed.txt`/`timeout.txt` of a `cargo mutants` run |
+| `commit-subjects.sh` | Fails when the subject of a new commit is no Conventional Commit; `commit-subjects.sh origin/beta` before a merge into `beta` |
+| `test_stages.py` | Checks the stages of `release.yml`: `publish` needs every other job, no job before it can be skipped, a newer push cancels every job but `publish`, only `publish` writes |
 | `spdx-headers.py` | Adds the missing SPDX licence line to every public source file (GPL-2.0-or-later in the GNOME extension and KWin script, Elastic-2.0 in `crates/tessera-pro/`, GPL-3.0-or-later elsewhere; skips the vendored Windows bindings), or lists them with `--check`; also fails on a header of the wrong side of `crates/tessera-pro/` and on a changed text of the Elastic License there |
 | `third-party-licenses.sh` | Regenerates `THIRD_PARTY_LICENSES.txt` with the pinned `cargo-about` (0.9.3), or verifies it with `--check` |
 | `check-rustfmt.ps1` | Runs `cargo fmt --check` one workspace package at a time, which limits the file list given to `rustfmt` on Windows; used by CI and the mise format check |

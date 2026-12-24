@@ -124,6 +124,29 @@ impl Card {
             (None, Some(close)) => Some((button(close, CardEvent::Close), None)),
             _ => None,
         };
-        crate::toolkit::hud::build(&notice, speak)
+        crate::toolkit::hud::build(&notice, speak, Some(self.progress_bar()))
+    }
+
+    /// Split the HUD's single full-width frame into the accent fill and the remaining track.
+    /// The title already carries the exact count for assistive technology.
+    fn progress_bar(&self) -> crate::toolkit::component::Miniature {
+        use crate::preview::tiles::thumbnail_miniature;
+        use tessera_core::layout::LayoutId;
+
+        let mut bar = thumbnail_miniature(LayoutId::Maximized, 1);
+        let track = &mut bar.tiled[0];
+        track.rect.y += track.rect.height * 0.4;
+        track.rect.height *= 0.2;
+        if self.placed == 0 {
+            track.main = false;
+        } else if self.placed < self.total {
+            let mut remaining = track.clone();
+            track.rect.width *= self.placed as f64 / self.total as f64;
+            remaining.main = false;
+            remaining.rect.x += track.rect.width;
+            remaining.rect.width -= track.rect.width;
+            bar.tiled.push(remaining);
+        }
+        bar
     }
 }

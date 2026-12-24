@@ -22,7 +22,7 @@ The QML module `app.tesseratiling.tessera`: the Preferences window, the HUD and 
 | `CardFrame.qml, CardSegment.qml, FormListCard.qml, FoldBackground.qml` | Card frame, the slice of a card behind one row, the rows of a form group and the fold background |
 | `ChoiceBox.qml, OutlineButton.qml, PillSwitch.qml, PrototypeOutline.qml` | Drop-down box, outlined button, on/off switch and the dark-scheme outline of controls |
 | `GroupHeading.qml, Pill.qml, HiddenBadge.qml, Keycap.qml` | Group title with rule, small outlined label, the "+N" of hidden windows and one shortcut key |
-| `RowDiagram.qml` | Canvas that replays the diagram of a Mouse switch painted by the core |
+| `PaintedPicture.qml`, `RowDiagram.qml` | Canvas that replays a picture painted by the core; the diagram of a Mouse switch on it |
 
 ## Subdirectories
 | Directory | Purpose |

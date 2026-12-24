@@ -132,7 +132,7 @@ impl Painter<'_, '_> {
                     .vertical_alignment(VerticalAlignment::Center)
                     .into()
             };
-            let stacked = node.layout.axis == Axis::Vertical;
+            let stacked = container_hints(node, self.compact, &drawn).axis == Axis::Vertical;
             let mut cells = vec![
                 KeyedView::new("icon", leading),
                 KeyedView::new(

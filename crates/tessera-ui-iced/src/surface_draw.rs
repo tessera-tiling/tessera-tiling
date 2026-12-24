@@ -39,6 +39,7 @@ use parts::{keycap, number_slider, title_bar};
 mod plan;
 pub(crate) use plan::{glyph, plan};
 mod row_drag;
+mod semantics;
 pub(crate) use row_drag::{Drag, Report, RowDrag, drop_line};
 
 /// What one node draws as.
@@ -152,29 +153,6 @@ pub(crate) fn set_order(items: &mut [Item], tree: &tessera_ui::toolkit::componen
         .collect();
     for item in items {
         item.semantics.order = order.get(&item.id).copied();
-    }
-}
-
-impl Semantics {
-    /// The semantics the core resolved for `node`.
-    pub(crate) fn of(node: &ResolvedNode) -> Self {
-        use tessera_ui::toolkit::component::{NodeKind, NodeState};
-        let checked = match &node.state {
-            NodeState::Checked(value) => Some(*value),
-            _ => None,
-        };
-        let name = node.accessible_name.as_ref().or(node.text.as_ref());
-        Self {
-            order: None,
-            expanded: checked.filter(|_| node.kind == NodeKind::Fold),
-            selected: checked.filter(|_| node.kind == NodeKind::Chip),
-            // A separator is decorative: no assistive technology lists it.
-            role: (node.kind != NodeKind::Separator).then_some(node.role),
-            name: name.cloned().unwrap_or_default(),
-            value: (!node.recording && !node.keycaps.is_empty()).then(|| node.keycaps.join("+")),
-            description: node.description.clone(),
-            live: node.live,
-        }
     }
 }
 

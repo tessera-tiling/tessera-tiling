@@ -241,6 +241,9 @@ impl App {
         }
         self.frames.feedback.flush_due(&self.localizer, now);
         let held = self.held_windows();
+        if !self.state.policy.tiling_enabled {
+            self.frames.withdraw_window_limit();
+        }
         let decision = self.frames.reconcile(&held, now);
         frame_conciliation::trace::log_reconciliation(
             &self.localizer,

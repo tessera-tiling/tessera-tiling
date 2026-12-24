@@ -77,14 +77,28 @@ crate::support::qt_tests! {
             assert!(root.set_text("guide", "moreContrast", asked));
             guide.show(&panel);
             support::settle();
-            let read = |property: &str| root.text_of("guide-change", property).unwrap();
-            (read("border.width"), read("border.color"), read("width"), read("height"))
+            assert!(root.invoke("observeItems"));
+            let scene: serde_json::Value =
+                serde_json::from_str(&root.text_of("guide", "observation").unwrap()).unwrap();
+            scene["cells"].as_array().unwrap().clone()
         };
         let plain = outline("false");
-        assert_eq!(plain.0, "0", "no request, no outline");
+        assert!(plain.iter().all(|part| part["line"].is_null()), "no request, no outline");
         let strong = outline("true");
-        assert_eq!((strong.0.as_str(), strong.1.as_str()), ("1", "#ffffff"));
-        assert_eq!((&strong.2, &strong.3), (&plain.2, &plain.3), "a size changed");
+        assert_eq!(strong.len(), plain.len());
+        for (strong, plain) in strong.iter().zip(&plain) {
+            // A text without a face, the link Change among them, has nothing to outline.
+            let line = if strong["fill"].is_null() {
+                serde_json::Value::Null
+            } else {
+                serde_json::json!([1, [255, 255, 255]])
+            };
+            assert_eq!(strong["line"], line, "{strong}");
+            for side in ["x", "y", "width", "height"] {
+                assert_eq!(strong[side], plain[side], "a size changed: {strong}");
+            }
+        }
+        assert!(strong.iter().any(|part| !part["line"].is_null()), "a part has an outline");
         assert_eq!(outline("false"), plain, "the request ended");
         guide.close();
     }
@@ -107,7 +121,7 @@ crate::support::qt_tests! {
             let root = shim::top_window("guide").unwrap();
             let high = mode == "contrast";
             assert!(root.set_text("guide", "moreContrast", &high.to_string()));
-            let mut panel = fixture();
+            let mut panel = fixture(mode);
             let paint = |guide: &mut dyn tessera_ui::panel::PanelSurface, panel: &Panel| {
                 guide.show(panel);
                 support::settle();
