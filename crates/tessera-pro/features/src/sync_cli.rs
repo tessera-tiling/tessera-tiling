@@ -211,7 +211,7 @@ impl SyncCli<'_> {
                 ("remote", self.value(&conflict["remote"])),
             ];
             writeln!(out, "{}", self.line(ids::CLI_SYNC_CONFLICT, pairs))?;
-            // Another computer chose the name: only the digest is safe to paste into every shell.
+            // The name stands in the line above; the digest is the same in every shell.
             if let Some((digest, _)) = conflict["answer_key"]
                 .as_str()
                 .and_then(|key| key.split_once(':'))

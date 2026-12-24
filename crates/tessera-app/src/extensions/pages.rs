@@ -165,6 +165,7 @@ pub struct SyncConflict {
     pub remote: Option<serde_json::Value>,
     /// The resolve argument for these two values. The session makes it: a number can change in its
     /// last digit on the way to a window in another process.
+    #[serde(default)]
     pub answer_key: String,
 }
 

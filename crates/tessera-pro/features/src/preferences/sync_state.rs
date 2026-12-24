@@ -80,7 +80,6 @@ impl SyncPageState {
             return Some(Vec::new());
         }
         let page = self.page_id();
-
         let change = match input {
             Edit::Press if *node == sync::disable_id(&page) => SyncChange::Disable,
             Edit::Press if *node == sync::choose_id(&page) => {
