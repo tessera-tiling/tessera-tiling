@@ -363,7 +363,7 @@ fn page_notice_looks_and_values() {
             let id = &tree.root().id;
             let (mark, ink, name) = view::notice_parts(&store, id);
             let expected = match level {
-                Level::Info => ("ⓘ", Color::Accent),
+                Level::Info => ("ℹ", Color::Accent),
                 Level::Warning => ("⚠", Color::Warning),
                 Level::Failure => ("!", Color::Danger),
                 Level::Success => ("✓", Color::Success),
