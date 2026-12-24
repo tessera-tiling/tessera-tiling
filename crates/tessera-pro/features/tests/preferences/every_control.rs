@@ -194,7 +194,7 @@ fn sync_conflict_answers_close_the_notice() {
             let read = model.clone();
             let mut state = SyncPageState::new(content(), Rc::new(move || read.borrow().clone()));
             let page = state.page_id();
-            let notice = page.child("conflict-notice");
+            let notice = page.child("conflicts").child("hint");
             assert!(state.tree().get(&notice).is_some());
             let id = sync::take_id(&page, "gaps.inner", take_remote);
             assert!(state.tree().get(&id).is_some_and(|n| n.enabled));

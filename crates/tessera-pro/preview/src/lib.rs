@@ -330,7 +330,7 @@ mod tests {
         for expected in [
             "Use the same settings on macOS, Windows and Linux through a folder of yours.",
             "Change folder…",
-            "Turn off sync",
+            "Turn off",
             "Last change received 5 min ago",
             "Goes to every computer",
             "Stays on this computer",
