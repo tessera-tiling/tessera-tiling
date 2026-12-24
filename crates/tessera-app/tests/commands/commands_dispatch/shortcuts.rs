@@ -1170,3 +1170,34 @@ fn an_edit_is_saved_while_the_reopened_backend_waits_for_the_integration() {
     )
     .expect("the edit is saved for later");
 }
+
+#[test]
+fn quit_releases_a_timed_out_registration_once_and_an_unsupported_one_never() {
+    for (timeout, reason, releases) in [
+        (true, "error-app-operation-confirmation-timeout", 1),
+        (false, "error-app-backend-capability-unavailable", 0),
+    ] {
+        let mut fx = fixture(CONFIG);
+        *fx.shared
+            .faults
+            .shortcut_confirmation_timeout
+            .lock()
+            .unwrap() = timeout;
+        *fx.shared.faults.unsupported_hotkeys.lock().unwrap() = !timeout;
+        let error = start_shortcuts(&mut fx.session).unwrap_err();
+        assert_eq!(error.message_id().as_str(), reason);
+        assert_eq!(
+            fx.session.handle(Input::Shutdown).result,
+            Ok(tessera_app::wiring::Reply::Applied)
+        );
+        assert_eq!(
+            fx.shared
+                .take()
+                .iter()
+                .filter(|entry| *entry == "shortcuts:unregister")
+                .count(),
+            releases,
+            "{reason}"
+        );
+    }
+}

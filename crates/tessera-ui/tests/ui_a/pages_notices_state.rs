@@ -1224,3 +1224,104 @@ fn retry_saves_the_dismissal_without_resending_the_missing_suggestion() {
     saved(&mut notices, &PreferencesChange::SaveNow);
     assert!(notices.band().is_none());
 }
+
+fn broken_page() -> tessera_ui::toolkit::component::Tree {
+    use tessera_ui::preferences::pages::{notices::with_band, shell::headed};
+    use tessera_ui::preferences::{ConfigurationFault, PreferencesModel, navigation::SectionId};
+    use tessera_ui::toolkit::component::{NodeKind, Tree};
+    let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
+    model.configuration_fault = Some(ConfigurationFault {
+        title: "Line 14".into(),
+        code: Some("14 x: ]".into()),
+        reason: "Missing value".into(),
+    });
+    let mut notices = state();
+    notices.follow_configuration(&model);
+    let page = content().keyed("page", SectionId::Rules.id());
+    let root = headed(
+        TreeNode::new(page, NodeKind::Group),
+        SectionId::Rules,
+        &model,
+        None,
+    );
+    with_band(&Tree::new(root).unwrap(), &notices)
+}
+
+#[test]
+fn configuration_precedes_the_description_and_keeps_open_first() {
+    let tree = broken_page();
+    let head = &tree.root().children[0];
+    let band = head.id.keyed("banner", "configuration");
+    let ids = |node: &TreeNode| {
+        node.children
+            .iter()
+            .map(|c| c.id.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        ids(head),
+        [head.id.child("title"), band.clone(), head.id.child("line")]
+    );
+    assert_eq!(
+        ids(tree.get(&band).unwrap()),
+        [
+            band.child("text"),
+            band.child("action"),
+            band.child("retry")
+        ]
+    );
+}
+
+#[test]
+fn configuration_has_the_same_layout_and_actions_for_every_toolkit() {
+    use std::rc::Rc;
+    use tessera_ui::provider::Design;
+    use tessera_ui::toolkit::{
+        component::Look,
+        drawn::DrawnValues,
+        factory::{Position, ResolvedNode},
+        layout::{Axis, Rect},
+    };
+    let tree = broken_page();
+    let band = tree
+        .nodes()
+        .find(|n| n.id.key("banner") == Some("configuration"))
+        .unwrap();
+    let en = Localizer::with_locale("en");
+    for drawn in [
+        Design::MacOs,
+        Design::Gnome,
+        Design::Xfce,
+        Design::Kde,
+        Design::Windows,
+    ]
+    .map(DrawnValues::for_design)
+    .into_iter()
+    .chain([DrawnValues::DEFAULT])
+    {
+        let drawn = Rc::new(drawn);
+        let resolve = |node: &TreeNode| {
+            ResolvedNode::of(
+                node,
+                None,
+                0,
+                Position::Frame(Rect {
+                    x: 0,
+                    y: 0,
+                    width: 0,
+                    height: 0,
+                }),
+                &en,
+                Rc::clone(&drawn),
+            )
+        };
+        assert_eq!(resolve(band).layout.axis, Axis::Vertical);
+        let code = resolve(&band.children[0].children[3]);
+        assert_eq!(code.look, Look::Command);
+        assert_eq!(code.text.as_deref(), Some("14 x: ]"));
+        let open = resolve(&band.children[1]);
+        assert_eq!(open.text.as_deref(), Some("Open the file"));
+        assert!(open.prominent);
+        assert!(!resolve(&band.children[2]).prominent);
+    }
+}

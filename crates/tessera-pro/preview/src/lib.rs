@@ -156,6 +156,8 @@ fn reference_profiles(model: &mut PreferencesModel) {
         model,
         profiles::SECTION,
         &ProfilesPaneModel {
+            active: Some("docked".to_owned()),
+            reason: tessera_pro::preferences::profiles_pane::ProfileReason::Matched,
             rows: vec![
                 ProfileRow {
                     name: "docked".to_owned(),
@@ -178,6 +180,24 @@ fn reference_profiles(model: &mut PreferencesModel) {
             ..ProfilesPaneModel::default()
         },
     );
+}
+
+#[cfg(test)]
+mod profile_capture {
+    use super::*;
+    use tessera_pro::preferences::profiles_pane::ProfileReason;
+
+    #[test]
+    fn docked_is_active_because_its_conditions_hold() {
+        let extension = for_capture_page("profiles");
+        let mut model = PreferencesModel::new(&tessera_i18n::Localizer::with_locale("en"));
+        (extension.reference)(&mut model);
+        let pane: ProfilesPaneModel = tessera_ui::extension::page_state(&model, profiles::SECTION);
+
+        assert_eq!(pane.active.as_deref(), Some("docked"));
+        assert_eq!(pane.reason, ProfileReason::Matched);
+        assert!(!pane.manual);
+    }
 }
 
 #[cfg(test)]

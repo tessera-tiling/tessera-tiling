@@ -89,31 +89,36 @@ impl QtApp {
         let words = self.localizer.borrow().clone();
         let tree = controller.finished_page();
         let said = |node: &TreeNode| node.text.as_ref().map(|text| text.resolve(&words));
-        let band = |band: TreeNode| {
-            let (code, lines): (Vec<&TreeNode>, Vec<&TreeNode>) = band
+        let band = |band: &TreeNode, before_description| {
+            let lines: Vec<_> = band
                 .children
                 .iter()
                 .filter(|part| part.kind == NodeKind::Group)
                 .flat_map(|group| &group.children)
-                .partition(|line| line.look == tessera_ui::toolkit::component::Look::Command);
-            let lines: Vec<_> = lines
-                .into_iter()
-                .filter_map(|line| Some((line.id.to_string(), said(line)?, line.heading.is_some())))
+                .filter_map(|line| {
+                    Some((
+                        line.id.to_string(),
+                        said(line)?,
+                        line.heading.is_some(),
+                        line.look == tessera_ui::toolkit::component::Look::Command,
+                    ))
+                })
                 .collect();
             Band {
                 text: lines
                     .iter()
-                    .map(|(_, text, _)| text.as_str())
+                    .map(|(_, text, _, _)| text.as_str())
                     .collect::<Vec<_>>()
                     .join("\n"),
                 lines,
-                code: code.into_iter().find_map(said).unwrap_or_default(),
+                before_description,
                 buttons: band
                     .children
                     .iter()
                     .filter(|part| part.kind == NodeKind::Button)
                     .map(|button| BandButton {
                         node: button.id.clone(),
+                        prominent: button.prominent,
                         label: said(button).unwrap_or_default(),
                         enabled: button.enabled,
                     })
@@ -122,17 +127,27 @@ impl QtApp {
         };
         let shown = notices.bands_under(&content());
         let keys: Vec<_> = shown.iter().map(|band| band.id.key("banner")).collect();
+        let mut bands = Vec::new();
+        if let Some(tree) = &tree {
+            use tessera_ui::preferences::pages::shell::{page_head_id, page_head_line};
+
+            for page in tree.nodes() {
+                let id = page_head_id(&page.id);
+                let Some(head) = page.children.iter().find(|child| child.id == id) else {
+                    continue;
+                };
+                let line = page_head_line(&page.id);
+                let description = head.children.iter().position(|child| child.id == line);
+                for (index, node) in head.children.iter().enumerate() {
+                    if node.kind == NodeKind::Banner && keys.contains(&node.id.key("banner")) {
+                        bands.push(band(node, description.is_some_and(|at| index < at)));
+                    }
+                }
+                break;
+            }
+        }
         Feedback {
-            // The finished page holds the bands as the reader sees them, under its head.
-            bands: tree
-                .iter()
-                .flat_map(tessera_ui::toolkit::component::Tree::nodes)
-                .filter(|node| {
-                    node.kind == NodeKind::Banner && keys.contains(&node.id.key("banner"))
-                })
-                .cloned()
-                .map(band)
-                .collect(),
+            bands,
             restart_pending: notices.restart_pending(),
         }
     }
