@@ -153,9 +153,25 @@ pub(crate) fn accent() -> tessera_ui::preview::PreviewColor {
 /// the ink is that of the window.
 pub(super) fn accent_ink() -> Color {
     theme::contrast().map_or_else(
-        || brand_color(accent()),
+        || label_ink(is_dark(), Role::WindowBackground),
         |contrast| rgb(contrast.window_text),
     )
+}
+
+fn label_ink(dark: bool, role: Role) -> Color {
+    let ground = rgb(Win32Translation::role(role, dark));
+    readable(accent_bytes(dark), ground, dark)
+}
+
+fn readable(ink: [u8; 3], ground: Color, dark: bool) -> Color {
+    let scheme = if dark {
+        ColorScheme::Dark
+    } else {
+        ColorScheme::Light
+    };
+    let [r, g, b] =
+        tessera_ui::accent::legible_text(ink, &[[ground.r, ground.g, ground.b]], scheme);
+    Color::rgb(r, g, b)
 }
 
 pub(super) fn primary_colours() -> (Color, Color) {
@@ -258,7 +274,7 @@ pub(super) fn notice_fill(level_ink: Color, dark: bool) -> Color {
 /// border; the outlined pills (`.tag`, `.here`) take a border and no fill.
 pub(super) fn tag_paint(look: Look, dark: bool) -> TagPaint {
     let drawn = DrawnValues::for_design(Design::Windows);
-    let brand = accent_ink();
+    let brand = label_ink(dark, Role::Card);
     let (values, outline, ink, fill) = match look {
         Look::Tag(TagTone::Muted) => (
             drawn.areas.tag,
@@ -280,12 +296,13 @@ pub(super) fn tag_paint(look: Look, dark: bool) -> TagPaint {
         }
         Look::Effect => {
             let scheme = if dark { drawn.dark } else { drawn.light };
+            let ground = rgb(Win32Translation::color(scheme.accent_soft, dark));
+            let ink = rgb(Win32Translation::color(scheme.accent_soft_ink, dark));
             (
                 drawn.areas.tag,
                 brand,
-                // The accent drawn to 4.5:1 on its own soft fill (`accent_soft_ink`).
-                rgb(Win32Translation::color(scheme.accent_soft_ink, dark)),
-                Some(rgb(Win32Translation::color(scheme.accent_soft, dark))),
+                readable([ink.r, ink.g, ink.b], ground, dark),
+                Some(ground),
             )
         }
         _ => (drawn.areas.here, brand, brand, None),

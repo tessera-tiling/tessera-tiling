@@ -296,10 +296,18 @@ fn the_float_pill_takes_the_soft_accent_and_no_border_while_the_outlined_pills_t
             fx.fill,
             Some(rgb(Win32Translation::role(Role::Accent, dark)))
         );
-        assert_eq!(
-            fx.ink,
-            rgb(Win32Translation::color(scheme.accent_soft_ink, dark))
+        let tint = fx.fill.unwrap();
+        let ink = rgb(Win32Translation::color(scheme.accent_soft_ink, dark));
+        let [r, g, b] = tessera_ui::accent::legible_text(
+            [ink.r, ink.g, ink.b],
+            &[[tint.r, tint.g, tint.b]],
+            if dark {
+                ColorScheme::Dark
+            } else {
+                ColorScheme::Light
+            },
         );
+        assert_eq!(fx.ink, Color::rgb(r, g, b));
         let tag = tag_paint(Look::Tag(TagTone::Muted), dark);
         assert_eq!(tag.border_width, 1);
         assert_eq!(tag.fill, None);
