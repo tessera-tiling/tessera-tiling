@@ -418,11 +418,35 @@ fn restore_initial_geometry_includes_windows_that_appeared_later() {
     assert!(restored);
 }
 
+#[test]
+fn shutdown_without_registration_never_requests_a_release() {
+    for start_without_hotkeys in [false, true] {
+        let mut fx = fixture(CONFIG);
+        if start_without_hotkeys {
+            *fx.shared.faults.hide_hotkeys.lock().unwrap() = true;
+            fx.session.handle(Input::Start).result.unwrap();
+        }
+        assert_eq!(
+            fx.session.handle(Input::Shutdown).result,
+            Ok(tessera_app::wiring::Reply::Applied)
+        );
+        assert_eq!(
+            fx.shared
+                .take()
+                .iter()
+                .filter(|entry| *entry == "shortcuts:unregister")
+                .count(),
+            0
+        );
+    }
+}
+
 /// Shutdown must unregister shortcut bindings from the backend so keys are
 /// released when Tessera exits.
 #[test]
 fn unregister_shortcuts_releases_bindings_on_the_backend() {
     let mut fx = fixture(CONFIG);
+    start_shortcuts(&mut fx.session).unwrap();
     fx.shared.take();
 
     fx.session.handle(Input::Shutdown).result.unwrap();
@@ -434,6 +458,7 @@ fn unregister_shortcuts_releases_bindings_on_the_backend() {
 #[test]
 fn unregister_shortcuts_failure_returns_backend_error() {
     let mut fx = fixture(CONFIG);
+    start_shortcuts(&mut fx.session).unwrap();
     *fx.shared.faults.fail_shortcut_unregister.lock().unwrap() = true;
 
     let error = fx.session.handle(Input::Shutdown).result.unwrap_err();
@@ -451,6 +476,7 @@ fn unregister_shortcuts_failure_returns_backend_error() {
 #[test]
 fn a_runtime_backend_failure_does_not_say_the_backend_could_not_start() {
     let mut fx = fixture(CONFIG);
+    start_shortcuts(&mut fx.session).unwrap();
     *fx.shared.faults.fail_shortcut_unregister.lock().unwrap() = true;
 
     let error = fx.session.handle(Input::Shutdown).result.unwrap_err();

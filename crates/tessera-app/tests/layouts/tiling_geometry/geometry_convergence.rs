@@ -1035,7 +1035,6 @@ fn restoring_initial_geometry_goes_through_the_conciliator() {
     assert_eq!(
         fx.shared.take(),
         vec![
-            "shortcuts:unregister".to_owned(),
             "geometry:1:0,0,500x800".to_owned(),
             "geometry:2:500,0,500x800".to_owned(),
         ]
