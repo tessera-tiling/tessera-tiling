@@ -126,3 +126,26 @@ fn a_part_of_the_own_manifest_is_published_again(#[values("", "{")] part: &str) 
     assert_eq!(id(&laptop), machine);
     assert_eq!(desk.text(SCRIPT).as_deref(), Some(TEXT));
 }
+
+/// The record is on this computer, so a removal in Tessera does not wait for the shared folder.
+#[test]
+fn a_removed_session_is_recorded_while_the_folder_cannot_be_read() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut desk = Machine::new(folder.path(), "desk", "");
+    for name in ["play", "work"] {
+        desk.write(&format!("sessions/{name}.json"), &session(name, 1));
+    }
+    desk.tick();
+    let manifest = snapshot(folder.path(), &desk);
+    fs::remove_file(&manifest).unwrap();
+    fs::create_dir(&manifest).unwrap();
+    let sessions = desk.app.sessions_dir().unwrap().to_path_buf();
+    desk.app
+        .delete_window_session(&sessions, &SessionName::new("work").unwrap(), false)
+        .unwrap();
+    let record = fs::read(base_file(&desk)).unwrap();
+    let saved: serde_json::Value = serde_json::from_slice(&record).unwrap();
+    assert!(saved["files"]["sessions/play.json"].is_string());
+    assert!(saved["files"]["sessions/work.json"].is_null());
+    assert!(!saved["unsure"].to_string().contains("work"));
+}

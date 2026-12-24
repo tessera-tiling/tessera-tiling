@@ -311,9 +311,10 @@ impl App {
     }
 
     fn save_removed_files(&self, link: &SyncLink) -> Result<(), SyncError> {
-        let mut base = link.base()?.base;
+        // The record is on this computer: a shared folder that cannot be read does not hold it back.
+        let mut base = link.base().or_else(|_| link.recorded())?.base;
         // The next poll records them under the new id.
-        if base.files.is_empty() || link.shares_its_id(&base)? {
+        if base.files.is_empty() || link.shares_its_id(&base).unwrap_or(false) {
             return Ok(());
         }
         let local = self.local_sync_files(&base)?;
@@ -332,7 +333,6 @@ impl App {
     pub(super) fn restore_lost(&mut self) -> Result<(), SyncError> {
         let link = self.sync.link.as_ref().ok_or(SyncError::Off)?;
         let mut base = link.recorded()?.base;
-        link.own_manifest()?;
         let mut restored = BTreeSet::new();
         let local = self.local_sync_files(&base)?;
         let missing = &local.missing;
