@@ -9,8 +9,9 @@ pub mod text;
 
 use std::fmt::Write as _;
 
+use tessera_ui::hud::HudColor;
 use tessera_ui::preview::{PreviewPalette, miniature_cells, thumbnail_plan};
-use tessera_ui::toolkit::component::Miniature;
+use tessera_ui::toolkit::component::{Level, Miniature};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::layout::Weight;
 use tessera_ui::toolkit::names::ColorScheme;
@@ -156,6 +157,23 @@ pub fn document(width: f64, height: f64, body: &str) -> String {
     format!(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{width}\" height=\"{height}\" viewBox=\"0 0 {width} {height}\">{body}</svg>"
     )
+}
+
+/// The sign of a warning or a failure: a filled triangle or circle in `color` with a "!" in
+/// `bang`, so that the shape tells them apart without the colour.
+pub fn sign_svg(level: Level, color: HudColor, bang: HudColor) -> String {
+    let [color, bang] =
+        [color, bang].map(|c| format!("stroke=\"rgb({},{},{})\"", c.red, c.green, c.blue));
+    let (shape, stem) = match level {
+        Level::Failure => ("M9.5 2a7.5 7.5 0 1 0 .01 0Z", "M9.5 5.4V10M9.5 13.4h.01"),
+        _ => ("M9.5 2.6L17.2 16H1.8Z", "M9.5 7.2V11M9.5 13.8h.01"),
+    };
+    let body = format!(
+        "<path {} {color} stroke-width=\"2\" stroke-linejoin=\"round\" d=\"{shape}\"/>\
+         <path fill=\"none\" {bang} stroke-width=\"2\" stroke-linecap=\"round\" d=\"{stem}\"/>",
+        color.replace("stroke", "fill")
+    );
+    document(19.0, 19.0, &body)
 }
 
 /// Picks the light or dark [`PreviewPalette`] from `drawn`.

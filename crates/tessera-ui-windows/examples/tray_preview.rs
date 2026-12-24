@@ -5,7 +5,8 @@
 //!
 //! Env:
 //!   `TESSERA_PREVIEW_STATE`  `normal` (default), `off` (organizing is off), `notice` or
-//!     `notice-count` (the notice of a layout change, without and with its count of windows)
+//!     `notice-count` (the notice of a layout change, without and with its count of windows),
+//!     `notice-plain` (one line), `notice-warning` or `notice-failure` (a problem with its button)
 //!   `TESSERA_PREVIEW_WORDS`  required: the file that takes the words the core gives this state, one per
 //!     line. A menu: its first line, its first submenu, an entry of it, its last submenu, an entry of
 //!     that. A notice: its title and its detail.
@@ -18,7 +19,9 @@ fn main() {
 
     use tessera_core::layout::LayoutId;
     use tessera_i18n::Localizer;
-    use tessera_ui::hud::{Hud, HudNotice};
+    use tessera_ui::hud::{Hud, HudMessage, HudNotice};
+    use tessera_ui::preferences::problems::{self, Problem};
+    use tessera_ui::preferences::{DebugPaneModel, FileWarning, PreferencesModel, UnusedReason};
     use tessera_ui::toolkit::drawn::DrawnValues;
     use tessera_ui::toolkit::tray::{tray_items, tray_menu};
     use tessera_ui::{Design, HudSurface, TrayHost, TrayLayoutPlace, TrayMenuModel, TrayShortcut};
@@ -37,10 +40,30 @@ fn main() {
         std::thread::sleep(Duration::from_secs(1));
     };
 
-    if let "notice" | "notice-count" = state.as_str() {
-        let windows = (state == "notice-count").then_some(6);
-        let notice =
-            HudNotice::layout_card(LayoutId::Tall, Some("Primary (DP-2)"), windows, &localizer);
+    if state.starts_with("notice") {
+        let problem = |fill: fn(&mut DebugPaneModel), problem| {
+            let mut model = PreferencesModel::new(&localizer);
+            fill(&mut model.debug);
+            problems::notice(&model, &[problem], false, false, false, &localizer)
+        };
+        let notice = match state.as_str() {
+            "notice-plain" => HudNotice::new(HudMessage::ScopeChanged("Mail"), &localizer),
+            "notice-warning" => problem(
+                |debug| {
+                    debug.file_warnings.push(FileWarning {
+                        name: "window-margns".into(),
+                        kind: UnusedReason::Unknown,
+                        ..Default::default()
+                    });
+                },
+                Problem::Settings,
+            ),
+            "notice-failure" => problem(|debug| debug.window_sizes_unsaved = true, Problem::Save),
+            _ => {
+                let windows = (state == "notice-count").then_some(6);
+                HudNotice::layout_card(LayoutId::Tall, Some("Primary (DP-2)"), windows, &localizer)
+            }
+        };
         let hud = Win32HudSurface::with_errors(
             Duration::from_secs(60),
             Default::default(),
@@ -51,8 +74,8 @@ fn main() {
         hud.place_within(work_area());
         hud.show(&Hud::tree(&notice));
         write(&[
-            notice.title.expect("a title"),
-            notice.detail.expect("a detail"),
+            notice.title.unwrap_or(notice.text),
+            notice.detail.unwrap_or_default(),
         ]);
         hold()
     }

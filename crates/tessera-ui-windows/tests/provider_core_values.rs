@@ -1022,9 +1022,9 @@ fn assert_notice_press(surface: &tessera_ui_platform_windows::Win32HudSurface) {
     use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
     let card = || {
         [
-            "Done",
-            "Work — 1 of 2 in place\nOpening Editor",
-            "Work — 1 of 2 in place\nEditor unavailable",
+            "Tessera: Done",
+            "Tessera: Work — 1 of 2 in place\nOpening Editor",
+            "Tessera: Work — 1 of 2 in place\nEditor unavailable",
         ]
         .into_iter()
         .find_map(window_titled)
