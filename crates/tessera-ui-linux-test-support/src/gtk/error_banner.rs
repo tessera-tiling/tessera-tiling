@@ -523,18 +523,6 @@ pub fn assert_banner_aligned_with_groups(window: &gtk4::ApplicationWindow, toler
     );
 }
 
-/// The `#rrggbb` the screen shows for `spec` drawn over the window background: a translucent
-/// role is blended with it, as the compositor does.
-pub fn shown_over_window(spec: tessera_ui::toolkit::names::ColorSpec, dark: bool) -> String {
-    use tessera_ui::toolkit::names::{Color, ColorSpec};
-    let shown = if spec.alpha < 100 && spec.mix.is_none() {
-        ColorSpec { alpha: 100, ..spec }.mixed(Color::WindowBackground, 100 - spec.alpha)
-    } else {
-        spec
-    };
-    tessera_ui_tables::gtk::GnomeHig::spec_css(shown, dark)
-}
-
 /// The banner's interior is the palette surface colour (`surface`, light or dark), not the
 /// grey fill of libadwaita's banner: sample left of the text and clear of the border.
 pub fn assert_banner_is_filled_with_surface(window: &gtk4::ApplicationWindow, surface: &[&str]) {

@@ -8,6 +8,7 @@
 //! The page lives in a GTK window, so these need a display:
 //! the `x11` live session runs `cargo test -p tessera-ui-gtk --test preferences_areas_monitors`.
 
+use super::fixture::{destinations, row_select, selection_move};
 use crate::support;
 
 use support::{cards, find_by, find_named, press_card, row_control, texts_under};
@@ -20,16 +21,6 @@ use tessera_ui::preferences::{
     OpenWindowRow, OpenWindows, PreferenceTab, PreferencesModel, WindowPlacement,
     WorkspaceLayoutRow,
 };
-
-/// The select control of the row of the window `id`: the check box the core draws there.
-fn row_select(root: &gtk4::Widget, id: &str) -> gtk4::CheckButton {
-    let rule = row_control::<gtk4::Button>(root, id);
-    let row = rule
-        .ancestor(gtk4::ListBoxRow::static_type())
-        .expect("the row of the control");
-    find_by(&row, |_: &gtk4::CheckButton| true)
-        .unwrap_or_else(|| panic!("no select control in the row of {id}"))
-}
 
 fn on(app: &str, title: Option<&str>, window: u64, area: u32, output: u32) -> OpenWindowRow {
     OpenWindowRow {
@@ -239,35 +230,6 @@ fn the_cards_count_the_windows_of_the_chosen_monitor() {
         );
         window.close();
     });
-}
-
-/// The entries of the pop-up `dropdown`, in order.
-fn entries(dropdown: &gtk4::DropDown) -> Vec<String> {
-    let model = dropdown.model().expect("the pop-up has a model");
-    (0..model.n_items())
-        .filter_map(|position| model.item(position))
-        .filter_map(|item| item.downcast::<gtk4::StringObject>().ok())
-        .map(|text| text.string().to_string())
-        .collect()
-}
-
-/// The destinations a pop-up offers: the entries after the one that says what it does, each
-/// without the count of windows it carries.
-fn destinations(dropdown: &gtk4::DropDown) -> Vec<String> {
-    entries(dropdown)
-        .into_iter()
-        .skip(1)
-        .map(|entry| entry.split(" · ").next().unwrap_or_default().to_owned())
-        .collect()
-}
-
-/// The pop-up of the selection bar, named for accessibility by its own label.
-fn selection_move(root: &gtk4::Widget) -> gtk4::DropDown {
-    let label = Localizer::with_locale("en").text("ui-areas-move-selected-to");
-    find_by(root, |dropdown: &gtk4::DropDown| {
-        support::accessible_label_is(dropdown, &label)
-    })
-    .expect("the selection bar offers its move")
 }
 
 #[test]

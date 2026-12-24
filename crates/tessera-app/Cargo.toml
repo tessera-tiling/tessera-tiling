@@ -148,7 +148,6 @@ tessera-ui-gtk-toolkit = { workspace = true }
 tessera-ui-linux-test-support = { workspace = true, features = ["adwaita"] }
 # The cross-provider equivalence proof drives the real GTK and libadwaita windows.
 tessera-ui-adwaita = { workspace = true }
-tessera-ui-tables = { workspace = true }
 gtk4.workspace = true
 # Shared GTK test support and X11 surface reads for the Linux UI tests.
 gdk4-x11.workspace = true

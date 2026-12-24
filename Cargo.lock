@@ -5800,7 +5800,6 @@ dependencies = [
  "tessera-ui-platform-freedesktop",
  "tessera-ui-platform-macos",
  "tessera-ui-platform-windows",
- "tessera-ui-tables",
  "tessera-ui-test-support",
  "tessera-ui-windows",
  "thiserror 2.0.21",
@@ -6235,7 +6234,6 @@ dependencies = [
  "tessera-ui-test-support",
  "thiserror 2.0.21",
  "x11rb 0.14.0",
- "zbus 6.8.0",
 ]
 
 [[package]]
@@ -6271,7 +6269,6 @@ dependencies = [
  "thiserror 2.0.21",
  "tracing",
  "x11rb 0.14.0",
- "zbus 6.8.0",
 ]
 
 [[package]]

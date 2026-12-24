@@ -1,46 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+use super::snapshot_cache::{dummy_snapshot, reads_on_transient_tick};
 use tessera_backend::{BackendError, BackendEvent, Snapshot, SnapshotCache};
 
 use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::Ordering;
-use tessera_backend::facets::OutputId;
-use tessera_backend::facets::OutputInfo;
 use tessera_backend::facets::ShortcutAction;
 use tessera_backend::registry::ObservationStage;
-use tessera_core::WorkspaceId;
-use tessera_core::geometry::Rect;
 use tessera_core::layout::WindowId;
-
-fn dummy_snapshot(workspace_names: Option<Vec<String>>, disconnected_output: bool) -> Snapshot {
-    let frame = if disconnected_output {
-        None
-    } else {
-        Some(Rect::new(0, 0, 1920, 1080).expect("output frame"))
-    };
-
-    Snapshot {
-        screen: Rect::new(0, 0, 1920, 1080).expect("screen"),
-        active_window: None,
-        windows: Vec::new(),
-        workspace: WorkspaceId::new(0),
-        workspaces: vec![WorkspaceId::new(0)],
-        elsewhere: tessera_core::observed::Observed::Known(Vec::new()),
-        workspace_names: workspace_names.unwrap_or_default(),
-        workspace_keys: Vec::new(),
-        outputs: vec![OutputInfo {
-            identity: None,
-            physical_size: tessera_core::PhysicalSize::Unknown(
-                tessera_core::PhysicalUnknown::Unsupported,
-            ),
-            output: OutputId::new(1),
-            name: "eDP-1".into(),
-            frame,
-            primary: true,
-            connected: !disconnected_output,
-            connector: None,
-        }],
-    }
-}
 
 #[test]
 fn snapshot_error_clears_cache_and_reports_failure() {
@@ -99,27 +65,6 @@ fn clear_drops_cached_snapshot() {
         .expect("tick");
     assert!(tick.snapshot.is_some());
     assert_eq!(reads.load(Ordering::SeqCst), 1);
-}
-
-fn shortcut_batch() -> Vec<BackendEvent> {
-    vec![BackendEvent::ShortcutTriggered(
-        ShortcutAction::CycleLayoutForward,
-    )]
-}
-
-/// Counts how many reads a following transient-only tick performs (0 = served from cache).
-fn reads_on_transient_tick(cache: &SnapshotCache) -> usize {
-    let reads = AtomicUsize::new(0);
-    cache
-        .tick_with(
-            || Ok(shortcut_batch()),
-            || {
-                reads.fetch_add(1, Ordering::SeqCst);
-                Ok(dummy_snapshot(None, false))
-            },
-        )
-        .expect("tick");
-    reads.load(Ordering::SeqCst)
 }
 
 #[test]
