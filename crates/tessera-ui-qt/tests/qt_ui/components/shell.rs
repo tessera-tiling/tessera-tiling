@@ -280,7 +280,7 @@ crate::support::qt_tests! {
                 {
                     "FieldRow".to_owned()
                 } else if name.starts_with("settings-row-") && has_keys {
-                    "QQuickItem".to_owned()
+                    "ModifierRow".to_owned()
                 } else if name == "settings-row-application.test-notification" {
                     "QQuickFlow".to_owned()
                 } else {
