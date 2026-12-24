@@ -646,6 +646,7 @@ mod with_pages {
         let words = Rc::new(Localizer::with_locale("en"));
         let model = Rc::new(RefCell::new(PreferencesModel::new(&words)));
         model.borrow_mut().general.window_margins = true;
+        model.borrow_mut().general.window_margin_size = 8;
         let read = model.clone();
         let mut w = controller_with_snapshot(words, Rc::new(move || read.borrow().clone()));
         let mut h = Vec::new();
