@@ -3,9 +3,9 @@
 //! the core declares the number `box_only`.
 
 use objc2_app_kit::{
-    NSAccessibility, NSFont, NSLayoutConstraintOrientation, NSLayoutPriorityDefaultHigh,
-    NSLayoutPriorityRequired, NSSlider, NSStackViewDistribution, NSStepper, NSTextAlignment,
-    NSTextField,
+    NSAccessibility, NSAppearanceCustomization, NSFont, NSLayoutConstraintOrientation,
+    NSLayoutPriorityDefaultHigh, NSLayoutPriorityRequired, NSSlider, NSStackViewDistribution,
+    NSStepper, NSTextAlignment, NSTextField,
 };
 use objc2_foundation::{NSNumber, NSString};
 use tessera_ui::toolkit::component::{Look, NodeKind, NodeState};
@@ -13,7 +13,7 @@ use tessera_ui::toolkit::factory::ResolvedNode;
 use tessera_ui::toolkit::layout::{GiveWay, SizeRule, Span, TranslationTable};
 use tessera_ui::toolkit::names::{Measure, Spacing, Text};
 
-use super::controls::user_accent_color;
+use super::controls::{accent_rgb, card_rgb};
 use super::factory::AppKitFactory;
 use super::helpers::{give_way, number_of};
 use super::native::{Built, Knob, Native};
@@ -23,6 +23,17 @@ use crate::peers::helpers::child;
 use crate::preferences::widgets::stack;
 use crate::preferences::widgets::{self};
 use tessera_ui_tables::macos::font_size;
+
+pub(super) fn track_rgb(dark: bool, card: [u8; 3]) -> Option<[u8; 3]> {
+    use tessera_ui::toolkit::names::ColorScheme;
+    let scheme = if dark {
+        ColorScheme::Dark
+    } else {
+        ColorScheme::Light
+    };
+    tessera_ui::accent::user_accent()
+        .map(|_| tessera_ui::accent::legible_accent(accent_rgb(dark), &[card], scheme))
+}
 
 /// Shows the value, the range and the step of a number node on its knob, when it has one, and
 /// its box. A value past the end of the range rests the knob at the end and shows in the box as
@@ -38,7 +49,9 @@ pub(super) fn apply_number(
     if let Some(slider) = slider {
         slider.setEnabled(node.enabled);
         // A user accent fills the track; the system accent is the slider's own fill.
-        slider.setTrackFillColor(user_accent_color().as_deref());
+        let dark = crate::thumbnail::is_dark(&slider.effectiveAppearance());
+        let tint = track_rgb(dark, card_rgb(dark)).map(|rgb| crate::thumbnail::srgb(rgb, 1.0));
+        slider.setTrackFillColor(tint.as_deref());
     }
     if let Some(stepper) = stepper {
         stepper.setEnabled(node.enabled);

@@ -443,8 +443,11 @@ mod accent_paint {
         tessera_ui::plugin::notify_accent(Some([53, 132, 228]));
         let ground = [192; 3];
         let expected = legible_accent(accent_rgb(false), &[ground], ColorScheme::Light);
-        assert_eq!(accent_rgb(false), expected);
+        assert_eq!(
+            super::super::number::track_rgb(false, ground),
+            Some(expected)
+        );
         tessera_ui::plugin::notify_accent(None);
-        assert!(user_accent_color().is_none());
+        assert_eq!(super::super::number::track_rgb(false, ground), None);
     }
 }
