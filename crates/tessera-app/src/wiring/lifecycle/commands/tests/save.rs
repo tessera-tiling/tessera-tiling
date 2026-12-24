@@ -449,7 +449,7 @@ fn retry_window_limit(stopped: bool) {
     let window = NodeId::root(Surface::Preferences).child("window");
     let content = window.child("content");
     let action = content.keyed("banner", "save-failed").child("action");
-    let mut notices = NoticesState::new(window, content, true, true);
+    let mut notices = NoticesState::new(window, content.clone(), true, true);
     if stopped {
         let _ = session.stop_arranging();
         block(&config);
@@ -495,5 +495,12 @@ fn retry_window_limit(stopped: bool) {
         notices.record(&retry, &Ok(()), SessionTerms::default());
     }
     assert_eq!(load_config(&config).unwrap().0.window_max_count, 3);
-    assert!(notices.band().is_none());
+    // The retry takes its own band away; the band of the stop stays while the session is stopped.
+    let bands = notices.bands_under(&content);
+    let left: Vec<_> = bands
+        .iter()
+        .filter_map(|band| band.id.key("banner"))
+        .collect();
+    let expected: &[&str] = if stopped { &["stopped"] } else { &[] };
+    assert_eq!(left, expected);
 }

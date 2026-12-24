@@ -568,9 +568,22 @@ crate::support::qt_tests! {
         }
         for pair in lines.windows(2) {
             let ([_, y, _, h], [_, next, ..]) = (rect(&pair[0]), rect(&pair[1]));
-            assert!((y + h - next).abs() < 1.0, "{pair:?} share one card");
+            // The core leaves a hairline between two rows of a list, as on every other page.
+            assert!((0.0..=1.0).contains(&(next - y - h)), "{pair:?} share one card: {y} + {h}, {next}");
         }
         assert_eq!(open.text("settings-row-stacked-card", "visible"), "false");
+        HEARD.with_borrow_mut(Vec::clear);
+        for (key, line) in LINES.iter().zip(&lines) {
+            let button = format!("settings-action-{key}-use");
+            let ([_, y, _, h], [_, top, _, high]) = (rect(&button), rect(line));
+            assert!(y >= top && y + h <= top + high, "{button} stands in {line}");
+            open.click(&button, "press the button of a line");
+        }
+        let card = page().child("list").child("card");
+        assert_eq!(
+            HEARD.with_borrow(Vec::clone),
+            LINES.map(|key| (card.keyed("line", key).child("use").to_string(), Edit::Press))
+        );
         keep_both_schemes(open.root, "contributed-lists");
     }
 
@@ -607,7 +620,7 @@ crate::support::qt_tests! {
             return;
         }
         let open = open("1120", "6000");
-        let faults = super::declared_nodes::undrawn_at_both_widths(&open);
+        let faults = super::declared_nodes::faults_at_each_width(&open);
         assert!(faults.is_empty(), "not drawn:\n{}", faults.join("\n"));
     }
 

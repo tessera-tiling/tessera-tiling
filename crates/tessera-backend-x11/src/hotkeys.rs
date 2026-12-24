@@ -135,7 +135,7 @@ impl Xfwm4Session {
                     tessera_backend::trace::log_lost_integration(
                         crate::adapter::XFWM4_SLUG,
                         &format_args!(
-                            "asynchronous xfconf-query failed during keymap reregistration error={}",
+                            "the shortcut worker failed during the registration error={}",
                             error
                         ),
                     );
