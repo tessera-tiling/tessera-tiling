@@ -98,7 +98,9 @@ Item {
                 Binding on rightPadding { when: subject.flush; value: 0 }
                 Binding on topPadding { when: subject.flush; value: 0 }
                 Binding on bottomPadding { when: subject.flush; value: 0 }
-                Binding on implicitWidth { when: subject.flush; value: subject.contentItem?.implicitWidth ?? 0 }
+                // The KDE style draws the text in the background, so there is no contentItem to measure.
+                TextMetrics { id: subjectText; font: subject.font; text: subject.text }
+                Binding on implicitWidth { when: subject.flush; value: Math.ceil(subjectText.advanceWidth) }
                 onClicked: cell.controller.press(cell.heading.id)
             }
             QQC2.Label {
@@ -312,7 +314,7 @@ Item {
             wrapMode: Text.Wrap
             text: Ui.text(cell.node)
             font: Kirigami.Theme.smallFont
-            color: Ui.mutedText
+            color: Kirigami.Theme.disabledTextColor
             Accessible.name: text
         }
     }

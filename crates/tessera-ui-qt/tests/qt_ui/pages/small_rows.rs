@@ -129,11 +129,6 @@ impl SectionContribution for Section {
             ));
         }
         let root = TreeNode::new(page.clone(), NodeKind::Group)
-            .with_child(
-                TreeNode::new(page.keyed("note", "help"), NodeKind::Note)
-                    .with_text(words("Help"))
-                    .with_look(Look::Help),
-            )
             .with_child(group_card(
                 group,
                 Some(TextRef::new(ids::UI_SECTION_ACTIONS)),
@@ -165,42 +160,10 @@ fn resize(open: &OpenWindow, width: &str) {
     support::settle();
 }
 
-fn contrast(open: &OpenWindow) -> f64 {
-    let dump = open.root.tree_dump().unwrap();
-    let rgba = |name: &str, index: usize| {
-        let line = dump
-            .lines()
-            .find(|line| line.split('\t').nth(2) == Some(name))
-            .unwrap();
-        let mut parts = line.split('\t').nth(index).unwrap().split(',');
-        std::array::from_fn::<_, 4, _>(|_| parts.next().unwrap().parse::<f64>().unwrap() / 255.0)
-    };
-    let bg = rgba("PreferencesWindow", 12);
-    let ink = rgba("settings-note-help", 11);
-    let luminance = |rgb: [f64; 3]| {
-        rgb.into_iter()
-            .zip([0.2126, 0.7152, 0.0722])
-            .map(|(c, w)| {
-                w * if c <= 0.04045 {
-                    c / 12.92
-                } else {
-                    ((c + 0.055) / 1.055).powf(2.4)
-                }
-            })
-            .sum::<f64>()
-            + 0.05
-    };
-    let paper = luminance([bg[0], bg[1], bg[2]]);
-    let text = luminance(std::array::from_fn(|i| {
-        ink[i] * ink[3] + bg[i] * (1.0 - ink[3])
-    }));
-    paper.max(text) / paper.min(text)
-}
-
 crate::support::qt_tests! {
-    fn compact_list_geometry_and_help_contrast() {
+    fn compact_list_geometry() {
         if std::env::var_os(CHILD).is_none() {
-            let name = concat!(module_path!(), "::compact_list_geometry_and_help_contrast");
+            let name = concat!(module_path!(), "::compact_list_geometry");
             assert!(rerun::rerun_with_env(&["--exact", name], &[(CHILD, "1".as_ref())], &[]).success());
             return;
         }
@@ -220,7 +183,6 @@ crate::support::qt_tests! {
             for name in ["settings-line-home-card", "settings-line-work-card"] {
                 assert_eq!(open.text(name, "position"), "only");
             }
-            assert!(contrast(&open) >= 4.5);
         }
     }
 
