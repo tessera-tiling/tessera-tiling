@@ -2,14 +2,17 @@
 //! Applying the text of a node: its ink, lines, refusal, number parts, weight and wrap.
 
 use super::*;
-use crate::peers::helpers::child;
+use crate::peers::helpers::{child, states_a_fact};
 
 impl AppKitPeer {
     /// The text of the node: its ink, its lines, a refusal, the knob and box of a number, the weight and the wrap.
     pub(in crate::peers) fn apply_text(&self, node: &ResolvedNode) {
         // The ink the core declares for the text of the node: the system colour of its role.
         // A refusal below draws over it.
-        if let Some(color) = child(node).ink {
+        if let Some(color) = child(node)
+            .ink
+            .or(states_a_fact(node).then_some(Color::Accent))
+        {
             let label = match &self.native {
                 Native::Titled { label, .. } => Some(label.clone()),
                 Native::View(view) => view.downcast_ref::<NSTextField>().map(|l| l.retain()),

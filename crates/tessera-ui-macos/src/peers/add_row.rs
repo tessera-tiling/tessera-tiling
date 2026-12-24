@@ -11,7 +11,7 @@ use objc2_core_foundation::{CGRect, CGSize};
 use objc2_foundation::{NSEdgeInsets, NSString};
 use tessera_ui::toolkit::component::Symbol;
 use tessera_ui::toolkit::drawn::LayoutsValues;
-use tessera_ui::toolkit::names::Text;
+use tessera_ui::toolkit::names::{Color, Text};
 
 use super::controls::{sf_symbol, system_symbol};
 use crate::preferences::widgets::stack;
@@ -73,7 +73,7 @@ impl AddRowButton {
     /// Paints the symbol and the words in the accent the core holds in force now: each update
     /// of the row repaints them, so a changed accent reaches an open row.
     fn paint_accent(&self) {
-        let accent = super::accent_color();
+        let accent = super::helpers::system_color(Color::Accent);
         let ivars = self.ivars();
         ivars.glyph.setContentTintColor(Some(&accent));
         ivars.label.setTextColor(Some(&accent));
@@ -93,6 +93,8 @@ impl AddRowButton {
             font_size(Text::Body),
             values.add_text_weight.css().into(),
         )));
+        // The text keeps the colour it was set in, so the accent comes first.
+        self.paint_accent();
         // The words stand in the line of their text role, as 1.45 line does.
         super::text::show_text(&ivars.label, text);
         ivars.line.setEdgeInsets(NSEdgeInsets {
@@ -107,6 +109,5 @@ impl AddRowButton {
             .glyph
             .setImage(name.and_then(system_symbol).as_deref());
         ivars.glyph.setHidden(name.is_none());
-        self.paint_accent();
     }
 }

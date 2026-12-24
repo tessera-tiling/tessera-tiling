@@ -9,7 +9,7 @@ use objc2::rc::Retained;
 use objc2_app_kit::{
     NSAppearance, NSColor, NSLayoutPriority, NSLayoutPriorityDefaultHigh, NSLayoutPriorityRequired,
 };
-use tessera_ui::toolkit::component::NodeState;
+use tessera_ui::toolkit::component::{Level, Look, NodeKind, NodeState};
 use tessera_ui::toolkit::factory::ResolvedNode;
 use tessera_ui::toolkit::layout::{
     ChildHint, ContainerHint, GiveWay, TranslationTable, child_form, container_form,
@@ -17,6 +17,14 @@ use tessera_ui::toolkit::layout::{
 use tessera_ui::toolkit::names::{Color, ColorSpec, Measure, Tint};
 
 use tessera_ui_tables::macos::AppKitTable;
+
+/// Whether the node is a text that states what is true now (where a layout is in use): it is drawn
+/// in the ink of the accent.
+pub(crate) fn states_a_fact(node: &ResolvedNode) -> bool {
+    node.kind == NodeKind::Info
+        && node.level == Level::Success
+        && !matches!(node.look, Look::Tag(_))
+}
 
 /// How the core places `node` among its siblings in the form it is in.
 pub(crate) const fn child(node: &ResolvedNode) -> ChildHint {
@@ -52,7 +60,7 @@ pub(crate) fn system_color(color: Color) -> Retained<NSColor> {
         Color::SecondaryText => NSColor::secondaryLabelColor(),
         Color::Outline => NSColor::quaternaryLabelColor(),
         Color::Separator => NSColor::separatorColor(),
-        Color::Accent => super::accent_color(),
+        Color::Accent => declared_color(super::accent_rgb),
         Color::Danger => declared_color(|dark| Color::Danger.srgb(dark)),
         Color::OnAccent => NSColor::alternateSelectedControlTextColor(),
         Color::Field => NSColor::textBackgroundColor(),
@@ -260,6 +268,11 @@ mod tests {
     }
 
     /// An on chip wears the live system accent at the core's share, never a fixed colour.
+    /// The accent in force in the shade of one scheme.
+    fn accent_of(dark: bool) -> Retained<NSColor> {
+        crate::thumbnail::srgb(crate::peers::accent_rgb(dark), 1.0)
+    }
+
     #[test]
     fn chip_follows_control_accent() {
         // SAFETY: system appearance names.
@@ -267,7 +280,7 @@ mod tests {
         let tint = Tint::CHIP_ON_FILL;
         for name in [light, dark] {
             let chip = drawn_in(name, &tinted(tint));
-            let accent = drawn_in(name, &crate::peers::accent_color());
+            let accent = drawn_in(name, &accent_of(name == dark));
             assert_eq!(chip[..3], accent[..3], "{name:?}");
             assert!(
                 (chip[3] - f64::from(tint.percent) / 100.0).abs() < 1e-6,
@@ -292,7 +305,7 @@ mod tests {
         for name in [light, dark] {
             assert_eq!(
                 drawn_in(name, &made)[..3],
-                drawn_in(name, &crate::peers::accent_color())[..3],
+                drawn_in(name, &accent_of(name == dark))[..3],
                 "{name:?}"
             );
         }

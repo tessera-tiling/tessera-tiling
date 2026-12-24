@@ -17,7 +17,6 @@ use objc2_app_kit::{
 };
 use objc2_foundation::NSString;
 use objc2_quartz_core::{CALayer, CATransaction};
-use tessera_ui::toolkit::names::Color;
 
 /// The name of the ring layer, which the conformance test finds it by.
 const RING_LAYER: &str = "tessera-focus-ring";
@@ -69,6 +68,33 @@ fn focused_control(responder: &NSResponder) -> Option<Retained<NSView>> {
     Some(view.retain())
 }
 
+/// The corner a ring needs to run parallel to the box that cuts `row`: the radius of the box less
+/// the room between the two. `None` for a row that touches neither end of a round box.
+fn box_corner(row: &NSView) -> Option<f64> {
+    // SAFETY: plain getters of views of the window, on the main thread.
+    let mut up = unsafe { row.superview() };
+    while let Some(view) = up {
+        if let Some(layer) = view.layer()
+            && layer.masksToBounds()
+            && layer.cornerRadius() > 0.0
+        {
+            let (all, frame) = (
+                view.bounds(),
+                row.convertRect_toView(row.bounds(), Some(&view)),
+            );
+            let beside = frame.origin.x - all.origin.x;
+            let below = frame.origin.y - all.origin.y;
+            let above = all.size.height - below - frame.size.height;
+            // The border of the box may stand between the two.
+            let at_an_end = below.abs().min(above.abs()) <= STROKE;
+            return at_an_end.then(|| (layer.cornerRadius() - beside).max(0.0));
+        }
+        // SAFETY: as above.
+        up = unsafe { view.superview() };
+    }
+    None
+}
+
 /// Moves the ring to the control `responder` is, or removes it when the focus is on none.
 /// Called by the window after every `makeFirstResponder:`. Main thread only.
 pub(super) fn update(window: &NSWindow, responder: Option<&NSResponder>) {
@@ -97,7 +123,7 @@ pub(super) fn update(window: &NSWindow, responder: Option<&NSResponder>) {
         return;
     };
     let dark = crate::thumbnail::is_dark(&window.effectiveAppearance());
-    let [red, green, blue] = Color::Focus.srgb(dark);
+    let [red, green, blue] = crate::peers::accent_rgb(dark);
     let stroke_color = crate::thumbnail::srgb([red, green, blue], 1.0);
     let wide = NSWorkspace::sharedWorkspace().accessibilityDisplayShouldIncreaseContrast();
     // A control that declares no ring mask (most do not) is ringed around its whole bounds.
@@ -115,7 +141,9 @@ pub(super) fn update(window: &NSWindow, responder: Option<&NSResponder>) {
         ),
     );
     let own_radius = host.cornerRadius();
-    let radius = if own_radius > 0.0 {
+    let radius = if row && let Some(parallel) = box_corner(&control) {
+        parallel
+    } else if own_radius > 0.0 {
         own_radius + outset
     } else {
         FALLBACK_RADIUS.min(frame.size.height / 2.0)
