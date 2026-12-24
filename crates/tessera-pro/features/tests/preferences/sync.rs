@@ -246,6 +246,47 @@ fn the_buttons_ask_for_their_sync_changes() {
     }
 }
 
+/// The text here changed after the page was drawn: the refused answer shows it, and the next press
+/// answers for it.
+#[test]
+fn an_answered_conflict_is_read_again_also_after_a_refusal() {
+    use tessera_ui::preferences::ChangeFailure;
+    use tessera_ui::preferences::pages::driver::{PageEffect, PreferencesPage};
+
+    tessera_pro::i18n::register();
+    for take_remote in [false, true] {
+        for outcome in [Err(ChangeFailure::Rejected("changed".into())), Ok(())] {
+            let mut data = pro_with_conflict();
+            let session = Rc::new(std::cell::RefCell::new(model(data.clone())));
+            let read = Rc::clone(&session);
+            let mut page = SyncPageState::new(content(), Rc::new(move || read.borrow().clone()));
+            let press = |page: &mut SyncPageState| {
+                let button = sync::take_id(&page.page_id(), "gaps.inner", take_remote);
+                match page.handle_event(&button, Edit::Press).unwrap().remove(0) {
+                    SyncEffect::Change(change) => change,
+                    other => panic!("{other:?}"),
+                }
+            };
+            data.conflicts[0].local = Some("saved later".into());
+            *session.borrow_mut() = model(data);
+            let sent = press(&mut page);
+            assert_eq!(
+                PreferencesPage::change_answered(&mut page, &sent, &outcome),
+                [PageEffect::Realize]
+            );
+            let text = page
+                .tree()
+                .nodes()
+                .filter_map(|n| n.text.as_ref())
+                .map(|text| text.resolve(&Localizer::with_locale("en")))
+                .collect::<Vec<_>>()
+                .join("\n");
+            assert!(text.contains("saved later"), "{text}");
+            assert_ne!(press(&mut page), sent);
+        }
+    }
+}
+
 #[test]
 fn a_first_choice_does_not_need_an_initial_path() {
     let mut page = state(SyncPaneModel {

@@ -1038,6 +1038,11 @@ fn status_key(machine: &mut Machine, key: &str) -> String {
     conflict["answer_key"].as_str().unwrap().to_owned()
 }
 
+/// What `tessera sync status` prints for the answer: no part of a file name.
+fn stamp(answer_key: &str) -> String {
+    answer_key.split(':').next().unwrap().to_owned()
+}
+
 fn answer_from_status(machine: &mut Machine, key: String) -> serde_json::Value {
     use tessera_control::{LocalRequest, Request};
     crate::control_sync::ask(
@@ -1066,7 +1071,7 @@ fn a_file_saved_since_status_stays_here(
         status_key(&mut laptop, name);
     }
     // Two readers saw the old text: the refusal of one does not let the other one through.
-    for old in [key.clone(), key, name.to_owned()] {
+    for old in [key.clone(), stamp(&key), key, name.to_owned()] {
         let refused = answer_from_status(&mut laptop, old);
         assert_eq!(
             refused["error_id"],
@@ -1074,7 +1079,7 @@ fn a_file_saved_since_status_stays_here(
         );
         assert_eq!(std::fs::read(laptop.file(name)).unwrap(), later.as_bytes());
     }
-    let current = status_key(&mut laptop, name);
+    let current = stamp(&status_key(&mut laptop, name));
     assert_eq!(answer_from_status(&mut laptop, current)["ok"], true);
     assert_eq!(laptop.text(name), Some(other));
 }
