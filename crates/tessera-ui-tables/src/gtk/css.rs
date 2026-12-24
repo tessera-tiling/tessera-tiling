@@ -242,8 +242,14 @@ mod tests {
                 && rule.contains("color: @theme_fg_color")
                 && rule.contains("opacity: 1")));
         }
-        for (text, background) in [(0., 253.), (255., 51.)] {
-            assert!(tessera_ui::wcag::contrast_ratio([text; 3], [background; 3]) >= 7.);
+        // Full foreground, sidebar and header sampled from the two Xfce themes.
+        for (text, sidebar, header) in [
+            ([39., 44., 46.], [255.; 3], [253., 253., 252.]),
+            ([243., 243., 241.], [51.; 3], [48.; 3]),
+        ] {
+            for background in [sidebar, header] {
+                assert!(tessera_ui::wcag::contrast_ratio(text, background) >= 7.);
+            }
         }
     }
 }
