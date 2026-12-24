@@ -212,7 +212,8 @@ void apply_language() {
 // `captureKey(key, modifiers, pressed)`, before any filter of the window sees it: KDE's
 // `KeySequenceItem` reads keys in a filter on its window, and the meaning of a press while a
 // shortcut records is the core's grammar, not KDE's. The press goes on when the function
-// answers false.
+// answers false. The repeats and the release of a press that was taken go nowhere either: the
+// control that has the focus after a recording must not answer the key that ended it.
 class CaptureKeys final : public QObject {
 public:
     using QObject::QObject;
@@ -228,6 +229,11 @@ protected:
             return false;
         }
         const auto *key = static_cast<QKeyEvent *>(event);
+        const bool same = key->key() == m_taken;
+        const bool rest = same && (!pressed || key->isAutoRepeat());
+        if (same && !key->isAutoRepeat()) {
+            m_taken = 0;
+        }
         for (QObject *object = window->activeFocusItem(); object; object = object->parent()) {
             if (object->metaObject()->indexOfMethod("captureKey(QVariant,QVariant,QVariant)") < 0) {
                 continue;
@@ -237,10 +243,16 @@ protected:
                                       Q_ARG(QVariant, key->key()),
                                       Q_ARG(QVariant, int(key->modifiers())),
                                       Q_ARG(QVariant, pressed));
-            return taken.toBool();
+            if (pressed && taken.toBool()) {
+                m_taken = key->key();
+            }
+            return rest || taken.toBool();
         }
-        return false;
+        return rest;
     }
+
+private:
+    int m_taken = 0;
 };
 
 // The shared engine. KDE's QML components (kirigamiaddons) call the KI18n globals (`i18n`,

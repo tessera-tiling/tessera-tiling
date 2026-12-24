@@ -105,6 +105,7 @@ unsafe extern "C" {
     fn tessera_qt_activate(root: *mut c_void, name: *const c_char, index: c_int) -> c_int;
     fn tessera_qt_point_at(root: *mut c_void, object_name: *const c_char, down: c_int) -> c_int;
     fn tessera_qt_tab_focus(root: *mut c_void, start: c_int, region: *mut c_int) -> usize;
+    fn tessera_qt_key_release(root: *mut c_void, key: c_int, modifiers: c_int);
     fn tessera_qt_key(
         root: *mut c_void,
         name: *const c_char,
@@ -354,6 +355,12 @@ impl Root {
         let (name, text) = (c_string(object_name), c_string(text));
         // SAFETY: the strings live through the call.
         unsafe { tessera_qt_key(self.0, name.as_ptr(), key, modifiers, text.as_ptr()) != 0 }
+    }
+
+    /// Delivers the release of `key` to the window, which hands it to its focus item.
+    pub fn release_key(self, key: i32, modifiers: i32) {
+        // SAFETY: as `emit`; the root is a live window.
+        unsafe { tessera_qt_key_release(self.0, key, modifiers) }
     }
 
     /// Sends a complete left click to this window alone, at the centre of its named item.

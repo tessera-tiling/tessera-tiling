@@ -50,6 +50,14 @@ RowLayout {
             return null;
         }
 
+        // KDE's button, which records while it is checked.
+        function recordButton() {
+            return part(item => item.checkable === true);
+        }
+
+        // This item reads no key: with the focus on KDE's button, Space records again.
+        onActiveFocusChanged: if (activeFocus) recordButton().forceActiveFocus(Qt.TabFocusReason)
+
         // The shim hands each key here before KDE's own filter: the core's grammar decides.
         function captureKey(key, modifiers, pressed) {
             if (!recording)
@@ -57,15 +65,15 @@ RowLayout {
             const heard = JSON.parse(root.controller.capture(key, modifiers, pressed));
             if (heard.next === "listen")
                 return true;
-            if (heard.next !== "leave")
-                forceActiveFocus();
-            // KDE's button records while it is checked.
-            const button = part(item => item.checkable === true);
+            // KDE's button gives the focus up when its recording ends.
+            const button = recordButton();
             button.checked = false;
             keySequence = held;
             if (heard.next === "leave") {
                 const forward = (modifiers & Qt.ShiftModifier) === 0;
                 button.nextItemInFocusChain(forward).forceActiveFocus(forward ? Qt.TabFocusReason : Qt.BacktabFocusReason);
+            } else {
+                forceActiveFocus();
             }
             // Last: the page draws the row again, and this control can go with the old one.
             if (heard.text !== null)

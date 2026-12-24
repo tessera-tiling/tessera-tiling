@@ -55,6 +55,7 @@ const REFUSED: &str = "The system refused this shortcut.";
 /// `Qt::Key` and `Qt::KeyboardModifiers` values (`qnamespace.h`).
 const KEY_ESCAPE: i32 = 0x0100_0000;
 const KEY_K: i32 = 0x4b;
+const KEY_SPACE: i32 = 0x20;
 const CONTROL: i32 = 0x0400_0000;
 const ALT: i32 = 0x0800_0000;
 
@@ -198,7 +199,7 @@ impl SectionContribution for Section {
 
 crate::support::qt_tests! {
     /// A shortcut a row holds is recorded there: Escape records nothing, a combination reaches the
-    /// page and is shown, the row drawn again keeps the focus, the refusal covers none of the
+    /// page and is shown, Space records again after each recording, the refusal covers none of the
     /// controls, and Remove takes the shortcut away.
     fn a_form_row_records_its_shortcut_and_shows_the_refusal() {
         if std::env::var_os(CHILD).is_none() {
@@ -229,14 +230,21 @@ crate::support::qt_tests! {
                 assert!(open.root.emit(&recorder, "startCapturing"));
                 assert!(support::until(|| open.text(&recorder, "recording") == "true"));
             };
-            let type_key = |key: i32, modifiers: i32, text: &str| {
+            let tap = |key: i32, modifiers: i32, text: &str| {
                 open.root.press_key("", key, modifiers, text);
+                open.root.release_key(key, modifiers);
                 support::settle();
+            };
+            let type_key = |key: i32, modifiers: i32, text: &str| {
+                tap(key, modifiers, text);
                 assert_eq!(open.text(&recorder, "recording"), "false", "key {key}");
+                tap(KEY_SPACE, 0, " ");
                 assert!(
-                    support::until(|| open.text(&recorder, "activeFocus") == "true"),
-                    "key {key}: the recorder keeps the focus"
+                    support::until(|| open.text(&recorder, "recording") == "true"),
+                    "key {key}: Space does not record again"
                 );
+                tap(KEY_ESCAPE, 0, "");
+                assert_eq!(open.text(&recorder, "recording"), "false", "Escape after key {key}");
             };
             start();
             type_key(KEY_ESCAPE, 0, "");
@@ -326,6 +334,10 @@ crate::support::qt_tests! {
                     (controls.child("remove").to_string(), Edit::Press),
                 ]
             );
+
+            // The release of the key that ends a recording does not start the next one.
+            start();
+            type_key(KEY_SPACE, CONTROL | ALT, " ");
         }
     }
 }
