@@ -14,17 +14,14 @@
 use std::borrow::Cow;
 use std::rc::Rc;
 
-use tessera_core::layout::LayoutId;
 use tessera_i18n::Localizer;
 
 use self::answers::refused;
 use super::awaiting::Awaiting;
-use super::cards;
 use super::dialogs::DialogRequest;
 use super::driver::PageEffect;
 use super::layouts::{
-    self, Bindings, CycleMove, Message, Refusals, cell_change, detail_id, gallery_id,
-    outside_cycle, page_id,
+    self, Bindings, CycleMove, Message, Refusals, cell_change, detail_id, outside_cycle, page_id,
 };
 use super::rows::RowsError;
 use super::state::{Drafts, Escape, RowsState, Snapshot};
@@ -32,17 +29,16 @@ use super::unsaved::UnsavedInputs;
 use crate::SectionId;
 use crate::preferences::edit::Edit;
 use crate::preferences::{
-    ChangeFailure, CycleAsk, CycleEdit, CycleState, LAYOUT_ENTRIES, PreferencesChange,
-    PreferencesModel, layout_message,
+    CycleState, LAYOUT_ENTRIES, PreferencesChange, PreferencesModel, layout_message,
 };
 use crate::toolkit::component::{Look, NodeState, TextArg, TextRef, Tree};
 use crate::toolkit::id::NodeId;
 use crate::toolkit::input::{CopyRequest, control_change};
 use crate::toolkit::profile::Profile;
 use crate::view_model::PreferencesDraft;
-use crate::view_model::pages::layouts::use_place;
 
 mod answers;
+mod cycle;
 mod moves;
 
 /// The session's confirmed model, shared by the page and its generic rows.
@@ -450,103 +446,6 @@ impl<P: Profile> LayoutsPageState<P> {
                 ));
             }
         })
-    }
-
-    /// Puts `layout`, the answer of the sheet "Add to the cycle"
-    /// ([`DialogResult::Add`](super::dialogs::DialogResult)), at the end of the cycle.
-    pub fn add_layout(&mut self, layout: LayoutId) -> Vec<PageEffect> {
-        self.announcement = None;
-        self.focus_return = None;
-        self.dialog = None;
-        let asked = self.add(layout);
-        self.session_changed();
-        let mut effects = vec![PageEffect::Realize];
-        effects.extend(asked);
-        effects
-    }
-
-    fn add(&mut self, layout: LayoutId) -> Vec<PageEffect> {
-        self.refuse(true, None);
-        let step = self.cycle.add(layout);
-        self.cycle_step(step, move |state, edit, failure| {
-            if failure.is_none() && edit.select.is_some() {
-                state.announcement = Some(
-                    TextRef::new(tessera_i18n::ids::UI_LAYOUTS_ADDED)
-                        .arg("name", TextArg::Text(TextRef::new(layout_message(layout)))),
-                );
-            }
-        })
-    }
-
-    fn use_shown(&mut self) -> Vec<PageEffect> {
-        self.refuse(true, None);
-        let layout = self.cycle.shown();
-        let place = use_place(&self.shown().model.preferences);
-        let step = self.cycle.use_shown();
-        self.cycle_step(step, move |state, edit, failure| {
-            state.focus_return = state
-                .cycle
-                .shown_position()
-                .or(edit.select)
-                .and_then(|at| state.card_at(at));
-            if failure.is_none() {
-                state.announcement = Some(
-                    TextRef::new(tessera_i18n::ids::UI_LAYOUTS_USED_NOTICE)
-                        .arg(
-                            "layout",
-                            TextArg::Text(TextRef::new(layout_message(layout))),
-                        )
-                        .arg("place", place),
-                );
-            }
-        })
-    }
-
-    /// Asks the session for the cycle edit `step` and, once it answered, brings the cycle to
-    /// what the session took (or back to what it was) and runs `after` with the edit and the
-    /// failure. An edit with nothing to ask is over at once.
-    fn cycle_step(
-        &mut self,
-        step: Result<CycleAsk, CycleEdit>,
-        after: impl FnOnce(&mut Self, &CycleEdit, Option<&ChangeFailure>) + 'static,
-    ) -> Vec<PageEffect> {
-        match step {
-            Err(edit) => {
-                self.focus_card(&edit);
-                after(self, &edit, None);
-                Vec::new()
-            }
-            Ok(ask) => {
-                let change = self.on_shown_monitor(ask.change.clone());
-                vec![self.awaiting.ask(change, move |state, outcome| {
-                    let (edit, failure) = match outcome {
-                        Ok(()) => (state.cycle.accept(&ask), None),
-                        Err(failure) => (ask.refused(&failure), Some(failure)),
-                    };
-                    state.focus_card(&edit);
-                    if let Some(failure) = &failure
-                        && !failure.is_not_saved()
-                    {
-                        state.refuse(true, Some(refused(failure)));
-                    }
-                    after(state, &edit, failure.as_ref());
-                    state.finished()
-                })]
-            }
-        }
-    }
-
-    /// The card at `place` of the cycle.
-    fn card_at(&self, place: usize) -> Option<NodeId> {
-        let layout = self.cycle.cycle().get(place)?;
-        Some(cards::card_id(
-            &gallery_id(&page_id(&self.content)),
-            layout.key(),
-        ))
-    }
-
-    fn focus_card(&mut self, edit: &CycleEdit) {
-        self.focus_return = edit.select.and_then(|at| self.card_at(at));
     }
 
     fn rebuild(&mut self) {
