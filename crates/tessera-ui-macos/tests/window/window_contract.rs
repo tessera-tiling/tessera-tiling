@@ -139,7 +139,7 @@ fn a_question_opens_again_after_each_way_to_close() {
         let sheet = window
             .attachedSheet()
             .unwrap_or_else(|| panic!("no sheet before the end by {way:?}"));
-        sheet.setAlphaValue(0.0);
+        common::make_invisible(&sheet);
         if let Some(button) = way {
             let content = sheet.contentView().expect("the sheet has content");
             let button = common::titled(&content, &words.text(button.as_str()))

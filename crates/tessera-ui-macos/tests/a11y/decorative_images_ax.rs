@@ -219,7 +219,7 @@ mod native {
                 .into_iter()
                 .find(|window| window.isVisible())
                 .expect("the HUD panel is on screen");
-            panel.setAlphaValue(0.0);
+            crate::common::make_invisible(&panel);
             spin();
             images(
                 &panel.contentView().expect("the panel has content"),
