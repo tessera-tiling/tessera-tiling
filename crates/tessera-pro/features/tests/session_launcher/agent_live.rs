@@ -13,7 +13,6 @@ use serde_json::{Value, json};
 use tessera_app::control::PendingOps;
 use tessera_app::platform::wake_channel;
 use tessera_app::wiring::{App, Input, StartupEnv, SystemClock};
-#[cfg(not(target_os = "macos"))]
 use tessera_app_test_support::{
     live_client,
     undo_live::{RULES, TITLES},
@@ -100,7 +99,6 @@ impl Desk {
     }
 
     /// The id and the left edge of each window that the layout holds.
-    #[cfg(not(target_os = "macos"))]
     fn tiled(&mut self) -> Vec<(u64, i64)> {
         let windows = self.call("list_windows", json!({}));
         let windows = windows["windows"].as_array().expect("a list of windows");
@@ -112,7 +110,6 @@ impl Desk {
     }
 
     /// Reads the layout until `ready` holds for it.
-    #[cfg(not(target_os = "macos"))]
     fn tiled_when(&mut self, what: &str, ready: impl Fn(&[(u64, i64)]) -> bool) -> Vec<(u64, i64)> {
         let deadline = Instant::now() + WAIT;
         loop {
@@ -149,12 +146,9 @@ pub fn run() {
         .expect("the session integrations");
     tessera_app::platform::wait_for_integrations();
     let config = dir.path().join("tessera.yml");
-    // On macOS every window belongs to a person: the test opens none and names no application.
     #[cfg(target_os = "macos")]
-    let rule = tessera_backend_test_support::own_windows::tiles_only("tessera-no-window");
-    #[cfg(not(target_os = "macos"))]
+    super::desk_live::write_rows(dir.path());
     let rule = format!("layouts:\n  - tall\n{RULES}");
-    #[cfg(not(target_os = "macos"))]
     let _windows = live_client::open(dir.path(), &TITLES).expect("the windows of the test");
     std::fs::write(
         &config,
@@ -173,6 +167,8 @@ pub fn run() {
     app.with_feature_access(tessera_app::uniform_state(
         tessera_app::FeatureGate::Available,
     ));
+    #[cfg(target_os = "macos")]
+    super::desk_live::install_engine(&mut app);
     app.handle(Input::Start).result.expect("the session starts");
 
     let endpoint = endpoint(dir.path());
@@ -234,26 +230,23 @@ pub fn run() {
     );
     assert_eq!(desk.call("get_tiling_state", json!({}))["layout"], "tall");
 
-    #[cfg(not(target_os = "macos"))]
-    {
-        let [(first, a), (second, b)] = desk.tiled_when(
-            "the layout holds both windows",
-            |tiled| matches!(tiled, [(_, a), (_, b)] if a != b),
-        )[..] else {
-            unreachable!("the wait asks for two windows")
+    let [(first, a), (second, b)] = desk.tiled_when(
+        "the layout holds both windows",
+        |tiled| matches!(tiled, [(_, a), (_, b)] if a != b),
+    )[..] else {
+        unreachable!("the wait asks for two windows")
+    };
+    let swap = desk.call("swap_windows", json!({"left": first, "right": second}));
+    assert_eq!(swap["outcome"], "confirmed", "{swap}");
+    desk.tiled_when("the two windows change places", |tiled| {
+        let x = |id| {
+            tiled
+                .iter()
+                .find(|window| window.0 == id)
+                .map(|window| window.1)
         };
-        let swap = desk.call("swap_windows", json!({"left": first, "right": second}));
-        assert_eq!(swap["outcome"], "confirmed", "{swap}");
-        desk.tiled_when("the two windows change places", |tiled| {
-            let x = |id| {
-                tiled
-                    .iter()
-                    .find(|window| window.0 == id)
-                    .map(|window| window.1)
-            };
-            x(first).cmp(&x(second)) == b.cmp(&a)
-        });
-    }
+        x(first).cmp(&x(second)) == b.cmp(&a)
+    });
 
     #[cfg(any(target_os = "macos", windows))]
     {
@@ -279,6 +272,16 @@ pub fn run() {
     let undone = desk.call("get_tiling_state", json!({}));
     assert_eq!(undone["layout"], "tall", "{undone}");
     assert_eq!(undone["main_ratio"], 0.65, "{undone}");
+
+    #[cfg(target_os = "macos")]
+    {
+        let chosen = desk.call("select_custom_layout", json!({"key": "rows"}));
+        assert_eq!(chosen["outcome"], "confirmed", "{chosen}");
+        desk.tiled_when(
+            "the layout of the user puts one window above the other",
+            |tiled| matches!(tiled, [(_, a), (_, b)] if a == b),
+        );
+    }
 
     let Desk { requests, .. } = desk;
     drop(requests);
