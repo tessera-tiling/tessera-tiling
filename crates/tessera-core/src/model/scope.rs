@@ -68,7 +68,8 @@ impl Session {
         }
     }
 
-    /// The output a layout command that names none acts on.
+    /// The output a layout command that names none acts on. The primary one
+    /// stands in while no managed window has had the focus.
     pub fn command_output(&self) -> Option<OutputId> {
         let pointer = match self.policy.target_output_policy() {
             TargetOutputPolicy::Pointer => self
@@ -78,6 +79,8 @@ impl Session {
                 .filter(|output| self.output(*output).is_some()),
             TargetOutputPolicy::FocusedWindow => None,
         };
-        pointer.or_else(|| self.focused_output())
+        pointer
+            .or_else(|| self.focused_output())
+            .or_else(|| self.outputs.iter().find(|it| it.primary).map(|it| it.id))
     }
 }

@@ -208,9 +208,6 @@ impl Session {
             && intent.is_confirmed_by(&self.active_window(), seq)
         {
             self.intent.active_window = None;
-            if self.active_window().is_some() {
-                self.focus_choice = None;
-            }
         }
 
         let outputs_changed = old_outputs != self.outputs;

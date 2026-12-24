@@ -36,14 +36,20 @@ fn custom_layout_commands_forward_to_the_active_output_and_workspace() {
 }
 
 #[test]
-fn custom_layout_command_without_focus_reports_no_active_window() {
+fn custom_layout_command_before_any_focus_uses_the_primary_output() {
     let mut state = unfocused_state();
-    assert_eq!(
-        apply_command(
-            &mut state,
-            Command::CustomLayoutCommand(CustomCommand::Command1)
+    let effects = apply_command(
+        &mut state,
+        Command::CustomLayoutCommand(CustomCommand::Command1),
+    )
+    .unwrap()
+    .effects;
+    assert!(
+        matches!(
+            effects[..],
+            [Effect::ForwardToCustomLayout { output: A, .. }]
         ),
-        Err(CoreError::NoActiveWindow)
+        "{effects:?}"
     );
 }
 

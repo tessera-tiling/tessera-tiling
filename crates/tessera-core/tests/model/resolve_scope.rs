@@ -64,12 +64,28 @@ fn resolve_scope_hint_wins_over_the_focused_output() {
 
 #[test]
 fn resolve_scope_independent_without_any_output_is_an_error() {
-    let mut session = unfocused_state();
-    session.update_policy(|policy| {
-        policy.arrangement = ArrangementMode::IndependentPerOutput;
-        policy.layout_memory = LayoutMemory::PerWorkspace;
-    });
+    let mut session = Session::default();
+    session.update_policy(|policy| policy.arrangement = ArrangementMode::IndependentPerOutput);
     assert_eq!(session.resolve_scope(None), Err(CoreError::NoActiveWindow));
+}
+
+#[test]
+fn a_layout_command_before_any_focus_acts_on_the_primary_output() {
+    for (arrangement, reaches_b) in [
+        (ArrangementMode::Shared, true),
+        (ArrangementMode::IndependentPerOutput, false),
+    ] {
+        let mut session = unfocused_state();
+        session.update_policy(|policy| policy.arrangement = arrangement);
+        let other = session.effective(Some(B)).layout();
+        assert_eq!(session.command_output(), Some(A), "{arrangement:?}");
+
+        apply_command(&mut session, Command::SelectLayout(LayoutId::Wide)).unwrap();
+
+        assert_eq!(session.effective(Some(A)).layout(), LayoutId::Wide);
+        let expected = if reaches_b { LayoutId::Wide } else { other };
+        assert_eq!(session.effective(Some(B)).layout(), expected);
+    }
 }
 
 #[test]

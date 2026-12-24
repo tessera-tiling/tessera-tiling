@@ -350,18 +350,20 @@ fn the_tray_shows_the_shared_layout_when_the_outputs_share_it() {
 }
 
 #[test]
-fn the_tray_shows_the_shared_layout_without_a_focused_output() {
-    // No window is focused, so no output is.
+fn the_tray_acts_on_the_primary_output_before_any_focus() {
     let (mut session, _dir) = session(None);
+    let a = output_id(&session, "A");
+    let b = output_id(&session, "B");
 
     independent_with_wide(&mut session);
+    session
+        .handle(Input::Tray(TrayAction::SelectLayout(LayoutId::Column)))
+        .result
+        .expect("the menu activation applies");
 
-    let model = tray_model(&session);
-    assert_eq!(
-        model.active_layout,
-        LayoutId::Wide,
-        "without a focused output the menu shows the shared layout"
-    );
+    assert_eq!(tray_model(&session).active_layout, LayoutId::Column);
+    let layout = |output| session.state().effective(Some(output)).layout();
+    assert_eq!((layout(a), layout(b)), (LayoutId::Column, LayoutId::Wide));
 }
 
 #[test]
