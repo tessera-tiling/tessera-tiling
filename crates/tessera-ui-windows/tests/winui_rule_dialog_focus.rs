@@ -241,7 +241,13 @@ fn a_removed_rule_never_hands_the_focus_to_the_next_remove() {
         let focused = || {
             with_uia(window, |automation, _| {
                 // SAFETY: a read of the live focus element.
-                unsafe { Ok(automation.GetFocusedElement()?.CurrentName()?.to_string()) }
+                unsafe {
+                    Ok(automation
+                        .GetFocusedElement()?
+                        .CurrentName()?
+                        .display()
+                        .to_string())
+                }
             })
         };
         with_uia(window, |automation, root| {
