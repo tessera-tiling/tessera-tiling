@@ -582,7 +582,8 @@ mod xfce_theme_tokens {
 
 #[cfg(test)]
 mod xfce_surfaces {
-    use super::xfce_rules;
+    use super::super::palette::GtkThemePalette;
+    use super::{Design, DrawnValues, PreviewColor, xfce_rules};
 
     fn background(selector: &str) -> Option<String> {
         xfce_rules().split('}').find_map(|rule| {
@@ -604,6 +605,8 @@ mod xfce_surfaces {
         let fill = background(
             "window.tessera-preferences.tessera-xfce.tessera-dark .tessera-drawn-card.tessera-detail",
         );
+        let look = DrawnValues::for_design(Design::Xfce);
+        assert_eq!(fill, GtkThemePalette::native_css(look.dark_detail_fill));
         let page = [59.0, 62.0, 63.0];
         let ink = [238.0, 238.0, 236.0];
         let base = [45.0, 46.0, 48.0];
@@ -621,14 +624,10 @@ mod xfce_surfaces {
     fn owner_sheet_shades_both_page_colours() {
         let fill =
             background("window.tessera-preferences.tessera-xfce .tessera-owner-dialog-backdrop");
-        let alpha = fill.as_deref().map_or(0.0, |css| {
-            css.strip_prefix("alpha(black, ")
-                .unwrap()
-                .strip_suffix(')')
-                .unwrap()
-                .parse::<f64>()
-                .unwrap()
-        });
+        let look = DrawnValues::for_design(Design::Xfce);
+        let PreviewColor(r, g, b) = look.sheet_backdrop;
+        let alpha = f64::from(look.sheet_backdrop_percent) / 100.0;
+        assert_eq!(fill, Some(format!("alpha(rgb({r}, {g}, {b}), {alpha})")));
         for (page, expected) in [
             ([206, 206, 206], [124, 124, 124]),
             ([59, 62, 63], [35, 37, 38]),
