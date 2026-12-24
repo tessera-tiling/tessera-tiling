@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! A chip that is off (the ratio presets of the Layouts page) fills its layer with the inset
-//! colour of the appearance the window is in: light in the light theme, dark in the dark one,
-//! also after the theme changes while the page is open. Its ends are round, as a pill's.
+//! A chip that is off (a monitor of the map on the Areas page that is not the chosen one) fills
+//! its layer with the inset colour of the appearance the window is in: light in the light theme,
+//! dark in the dark one, also after the theme changes while the page is open.
 //!
 //! `harness = false`: the page is `NSView`s that only exist on the process main thread. The
 //! window is made transparent and click-through before the run loop can draw it, and closed at
@@ -10,14 +10,21 @@
 
 #[cfg(target_os = "macos")]
 mod native {
-    use crate::common::settle;
-    use crate::new_pages::*;
+    use std::rc::Rc;
 
+    use crate::common::{settle, window_over};
+    use crate::new_pages::find_all;
+
+    use objc2::MainThreadMarker;
     use objc2_app_kit::{
         NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua, NSAppearanceNameDarkAqua,
         NSButton, NSColor, NSColorSpace, NSControlStateValueOff, NSView,
     };
+    use tessera_i18n::Localizer;
+    use tessera_ui::Design;
+    use tessera_ui::preferences::PreferencesModel;
     use tessera_ui::preferences::navigation::SectionId;
+    use tessera_ui::toolkit::drawn::DrawnValues;
     use tessera_ui::toolkit::names::Color;
 
     /// The sRGB bytes of the layer fill of `view`.
@@ -34,9 +41,20 @@ mod native {
         ])
     }
 
-    fn the_off_chips_follow_the_window_appearance(adapter: &Session) {
-        adapter.switch_to("en");
-        let window = present(adapter, SectionId::Layouts);
+    fn the_off_chips_follow_the_window_appearance() {
+        let mtm = MainThreadMarker::new().expect("the test owns the main thread");
+        let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
+        model.monitors = vec![(1, "Left".to_owned()), (2, "Right".to_owned())];
+        model.monitor_move_targets = model.monitors.clone();
+        model.monitor_sizes = [(1, (2560, 1440)), (2, (1080, 1920))].into();
+        model.focused_output = Some(1);
+        model.drawn = DrawnValues::for_design(Design::MacOs);
+        let (_adapter, window) = window_over(
+            Rc::new(move || model.clone()),
+            Rc::new(|_| Ok(())),
+            SectionId::Session,
+            mtm,
+        );
         settle(&window);
         let content = window.contentView().expect("the window has content");
         let mut chips = Vec::new();
@@ -52,15 +70,8 @@ mod native {
         );
         assert!(
             !chips.is_empty(),
-            "the Layouts page shows chips that are off"
+            "the map shows a monitor that is not the chosen one"
         );
-        // `.chip-btn`: a preset is a pill, its ends as round as its height allows.
-        for chip in &chips {
-            let half = chip.frame().size.height / 2.0;
-            let radius = chip.layer().map(|layer| layer.cornerRadius());
-            assert!(half > 0.0, "the chip is laid out");
-            assert_eq!(radius, Some(half), "the ends of a preset are round");
-        }
         // Dark first, then light, then dark again: each switch happens with the page open.
         // SAFETY: the appearance name statics are valid on macOS.
         let themes = unsafe {
@@ -92,11 +103,8 @@ mod native {
     }
 
     pub fn main() {
-        let cases: [Case; 1] = [(
-            "chip_fill_appearance_off_chips_follow_the_window",
-            the_off_chips_follow_the_window_appearance,
-        )];
-        run(&cases);
+        the_off_chips_follow_the_window_appearance();
+        println!("test chip_fill_appearance_off_chips_follow_the_window ... ok");
     }
 }
 

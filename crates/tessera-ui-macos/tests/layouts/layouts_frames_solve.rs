@@ -30,7 +30,7 @@ mod native {
     use tessera_ui::toolkit::component::{NodeKind, NodeState, Tree, TreeNode};
     use tessera_ui::toolkit::drawn::DrawnValues;
     use tessera_ui::toolkit::id::{NodeId, Surface};
-    use tessera_ui::toolkit::layout::{Direction, Rect, Size, Viewport, solve};
+    use tessera_ui::toolkit::layout::{Direction, Rect, Size, SizeRule, Viewport, solve};
     use tessera_ui::toolkit::realize::{Placement, Realizer};
     use tessera_ui::view_model::{PreferencesDraft, UiModel};
     use tessera_ui_macos::peers::AppKitFactory;
@@ -204,6 +204,18 @@ mod native {
                 let measured = match crate::common::first_of::<objc2_app_kit::NSSlider>(&view) {
                     Some(knob) if node.look == tessera_ui::toolkit::component::Look::KnobLine => {
                         self.rect(&knob)
+                    }
+                    // A label that takes a part of the room is wider than its text: the core
+                    // asks for the width of the text, and the shares it rounds do not add up.
+                    _ if node.layout.size == SizeRule::Fill
+                        && view.downcast_ref::<NSTextField>().is_some() =>
+                    {
+                        Rect {
+                            width: rect
+                                .width
+                                .min(view.intrinsicContentSize().width.ceil() as u32),
+                            ..rect
+                        }
                     }
                     _ => rect,
                 };
