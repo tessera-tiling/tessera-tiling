@@ -182,7 +182,7 @@ impl PreferencesWindow {
                 }
                 .font_size(11.0)
                 .font_weight(FontWeight::SEMI_BOLD)
-                .padding(Thickness::new(10.0, 12.0, 10.0, 4.0))
+                .padding(Thickness::new(10.0, 4.0, 10.0, 4.0))
                 .foreground(ink),
             )
         };

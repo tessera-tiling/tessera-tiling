@@ -22,6 +22,93 @@ pub(super) fn recorder_caption(node: &TreeNode, localizer: &Localizer) -> String
     }
 }
 
+impl Painter<'_, '_> {
+    /// Change form only for this row and its descendants. The sidebar stays in place.
+    pub(super) fn responsive_row(&self, node: &TreeNode) -> View {
+        let drawn = DrawnValues::for_design(Design::Windows);
+        let inset = drawn
+            .look_box(node.look)
+            .map_or(drawn.card.padding_inline, |b| b.padding_inline);
+        let room = self
+            .room
+            .get()
+            .saturating_sub(2 * (inset + drawn.card.border_width));
+        let mut row = self.clone();
+        row.room.set(room);
+        if !self.compact
+            && (node.look == Look::WindowRow
+                || matches!(
+                    self.child_hint(node).compact,
+                    Compact::Stack | Compact::Wrap
+                ))
+        {
+            // The first column of a window row also hosts a checkbox, icon and tags.
+            let mut fixed = self.fixed_width(node);
+            if node.look == Look::WindowRow
+                && let Some(says) = node.children.first()
+            {
+                fixed += self.fixed_width(says) + self.gap(says) as u32;
+            }
+            row.compact = paint::needs_stack(room, fixed, self.gap(node) as u32);
+        }
+        row.inner(node)
+    }
+
+    pub(super) fn fixed_width(&self, node: &TreeNode) -> u32 {
+        let parts = node.children.iter().filter(|part| {
+            shown(part, self.compact)
+                && !takes_the_room(part)
+                && !describes_row(&node.id, &part.id, part.kind)
+        });
+        parts
+            .map(|child| self.part_width(child))
+            .reduce(|a, b| a + self.gap(node) as u32 + b)
+            .unwrap_or_default()
+    }
+
+    /// Measure the visible contents of a cluster, including the keys of a resting recorder.
+    pub(super) fn part_width(&self, node: &TreeNode) -> u32 {
+        let drawn = DrawnValues::for_design(Design::Windows);
+        match node.kind {
+            NodeKind::Group if self.container_hint(node).axis == Axis::Horizontal => {
+                self.fixed_width(node)
+            }
+            NodeKind::ShortcutRecorder => {
+                let keys = recorder_keys(node, self.localizer);
+                if keys.is_empty() {
+                    return chip_width(&recorder_caption(node, self.localizer));
+                }
+                let cap = DrawnValues::DEFAULT.keycap;
+                let width = |s: &str| {
+                    text::text_width(
+                        s,
+                        Win32Translation::FONT_PIXELS,
+                        Weight::Regular.css().into(),
+                    )
+                };
+                let join = width(tessera_ui::preferences::KEY_JOIN) + 2 * cap.gap;
+                drawn.chip_padding
+                    + keys
+                        .iter()
+                        .map(|key| {
+                            width(key) + 2 * (cap.shape.padding_inline + cap.shape.border_width)
+                        })
+                        .reduce(|a, b| a + join + b)
+                        .unwrap_or_default()
+            }
+            NodeKind::Choice => {
+                chip_width(&self.text(node)).max(self.table.metric(Measure::MinTextWidth))
+            }
+            NodeKind::Switch | NodeKind::Diagram => self.table.metric(Measure::ControlHeight),
+            NodeKind::TextField => self.table.metric(Measure::EntryMinWidth),
+            NodeKind::MenuButton => {
+                chip_width(&self.text(node)) + self.table.metric(Measure::ControlHeight)
+            }
+            _ => asked_width(node, &self.text(node), &self.table),
+        }
+    }
+}
+
 /// The width a chip asks for: its text measured by GDI at the size and weight of the button
 /// text, and the padding of its button.
 pub(super) fn chip_width(text: &str) -> u32 {

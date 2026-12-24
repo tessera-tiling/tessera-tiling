@@ -53,6 +53,7 @@ mod labels;
 mod monitors;
 mod rows;
 mod surfaces;
+mod window_row;
 
 mod look;
 mod measure;
@@ -205,6 +206,7 @@ fn text_size(node: &TreeNode) -> f64 {
     .map_or(base, |role| base * f64::from(role.em_permille()) / 1000.0)
 }
 
+#[derive(Clone)]
 struct Painter<'a, 'ctx> {
     localizer: &'a Localizer,
     context: &'a ViewContext<'ctx, PreferencesWindow>,
@@ -295,7 +297,15 @@ impl Painter<'_, '_> {
     /// every node. The product names only its controls, as before. Layout comes from the
     /// inner view; this border adds none.
     fn node(&self, node: &TreeNode) -> View {
-        let mut view = self.inner(node);
+        let mut view = if node.kind == NodeKind::ListRow
+            && matches!(
+                node.look,
+                Look::FormRow | Look::WindowRow | Look::ShortcutRow | Look::RuleRow
+            ) {
+            self.responsive_row(node)
+        } else {
+            self.inner(node)
+        };
         // A form row pads itself inside the card, which leaves its rows flush (`.list.form`).
         if node.kind == NodeKind::ListRow
             && matches!(node.look, Look::FormRow)
