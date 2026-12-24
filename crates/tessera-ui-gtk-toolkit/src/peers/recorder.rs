@@ -142,8 +142,12 @@ impl Recording {
         self.prompt
             .replace(node.shortcut_prompt.clone().unwrap_or_default());
         self.action.set(node.shortcut_action);
-        self.off_text
-            .replace(node.off_text.clone().unwrap_or_default());
+        let idle = if node.shortcut_action {
+            &node.text
+        } else {
+            &node.off_text
+        };
+        self.off_text.replace(idle.clone().unwrap_or_default());
     }
 
     /// Shows what the button says now: the prompt (or the refusal) while it listens, else the
@@ -161,12 +165,15 @@ impl Recording {
                 button.set_label(&prompt);
                 changed = true;
             }
-        } else {
-            if self.action.get() {
-                button.remove_css_class("flat");
-            } else {
-                button.add_css_class("flat");
+        } else if self.action.get() {
+            button.remove_css_class("flat");
+            let caption = self.off_text.borrow();
+            if button.label().as_deref() != Some(caption.as_str()) {
+                button.set_label(&caption);
+                changed = true;
             }
+        } else {
+            button.add_css_class("flat");
             let accelerator = self.accelerator.borrow();
             let keys = (!accelerator.is_empty())
                 .then(|| tessera_ui::combination_keys(&accelerator, &self.localizer))

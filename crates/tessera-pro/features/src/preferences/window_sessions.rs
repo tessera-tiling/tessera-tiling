@@ -445,22 +445,23 @@ fn shortcut_line(
     let named = |key| TextRef::new(key).arg("name", TextArg::Data(name.to_owned()));
     let recording = draft.recording.as_deref() == Some(name);
     let mut controls = Vec::new();
-    if let Some(keys) = keys.filter(|_| !recording) {
-        let caption = TextRef::new(ids::UI_VERBATIM).arg("value", TextArg::Shortcut(keys.clone()));
+    let caption = keys
+        .map(|keys| TextRef::new(ids::UI_VERBATIM).arg("value", TextArg::Shortcut(keys.clone())));
+    if let Some(caption) = caption.clone().filter(|_| !recording) {
         controls.push(
             TreeNode::new(id.child("keys"), NodeKind::Info)
                 .with_look(Look::Keycap)
                 .with_text(caption),
         );
     }
-    controls.push(
-        TreeNode::new(key_id(page, name), NodeKind::ShortcutRecorder)
-            .with_shortcut_action(TextRef::new(action))
-            .with_recording(recording)
-            .with_subject(TextRef::verbatim(name))
-            .with_accessible_name(named(spoken))
-            .with_state(NodeState::Text(String::new())),
-    );
+    let mut recorder = TreeNode::new(key_id(page, name), NodeKind::ShortcutRecorder)
+        .with_shortcut_action(TextRef::new(action))
+        .with_recording(recording)
+        .with_subject(TextRef::verbatim(name))
+        .with_accessible_name(named(spoken))
+        .with_state(NodeState::Text(keys.cloned().unwrap_or_default()));
+    recorder.description = caption;
+    controls.push(recorder);
     if keys.is_some() {
         controls.push(
             TreeNode::new(remove_id(page, name), NodeKind::Button)
