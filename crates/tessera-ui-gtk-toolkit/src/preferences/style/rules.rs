@@ -463,6 +463,7 @@ pub fn xfce_rules() -> String {
 {window} .tessera-sidebar .navigation-sidebar row {{ margin: 0 0 0 0; min-height: {nav_row_inner}; }}
 {window} .tessera-sidebar .navigation-sidebar row > box {{ margin-left: {XFCE_ROW_INSET}; margin-right: {XFCE_ROW_INSET}; }}
 {window}:not(.{SYSTEM_ACCENT_CLASS}) frame.tessera-group-frame {{ background-color: {field}; border-color: {line}; border-radius: {SQUARE_RADIUS}; }}
+{window}.{DARK_CLASS} .tessera-drawn-card.tessera-detail {{ background-color: {field}; }}
 {window} {plain_card} {{ background-color: {field}; border: {hairline} solid {line}; border-radius: {SQUARE_RADIUS}; }}
 {window} frame.tessera-group-frame {plain_card} {{ background-color: transparent; border: none; }}
 {window} list.tessera-window-list {{ background-color: {field}; border: {hairline} solid {line}; border-radius: {SQUARE_RADIUS}; }}
