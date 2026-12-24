@@ -134,6 +134,10 @@ fn down(key: u16) -> bool {
     // SAFETY: Each caller names a valid virtual key. Read only the high (down) bit.
     unsafe { GetAsyncKeyState(i32::from(key)) < 0 }
 }
+fn should_close(active: Option<isize>, _before: isize, _current: isize, front: isize) -> bool {
+    front != 0 && active.is_some_and(|panel| panel != front)
+}
+
 /// Whether a panel that is not in front asks for it at this check, which uses up one of `asks`.
 /// It takes the front only from the window it had `before`: the user chose any other one.
 fn asks_for_front(asks: &mut u8, before: isize, front: isize, button_held: bool) -> bool {
@@ -203,12 +207,9 @@ impl Component for Window {
                 // on the window thread and never close or dereference them.
                 let (current, foreground) = unsafe { (GetActiveWindow(), GetForegroundWindow()) };
                 let front = foreground.0 as isize;
-                if let Some(active) = self.active {
-                    // No window is in front while the front changes hands.
-                    if front != 0 && active != front {
-                        answer(1);
-                    }
-                } else if !current.0.is_null() {
+                if should_close(self.active, self.before, current.0 as isize, front) {
+                    answer(1);
+                } else if self.active.is_none() && !current.0.is_null() {
                     if current == foreground {
                         tracing::debug!(asks_left = self.asks, "the shortcuts panel is in front");
                         self.active = Some(front);
@@ -329,6 +330,30 @@ impl Component for Window {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn another_window_before_the_first_check_closes_the_panel() {
+        let (before, panel, other) = (7, 8, 9);
+        assert!(should_close(None, before, panel, other));
+        assert!(should_close(None, before, 0, other));
+    }
+
+    #[test]
+    fn a_notification_that_keeps_the_keyboard_leaves_the_panel_open() {
+        let (notification, panel) = (7, 8);
+        assert!(!should_close(None, notification, panel, notification));
+        assert!(!should_close(None, notification, 0, notification));
+    }
+
+    #[test]
+    fn the_panel_stays_open_during_handoff_and_closes_on_return_to_the_previous_window() {
+        let (before, panel) = (7, 8);
+        assert!(!should_close(None, before, panel, 0));
+        assert!(!should_close(None, before, panel, panel));
+        assert!(!should_close(Some(panel), before, 0, 0));
+        assert!(!should_close(Some(panel), before, panel, panel));
+        assert!(should_close(Some(panel), before, 0, before));
+    }
 
     #[test]
     fn the_panel_asks_for_the_front_of_the_window_before_it_only() {
