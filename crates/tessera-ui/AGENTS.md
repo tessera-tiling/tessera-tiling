@@ -7,6 +7,8 @@
 
 `tessera-ui` is the OS-neutral and toolkit-neutral definition of Tessera's user interface. It decides what every surface (Preferences window, HUD, tray menu, notification) shows and how it behaves, as pure data: the preferences model, validation, search, the node tree with its layout and tokens, and the HUD, tray and notification models. It also owns the provider contract (registry, application duty traits), the runtime plugin ABI, and the conformance suite that every UI provider runs. It does not draw anything and has no knowledge of an operating system, a window manager or a GUI toolkit; the `tessera-ui-*` provider crates realize its declarations.
 
+`tessera-ui` decides and every `tessera-ui-*` provider obeys: see "The neutral crates decide, the adapters obey" in the root `AGENTS.md`.
+
 ## Main files
 
 |File|Responsibility|
