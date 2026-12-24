@@ -10,6 +10,7 @@ use std::time::Duration;
 use tessera_core::geometry::Rect;
 use tessera_i18n::Localizer;
 use tessera_ui::hud::{HudCard, HudColor};
+use tessera_ui::toolkit::component::Level;
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::hud::HudParts;
 use tessera_ui::toolkit::layout::TranslationTable;
@@ -24,12 +25,30 @@ use windows::Win32::UI::WindowsAndMessaging::MONITORINFOF_PRIMARY;
 use windows::core::BOOL;
 use windows_reactor::{
     AutomationLiveSetting, Border, Button, Color, Component, ComponentContext, ComponentTimer,
-    CornerRadius, EncodedImage, FontWeight, HorizontalAlignment, Image, KeyedView, Orientation,
-    StackPanel, Stretch, TextBlock, Thickness, VerticalAlignment, View, ViewContext, WindowVisuals,
+    CornerRadius, EncodedImage, FontWeight, Grid, HorizontalAlignment, Image, KeyedView,
+    Orientation, StackPanel, Stretch, TextBlock, TextWrapping, Thickness, VerticalAlignment, View,
+    ViewContext, WindowVisuals,
 };
 
 use super::stage::{Monitor, Stage};
-use crate::render::miniature_svg;
+use crate::render::text::text_size;
+use crate::render::{miniature_svg, sign_svg};
+use crate::util::{scale_dpi, to_logical};
+
+/// The spaces that start a title with a sign, as wide as the sign and its gap: only the first line
+/// of the title moves aside.
+fn sign_room(card: &HudCard) -> String {
+    let mut left = f64::from(card.sign + card.sign_gap) / f64::from(card.title_font_size);
+    let mut room = String::new();
+    // Each space is a fixed part of the font size, whatever the face.
+    for (space, parts) in [('\u{2003}', 1.0), ('\u{2002}', 2.0), ('\u{2006}', 6.0)] {
+        while left * parts >= 0.99 {
+            room.push(space);
+            left -= 1.0 / parts;
+        }
+    }
+    room
+}
 
 /// What one card shows and where it goes, resolved on the owner thread.
 pub(crate) struct HudShow {
@@ -39,6 +58,17 @@ pub(crate) struct HudShow {
     detail: Option<String>,
     /// The miniature of the layout the card shows, drawn as an SVG image.
     thumbnail: Option<String>,
+    /// The icon of Tessera: on the corner of the thumbnail, or beside the text without one.
+    mark: Option<&'static [u8]>,
+    /// Whether the icon beside the text stands at its top.
+    mark_at_top: bool,
+    /// The sign of a warning or a failure, drawn as an SVG image before the title, and how far it
+    /// stands below the top of the title: in the middle of its first line.
+    sign: Option<(Level, String, f64)>,
+    /// What starts the title: the room of the sign, if there is one.
+    lead: String,
+    /// The width the text wraps at, in logical pixels.
+    text_width: u32,
     card: HudCard,
     /// The contrast theme that was on when the card opened.
     contrast: Option<ContrastTheme>,
@@ -107,45 +137,67 @@ pub(crate) fn plan_show(
                 f64::from(card.thumbnail_height()),
             )
         });
-    // The text is measured by an estimate of the average glyph: the window wraps what the
-    // estimate leaves out, and the core's room is the longest a line may get.
-    let room = stage.text_room(&card, thumbnail.is_some());
-    let estimate = |text: &str, size: u32| {
-        let mut wide = 0;
-        let mut lines = 0;
-        for line in text.split('\n') {
-            let width = (line.chars().count() as f32 * size as f32 * 0.56).ceil() as i32;
-            wide = wide.max(width);
-            lines += ((width + room.max(1) - 1) / room.max(1)).max(1);
-        }
-        (
-            wide.min(room),
-            lines.max(1) * (size as f32 * 1.4).ceil() as i32,
-        )
+    let sign = parts
+        .sign()
+        .map(|level| (level, sign_picture(level, &card, contrast)));
+    // Lengths of the text are logical, as its font sizes are.
+    let device = |logical: u32| scale_dpi(logical, stage.dpi);
+    let room = to_logical(
+        u32::try_from(stage.text_room(&card, thumbnail.is_some())).unwrap_or(0),
+        stage.dpi,
+    );
+    let block = |text: &str, size: u32, weight: u16| {
+        text.split('\n').fold((0, 0), |(wide, high), line| {
+            let (width, height) = text_size(line, size, weight.into(), room);
+            // WinUI may give a glyph a fraction more than GDI does.
+            let width = (width + width / 50 + 2).min(room);
+            (wide.max(width), high + height)
+        })
     };
-    let (title_w, title_h) = estimate(&title, card.title_font_size);
-    let (detail_w, detail_h) = detail
-        .as_deref()
-        .map_or((0, 0), |text| estimate(text, card.detail_font_size));
+    let title_weight = card.title_font_weight.css();
+    let lead = sign.as_ref().map_or_else(String::new, |_| sign_room(&card));
+    let sign = sign.map(|(level, picture)| {
+        let line = text_size(&lead, card.title_font_size, title_weight.into(), room).1;
+        (level, picture, card.sign_top(f64::from(line)))
+    });
+    let (title_w, title_h) = block(
+        &format!("{lead}{title}"),
+        card.title_font_size,
+        title_weight,
+    );
+    let (detail_w, detail_h) = detail.as_deref().map_or((0, 0), |text| {
+        block(text, card.detail_font_size, card.detail_font_weight.css())
+    });
     let button_width = buttons
         .iter()
-        .map(|label| estimate(label, card.title_font_size).0 + 40)
+        .map(|label| block(label, card.title_font_size, title_weight).0 + 40)
         .max()
         .unwrap_or(0);
-    let button_height = buttons.len() as i32 * 40;
+    let button_height = buttons.len() as u32 * 40;
+    let text_width = title_w.max(detail_w).max(button_width);
     let frame = stage.card(
         &card,
         thumbnail.is_some(),
         (
-            title_w.max(detail_w).max(button_width),
-            title_h + detail_h + button_height,
+            device(text_width),
+            device(title_h + detail_h + button_height),
         ),
     )?;
+    let mark = if thumbnail.is_some() {
+        card.thumbnail_mark
+    } else {
+        card.mark
+    };
     Some(HudShow {
         name,
         title,
         detail,
         thumbnail,
+        mark: crate::app_icon::frame_for(device(mark).unsigned_abs()),
+        mark_at_top: card.mark_at_top(title_h + detail_h + button_height),
+        sign,
+        lead,
+        text_width,
         card,
         contrast,
         buttons,
@@ -308,7 +360,12 @@ fn report(monitor: HMONITOR) -> Option<Monitor> {
 fn hud_color(spec: ColorSpec) -> HudColor {
     if !matches!(
         spec.role,
-        Role::Overlay | Role::OnOverlay | Role::OverlayAccent | Role::Accent
+        Role::Overlay
+            | Role::OnOverlay
+            | Role::OverlayAccent
+            | Role::Accent
+            | Role::Warning
+            | Role::Danger
     ) {
         unreachable!("the HUD does not name {:?}", spec.role);
     }
@@ -340,6 +397,29 @@ fn ink(spec: ColorSpec, contrast: Option<ContrastTheme>) -> HudColor {
 /// The colour of the ground of the card, from the contrast theme like [`ink`].
 fn ground(spec: ColorSpec, contrast: Option<ContrastTheme>) -> HudColor {
     contrast.map_or_else(|| hud_color(spec), |theme| of_bgr(theme.fill(spec), 100))
+}
+
+/// The sign of `level`, in the colours the card has now.
+fn sign_picture(level: Level, card: &HudCard, contrast: Option<ContrastTheme>) -> String {
+    sign_svg(card, level, &|spec| {
+        if spec.role == card.background.role {
+            ground(spec, contrast)
+        } else {
+            ink(spec, contrast)
+        }
+    })
+}
+
+/// The icon of Tessera in a square of `side`.
+fn mark_image(frame: &'static [u8], side: u32) -> Image {
+    Image::new()
+        .automation_id("BrandMark")
+        .source_data(EncodedImage::from_static(frame))
+        .width(f64::from(side))
+        .height(f64::from(side))
+        .stretch(Stretch::Uniform)
+        .horizontal_alignment(HorizontalAlignment::Left)
+        .vertical_alignment(VerticalAlignment::Top)
 }
 
 fn brush(color: HudColor) -> Color {
@@ -472,26 +552,53 @@ impl Component for HudWindow {
         let detail = ink(card.detail, show.contrast);
         // The outline lies inside the card: the padding gives it its room.
         let border = f64::from(card.border_width);
+        let title_size = f64::from(card.title_font_size);
+        let mut title = vec![KeyedView::new(
+            "words",
+            TextBlock::new()
+                // The spaces that make room for the sign are not read.
+                .automation_name(&show.title)
+                .text(format!("{}{}", show.lead, show.title))
+                .text_wrapping(TextWrapping::Wrap)
+                .font_size(title_size)
+                .font_weight(
+                    FontWeight::new(card.title_font_weight.css()).unwrap_or(FontWeight::NORMAL),
+                )
+                .foreground(brush(text)),
+        )];
+        if let Some((level, svg, above)) = &show.sign {
+            let side = f64::from(card.sign);
+            title.push(KeyedView::new(
+                "sign",
+                Image::new()
+                    .automation_id(format!("{level:?}"))
+                    .source_svg(EncodedImage::new(svg.clone().into_bytes()))
+                    .width(side)
+                    .height(side)
+                    .stretch(Stretch::Uniform)
+                    .horizontal_alignment(HorizontalAlignment::Left)
+                    .vertical_alignment(VerticalAlignment::Top)
+                    .margin(Thickness::new(0.0, *above, 0.0, 0.0)),
+            ));
+        }
+        // A reader hears who speaks and how bad the news is with the text.
         let mut lines = vec![KeyedView::new(
             "title",
-            TextBlock::new()
+            Border::new()
+                .automation_name(&show.name)
                 .automation_live_setting(if show.speak {
                     AutomationLiveSetting::Polite
                 } else {
                     AutomationLiveSetting::Off
                 })
-                .text(show.title.clone())
-                .font_size(f64::from(card.title_font_size))
-                .font_weight(
-                    FontWeight::new(card.title_font_weight.css()).unwrap_or(FontWeight::NORMAL),
-                )
-                .foreground(brush(text)),
+                .content(Grid::new().keyed_children(title)),
         )];
         if let Some(line) = &show.detail {
             lines.push(KeyedView::new(
                 "detail",
                 TextBlock::new()
                     .text(line.clone())
+                    .text_wrapping(TextWrapping::Wrap)
                     .font_size(f64::from(card.detail_font_size))
                     .font_weight(
                         FontWeight::new(card.detail_font_weight.css())
@@ -515,19 +622,43 @@ impl Component for HudWindow {
         }
         let mut row = vec![];
         if let Some(svg) = &show.thumbnail {
-            row.push(KeyedView::new(
-                "thumbnail",
+            let mut picture = vec![KeyedView::new(
+                "layout",
                 Image::new()
                     .source_svg(EncodedImage::new(svg.clone().into_bytes()))
+                    .stretch(Stretch::Uniform),
+            )];
+            if let Some(frame) = show.mark {
+                let out = -f64::from(card.thumbnail_mark_offset);
+                picture.push(KeyedView::new(
+                    "mark",
+                    mark_image(frame, card.thumbnail_mark)
+                        .margin(Thickness::new(out, out, 0.0, 0.0)),
+                ));
+            }
+            row.push(KeyedView::new(
+                "thumbnail",
+                Grid::new()
                     .width(f64::from(card.thumbnail_width))
                     .height(f64::from(card.thumbnail_height()))
-                    .stretch(Stretch::Uniform)
-                    .vertical_alignment(VerticalAlignment::Center),
+                    .vertical_alignment(VerticalAlignment::Center)
+                    .keyed_children(picture),
+            ));
+        } else if let Some(frame) = show.mark {
+            let place = if show.mark_at_top {
+                VerticalAlignment::Top
+            } else {
+                VerticalAlignment::Center
+            };
+            row.push(KeyedView::new(
+                "mark",
+                mark_image(frame, card.mark).vertical_alignment(place),
             ));
         }
         row.push(KeyedView::new(
             "lines",
             StackPanel::new()
+                .max_width(f64::from(show.text_width))
                 .vertical_alignment(VerticalAlignment::Center)
                 .keyed_children(lines),
         ));
@@ -547,6 +678,7 @@ impl Component for HudWindow {
             .content(
                 StackPanel::new()
                     .orientation(Orientation::Horizontal)
+                    .vertical_alignment(VerticalAlignment::Center)
                     .spacing(f64::from(card.spacing))
                     .keyed_children(row),
             )
@@ -578,7 +710,7 @@ mod tests {
     /// A theme with a white window: its colours stand in no table of Tessera.
     #[test]
     fn a_contrast_theme_gives_the_card_its_colours() {
-        use super::{ColorScheme, ground, hud_color, ink, of_bgr, picture_scheme};
+        use super::{ColorScheme, Level, ground, hud_color, ink, of_bgr, picture_scheme};
         let theme = tessera_ui_tables::windows::ContrastTheme {
             window: 0x00FA_FFFF,
             window_text: 0x0003_0201,
@@ -596,6 +728,14 @@ mod tests {
             assert_eq!(ink(spec, Some(theme)), of_bgr(theme.window_text, 100));
         }
         assert_eq!(picture_scheme(Some(theme)), ColorScheme::Light);
+        for (level, own) in [
+            (Level::Warning, "rgb(252,225,0)"),
+            (Level::Failure, "rgb(255,153,164)"),
+        ] {
+            assert!(super::sign_picture(level, &normal, None).contains(own));
+            let sign = super::sign_picture(level, &card, Some(theme));
+            assert!(sign.contains("rgb(1,2,3)") && sign.contains("rgb(255,255,250)"));
+        }
 
         assert_eq!(
             ground(normal.background, None),
@@ -603,6 +743,14 @@ mod tests {
         );
         assert_eq!(ink(normal.detail, None), hud_color(normal.detail));
         assert_eq!(picture_scheme(None), ColorScheme::Dark);
+    }
+
+    #[test]
+    fn the_title_starts_where_the_sign_and_its_gap_end() {
+        let card = tessera_ui::hud::HUD_CARD;
+        let (size, weight) = (card.title_font_size, card.title_font_weight.css().into());
+        let room = crate::render::text::text_width(&super::sign_room(&card), size, weight);
+        assert!(room.abs_diff(card.sign + card.sign_gap) <= 1, "{room}");
     }
 
     #[test]

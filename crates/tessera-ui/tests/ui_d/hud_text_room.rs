@@ -9,14 +9,15 @@ fn area(x: i32, y: i32, width: u32, height: u32) -> Rect {
     Rect::new(x, y, width, height).unwrap()
 }
 
-/// Width the card's padding, spacing and thumbnail take around the text.
+/// Width the card's padding, spacing and the picture at its left take around the text: the
+/// thumbnail, or the mark of Tessera without one.
 fn aside(thumbnail: bool) -> u32 {
     let beside = if thumbnail {
-        HUD_CARD.thumbnail_width + HUD_CARD.spacing
+        HUD_CARD.thumbnail_width
     } else {
-        0
+        HUD_CARD.mark
     };
-    HUD_CARD.padding_left + HUD_CARD.padding_right + beside
+    HUD_CARD.padding_left + HUD_CARD.padding_right + beside + HUD_CARD.spacing
 }
 
 #[test]
@@ -128,7 +129,8 @@ fn the_card_and_the_text_room_follow_the_declared_card_values() {
         ..HUD_CARD
     };
     let work = area(0, 0, 1920, 1040);
-    // 11 + 5 padding beside the text, 40 + 13 for the thumbnail and its gap.
+    // 11 + 5 padding beside the text, 40 + 13 for the thumbnail and its gap, 32 + 13 for the
+    // mark of Tessera in its place.
     assert_eq!(
         fit_card(&look, work, true, None).text_room,
         1851,
@@ -136,7 +138,7 @@ fn the_card_and_the_text_room_follow_the_declared_card_values() {
     );
     assert_eq!(
         fit_card(&look, work, false, None).text_room,
-        1904,
+        1859,
         "{look:?}"
     );
     // 100 + 69 wide; the 40-wide thumbnail is 25 high beside a 20-high line; 3 + 7 above and

@@ -276,6 +276,12 @@ impl AppError {
         self
     }
 
+    /// The announcement of this error: a failure, in the words of [`Self::render`].
+    pub(crate) fn notice(&self, localizer: &Localizer) -> tessera_ui::hud::HudNotice {
+        tessera_ui::hud::HudNotice::from(self.render(localizer))
+            .with_level(tessera_ui::toolkit::component::Level::Failure)
+    }
+
     pub(crate) fn room_notice(&self, localizer: &Localizer) -> Option<tessera_ui::hud::HudNotice> {
         let ErrorContext::Room { output, minimum } = &self.context else {
             return None;

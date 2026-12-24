@@ -79,6 +79,21 @@ pub struct HudCard {
     pub shadow_blur: u32,
     /// Outer shadow colour.
     pub shadow: HudColor,
+    /// Side of the mark of Tessera at the left of a card without a thumbnail, in logical pixels. It
+    /// stands at the top of a text that is taller, and beside the middle of one that is not.
+    pub mark: u32,
+    /// Side of the mark on the top left corner of the thumbnail, in logical pixels.
+    pub thumbnail_mark: u32,
+    /// How far that mark stands out of the corner, up and left, in logical pixels.
+    pub thumbnail_mark_offset: u32,
+    /// Side of the sign before the title of a warning or a failure, in logical pixels.
+    pub sign: u32,
+    /// Gap from the sign to the first word of the title, in logical pixels.
+    pub sign_gap: u32,
+    /// Colour of the sign of a warning.
+    pub warning: ColorSpec,
+    /// Colour of the sign of a failure.
+    pub failure: ColorSpec,
     /// Width of the layout thumbnail in logical pixels; see
     /// [`HudCard::thumbnail_height`].
     pub thumbnail_width: u32,
@@ -130,6 +145,18 @@ impl HudCard {
         (self.thumbnail_width * 10 + 8) / 16
     }
 
+    /// Whether the mark of Tessera stands at the top of what is beside it, the lines and the
+    /// buttons together `text_height` high; else it stands beside its middle.
+    pub fn mark_at_top(&self, text_height: u32) -> bool {
+        text_height > self.mark
+    }
+
+    /// How far under the top of the first line of the title, `line_height` high, its sign starts:
+    /// the sign stands in the middle of that line.
+    pub fn sign_top(&self, line_height: f64) -> f64 {
+        (line_height - f64::from(self.sign)) / 2.0
+    }
+
     /// The fade-in curve's control points `[x1, y1, x2, y2]` as unit fractions.
     /// Read them through [`HudCard::fade_in_ease`].
     pub fn fade_in_points(&self) -> [f64; 4] {
@@ -165,8 +192,9 @@ impl HudCard {
 }
 
 /// The card's fill where the platform draws it over a blur material (HUD-MAC-MATERIAL): the
-/// same `#1c1c1f` as [`HUD_CARD`], at 72% so the material still shows through.
-pub const HUD_CARD_MATERIAL_FILL: ColorSpec = ColorSpec::role(Color::Overlay).alpha(72);
+/// same `#1c1c1f` as [`HUD_CARD`], at 90%: a white page behind the material must not take the
+/// contrast of the text and the signs.
+pub const HUD_CARD_MATERIAL_FILL: ColorSpec = ColorSpec::role(Color::Overlay).alpha(90);
 
 /// The card, the same in the light and the dark theme.
 pub const HUD_CARD: HudCard = HudCard {
@@ -195,6 +223,13 @@ pub const HUD_CARD: HudCard = HudCard {
         blue: 0,
         alpha_percent: 47,
     },
+    mark: 32,
+    thumbnail_mark: 24,
+    thumbnail_mark_offset: 4,
+    sign: 19,
+    sign_gap: 7,
+    warning: ColorSpec::role(Color::Warning),
+    failure: ColorSpec::role(Color::Danger),
     thumbnail_width: 86,
     thumbnail_radius: 6,
     thumbnail_background: ColorSpec::role(Color::OnOverlay).alpha(8),
@@ -215,6 +250,48 @@ pub const HUD_CARD: HudCard = HudCard {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The worst ground is the thinnest fill over a white page: what stands on the card reads
+    /// there too, text at 4.5:1 and a sign at 3:1.
+    #[test]
+    fn what_the_card_draws_reads_over_a_white_page() {
+        let over = |top: HudColor, under: [f64; 3]| {
+            let alpha = f64::from(top.alpha_percent) / 100.0;
+            let top = [top.red, top.green, top.blue].map(|part| f64::from(part) / 255.0);
+            std::array::from_fn(|i| top[i] * alpha + under[i] * (1.0 - alpha))
+        };
+        let light = |color: [f64; 3]| {
+            let [red, green, blue] = color.map(|part| {
+                if part <= 0.040_45 {
+                    part / 12.92
+                } else {
+                    ((part + 0.055) / 1.055).powf(2.4)
+                }
+            });
+            0.2126 * red + 0.7152 * green + 0.0722 * blue + 0.05
+        };
+        for fill in [HUD_CARD.background, HUD_CARD_MATERIAL_FILL] {
+            let ground = over(fill.resolve(true), [1.0; 3]);
+            for (name, ink, least) in [
+                ("title", HUD_CARD.text.resolve(true), 4.5),
+                ("detail", HUD_CARD.detail.resolve(true), 4.5),
+                ("warning", HUD_CARD.warning.resolve(true), 3.0),
+                ("failure", HUD_CARD.failure.resolve(true), 3.0),
+            ] {
+                let ratio = light(over(ink, ground)) / light(ground);
+                assert!(ratio >= least, "{name}: {ratio:.2}:1");
+            }
+        }
+    }
+
+    #[test]
+    fn the_mark_goes_to_the_top_of_a_taller_text_and_the_sign_to_the_middle_of_its_line() {
+        assert!(!HUD_CARD.mark_at_top(HUD_CARD.mark));
+        assert!(HUD_CARD.mark_at_top(HUD_CARD.mark + 1));
+        assert_eq!(HUD_CARD.sign_top(f64::from(HUD_CARD.sign)), 0.0);
+        assert_eq!(HUD_CARD.sign_top(f64::from(HUD_CARD.sign) + 3.0), 1.5);
+        assert_eq!(HUD_CARD.sign_top(f64::from(HUD_CARD.sign) - 1.0), -0.5);
+    }
 
     #[test]
     fn the_fade_in_points_are_a_valid_bezier_for_every_toolkit() {

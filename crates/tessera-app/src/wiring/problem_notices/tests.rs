@@ -204,7 +204,9 @@ fn problem_notice_does_not_follow_the_notice_of_a_stop() {
 /// The row of the ignored setting `gap` in `text`, which stands under two lines of the helper.
 fn row_of_gap(text: &str) -> String {
     let (_home, app) = session_with_config(text);
-    let rows = crate::wiring::preferences_model(&app).debug.file_warnings;
+    let rows = crate::wiring::preferences_model(&app)
+        .debug
+        .file_warning_rows();
     let row = rows.iter().find(|row| row.contains("gap"));
     row.unwrap_or_else(|| panic!("no row: {rows:?}")).clone()
 }
@@ -650,4 +652,126 @@ fn scheduled_writes_refresh_preferences_once_per_failure_transition() {
             .count();
         assert_eq!(refreshes, expected, "blocked = {blocked}");
     }
+}
+
+/// The problem notices in the first `wait` seconds after the start.
+fn told_at_start(
+    app: &mut crate::wiring::App,
+    clock: &FakeClock,
+    wait: u64,
+) -> Vec<tessera_ui::hud::HudNotice> {
+    let mut told = app.handle(Input::Start).feedback;
+    for _ in 0..wait {
+        clock.advance(Duration::from_secs(1));
+        told.extend(app.handle(Input::Tick).feedback);
+    }
+    told.retain(|notice| notice.unasked);
+    told
+}
+
+#[test]
+fn a_file_with_every_retired_key_starts_without_a_notice() {
+    let text: String = tessera_config::RETIRED_KEYS
+        .iter()
+        .map(|key| format!("{key}: true\n"))
+        .collect();
+    assert!(!text.is_empty());
+    let (_home, mut app) = session_with_config(&text);
+    let clock = FakeClock::new();
+    app.set_clock(Box::new(clock.clone()));
+    assert_eq!(told_at_start(&mut app, &clock, 4), []);
+    assert!(app.store.file_warnings.is_empty());
+}
+
+/// One notice for each name, over restarts; a name that left the file and came back is new.
+#[test]
+fn an_unknown_setting_is_told_once_and_not_at_every_start() {
+    let state = tempfile::tempdir().unwrap();
+    let file = state.path().join("state").join("told-settings.json");
+    let start = |text: &str| {
+        let (_home, mut app) = session_with_config(text);
+        let clock = FakeClock::new();
+        app.set_clock(Box::new(clock.clone()));
+        app.problems = super::ProblemNotices::load(Some(file.clone()));
+        told_at_start(&mut app, &clock, 4)
+            .iter()
+            .map(|notice| notice.text.contains("second"))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(start("first: 1\n"), [false]);
+    assert_eq!(start("first: 1\n"), [false; 0], "the next start is quiet");
+    assert_eq!(start("first: 1\nsecond: 1\n"), [true], "only the new one");
+    assert_eq!(start("second: 1\n"), [false; 0]);
+    assert_eq!(start("first: 1\nsecond: 1\n"), [false], "it came back");
+    assert_eq!(start("language: xx\n").len(), 1);
+    assert_eq!(
+        start("\nlanguage: xx\n"),
+        [false; 0],
+        "the line is not news"
+    );
+    assert_eq!(start("language: yy\n").len(), 1, "another wrong value");
+}
+
+/// What the file still has from an earlier start is not in use either.
+#[test]
+fn a_notice_beside_a_setting_told_before_does_not_say_that_the_rest_is_in_use() {
+    let state = tempfile::tempdir().unwrap();
+    let file = state.path().join("told-settings.json");
+    for (text, says) in [("first: 1\n", true), ("first: 1\nsecond: 1\n", false)] {
+        let (_home, mut app) = session_with_config(text);
+        app.handle(Input::Language("en".into()));
+        let clock = FakeClock::new();
+        app.set_clock(Box::new(clock.clone()));
+        app.problems = super::ProblemNotices::load(Some(file.clone()));
+        let told = told_at_start(&mut app, &clock, 4);
+        assert_eq!(told.len(), 1);
+        let rest = "The other settings are in use.";
+        assert_eq!(told[0].text.contains(rest), says, "{}", told[0].text);
+    }
+}
+
+/// The first page and the page about the permission stay free: the notice comes when they are gone.
+#[test]
+fn a_problem_notice_waits_for_the_first_page_to_close() {
+    let (_home, mut app) = session_with_config("not-a-setting: 1\n");
+    let clock = FakeClock::new();
+    app.set_clock(Box::new(clock.clone()));
+    app.welcome_visible = true;
+    assert_eq!(told_at_start(&mut app, &clock, 5), []);
+    assert!(
+        app.next_deadline().is_none_or(|due| due > app.clock.now()),
+        "the page does not keep the loop awake"
+    );
+    app.welcome_visible = false;
+    assert_eq!(app.handle(Input::Tick).feedback, []);
+    clock.advance(Duration::from_secs(2));
+    let told = app.handle(Input::Tick).feedback;
+    assert_eq!(told.iter().filter(|notice| notice.unasked).count(), 1);
+}
+
+/// The first page waits for an integration that is missing. A disk that takes no save is told all
+/// the same, whether the user answered from elsewhere or not.
+#[rstest::rstest]
+#[case::answered(true)]
+#[case::not_answered(false)]
+fn a_first_page_that_cannot_open_holds_no_notice_back(#[case] answered: bool) {
+    use tessera_ui::preferences::WelcomePress;
+    let (_home, mut app) = session_with_config("");
+    let clock = FakeClock::new();
+    app.set_clock(Box::new(clock.clone()));
+    app.handle(Input::Start).result.unwrap();
+    app.first_question = true;
+    app.state.validity.invalidate();
+    app.wait_for_welcome_at_login();
+    assert!(app.login_pending);
+    assert!(!app.welcome().unwrap().can_arrange);
+    if answered {
+        let press = PreferencesChange::PressWelcome(WelcomePress::NotNow);
+        app.handle(Input::Preferences(press)).result.unwrap();
+    }
+    app.store.last_write_failure = Some("disk full".into());
+    app.problems.found(clock.now());
+    clock.advance(Duration::from_secs(3));
+    let told = app.handle(Input::Tick).feedback;
+    assert_eq!(told.iter().filter(|notice| notice.unasked).count(), 1);
 }

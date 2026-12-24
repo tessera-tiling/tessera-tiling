@@ -2,6 +2,13 @@
 //! Drawing the HUD card: realizing its tree, painting its picture and miniature, and laying out and masking its text.
 
 use super::*;
+use objc2::AnyThread;
+use objc2_app_kit::{
+    NSImageScaling, NSMutableParagraphStyle, NSParagraphStyleAttributeName,
+    NSUserInterfaceItemIdentification,
+};
+use objc2_foundation::NSMutableAttributedString;
+use tessera_ui::toolkit::paint::{RectF, paint_level_sign};
 
 pub(super) fn realize(
     realizer: &mut Realizer<AppKitFactory>,
@@ -38,7 +45,15 @@ pub(super) fn paint(
                 text.weight.css().into(),
             )));
             label.setTextColor(Some(&thumbnail::color(text.color)));
+            if line.id == parts.title.id {
+                show_sign(label, parts.sign(), &drawn.hud, mtm);
+            }
         }
+    }
+    if let Some(view) = parts.mark.and_then(|node| factory.view_of(&node.id))
+        && view.constraints().is_empty()
+    {
+        fix_size(&view, drawn.hud.mark);
     }
     let Some(node) = parts.thumbnail else {
         return;
@@ -56,10 +71,89 @@ pub(super) fn paint(
             .unwrap_or_else(|| {
                 let picture = picture(mtm);
                 holder.addArrangedSubview(&picture);
+                let mark = self::picture(mtm);
+                mark.setImage(crate::peers::tessera_icon(mtm).as_deref());
+                let out = -f64::from(drawn.hud.thumbnail_mark_offset);
+                pin_over(
+                    &mark,
+                    holder,
+                    &picture,
+                    (out, out),
+                    drawn.hud.thumbnail_mark,
+                );
                 picture
             });
         picture.setImage(miniature_image(miniature, drawn).as_deref());
     }
+}
+
+fn fix_size(view: &NSView, side: u32) {
+    view.setTranslatesAutoresizingMaskIntoConstraints(false);
+    for anchor in [view.widthAnchor(), view.heightAnchor()] {
+        anchor
+            .constraintEqualToConstant(f64::from(side))
+            .setActive(true);
+    }
+}
+
+/// Puts the square `image` into `parent`, `(x, y)` from the top left corner of `of`.
+fn pin_over(image: &NSImageView, parent: &NSView, of: &NSView, (x, y): (f64, f64), side: u32) {
+    image.setImageScaling(NSImageScaling::ScaleProportionallyUpOrDown);
+    parent.addSubview(image);
+    fix_size(image, side);
+    image
+        .leftAnchor()
+        .constraintEqualToAnchor_constant(&of.leftAnchor(), x)
+        .setActive(true);
+    image
+        .topAnchor()
+        .constraintEqualToAnchor_constant(&of.topAnchor(), y)
+        .setActive(true);
+}
+
+/// Draws the sign of `level` before the first word of the title: a shape for each level, so the
+/// colour is not the only cue. The text itself stays as it is; only its first line moves aside.
+fn show_sign(title: &NSTextField, level: Option<Level>, card: &HudCard, mtm: MainThreadMarker) {
+    for old in title.subviews().iter() {
+        if old.downcast_ref::<NSImageView>().is_some() {
+            old.removeFromSuperview();
+        }
+    }
+    let Some(level) = level else { return };
+    let (card, side) = (*card, f64::from(card.sign));
+    let sign = picture(mtm);
+    sign.setImage(Some(&thumbnail::drawn((side, side), false, move |rect| {
+        paint_level_sign(
+            &mut crate::hud::AppKitVectorPainter::new(),
+            &card,
+            level,
+            RectF {
+                x: rect.origin.x,
+                y: rect.origin.y,
+                width: rect.size.width,
+                height: rect.size.height,
+            },
+            &|spec| spec.resolve(true),
+        );
+    })));
+    sign.setIdentifier(Some(&NSString::from_str(&format!("{level:?}"))));
+    let line = title.font().map_or(side, |font| {
+        font.ascender() - font.descender() + font.leading()
+    });
+    pin_over(&sign, title, title, (0.0, card.sign_top(line)), card.sign);
+
+    let shown = NSMutableAttributedString::initWithAttributedString(
+        NSMutableAttributedString::alloc(),
+        &title.attributedStringValue(),
+    );
+    let aside = NSMutableParagraphStyle::new();
+    aside.setFirstLineHeadIndent(f64::from(card.sign + card.sign_gap));
+    let whole = NSRange::new(0, shown.length());
+    // SAFETY: the attribute takes an `NSParagraphStyle`; the range is the whole string.
+    unsafe {
+        shown.addAttribute_value_range(NSParagraphStyleAttributeName, &aside, whole);
+    }
+    title.setAttributedStringValue(&shown);
 }
 
 /// The decorative picture the thumbnail of the card is drawn on; it keeps its size under
@@ -93,6 +187,18 @@ pub(super) fn wrap_text_at(view: &NSView, width: f64) {
             label.setPreferredMaxLayoutWidth(width);
         }
         wrap_text_at(&child, width);
+    }
+}
+
+/// Draws the buttons under `view` as the action of a toast: the system bezel loses its label in
+/// the material of the card.
+pub(super) fn draw_buttons(view: &NSView, drawn: &DrawnValues) {
+    for child in view.subviews().iter() {
+        if let Some(button) = child.downcast_ref::<objc2_app_kit::NSButton>() {
+            crate::preferences::toast::draw_action(button, drawn);
+        } else {
+            draw_buttons(&child, drawn);
+        }
     }
 }
 

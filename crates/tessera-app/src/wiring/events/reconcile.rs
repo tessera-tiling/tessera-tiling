@@ -228,7 +228,7 @@ impl App {
                             ]
                             .contains(&error.message_id()) =>
                         {
-                            self.push_feedback(error.render(&self.localizer));
+                            self.push_feedback(error.notice(&self.localizer));
                         }
                         Err(error) => {
                             if let Some(error) = error.fatal(
@@ -250,8 +250,8 @@ impl App {
                                 {
                                     // What this desktop cannot do for a key is an answer to the user.
                                     // Counted as a failure, a held key would stop the session.
-                                    let notice = error.render(&self.localizer);
-                                    tracing::warn!(shortcut = %action.as_str(), "{notice}");
+                                    let notice = error.notice(&self.localizer);
+                                    tracing::warn!(shortcut = %action.as_str(), "{}", notice.text);
                                     self.push_feedback(notice);
                                 } else if error.message_id() == message_ids::WINDOWS_NOT_BACK {
                                     // The put-back showed its own card.
@@ -364,7 +364,10 @@ impl App {
         self.shortcuts.registration = None;
         let msg = self.localizer.text(LOG_EVENTS_SHORTCUT_REREGISTER_FAILED);
         tracing::warn!(%error, "{}", msg);
-        self.push_feedback(msg);
+        self.push_feedback(
+            tessera_ui::hud::HudNotice::from(msg)
+                .with_level(tessera_ui::toolkit::component::Level::Failure),
+        );
     }
 
     /// Registers the shortcuts again after a keyboard layout change.

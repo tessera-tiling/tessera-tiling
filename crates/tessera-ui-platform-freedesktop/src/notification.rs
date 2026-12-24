@@ -16,7 +16,7 @@ use tessera_ui::toolkit::component::Tree;
 use tessera_ui::toolkit::drawn::{DrawnValues, NoticeValues};
 use tessera_ui::toolkit::factory::ResolvedNode;
 use tessera_ui::toolkit::peers::Peer;
-use tessera_ui::toolkit::tray::notification_text;
+use tessera_ui::toolkit::tray::{notification_text, notification_text_without_buttons};
 
 use crate::translation::notification_icon_of;
 
@@ -171,6 +171,9 @@ impl NativeNotificationBackend for SystemNotificationBackend {
             }
             let interactive = !buttons.is_empty() && self.actions.get() == Some(&true);
             if !interactive {
+                if let Some((_, body)) = notification_text_without_buttons(tree, localizer) {
+                    card.body(&notification_body(&body, self.body_markup()));
+                }
                 return card.show().map(drop).map_err(delivery_failed);
             }
             card.timeout(notify_rust::Timeout::Milliseconds(

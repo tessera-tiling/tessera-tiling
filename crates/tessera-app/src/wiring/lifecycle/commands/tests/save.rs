@@ -173,8 +173,10 @@ fn open_notice(session: &App) -> String {
         "{}\n{}",
         session
             .localizer()
-            .text(crate::message_ids::CONFIG_SAVE_OPEN),
-        session.localizer().text("hud-problem-see")
+            .text("ui-about-warning-save-failed-title"),
+        session
+            .localizer()
+            .text(crate::message_ids::CONFIG_SAVE_OPEN)
     )
 }
 
@@ -374,8 +376,10 @@ fn the_notice_of_a_rule_that_went_back_does_not_say_that_it_applies() {
     let notices = session.handle(Input::Tick).feedback;
     let expected = format!(
         "{}\n{}",
-        session.localizer().text(crate::message_ids::CONFIG_SAVE),
-        session.localizer().text("hud-problem-see")
+        session
+            .localizer()
+            .text("ui-about-warning-save-failed-title"),
+        session.localizer().text(crate::message_ids::CONFIG_SAVE)
     );
     let notices: Vec<_> = notices.into_iter().map(|told| told.text).collect();
     assert_eq!(notices, [expected]);

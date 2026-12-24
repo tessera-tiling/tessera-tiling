@@ -224,7 +224,7 @@ impl App {
                 "error-config-paused" | "error-window-stopped"
             )
         {
-            self.push_feedback(error.render(&self.localizer));
+            self.push_feedback(error.notice(&self.localizer));
         }
         if tells_permission
             && let Err(error) = &result
@@ -236,7 +236,11 @@ impl App {
             self.monitors.disable();
         }
         if let Some(warning) = self.store.take_unsynced() {
-            self.push_feedback(warning.render(&self.localizer));
+            self.push_feedback(
+                warning
+                    .notice(&self.localizer)
+                    .with_level(tessera_ui::toolkit::component::Level::Warning),
+            );
         }
         self.tell_problems();
         Handled {

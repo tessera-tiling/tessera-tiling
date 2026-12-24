@@ -158,7 +158,7 @@ fn a_real_controller_serves_changes_pushes_and_ends_the_session_with_itself() {
             .debug
             .file_warnings
             .iter()
-            .any(|w| w.contains("not-a-setting"))
+            .any(|w| w.row.contains("not-a-setting"))
     );
     assert_eq!(
         std::fs::read_to_string(config.join("tessera.yml")).unwrap(),

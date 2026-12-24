@@ -127,7 +127,7 @@ impl App {
         } else if self.opening_name() == Some(&name) {
             self.cancel_opening();
         } else if let Err(error) = self.restore_session_named(&name) {
-            self.push_feedback(error.render(&self.localizer));
+            self.push_feedback(error.notice(&self.localizer));
         }
     }
 }

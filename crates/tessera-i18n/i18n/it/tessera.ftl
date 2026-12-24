@@ -58,7 +58,7 @@ ui-workspace-name = Spazio di lavoro { $number }
 
 error-config-parse = il file di configurazione non è YAML valido
 error-config-unknown-layout = la configurazione elenca un layout che questa versione non fornisce
-error-config-unsupported-key = la configurazione usa una chiave che questa versione non gestisce ancora
+error-config-unsupported-key = Tessera non conosce questa impostazione
 error-config-missing-file = nessun file di configurazione trovato nella posizione prevista
 error-config-read-failed = impossibile leggere il file di configurazione
 error-config-save-failed = impossibile salvare il file di configurazione
@@ -1968,9 +1968,13 @@ hud-problem-keys = { $count ->
    *[other] Il sistema ha rifiutato { $count } scorciatoie.
     }
 hud-problem-held = Un altro programma potrebbe usare gli stessi tasti.
+hud-spoken = Tessera: { $text }
+hud-spoken-warning = Tessera, avviso: { $text }
+hud-spoken-error = Tessera, errore: { $text }
+hud-notified-error = Errore: { $text }
 hud-problem-settings = { $count ->
-    [one] Una delle impostazioni del file è stata ignorata.
-   *[other] { $count } impostazioni del file sono state ignorate.
+    [one] Un’impostazione del file non è stata usata
+   *[other] { $count } impostazioni del file non sono state usate
     }
 hud-problem-first = La prima disposizione delle finestre non è riuscita.
 hud-problem-start = { $count } avvisi all’avvio
@@ -1978,6 +1982,11 @@ hud-problem-held-count = { $count } avvisi durante la presentazione
 hud-problem-count = { $count } avvisi
 hud-problem-see = Vedi Informazioni e diagnostica.
 ui-problem-view = Vedi problemi
+ui-problem-unknown = Tessera non conosce «{ $setting }».
+ui-problem-unknown-title = Impostazione sconosciuta nel file di configurazione
+ui-problem-value = Tessera non può usare il valore di «{ $setting }».
+ui-problem-value-title = Valore non valido nel file di configurazione
+ui-problem-rest = { $text } Le altre impostazioni sono in uso.
 ui-problem-retry = Riprova
 ui-problem-file = Vedi nel file
 ui-problem-arrange = Disponi di nuovo

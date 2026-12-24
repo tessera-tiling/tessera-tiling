@@ -11,10 +11,12 @@ use iced::{Color, Element, Length, Point, Size, alignment};
 
 use tessera_core::geometry::Rect;
 use tessera_ui::hud::{HudCard, HudColor, HudTimeline, fit_card};
-use tessera_ui::toolkit::component::{Miniature, MiniaturePiece};
+use tessera_ui::toolkit::component::{Level, Miniature, MiniaturePiece};
 use tessera_ui::toolkit::layout::Weight;
 use tessera_ui::toolkit::names::ColorSpec;
+use tessera_ui::toolkit::paint::{RectF, paint_level_sign};
 
+use crate::picture::FramePainter;
 use crate::shell::HudView;
 use crate::surface_draw::words;
 
@@ -36,42 +38,49 @@ fn measure(content: &str, size: u32, weight: Weight, room: u32) -> TextMeasure {
 
 /// The card's rectangle in `work`, or `None` when the core says it does not fit.
 pub(crate) fn card_geometry(view: &HudView, work: Rect) -> Option<Rect> {
-    let card = &view.card;
+    let text = text_size(view, text_room(view, work));
     let thumbnail = view.thumbnail.is_some();
-    let first = fit_card(card, work, thumbnail, None);
-    let title = measure(
+    fit_card(&view.card, work, thumbnail, Some((text.width, text.height))).card
+}
+
+/// How wide a line of the card may be in `work`.
+fn text_room(view: &HudView, work: Rect) -> u32 {
+    fit_card(&view.card, work, view.thumbnail.is_some(), None).text_room
+}
+
+/// The lines and the buttons of the card in lines `room` wide.
+fn text_size(view: &HudView, room: u32) -> TextMeasure {
+    let card = &view.card;
+    let sign = view.sign.map_or(0, |_| card.sign + card.sign_gap);
+    let mut title = measure(
         &view.title,
         card.title_font_size,
         card.title_font_weight,
-        first.text_room,
+        room.saturating_sub(sign),
     );
-    let detail = view.detail.as_deref().map(|detail| {
-        measure(
-            detail,
-            card.detail_font_size,
-            card.detail_font_weight,
-            first.text_room,
-        )
-    });
+    title.width += sign;
+    let detail = view
+        .detail
+        .as_deref()
+        .map(|detail| measure(detail, card.detail_font_size, card.detail_font_weight, room));
     let width = title.width.max(detail.map_or(0, |detail| detail.width));
     let height = match detail {
         Some(detail) => title.height + card.spacing + detail.height,
         None => title.height,
     };
     let width = view.labels.iter().fold(width, |w, label| {
-        w.max(
-            measure(
-                label,
-                card.title_font_size,
-                Weight::Regular,
-                first.text_room,
-            )
-            .width
-                + 32,
-        )
+        w.max(measure(label, card.title_font_size, Weight::Regular, room).width + 32)
     });
-    let height = height + view.labels.len() as u32 * (card.spacing + button_height(card));
-    fit_card(card, work, thumbnail, Some((width, height))).card
+    TextMeasure {
+        width,
+        height: height + view.labels.len() as u32 * (card.spacing + button_height(card)),
+    }
+}
+
+/// Where the sign starts in the first line of the title.
+fn sign_top(card: &HudCard) -> f64 {
+    let line = measure("X", card.title_font_size, card.title_font_weight, u32::MAX);
+    card.sign_top(f64::from(line.height)).max(0.0)
 }
 
 /// How tall each button of the card is.
@@ -90,9 +99,10 @@ pub(crate) fn card_alpha(view: &HudView, age: Duration) -> f32 {
 }
 
 /// The card as widgets: title and detail stacked beside the thumbnail, all on
-/// the card's own look. `age` drives the fade-in the card declares.
+/// the card's own look, for a card that stands in `work`. `age` drives the fade-in the card declares.
 pub(crate) fn card_element<M: Clone + 'static>(
     view: &HudView,
+    work: Rect,
     age: Duration,
     press: impl Fn(usize) -> M,
 ) -> Element<'static, M> {
@@ -101,12 +111,23 @@ pub(crate) fn card_element<M: Clone + 'static>(
 
     let mut lines = iced::widget::Column::new().spacing(card.spacing as f32);
     if !view.title.is_empty() {
-        lines = lines.push(
-            words(view.title.clone())
-                .size(card.title_font_size)
-                .color(color(card.text, alpha))
-                .font(font(card.title_font_weight)),
-        );
+        let title = words(view.title.clone())
+            .size(card.title_font_size)
+            .color(color(card.text, alpha))
+            .font(font(card.title_font_weight));
+        lines = match view.sign {
+            // shortcut: iced has no indent for one line, so a second line of the title starts
+            // under the first word; upgrade when its paragraphs take one.
+            Some(level) => lines.push(
+                row![
+                    container(square(card.sign, Sign { level, card, alpha }))
+                        .padding(iced::Padding::ZERO.top(sign_top(&card) as f32)),
+                    title
+                ]
+                .spacing(card.sign_gap as f32),
+            ),
+            None => lines.push(title),
+        };
     }
     if let Some(detail) = &view.detail {
         lines = lines.push(
@@ -145,9 +166,19 @@ pub(crate) fn card_element<M: Clone + 'static>(
             .spacing(card.spacing as f32)
             .align_y(alignment::Vertical::Center)
             .into();
+    } else {
+        let text = text_size(view, text_room(view, work));
+        content = row![square(card.mark, Mark { alpha }), content]
+            .spacing(card.spacing as f32)
+            .align_y(if card.mark_at_top(text.height) {
+                alignment::Vertical::Top
+            } else {
+                alignment::Vertical::Center
+            })
+            .into();
     }
 
-    container(content)
+    let body = container(content)
         .padding(iced::Padding {
             top: card.padding_top as f32,
             right: card.padding_right as f32,
@@ -156,8 +187,116 @@ pub(crate) fn card_element<M: Clone + 'static>(
         })
         .width(Length::Fill)
         .height(Length::Fill)
-        .style(move |_theme| card_style(&card, alpha))
+        .style(move |_theme| card_style(&card, alpha));
+    if view.thumbnail.is_none() {
+        return body.into();
+    }
+    // The mark stands out of the top left corner of the thumbnail, which is in the middle of the
+    // card's height.
+    let out = card.thumbnail_mark_offset;
+    let corner = container(square(card.thumbnail_mark, Mark { alpha }))
+        .height(Length::Fixed((card.thumbnail_height() + 2 * out) as f32));
+    iced::widget::stack![
+        body,
+        container(corner)
+            .padding(iced::Padding::ZERO.left(card.padding_left.saturating_sub(out) as f32))
+            .height(Length::Fill)
+            .align_y(alignment::Vertical::Center),
+    ]
+    .into()
+}
+
+/// A square of the card that `program` paints.
+pub(crate) fn square<M: 'static>(
+    side: u32,
+    program: impl canvas::Program<M> + 'static,
+) -> Element<'static, M> {
+    canvas::Canvas::new(program)
+        .width(Length::Fixed(side as f32))
+        .height(Length::Fixed(side as f32))
         .into()
+}
+
+/// The icon of Tessera, as the tray shows it.
+/// shortcut: one rectangle for each pixel of the raster, upgrade when iced draws images here.
+pub(crate) struct Mark {
+    pub(crate) alpha: f32,
+}
+
+impl<Message> canvas::Program<Message> for Mark {
+    type State = ();
+
+    fn draw(
+        &self,
+        _state: &Self::State,
+        renderer: &iced::Renderer,
+        _theme: &iced::Theme,
+        bounds: iced::Rectangle,
+        _cursor: mouse::Cursor,
+    ) -> Vec<canvas::Geometry<iced::Renderer>> {
+        let mut frame = Frame::new(renderer, bounds.size());
+        let rasters = tessera_ui::tray::icon_rgba(tessera_ui::tray::TrayIcon::Enabled);
+        let sizes = tessera_ui::tray::ICON_SIZES.into_iter().zip(rasters);
+        let raster = sizes.clone().find(|(size, _)| *size as f32 >= bounds.width);
+        let Some((size, pixels)) = raster.or_else(|| sizes.last()) else {
+            return Vec::new();
+        };
+        let step = bounds.width / size as f32;
+        // Each square reaches under its neighbour: on a scale like 1.25 their soft edges would let
+        // the card through as thin lines.
+        let side = step + 0.5;
+        for (index, pixel) in pixels.chunks_exact(4).enumerate() {
+            let index = index as u32;
+            if pixel[3] > 0 {
+                frame.fill_rectangle(
+                    Point::new((index % size) as f32 * step, (index / size) as f32 * step),
+                    Size::new(side, side),
+                    Color::from_rgba8(
+                        pixel[0],
+                        pixel[1],
+                        pixel[2],
+                        f32::from(pixel[3]) / 255.0 * self.alpha,
+                    ),
+                );
+            }
+        }
+        vec![frame.into_geometry()]
+    }
+}
+
+/// The sign of a warning or of a failure, as the core paints it.
+struct Sign {
+    level: Level,
+    card: HudCard,
+    alpha: f32,
+}
+
+impl<Message> canvas::Program<Message> for Sign {
+    type State = ();
+
+    fn draw(
+        &self,
+        _state: &Self::State,
+        renderer: &iced::Renderer,
+        _theme: &iced::Theme,
+        bounds: iced::Rectangle,
+        _cursor: mouse::Cursor,
+    ) -> Vec<canvas::Geometry<iced::Renderer>> {
+        let mut frame = Frame::new(renderer, bounds.size());
+        let place = RectF {
+            x: 0.0,
+            y: 0.0,
+            width: f64::from(bounds.width),
+            height: f64::from(bounds.height),
+        };
+        let mut painter = FramePainter { frame: &mut frame };
+        paint_level_sign(&mut painter, &self.card, self.level, place, &|spec| {
+            let mut color = spec.resolve(true);
+            color.alpha_percent = (f32::from(color.alpha_percent) * self.alpha) as u8;
+            color
+        });
+        vec![frame.into_geometry()]
+    }
 }
 
 fn card_style(card: &HudCard, alpha: f32) -> container::Style {

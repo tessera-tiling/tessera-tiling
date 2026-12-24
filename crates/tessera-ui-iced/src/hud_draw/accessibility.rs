@@ -11,10 +11,7 @@ impl HudView {
         use crate::a11y::ROOT;
         use accesskit::{Action, Node, NodeId, Role, TreeId, TreeInfo, TreeUpdate};
         let mut root = Node::new(Role::Window);
-        root.set_label(self.title.clone());
-        if let Some(detail) = &self.detail {
-            root.set_description(detail.clone());
-        }
+        root.set_label(self.said.clone());
         if self.speak {
             root.set_live(accesskit::Live::Polite);
         }
@@ -47,7 +44,7 @@ impl HudView {
         let beside = if self.thumbnail.is_some() {
             look.thumbnail_width + look.spacing
         } else {
-            0
+            look.mark + look.spacing
         };
         let height = f64::from(button_height(look));
         let below = (self.labels.len() - 1 - index) as f64 * (height + f64::from(look.spacing));
@@ -96,7 +93,7 @@ mod tests {
             view.labels = vec!["Open".into(), "Copy".into()];
             let card = card_geometry(&view, work).expect("the card fits");
             let mut drawn: iced::Element<'_, ()> =
-                card_element(&view, std::time::Duration::from_secs(1), |_| ());
+                card_element(&view, work, std::time::Duration::from_secs(1), |_| ());
             let mut state = iced::advanced::widget::Tree::new(&drawn);
             let size = iced::Size::new(card.width() as f32, card.height() as f32);
             let node = drawn.as_widget_mut().layout(
@@ -104,7 +101,8 @@ mod tests {
                 &renderer,
                 &layout::Limits::new(iced::Size::ZERO, size),
             );
-            let lines = Layout::new(&node).children().next().expect("the lines");
+            let row = Layout::new(&node).children().next().expect("the row");
+            let lines = row.children().nth(1).expect("the lines beside the mark");
             let buttons: Vec<_> = lines.children().skip(1).map(|b| b.bounds()).collect();
             let tree = view.accessibility(Some(card));
             assert_eq!(buttons.len(), 2);
@@ -130,7 +128,8 @@ mod tests {
         let mut card = super::super::tests::view("Work", Some(lines));
         card.speak = false;
         let tree = card.accessibility(None);
-        assert_eq!(tree.nodes[0].1.description(), Some(lines));
+        let said = tree.nodes[0].1.label().expect("the card has a name");
+        assert!(said.ends_with(lines), "{said}");
         assert_eq!(tree.nodes[0].1.live(), None);
     }
 }

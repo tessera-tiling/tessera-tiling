@@ -359,7 +359,7 @@ fn the_notice_of_a_rule_whose_save_failed_does_not_say_that_it_applies() {
         on_change(change.clone()).unwrap_err();
         let expected = tessera_i18n::Localizer::with_locale("en").text(message_ids::CONFIG_SAVE);
         let notices = session.borrow_mut().handle(Input::Tick).feedback;
-        let first_lines: Vec<_> = notices.iter().map(|n| n.text.lines().next()).collect();
-        assert_eq!(first_lines, [Some(expected.as_str())], "{change:?}");
+        let causes: Vec<_> = notices.iter().map(|n| n.detail.as_deref()).collect();
+        assert_eq!(causes, [Some(expected.as_str())], "{change:?}");
     }
 }

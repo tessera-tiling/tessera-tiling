@@ -310,6 +310,10 @@ impl GtkFactory {
             });
         }
         let mut built = Built::new(&area, text);
+        if node.kind == NodeKind::Preview && node.symbol == Some(Symbol::BrandMark) {
+            built.root = hud::marked(&area, &node.drawn).upcast();
+            built.native = Some(area.clone().upcast());
+        }
         // The parent aligns what it holds across its axis; a picture that the core caps keeps
         // its width and its place in a holder of its own, which takes that alignment.
         if picture.is_some() && node.kind == NodeKind::Preview {
