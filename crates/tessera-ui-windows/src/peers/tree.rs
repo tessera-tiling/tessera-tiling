@@ -518,7 +518,13 @@ impl Painter<'_, '_> {
 }
 
 fn level_segment(text: String, checked: bool) -> Border {
+    let drawn = DrawnValues::for_design(Design::Windows);
     crate::preferences::WinUiThemePalette::level_label(text, checked)
+        .padding(Thickness::xy(
+            f64::from(drawn.chip.padding_inline),
+            f64::from(drawn.chip.padding_block),
+        ))
+        .corner_radius(f64::from(drawn.control_radius))
 }
 
 fn verdict_frame(level: Level, dark: bool) -> Border {
