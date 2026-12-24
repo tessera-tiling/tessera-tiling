@@ -139,9 +139,12 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
             .collect();
 
         let fixed = mains.iter().flatten().sum::<u32>() + self.gaps(children, gap);
-        let mut left = main_space.map_or(0, |space| space.saturating_sub(fixed));
-        let mut fills =
-            u32::try_from(mains.iter().filter(|main| main.is_none()).count()).unwrap_or(u32::MAX);
+        let room = main_space.map_or(0, |space| space.saturating_sub(fixed));
+        let parts = mains.iter().filter(|main| main.is_none()).count() as u64;
+        // Where part `at` starts in the room: less than a pixel before its exact place, and the
+        // parts together are the whole room.
+        let start = |at: u64| (u64::from(room) * at / parts) as u32;
+        let mut done = 0;
 
         children
             .iter()
@@ -150,11 +153,8 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
             .map(|(index, (child, (natural, main)))| {
                 let mut part = None;
                 let main = main.unwrap_or_else(|| {
-                    // Shared again at each part, so no part starts more than a pixel away from
-                    // its place and the last one takes what is left.
-                    let take = left / fills;
-                    fills -= 1;
-                    left -= take;
+                    let take = start(done + 1) - start(done);
+                    done += 1;
                     part = Some(take);
                     take
                 });
