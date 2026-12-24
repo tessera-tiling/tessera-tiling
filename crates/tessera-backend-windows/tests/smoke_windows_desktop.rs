@@ -1159,16 +1159,11 @@ fn a_live_display_change_reaches_the_output_frames() {
     );
 }
 
-#[test]
-#[ignore = "requires an interactive Windows desktop with banners enabled"]
-fn a_new_fixture_waits_for_the_test_banner() {
-    assert!(
-        !windows_live::banner_visible(),
-        "need a clear desktop before posting"
-    );
+fn banner_sender() -> Command {
     // Keep this sender registered until the test closes its stdin. Its unique
     // id lets us remove just this test's history and registration on exit.
-    let mut sender = Command::new("powershell.exe")
+    let mut command = Command::new("powershell.exe");
+    command
         .args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", r#"
 $ErrorActionPreference = 'Stop'
 $null = [Windows.UI.Notifications.ToastNotificationManager,Windows.UI.Notifications,ContentType=WindowsRuntime]
@@ -1185,9 +1180,52 @@ try {
     $null = [Console]::ReadLine()
     $manager::History.Clear($id)
 } finally { Remove-Item $key }
-"#])
+"#]);
+    command
+}
+
+#[test]
+#[ignore = "posts a notification on an interactive Windows desktop"]
+fn banner_sender_reports_setting_and_show_time() {
+    let output = banner_sender()
+        .output()
+        .expect("run sender with closed stdin");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let report = String::from_utf8(output.stdout).unwrap();
+    let mut lines = report.lines();
+    match lines.next() {
+        Some("Setting=Enabled") => {}
+        Some(
+            "Setting=DisabledForApplication"
+            | "Setting=DisabledForUser"
+            | "Setting=DisabledByGroupPolicy"
+            | "Setting=DisabledByManifest",
+        ) => {
+            assert_eq!(lines.next(), None);
+            println!("UNRUN: {report}");
+            return;
+        }
+        _ => panic!("missing notifier setting in {report:?}"),
+    }
+    let shown = lines.next().unwrap().strip_prefix("ShownUtc=").unwrap();
+    assert!(shown.ends_with('Z') && shown.contains('T'), "{shown}");
+}
+
+#[test]
+#[ignore = "requires an interactive Windows desktop with banners enabled"]
+fn a_new_fixture_waits_for_the_test_banner() {
+    assert!(
+        !windows_live::banner_visible(),
+        "need a clear desktop before posting"
+    );
+    let mut sender = banner_sender()
         .stdin(Stdio::piped())
-        .spawn().expect("start the test sender");
+        .spawn()
+        .expect("start the test sender");
     let start = Instant::now();
     while !windows_live::banner_visible() {
         assert!(
