@@ -203,7 +203,7 @@ QQC2.ApplicationWindow {
     // places both peers like the controls above them, including compact pages.
     Item {
         id: restoreFooter
-        parent: panelHost.item?.contentItem?.contentItem ?? null
+        parent: (panelHost.item?.scroller ?? panelHost.item?.contentItem)?.contentItem ?? null
         readonly property var page: panelHost.item?.page ?? null
         readonly property var help: Ui.part(page, "restore-help")
         readonly property var action: Ui.part(page, "restore-page")
