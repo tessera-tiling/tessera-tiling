@@ -169,14 +169,14 @@ fn controller_present() -> bool {
 }
 
 fn responding_controller() -> Option<u32> {
-    let reply = super::send_control_request(tessera_control::Request::Read(
+    // Only the holder of the mutex opens the port, so any answer after the start proves that it
+    // runs, also the refusal of one that is paused.
+    super::send_control_request(tessera_control::Request::Read(
         tessera_control::ReadRequest::ReadReconciliation,
     ))
-    .ok()?;
-    // The diagnostic view has no ok field. As in read_conciliator, orders distinguishes
-    // a live session from the port's starting, busy and unavailable replies.
-    reply.body?.get("orders")?.as_array()?;
-    reply.pid
+    .ok()
+    .filter(|reply| !reply.is_starting())?
+    .pid
 }
 
 fn start_gui() -> Result<u32, AppError> {
