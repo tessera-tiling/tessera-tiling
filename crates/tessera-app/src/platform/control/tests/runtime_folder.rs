@@ -137,6 +137,7 @@ fn every_command_reaches_the_program_through_the_folder_of_the_system() {
         );
         return assert!(status.success(), "{status}");
     }
+    crate::platform::use_session_folders();
     let home = std::path::PathBuf::from(std::env::var_os("HOME").expect("the private home"));
     let folder = crate::platform::dirs().unwrap().runtime_dir().unwrap();
     assert!(folder.starts_with(&home), "{folder:?} is not private");
