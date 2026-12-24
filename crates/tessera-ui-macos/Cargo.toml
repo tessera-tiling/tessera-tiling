@@ -195,7 +195,6 @@ tessera-app-test-support.workspace = true
 tessera-ui-test-support.workspace = true
 tessera-backend-test-support.workspace = true
 # The live Undo scenario over the session (`tests/undo/undo_live.rs`).
-tessera-app-test-support.workspace = true
 
 [[test]]
 name = "provider_core_values"

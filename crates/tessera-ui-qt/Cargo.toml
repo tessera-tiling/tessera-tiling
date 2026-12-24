@@ -43,7 +43,6 @@ cxx-qt-build = "0.10.0"
 tessera-app-test-support.workspace = true
 tessera-ui-test-support.workspace = true
 # The live Undo scenario over the real session (`tests/runtime/undo.rs`).
-tessera-app-test-support.workspace = true
 tempfile = { workspace = true }
 # shortcut_x11 holds a chord on the root window the way the window manager does.
 x11rb = { workspace = true }
