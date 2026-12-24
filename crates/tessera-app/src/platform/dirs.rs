@@ -8,6 +8,7 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use etcetera::base_strategy::{BaseStrategy, Xdg, choose_native_strategy};
 use tessera_ui::Platform;
@@ -263,9 +264,25 @@ fn system_config_dirs(value: Option<OsString>) -> Vec<PathBuf> {
     }
 }
 
-/// The directories of this process, read once.
+/// Whether this process may use the folders of the person. Off by default, so a test program
+/// that reaches [`dirs`] gets an error and never reads or writes the person's own files.
+static SESSION_FOLDERS: AtomicBool = AtomicBool::new(false);
+
+/// Lets this process use the folders its environment names. The entry of the shipped
+/// executables calls it first; a test calls it only where its environment is made for it.
+pub fn use_session_folders() {
+    SESSION_FOLDERS.store(true, Ordering::SeqCst);
+}
+
+/// The directories of this process, read once; an error before [`use_session_folders`].
 pub fn dirs() -> Result<&'static PlatformDirs, AppError> {
     static DIRS: OnceLock<Result<PlatformDirs, AppError>> = OnceLock::new();
+    if !SESSION_FOLDERS.load(Ordering::SeqCst) {
+        return Err(AppError::with_detail(
+            message_ids::CONFIG_PATH,
+            "use_session_folders was not called",
+        ));
+    }
     DIRS.get_or_init(PlatformDirs::from_process)
         .as_ref()
         .map_err(Clone::clone)

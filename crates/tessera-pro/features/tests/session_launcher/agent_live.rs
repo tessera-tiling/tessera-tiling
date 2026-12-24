@@ -142,6 +142,7 @@ pub fn run() {
     let dir = tempfile::tempdir().expect("temporary directory");
     #[cfg(unix)]
     super::window_sessions_live::admit_live_peer();
+    tessera_app::platform::use_session_folders();
     tessera_app::platform::serve_integrations(&tessera_app::ProcessLanguage::default())
         .expect("the session integrations");
     tessera_app::platform::wait_for_integrations();

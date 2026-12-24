@@ -4,10 +4,17 @@ use std::process::Command;
 use tessera_app::{CliMode, parse_args};
 
 fn run_version(argument: &str) -> std::process::Output {
-    Command::new(tessera_app_test_support::harness::cli::cli_test_binary())
+    tessera(&tempfile::tempdir().expect("temporary home"))
         .arg(argument)
         .output()
         .expect("launch tessera subprocess")
+}
+
+/// The built binary with `home` as its home.
+fn tessera(home: &tempfile::TempDir) -> Command {
+    let mut command = Command::new(tessera_app_test_support::harness::cli::cli_test_binary());
+    tessera_app_test_support::test_env::own_home(&mut command, home.path());
+    command
 }
 
 #[test]
@@ -38,7 +45,7 @@ fn short_version_flag_prints_cargo_version_and_exits_successfully() {
 fn help_flags_print_localized_help_without_gtk() {
     for (flag, locale) in [("--help", "en"), ("-h", "pt-BR")] {
         let expected = tessera_i18n::Localizer::with_locale(locale).text("cli-help");
-        let output = Command::new(tessera_app_test_support::harness::cli::cli_test_binary())
+        let output = tessera(&tempfile::tempdir().expect("temporary home"))
             .arg(flag)
             .env("TESSERA_LANG", locale)
             .env_remove("DISPLAY")
@@ -68,9 +75,8 @@ fn help_ignores_the_language_preference() {
         std::fs::write(&config, format!("language: {preference}\n")).unwrap();
 
         for flag in ["--help", "--version"] {
-            let output = Command::new(tessera_app_test_support::harness::cli::cli_test_binary())
+            let output = tessera(&home)
                 .arg(flag)
-                .env("HOME", home.path())
                 .env("XDG_CONFIG_HOME", home.path().join("config"))
                 .env("LANG", posix)
                 .env("TESSERA_SYSTEM_LANGUAGES", posix)
@@ -111,9 +117,8 @@ fn help_and_version_exit_before_config_and_display_startup() {
     std::fs::write(&config, "invalid: [").unwrap();
 
     for flag in ["--help", "--version"] {
-        let output = Command::new(tessera_app_test_support::harness::cli::cli_test_binary())
+        let output = tessera(&home)
             .arg(flag)
-            .env("HOME", home.path())
             .env("APPDATA", home.path())
             .env("XDG_CONFIG_HOME", &config_home)
             .env("TESSERA_LANG", "en")
@@ -157,10 +162,9 @@ fn service_failure_on_this_host_is_localized_in_every_language() {
     let english = tessera_i18n::Localizer::with_locale("en").text(message_id);
     for locale in tessera_i18n::shipped_locales() {
         let home = tempfile::tempdir().expect("temporary home");
-        let output = Command::new(tessera_app_test_support::harness::cli::cli_test_binary())
+        let output = tessera(&home)
             .args(["service", subcommand])
             .env("TESSERA_LANG", locale)
-            .env("HOME", home.path())
             .env("APPDATA", home.path())
             .env("XDG_CONFIG_HOME", home.path().join("config"))
             .env_remove("DISPLAY")
