@@ -637,10 +637,10 @@ mod xfce_surfaces {
             ([206, 206, 206], [124, 124, 124]),
             ([59, 62, 63], [35, 37, 38]),
         ] {
-            assert_eq!(
-                page.map(|v| (f64::from(v) * (1.0 - alpha)).round() as u8),
-                expected
-            );
+            let painted: [u8; 3] = std::array::from_fn(|i| {
+                (f64::from(page[i]) * (1.0 - alpha) + f64::from([r, g, b][i]) * alpha).round() as u8
+            });
+            assert_eq!(painted, expected);
         }
     }
 }
