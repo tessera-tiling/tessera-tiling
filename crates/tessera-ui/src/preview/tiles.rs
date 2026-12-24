@@ -10,7 +10,7 @@ pub use card::{
 pub use menu::{MenuBadgePlan, MenuThumbnailPlan, MenuTilePlan, menu_thumbnail_plan};
 
 use tessera_core::geometry::Rect;
-use tessera_core::layout::{LayoutId, LayoutOptions, WindowId, WindowTile, compute_layout};
+use tessera_core::layout::{LayoutId, LayoutOptions};
 
 use super::PreviewRect;
 use crate::toolkit::component::{Miniature, MiniaturePiece};
@@ -67,21 +67,12 @@ fn engine_frames(layout: LayoutId, windows: u64) -> Vec<Frame> {
     let Some(area) = Rect::new(0, 0, ENGINE_RESOLUTION, ENGINE_RESOLUTION) else {
         return Vec::new();
     };
-    let tiles: Vec<WindowTile> = (1..=windows)
-        .map(|id| WindowTile {
-            window: WindowId::new(id),
-        })
-        .collect();
-    let Ok(placements) = compute_layout(layout, area, &tiles, &LayoutOptions::default()) else {
-        return Vec::new();
-    };
     let size = f64::from(ENGINE_RESOLUTION);
-    tiles
-        .iter()
-        .filter_map(|tile| placements.iter().find(|p| p.window == tile.window))
+    super::build::arrangement_in(layout, windows, &LayoutOptions::default(), area)
+        .unwrap_or_default()
+        .into_iter()
         .enumerate()
-        .map(|(index, p)| {
-            let f = p.frame;
+        .map(|(index, f)| {
             (
                 f64::from(f.x()) / size,
                 f64::from(f.y()) / size,
