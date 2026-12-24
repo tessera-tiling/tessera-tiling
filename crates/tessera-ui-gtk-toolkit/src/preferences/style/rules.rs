@@ -389,7 +389,12 @@ pub fn xfce_rules() -> String {
     // The compact rule line shrinks the block margin of the row pad: the offset follows the
     // two margins, it is not a number of its own.
     let row_pad_shrink = format!("-{}px", XFCE_ROW_PAD_BLOCK - XFCE_COMPACT_ROW_PAD_BLOCK);
-    let chip_radius = DrawnValues::for_design(Design::Xfce).chip.radius;
+    let drawn = DrawnValues::for_design(Design::Xfce);
+    let chip_radius = drawn.chip.radius;
+    let PreviewColor(r, g, b) = drawn.sheet_backdrop;
+    let opacity = alpha_css(drawn.sheet_backdrop_percent);
+    let detail = super::palette::GtkThemePalette::native_css(drawn.dark_detail_fill)
+        .expect("Xfce detail fill has a GTK theme name");
     let btn_height = format!("{}px", table.control_size(ControlSize::Regular));
     let row_height = format!("{}px", table.metric(Measure::MinRowHeight));
     let entry_w = format!("{}px", table.metric(Measure::EntryMinWidth));
@@ -467,8 +472,8 @@ pub fn xfce_rules() -> String {
 {window} .tessera-sidebar .navigation-sidebar row {{ margin: 0 0 0 0; min-height: {nav_row_inner}; }}
 {window} .tessera-sidebar .navigation-sidebar row > box {{ margin-left: {XFCE_ROW_INSET}; margin-right: {XFCE_ROW_INSET}; }}
 {window}:not(.{SYSTEM_ACCENT_CLASS}) frame.tessera-group-frame {{ background-color: {field}; border-color: {line}; border-radius: {SQUARE_RADIUS}; }}
-{window} .tessera-owner-dialog-backdrop {{ background-color: alpha(black, 0.4); }}
-{window}.{DARK_CLASS} .tessera-drawn-card.tessera-detail {{ background-color: {field}; }}
+{window} .tessera-owner-dialog-backdrop {{ background-color: alpha(rgb({r}, {g}, {b}), {opacity}); }}
+{window}.{DARK_CLASS} .tessera-drawn-card.tessera-detail {{ background-color: {detail}; }}
 {window} {plain_card} {{ background-color: {field}; border: {hairline} solid {line}; border-radius: {SQUARE_RADIUS}; }}
 {window} frame.tessera-group-frame {plain_card} {{ background-color: transparent; border: none; }}
 {window} list.tessera-window-list {{ background-color: {field}; border: {hairline} solid {line}; border-radius: {SQUARE_RADIUS}; }}
@@ -586,7 +591,8 @@ mod xfce_theme_tokens {
 
 #[cfg(test)]
 mod xfce_surfaces {
-    use super::xfce_rules;
+    use super::super::palette::GtkThemePalette;
+    use super::{Design, DrawnValues, PreviewColor, xfce_rules};
 
     fn background(selector: &str) -> Option<String> {
         xfce_rules().split('}').find_map(|rule| {
@@ -608,6 +614,8 @@ mod xfce_surfaces {
         let fill = background(
             "window.tessera-preferences.tessera-xfce.tessera-dark .tessera-drawn-card.tessera-detail",
         );
+        let look = DrawnValues::for_design(Design::Xfce);
+        assert_eq!(fill, GtkThemePalette::native_css(look.dark_detail_fill));
         let page = [59.0, 62.0, 63.0];
         let ink = [238.0, 238.0, 236.0];
         let base = [45.0, 46.0, 48.0];
@@ -625,22 +633,18 @@ mod xfce_surfaces {
     fn owner_sheet_shades_both_page_colours() {
         let fill =
             background("window.tessera-preferences.tessera-xfce .tessera-owner-dialog-backdrop");
-        let alpha = fill.as_deref().map_or(0.0, |css| {
-            css.strip_prefix("alpha(black, ")
-                .unwrap()
-                .strip_suffix(')')
-                .unwrap()
-                .parse::<f64>()
-                .unwrap()
-        });
+        let look = DrawnValues::for_design(Design::Xfce);
+        let PreviewColor(r, g, b) = look.sheet_backdrop;
+        let alpha = f64::from(look.sheet_backdrop_percent) / 100.0;
+        assert_eq!(fill, Some(format!("alpha(rgb({r}, {g}, {b}), {alpha})")));
         for (page, expected) in [
             ([206, 206, 206], [124, 124, 124]),
             ([59, 62, 63], [35, 37, 38]),
         ] {
-            assert_eq!(
-                page.map(|v| (f64::from(v) * (1.0 - alpha)).round() as u8),
-                expected
-            );
+            let painted: [u8; 3] = std::array::from_fn(|i| {
+                (f64::from(page[i]) * (1.0 - alpha) + f64::from([r, g, b][i]) * alpha).round() as u8
+            });
+            assert_eq!(painted, expected);
         }
     }
 }
