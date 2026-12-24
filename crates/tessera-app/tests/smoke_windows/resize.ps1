@@ -46,7 +46,8 @@ if ($Fixture -eq 'resize-left') {
 $y = [int](($cellA[1]+$cellA[3])/2)
 $wantA = @($cellA[0], $cellA[1], ($cellA[2]+$delta), $cellA[3])
 $wantB = @(($cellB[0]+$delta), $cellB[1], $cellB[2], $cellB[3])
-[void][MouseTest]::SetForegroundWindow($held)
+$raised = [MouseTest]::BringWindowToTop($held)
+$foreground = [MouseTest]::SetForegroundWindow($held)
 Start-Sleep -Milliseconds 300
 [void][MouseTest]::SetCursorPos($x,$y)
 Start-Sleep -Milliseconds 200
@@ -55,7 +56,7 @@ $located = [MouseTest]::GetCursorPos([ref]$point)
 $owner = if ($located) { [MouseTest]::WindowFromPoint($point) } else { [IntPtr]::Zero }
 $hit = [MouseTest]::HitTest($owner, $point)
 if ($null -eq $hit) { $hit = 'unavailable' }
-$press = "point=($($point.x),$($point.y)) wanted=($x,$y) WindowFromPoint=$owner target=$held WM_NCHITTEST=$hit expected=$expectedHit"
+$press = "point=($($point.x),$($point.y)) wanted=($x,$y) WindowFromPoint=$owner target=$held WM_NCHITTEST=$hit expected=$expectedHit raised=$raised foreground=$foreground"
 $ownsPoint = $owner -eq $held
 if (!$located -or $point.x -ne $x -or $point.y -ne $y) {
     throw "cursor missed resize point, $press, frames $(Frame $a) / $(Frame $b)"
