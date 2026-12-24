@@ -66,10 +66,12 @@ impl PartialEq for ResolvedNode {
             code,
             stepper,
             unit,
+            value_text,
             keycaps,
             off_text,
             shortcut_prompt,
             spoken_label,
+            spoken_combination,
             row_captions,
             ground,
         } = self;
@@ -130,10 +132,12 @@ impl PartialEq for ResolvedNode {
             && *code == other.code
             && *stepper == other.stepper
             && *unit == other.unit
+            && *value_text == other.value_text
             && *keycaps == other.keycaps
             && *off_text == other.off_text
             && *shortcut_prompt == other.shortcut_prompt
             && *spoken_label == other.spoken_label
+            && *spoken_combination == other.spoken_combination
             && *row_captions == other.row_captions
             && *ground == other.ground
     }

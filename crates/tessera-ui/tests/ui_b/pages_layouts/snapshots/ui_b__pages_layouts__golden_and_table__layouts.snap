@@ -57,12 +57,13 @@ preferences/window/content/page:layouts Group Group
           preferences/window/content/page:layouts/split/shown/detail/main-area/heading Info Label ui-layouts-main-area
           preferences/window/content/page:layouts/split/shown/detail/main-area/row:session.main-pane-count Number SpinButton ui-label-main-pane-count = Number(NumberState { value: 1, low: 1, high: 32, step: 1, draft: None })
           preferences/window/content/page:layouts/split/shown/detail/main-area/main-pane-count-limit Note Label ui-limit-minimum(value=1)
-          preferences/window/content/page:layouts/split/shown/detail/main-area/row:session.main-pane-ratio Number SpinButton ui-label-main-pane-ratio = Number(NumberState { value: 50, low: 5, high: 95, step: 1, draft: None })
-          preferences/window/content/page:layouts/split/shown/detail/main-area/ratio-presets Group Group 
-            preferences/window/content/page:layouts/split/shown/detail/main-area/ratio-presets/chip:33 Chip Button ui-verbatim(value="33%") = Checked(false)
-            preferences/window/content/page:layouts/split/shown/detail/main-area/ratio-presets/chip:50 Chip Button ui-verbatim(value="50%") = Checked(true)
-            preferences/window/content/page:layouts/split/shown/detail/main-area/ratio-presets/chip:60 Chip Button ui-verbatim(value="60%") = Checked(false)
-            preferences/window/content/page:layouts/split/shown/detail/main-area/ratio-presets/chip:67 Chip Button ui-verbatim(value="67%") = Checked(false)
+          preferences/window/content/page:layouts/split/shown/detail/main-area/row:session.main-pane-ratio Number SpinButton ui-label-main-pane-ratio = Number(NumberState { value: 50, low: 30, high: 70, step: 10, draft: None })
+          preferences/window/content/page:layouts/split/shown/detail/main-area/main-pane-steps Group Group 
+            preferences/window/content/page:layouts/split/shown/detail/main-area/main-pane-steps/step:30 Info Label ui-verbatim(value="30")
+            preferences/window/content/page:layouts/split/shown/detail/main-area/main-pane-steps/step:40 Info Label ui-verbatim(value="40")
+            preferences/window/content/page:layouts/split/shown/detail/main-area/main-pane-steps/step:50 Info Label ui-verbatim(value="50")
+            preferences/window/content/page:layouts/split/shown/detail/main-area/main-pane-steps/step:60 Info Label ui-verbatim(value="60")
+            preferences/window/content/page:layouts/split/shown/detail/main-area/main-pane-steps/step:70 Info Label ui-verbatim(value="70")
         preferences/window/content/page:layouts/split/shown/detail/actions Group Group 
           preferences/window/content/page:layouts/split/shown/detail/actions/tools Group Group 
             preferences/window/content/page:layouts/split/shown/detail/actions/tools/move MenuButton Button ui-layouts-move (spoken: ui-label-move-layout(name=ui-layout-tall)) [2 options, selected None]

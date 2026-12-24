@@ -75,7 +75,7 @@ pub fn system_accent_rgb() -> [u8; 3] {
 
 /// [`accent_color`] for a named scheme, as sRGB bytes: the accent the core holds in force, else the
 /// platform accent painted as the core paints one.
-pub(super) fn accent_rgb(dark: bool) -> [u8; 3] {
+pub(crate) fn accent_rgb(dark: bool) -> [u8; 3] {
     tessera_ui::accent::accent_in_force(dark)
         .unwrap_or_else(|| tessera_ui::accent::painted_accent(system_accent_rgb(), dark))
 }

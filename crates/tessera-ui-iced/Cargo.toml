@@ -92,6 +92,8 @@ rstest.workspace = true
 strum.workspace = true
 tessera-settings = { workspace = true }
 tessera-ui-test-support.workspace = true
+# The quit test reads the actions of a task.
+iced_runtime = "0.14"
 
 # The live accessibility check reads the tree through each OS's own client API.
 [target.'cfg(target_os = "linux")'.dev-dependencies]

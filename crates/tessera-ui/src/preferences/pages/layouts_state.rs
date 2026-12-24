@@ -24,7 +24,7 @@ use super::dialogs::DialogRequest;
 use super::driver::PageEffect;
 use super::layouts::{
     self, Bindings, CycleMove, Message, Refusals, cell_change, detail_id, gallery_id,
-    main_pane_size_id, outside_cycle, page_id,
+    outside_cycle, page_id,
 };
 use super::rows::RowsError;
 use super::state::{Drafts, Escape, RowsState, Snapshot};
@@ -35,7 +35,7 @@ use crate::preferences::{
     ChangeFailure, CycleAsk, CycleEdit, CycleState, LAYOUT_ENTRIES, PreferencesChange,
     PreferencesModel, layout_message,
 };
-use crate::toolkit::component::{TextArg, TextRef, Tree};
+use crate::toolkit::component::{Look, NodeState, TextArg, TextRef, Tree};
 use crate::toolkit::id::NodeId;
 use crate::toolkit::input::{CopyRequest, control_change};
 use crate::toolkit::profile::Profile;
@@ -324,11 +324,6 @@ impl<P: Profile> LayoutsPageState<P> {
                     });
                 }
             }
-            Message::Preset(percent) => {
-                if press {
-                    return self.on_control(&main_pane_size_id(&page), Edit::Number(percent));
-                }
-            }
             Message::Control => return self.on_control(node, input),
         }
         Vec::new()
@@ -377,6 +372,17 @@ impl<P: Profile> LayoutsPageState<P> {
         self.refuse(gallery, None);
         let Some(target) = self.tree.get(node) else {
             return Vec::new();
+        };
+        // The slider of a size stops at its steps. A knob that did not move changes nothing.
+        let input = match (&target.state, input) {
+            (NodeState::Number(number), Edit::Number(value)) if target.look == Look::KnobLine => {
+                let step = number.step_toward(value);
+                if value == number.knob_value() || step == number.value {
+                    return vec![PageEffect::RefreshControl(node.clone())];
+                }
+                Edit::Number(step)
+            }
+            (_, input) => input,
         };
         match control_change(
             target,

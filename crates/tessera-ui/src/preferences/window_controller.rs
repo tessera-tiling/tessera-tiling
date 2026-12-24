@@ -30,7 +30,7 @@ use super::pages::shell_state::{ShellState, WindowPhase};
 use super::{ChangeFailure, ClickPickOutcome, PreferencesChange, SessionTerms};
 use super::{OrderArrow, Segment};
 use crate::SectionId;
-use crate::toolkit::component::{Level, TextRef, Tree, TreeNode};
+use crate::toolkit::component::{Level, NodeKind, TextRef, Tree, TreeNode};
 use crate::toolkit::id::NodeId;
 use crate::toolkit::input::CopyRequest;
 use crate::view_model::{RulesRequest, SettingsRequest};

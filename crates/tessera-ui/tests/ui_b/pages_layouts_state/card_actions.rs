@@ -1,19 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::*;
 
+use rstest::rstest;
 use tessera_ui::preferences::pages::dialogs::DialogRequest;
-use tessera_ui::toolkit::layout::{Axis, Compact};
+use tessera_ui::toolkit::layout::{Axis, Compact, Weight};
 use tessera_ui_test_support::assert_eq;
 
 #[test]
-fn layout_in_use_line_marks_success_without_choosing_ink() {
-    // The success level is semantic; ink stays with the library.
+fn layout_in_use_line_marks_success_in_the_ink_of_the_accent() {
     let session = Session::new();
     let state = session.state();
     let line = node(&state, &card(LayoutId::Tall).child("copy").child("in-use"))
         .expect("the active layout says where it is used");
     assert_eq!(line.level, tessera_ui::toolkit::component::Level::Success);
-    assert_eq!(line.layout.ink, None);
+    assert_eq!(
+        line.layout.ink,
+        Some(tessera_ui::toolkit::names::Color::Accent)
+    );
     assert_eq!(line.look.ink(), None);
 }
 
@@ -453,6 +456,115 @@ fn the_main_area_controls_sit_in_the_detail_card() {
         let found = node(&state, &id).expect("the main-area control");
         assert!(found.id.is_under(&card), "{control:?} is in the card shown");
     }
+}
+
+/// The slider of the size stops at its steps. A key goes to the next step that way, whether its
+/// library adds one (`WinUI`) or a whole step to the value. A knob that did not move changes
+/// nothing, so a size between or outside the steps is not rounded.
+#[rstest]
+#[case::a_drag_to_a_step(50, 60, Some(60))]
+#[case::a_drag_past_a_step(57, 70, Some(70))]
+#[case::a_key_adds_one(50, 51, Some(60))]
+#[case::a_key_takes_one(50, 49, Some(40))]
+#[case::between_two_a_key_adds_one(57, 58, Some(60))]
+#[case::between_two_a_key_takes_one(57, 56, Some(50))]
+#[case::between_two_a_key_adds_a_step(57, 67, Some(60))]
+#[case::between_two_a_key_takes_a_step(57, 47, Some(50))]
+#[case::low_between_two_a_key_adds_a_step(53, 63, Some(60))]
+#[case::low_between_two_a_key_takes_a_step(53, 43, Some(50))]
+#[case::half_way_a_key_adds_a_step(55, 65, Some(60))]
+#[case::a_click_far_away_below_a_step(57, 38, Some(40))]
+#[case::a_click_far_away_above_a_step(57, 43, Some(40))]
+#[case::at_its_own(50, 50, None)]
+#[case::an_own_size_stays(57, 57, None)]
+#[case::past_the_track_a_key_takes_one(80, 69, Some(70))]
+#[case::past_the_track_a_drag(80, 60, Some(60))]
+#[case::the_knob_rests_at_the_end(80, 70, None)]
+#[case::before_the_track_a_key_adds_one(20, 31, Some(30))]
+#[case::before_the_track(20, 40, Some(40))]
+#[case::the_knob_rests_at_the_start(20, 30, None)]
+fn the_size_of_the_main_pane_stops_at_its_steps(
+    #[case] now: u32,
+    #[case] knob: u32,
+    #[case] asked: Option<u32>,
+) {
+    let session = Session::new();
+    session.edit(|model| model.main_pane_ratio_percent = now);
+    let mut state = session.state();
+    let id = detail()
+        .child("main-area")
+        .keyed("row", ControlId::MainPaneRatio.id());
+
+    let effects = state.on_event(&id, Edit::Number(knob));
+
+    let sizes: Vec<_> = session
+        .sent()
+        .iter()
+        .filter_map(|change| match change {
+            PreferencesChange::SetMainPaneRatio(size) => Some(*size),
+            PreferencesChange::OnOutput { change, .. } => match **change {
+                PreferencesChange::SetMainPaneRatio(size) => Some(size),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect();
+    assert_eq!(sizes, Vec::from_iter(asked));
+    assert_eq!(
+        effects.contains(&PageEffect::RefreshControl(id)),
+        asked.is_none()
+    );
+}
+
+/// The slider shows the size as it is and says it to a screen reader, on a step or not. One of the
+/// numbers under it stands out when the size is that step.
+#[rstest]
+#[case::on_a_step(50, Some("50"))]
+#[case::between_two(57, None)]
+#[case::past_the_track(80, None)]
+fn the_slider_of_the_size_shows_and_says_the_exact_value(
+    #[case] size: u32,
+    #[case] strong: Option<&str>,
+) {
+    let session = Session::new();
+    session.edit(|model| model.main_pane_ratio_percent = size);
+    let state = session.state();
+    let id = detail()
+        .child("main-area")
+        .keyed("row", ControlId::MainPaneRatio.id());
+    let slider = node(&state, &id).expect("the size");
+    let NodeState::Number(number) = &slider.state else {
+        panic!("the size is a number: {:?}", slider.state)
+    };
+
+    assert_eq!(number.shown_text(), size.to_string());
+    assert_eq!((number.low, number.high, number.step), (30, 70, 10));
+    let localizer = tessera_i18n::Localizer::with_locale("en");
+    let value = slider.value_text.as_ref().expect("a value to say");
+    let plain: String = value
+        .resolve(&localizer)
+        .chars()
+        .filter(|c| !matches!(c, '\u{2068}' | '\u{2069}'))
+        .collect();
+    assert_eq!(plain, format!("{size} %"));
+
+    let steps = node(
+        &state,
+        &detail().child("main-area").child("main-pane-steps"),
+    )
+    .expect("the numbers under the slider");
+    let text = |step: &TreeNode| step.text.as_ref().expect("a number").resolve(&localizer);
+    assert_eq!(
+        steps.children.iter().map(text).collect::<Vec<_>>(),
+        layouts::MAIN_PANE_SIZES.map(|step| step.to_string())
+    );
+    let bold: Vec<_> = steps
+        .children
+        .iter()
+        .filter(|step| step.layout.weight == Weight::Semibold)
+        .map(text)
+        .collect();
+    assert_eq!(bold, Vec::from_iter(strong.map(str::to_owned)));
 }
 
 /// The resize step is a number field beside its title, as the prototype draws it (`number()`

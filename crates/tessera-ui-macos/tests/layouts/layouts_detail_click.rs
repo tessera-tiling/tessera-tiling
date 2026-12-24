@@ -103,7 +103,9 @@ mod native {
             mtm,
         );
         common::settle(&window);
-        window.setIgnoresMouseEvents(false);
+        // The window is invisible: a click of the logged-in person on it would take the keyboard
+        // from them.
+        assert!(window.ignoresMouseEvents());
 
         let count = |what: &str, wanted: u32| {
             assert_eq!(held.model().main_pane_count, wanted, "{what}");
@@ -111,7 +113,10 @@ mod native {
             assert_eq!(shown.to_string(), wanted.to_string(), "{what}");
         };
         let arrow = |up: f64| {
-            click(&window, &named::<NSStepper>(&window, &names.count), 0.5, up);
+            let arrows: Retained<NSStepper> = named(&window, &names.count);
+            // On a loaded Mac the repeat of a held arrow can come before the release of the click.
+            arrows.setAutorepeat(false);
+            click(&window, &arrows, 0.5, up);
         };
         arrow(0.75);
         count("the upper arrow", 2);

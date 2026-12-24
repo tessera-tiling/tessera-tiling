@@ -1278,7 +1278,10 @@ QQC2.ScrollView {
                                         from: modelData.number ? modelData.number.low : 0
                                         to: modelData.number ? modelData.number.high : 0
                                         stepSize: modelData.number ? modelData.number.step : 1
+                                        snapMode: QQC2.Slider.SnapAlways
                                         Accessible.name: modelData.text
+                                        // Qt says the value of the handle, which rests at an end for a size past it.
+                                        Accessible.description: [modelData.number?.spoken ?? "", Ui.spoken(modelData)].filter(text => text !== "").join(". ")
                                         onMoved: root.number(modelData.id, Math.round(value))
                                         Binding on value {
                                             value: modelData.number ? modelData.number.value : 0
@@ -1302,32 +1305,30 @@ QQC2.ScrollView {
                                 color: Ui.mutedText
                             }
 
-                            // Presets of the ratio: the core's checked chip, and the core sets the size on a press.
-                            Flow {
-                                readonly property string nodeId: Ui.part(detail.knobs, "ratio-presets")?.id ?? ""
-                                objectName: "layout-ratio-presets"
+                            // The numbers of the steps, each under its place on the track. The slider says its value.
+                            RowLayout {
+                                readonly property var steps: Ui.part(detail.knobs, "main-pane-steps")
+                                readonly property string nodeId: steps?.id ?? ""
+                                objectName: "layout-main-pane-steps"
                                 Layout.fillWidth: true
-                                spacing: Translation.values.spacingTight
-                                visible: knobsColumn.ratioNode !== null
+                                spacing: 0
                                 Repeater {
-                                    model: knobsColumn.ratioNode ? Ui.parts(Ui.part(detail.knobs, "ratio-presets"), "chip") : []
-                                    OutlineButton {
-                                        readonly property string nodeId: modelData?.id ?? ""
-                                        id: presetChip
+                                    model: parent.steps ? Ui.parts(parent.steps, "step") : []
+                                    QQC2.Label {
                                         required property var modelData
-                                        radius: root.drawn ? root.drawn.pill.radius : height / 2
-                                        face: Kirigami.Theme.backgroundColor
-                                        objectName: "layout-ratio-preset-" + modelData.key
-                                        implicitWidth: implicitContentWidth + 2 * Translation.values.spacingRelated
-                                        readonly property bool selected: modelData.checked === true
-                                        implicitHeight: Translation.measureSegmentHeight
-                                        font.pointSize: Translation.fontPointSizeBody
+                                        readonly property string nodeId: modelData.id
+                                        objectName: "layout-main-pane-step-" + modelData.key
+                                        // Parts that fill the row are equally wide, whatever their text.
+                                        Layout.fillWidth: modelData.fill
+                                        Layout.preferredWidth: modelData.fill ? 1 : implicitWidth
+                                        textFormat: Text.PlainText
                                         text: modelData.text
-                                        checked: selected
-                                        Accessible.name: modelData.text
-                                        Accessible.checked: selected
-                                        enabled: modelData.enabled
-                                        onClicked: root.press(modelData.id)
+                                        readonly property int weight: Ui.weight(modelData)
+                                        font.family: Kirigami.Theme.smallFont.family
+                                        font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                        font.weight: weight
+                                        color: Ui.ink(modelData)
+                                        Accessible.ignored: true
                                     }
                                 }
                             }

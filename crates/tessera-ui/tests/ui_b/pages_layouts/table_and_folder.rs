@@ -754,8 +754,8 @@ fn layouts_page_keeps_the_reference_room_with_expanded_groups() {
     // The detail card stands in one column with one reorder hint, no keys note and one Move menu,
     // custom layouts one list under a heading with a described JS Studio row, and the behavior
     // section no heading over its groups. The count of the main pane is at its minimum and a
-    // line says so.
-    assert_eq!(count(&page), 91, "the default scene keeps its node count");
+    // line says so. The size has a row of five numbers under its slider.
+    assert_eq!(count(&page), 92, "the default scene keeps its node count");
 }
 
 #[test]

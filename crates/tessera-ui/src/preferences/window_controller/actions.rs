@@ -214,6 +214,24 @@ impl WindowController {
         self.copying = Some(Copying::Text(request));
     }
 
+    /// Whether `change` comes from a number field that was left with the value the session already
+    /// holds: there is nothing to save. A change that still waits for its answer, or one that
+    /// failed, can replace that value later, so then the session is asked.
+    fn number_is_in_force(&self, change: &PreferencesChange) -> bool {
+        let number = self.editing.as_ref().is_some_and(|node| {
+            self.page()
+                .and_then(|page| page.tree().get(node))
+                .is_some_and(|node| node.kind == NodeKind::Number)
+        });
+        number
+            && self.waiting.is_empty()
+            && self.expired.is_empty()
+            && !self.notices.borrow().holds_failure_of(change)
+            && self
+                .snapshot()
+                .is_some_and(|model| values::in_force(change, &model, &model))
+    }
+
     /// Carries out what the page asked for.
     pub(super) fn run(&mut self, effects: Vec<PageEffect>, host: &mut dyn WindowHost) {
         let mut rendered = false;
@@ -261,6 +279,10 @@ impl WindowController {
                         self.pending_folder = Some((id, Some(action)));
                         host.apply(WindowCommand::ChooseFolder(id, initial));
                     }
+                }
+                PageEffect::Submit(change) if self.number_is_in_force(&change) => {
+                    let effects = self.with_page(|page| page.change_answered(&change, &Ok(())));
+                    self.run(effects, host);
                 }
                 PageEffect::Submit(change) => {
                     self.dispatch(WindowInput::Submit(change), host);

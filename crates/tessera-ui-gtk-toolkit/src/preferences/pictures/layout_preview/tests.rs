@@ -427,7 +427,13 @@ fn dark_mouse_strokes_are_legible_on_the_greybird_card() {
         let pixels = render(|cr| {
             super::super::draw_diagram(cr, 320., 200., &drawn, true, &diagram.geometry())
         });
-        let pixel = pixels.data.chunks_exact(4).find(|p| p[3] == 255).unwrap();
+        let pixel = pixels
+            .data
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .find(|p| p[3] == 255)
+            .unwrap();
         let rgb = [pixel[2], pixel[1], pixel[0]].map(f64::from);
         assert!(tessera_ui::wcag::contrast_ratio(rgb, [70., 72., 73.]) >= 3.);
     }

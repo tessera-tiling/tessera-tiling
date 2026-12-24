@@ -640,6 +640,74 @@ mod with_pages {
         );
     }
 
+    /// The keyboard leaves a number field on its way through a page, and the field reports its text.
+    #[test]
+    fn a_number_field_left_with_the_value_in_force_asks_the_session_nothing() {
+        let words = Rc::new(Localizer::with_locale("en"));
+        let model = Rc::new(RefCell::new(PreferencesModel::new(&words)));
+        model.borrow_mut().general.window_margins = true;
+        model.borrow_mut().general.window_margin_size = 8;
+        let read = model.clone();
+        let mut w = controller_with_snapshot(words, Rc::new(move || read.borrow().clone()));
+        let mut h = Vec::new();
+        w.handle(WindowInput::Open { page: None }, &mut h);
+        w.handle(WindowInput::SectionPicked(SectionId::Spacing), &mut h);
+        let is_gap =
+            |n: &&TreeNode| n.kind == NodeKind::Number && n.id.key("row") == Some("tiling.gap");
+        let gap = w
+            .finished_page()
+            .unwrap()
+            .nodes()
+            .find(is_gap)
+            .unwrap()
+            .id
+            .clone();
+        let held = model.borrow().general.window_margin_size;
+        let change =
+            |n| PreferencesChange::SetMargins(crate::preferences::uniform_margins(true, n));
+        let type_in = |w: &mut WindowController, text: &str| {
+            let mut h = Vec::new();
+            w.handle(
+                WindowInput::Edit(gap.clone(), Edit::Text(text.into())),
+                &mut h,
+            );
+            h.into_iter()
+                .filter_map(|command| match command {
+                    WindowCommand::Submit(change) => Some(change),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let draft = |w: &WindowController| {
+            let page = w.finished_page().unwrap();
+            let state = page.nodes().find(is_gap).unwrap().state.clone();
+            match state {
+                crate::toolkit::component::NodeState::Number(number) => number.draft,
+                other => panic!("the field holds a number, not {other:?}"),
+            }
+        };
+
+        assert_eq!(type_in(&mut w, &held.to_string()), []);
+        assert_eq!(draft(&w), None);
+
+        // A refused text gives way to the value in force, with no save.
+        assert_eq!(type_in(&mut w, "many"), []);
+        assert_eq!(draft(&w).as_deref(), Some("many"));
+        assert_eq!(type_in(&mut w, &held.to_string()), []);
+        assert_eq!(draft(&w), None);
+
+        // With the margins off, the same size turns them on.
+        model.borrow_mut().general.window_margins = false;
+        w.handle(WindowInput::ModelChanged, &mut h);
+        assert_eq!(type_in(&mut w, &held.to_string()), [change(held)]);
+        model.borrow_mut().general.window_margins = true;
+        w.handle(WindowInput::ChangeAnswered(change(held), Ok(())), &mut h);
+
+        // While another value waits for its answer, the old one is a change again.
+        assert_eq!(type_in(&mut w, &(held + 1).to_string()), [change(held + 1)]);
+        assert_eq!(type_in(&mut w, &held.to_string()), [change(held)]);
+    }
+
     #[test]
     fn the_undo_key_keeps_the_focus_out_of_a_number_field() {
         for by_key in [true, false] {
