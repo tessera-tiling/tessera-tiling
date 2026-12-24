@@ -12,6 +12,7 @@ use common::uia::{
     bring_to_foreground, has_named_element, process_window, pump_for, wait_until, with_uia,
 };
 use tessera_config::AppConfig;
+use tessera_core::profiles::{ContextFacts, Fact, UnknownReason};
 use tessera_i18n::Localizer;
 use tessera_pro::preferences::profiles;
 use tessera_pro::preferences::profiles_pane::{ProfileChange, ProfileRow, ProfilesPaneModel};
@@ -23,8 +24,8 @@ use tessera_ui_windows::{Win32RuntimeAdapter, platform};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Accessibility::{UIA_ButtonControlTypeId, UIA_EditControlTypeId};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY,
-    VK_CONTROL, VK_RETURN, VK_SPACE, VK_TAB,
+    INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY, VK_DOWN,
+    VK_SPACE, VK_TAB,
 };
 use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, InternalGetWindowText};
 
@@ -40,6 +41,7 @@ fn the_profiles_page_works_with_the_keyboard_only() {
     let _live = common::uia::live_window();
     let pages = tessera_pro_preview::pro().sections;
     let localizer = Localizer::with_locale("en");
+    let search = localizer.text("ui-nav-search-placeholder");
     let new = localizer.text("ui-pe-new");
     let edit = localizer.text("ui-pe-edit");
     let down = localizer.text("ui-pe-down");
@@ -80,19 +82,20 @@ fn the_profiles_page_works_with_the_keyboard_only() {
     let order = || names(&config.borrow());
 
     pump_for(Duration::from_secs(1));
-    keys.chord(b'K');
+    keys.tab_to(&search);
     keys.type_text("context profiles");
     pump_for(Duration::from_secs(1));
-    keys.press(VK_TAB);
-    keys.press(VK_RETURN);
-    keys.shows(&new, "Return on the result of the search opens the page");
+    keys.press(VK_DOWN);
+    keys.shows(
+        &new,
+        "Down on the first result of the search opens the page",
+    );
 
     for (profile, expected) in [("desk", vec!["desk"]), ("sofa", vec!["sofa", "desk"])] {
         keys.tab_to(&new);
         keys.press(VK_SPACE);
         keys.shows(&save, "Space on New profile opens the sheet");
         keys.tab_to(&name);
-        keys.chord(b'A');
         keys.type_text(profile);
         keys.tab_to(&save);
         keys.press(VK_SPACE);
@@ -101,12 +104,13 @@ fn the_profiles_page_works_with_the_keyboard_only() {
         keys.hides(&save, "the sheet closes after the save");
     }
 
-    keys.tab_to(&down);
+    // A button of a row says its profile too.
+    keys.tab_to(&format!("{down}\nsofa"));
     keys.press(VK_SPACE);
     wait_until(WAIT, || (order() == ["desk", "sofa"]).then_some(()))
         .unwrap_or_else(|| panic!("after Move down the order is {:?}", order()));
 
-    keys.tab_to(&edit);
+    keys.tab_to(&format!("{edit}\nsofa"));
     keys.press(VK_SPACE);
     keys.shows(&delete, "Space on Edit profile opens the sheet");
     keys.tab_to(&delete);
@@ -115,12 +119,23 @@ fn the_profiles_page_works_with_the_keyboard_only() {
     assert_eq!(order().len(), 2, "Delete asks before it deletes");
     keys.tab_to(&delete);
     keys.press(VK_SPACE);
-    wait_until(WAIT, || (order().len() == 1).then_some(()))
+    wait_until(WAIT, || (order() == ["desk"]).then_some(()))
         .unwrap_or_else(|| panic!("after the answer the profiles are {:?}", order()));
 }
 
-/// What the page shows of `config`, as the session gives it.
+/// What the page shows of `config`, as the session gives it with one monitor: a new profile then
+/// has a condition and a change, and can be saved.
 fn pane(config: &AppConfig) -> ProfilesPaneModel {
+    let context = ContextFacts {
+        outputs: Fact::Known(Vec::new()),
+        local_time: Fact::Unknown(UnknownReason::Unsupported),
+        focused_app: Fact::Known(None),
+        network: Fact::Unknown(UnknownReason::Unsupported),
+    };
+    let facts = serde_json::json!({
+        "revision": "", "context": context, "applications": [],
+        "layouts": { "DP-1": "tall" }, "gap": 8, "padding": 0,
+    });
     ProfilesPaneModel {
         rows: names(config)
             .into_iter()
@@ -131,6 +146,7 @@ fn pane(config: &AppConfig) -> ProfilesPaneModel {
             .collect(),
         entries: config.profile_entries(),
         indices: config.profile_order(),
+        facts: Some(serde_json::from_value(facts).expect("the facts of the page")),
         ..ProfilesPaneModel::default()
     }
 }
@@ -195,16 +211,6 @@ impl Keys {
         self.send(&[(key, true), (key, false)]);
     }
 
-    fn chord(&self, letter: u8) {
-        let letter = VIRTUAL_KEY(letter.into());
-        self.send(&[
-            (VK_CONTROL, true),
-            (letter, true),
-            (letter, false),
-            (VK_CONTROL, false),
-        ]);
-    }
-
     /// Lowercase letters and spaces: their key codes are the uppercase characters.
     fn type_text(&self, text: &str) {
         for letter in text.bytes() {
@@ -222,7 +228,11 @@ impl Keys {
                 if kind != UIA_ButtonControlTypeId && kind != UIA_EditControlTypeId {
                     return Err(windows::core::Error::empty());
                 }
-                Ok(element.CurrentName()?.display().to_string())
+                Ok(element
+                    .CurrentName()?
+                    .display()
+                    .to_string()
+                    .replace('\r', ""))
             }
         })
     }
