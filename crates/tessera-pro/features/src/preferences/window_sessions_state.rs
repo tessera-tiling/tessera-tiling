@@ -39,6 +39,8 @@ pub struct WindowSessionsPageState {
     unsaved: UnsavedInputs,
     draft: SessionsDraft,
     refusal: Option<TextRef>,
+    /// The recorder Escape stopped; the next input clears it.
+    focus: Option<NodeId>,
     tree: Tree,
 }
 
@@ -56,6 +58,7 @@ impl WindowSessionsPageState {
             unsaved: UnsavedInputs::default(),
             draft,
             refusal: None,
+            focus: None,
             tree,
         }
     }
@@ -108,6 +111,7 @@ impl WindowSessionsPageState {
         node: &NodeId,
         input: Edit,
     ) -> Option<Vec<WindowSessionsEffect>> {
+        self.focus = None;
         let id = self.page_id();
         let model = (self.snapshot)();
         if !page::SECTION.offered(&model) {
@@ -310,6 +314,10 @@ impl PreferencesPage for WindowSessionsPageState {
         Self::handle_event(self, node, input).map(Self::page_effects)
     }
 
+    fn focus_return(&self) -> Option<NodeId> {
+        self.focus.clone()
+    }
+
     fn leave(&mut self) {
         if self.draft.recording.take().is_some() {
             self.refusal = None;
@@ -319,8 +327,10 @@ impl PreferencesPage for WindowSessionsPageState {
 
     /// Closes an open Rename field or a waiting Delete confirmation first.
     fn handle_escape(&mut self) -> Vec<PageEffect> {
-        if self.draft.recording.take().is_some() {
+        self.focus = None;
+        if let Some(name) = self.draft.recording.take() {
             self.refusal = None;
+            self.focus = Some(page::key_id(&self.page_id(), &name));
             return Self::page_effects(self.rebuild());
         }
         let renaming = self.draft.renaming.take().is_some();
@@ -346,6 +356,7 @@ impl PreferencesPage for WindowSessionsPageState {
         change: &PreferencesChange,
         outcome: &Result<(), ChangeFailure>,
     ) -> Vec<PageEffect> {
+        self.focus = None;
         if !matches!(change, PreferencesChange::SetWindowSessionsLaunch(_))
             && contributed_of::<WindowSessionChange>(change, page::SECTION).is_none()
         {

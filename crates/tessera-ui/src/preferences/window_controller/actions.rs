@@ -127,6 +127,7 @@ impl WindowController {
             let effects = page.handle_escape();
             if !effects.contains(&PageEffect::PassEscape) {
                 self.run(effects, host);
+                self.page_feedback(host);
                 return;
             }
         }
