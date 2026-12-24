@@ -20,16 +20,16 @@ pub(super) enum Slot {
     Footer,
 }
 
-/// Whether `widget` is a line of text: a label, or the box that caps one at its wrap limit.
-fn is_text(widget: &gtk4::Widget) -> bool {
-    let capped = widget
-        .layout_manager()
-        .is_some_and(|layout| layout.is::<crate::preferences::pictures::picture::ColumnLayout>());
-    widget.is::<gtk4::Label>()
-        || (capped
-            && widget
-                .first_child()
-                .is_some_and(|text| text.is::<gtk4::Label>()))
+/// The line itself or the label inside the box that caps its wrap width.
+fn text_label(widget: &gtk4::Widget) -> Option<gtk4::Label> {
+    if let Some(label) = widget.downcast_ref::<gtk4::Label>() {
+        return Some(label.clone());
+    }
+    widget
+        .layout_manager()?
+        .downcast::<crate::preferences::pictures::picture::ColumnLayout>()
+        .ok()?;
+    widget.first_child().and_downcast::<gtk4::Label>()
 }
 
 /// The parts of a window: the header bar, the middle band that holds the sidebar and the page,
@@ -209,13 +209,10 @@ impl Slots {
                 widget.clone()
             }
             Self::Rows(list) => {
-                // A list box that Tab reaches in a row it cannot focus into keeps the focus
-                // there and Tab never reaches the rows after it. A line of text is such a row,
-                // and so is a titled group of rows, so the row is the stop; a control is its own.
                 let row = gtk4::ListBoxRow::builder()
                     .activatable(false)
                     .selectable(false)
-                    .focusable(is_text(widget) || holds_list(widget))
+                    .focusable(holds_list(widget))
                     .child(widget)
                     .css_classes(if widget.has_css_class("tessera-flush") {
                         vec![ROW_CLASS, FLUSH_ROW_CLASS]
@@ -223,6 +220,11 @@ impl Slots {
                         vec![ROW_CLASS]
                     })
                     .build();
+                if let Some(label) = text_label(widget) {
+                    row.update_relation(&[gtk4::accessible::Relation::LabelledBy(&[
+                        label.upcast_ref()
+                    ])]);
+                }
                 list.insert(&row, i32::try_from(position).unwrap_or(-1));
                 row.upcast()
             }
@@ -231,7 +233,7 @@ impl Slots {
                 // focus, the box keeps the focus there and Tab never leaves it. A line of text
                 // is such a child, so it is the stop; a control is its own.
                 let item = gtk4::FlowBoxChild::builder()
-                    .focusable(is_text(widget))
+                    .focusable(text_label(widget).is_some())
                     .child(widget)
                     .css_classes(["tessera-flow-child"])
                     .build();
@@ -291,6 +293,28 @@ impl Slots {
             Self::Wrap(wrap) => wrap.remove(placed),
             Self::Anchor(_) => placed.unparent(),
             Self::Shell(shell) => shell.take(slot, placed),
+        }
+    }
+
+    /// GTK tries only the next sensitive row. In a mixed list a text row must
+    /// carry Tab onwards to the controls beyond it. A list of labels can be
+    /// skipped as a whole, leaving the labels available to reader navigation.
+    pub(super) fn sync_text_stops(&self, entries: &[Entry]) {
+        if !matches!(self, Self::Rows(_)) {
+            return;
+        }
+        let rows = entries
+            .iter()
+            .filter(|entry| entry.slot == Some(Slot::Content));
+        let mixed = rows
+            .clone()
+            .any(|entry| text_label(&entry.widget).is_none());
+        for entry in rows {
+            if text_label(&entry.widget).is_some()
+                && let Some(row) = &entry.placed
+            {
+                row.set_focusable(mixed);
+            }
         }
     }
 
