@@ -64,7 +64,7 @@ Paths are relative to `crates/tessera-app/`.
 
 ## Error model
 
-- Every error type derives `thiserror::Error`: `AppError` (`src/error/app_error.rs`), `UiRefusal` (`src/cli/debug_cli.rs`), `ShellError` (`src/platform/gnome.rs`), `WakeUnavailable` (`src/runtime/wakeup.rs`), `PlatformDirError` (`src/platform/dirs.rs`), `LinkIntoReplaced` (`src/platform/dirs/legacy.rs`) and `OutputIdentitySpaceExhausted` (`src/wiring/observe/outputs.rs`).
+- Every error type derives `thiserror::Error`: `AppError` (`src/error/app_error.rs`), `UiRefusal` (`src/cli/debug_cli.rs`), `WakeUnavailable` (`src/runtime/wakeup.rs`), `PlatformDirError` (`src/platform/dirs.rs`), `LinkIntoReplaced` (`src/platform/dirs/legacy.rs`) and `OutputIdentitySpaceExhausted` (`src/wiring/observe/outputs.rs`).
 - Lower-level crates return their own `thiserror` enums and never name `AppError`. `tessera-app` converts them (`impl From<...> for AppError`) and binds each variant to a `tessera-i18n` catalog id in `src/error/`.
 - Never return `Result<_, String>` or hand-write `Display` or `Error` impls (the reviewer checks this in the diff; no test reads source code as text).
 
@@ -79,7 +79,7 @@ Paths are relative to `crates/tessera-app/`.
 
 ## Session budget
 
-`App` (`src/wiring.rs`) holds at most 41 fields, and no file under `src/wiring/` holds more than 24 methods of `impl App` (the largest is `src/wiring/lifecycle/accessors.rs`). A new follower of the session is a `SessionComponent` (`src/wiring/session_component.rs`) held as a named field and listed in `App::components` in tick order; it reaches the session only through `SessionContext`, which carries no backend and no UI handle. A follower that needs the whole session (the seat, profile and window-session followers today) stays an `App` step in `TICK` (`src/wiring/input.rs`). Raising either number is a reviewed change to this section.
+`App` (`src/wiring.rs`) has a limit of 41 fields, and a file under `src/wiring/` a limit of 24 methods of `impl App`. The code is over both limits today, so do not add to either. A new follower of the session is a `SessionComponent` (`src/wiring/session_component.rs`) held as a named field and listed in `App::components` in tick order; it reaches the session only through `SessionContext`, which carries no backend and no UI handle. A follower that needs the whole session (the seat, profile and window-session followers today) stays an `App` step in `TICK` (`src/wiring/input.rs`). Raising either number is a reviewed change to this section.
 
 ## Testing and focal command
 - Workspace assignment, tray, and behavior preference scenarios run in the `tests/layouts/`, `tests/preferences/` and `tests/lifecycle/` domain targets. Private tray and workspace invariants remain in `src/`.
@@ -93,18 +93,18 @@ Paths are relative to `crates/tessera-app/`.
 
 - Workspace: `tessera-backend`, `tessera-backend-gnome`, `tessera-backend-kwin`, `tessera-backend-macos`, `tessera-backend-windows`, `tessera-backend-x11`
 - Workspace: `tessera-config`, `tessera-core`, `tessera-i18n`, `tessera-control`, `tessera-logfile`, `tessera-settings`
-- Workspace: `tessera-ui`, `tessera-ui-adwaita`, `tessera-ui-gtk`, `tessera-ui-gtk-toolkit`, `tessera-ui-macos`, `tessera-ui-platform-freedesktop`, `tessera-ui-platform-macos`, `tessera-ui-platform-windows`, `tessera-ui-windows`
-- External (composition root, CLI, OS and session mechanism): `clap`, `clap_complete`, `clap_mangen`, `ctrlc`, `etcetera`, `libc`, `libloading`, `open`, `rustix`, `sd-notify`, `signal-hook`, `sys-locale`, `thiserror`, `tokio`, `tracing`, `tracing-subscriber`, `winresource`, `zbus`
-- External (data and tests): `serde_json` (also production: debug report, service CLI), `tempfile`, `proptest`, `futures-lite`, `gdk4-x11`, `gtk4`, `x11rb`
+- Workspace: `tessera-ui`, `tessera-ui-iced` (optional, macOS and Windows), `tessera-ui-macos`, `tessera-ui-platform-freedesktop`, `tessera-ui-platform-macos`, `tessera-ui-platform-windows`, `tessera-ui-windows`
+- Workspace, tests only: `tessera-backend-bridge`, `tessera-ui-adwaita`, `tessera-ui-gtk`, `tessera-ui-gtk-toolkit`, `tessera-ui-tables` and the `*-test-support` crates; build script: `tessera-app-build-support`
+- External (composition root, CLI, OS and session mechanism): `clap`, `clap_complete`, `clap_mangen`, `ctrlc`, `etcetera`, `getrandom`, `libc`, `libloading`, `open`, `rustix`, `rustls`, `sd-notify`, `semver`, `signal-hook`, `sys-locale`, `thiserror`, `tokio`, `tracing`, `tracing-subscriber`, `ureq`, `windows`, `zbus`
+- External (data): `serde`, `serde_json`, `tempfile`; tests only: `assert_cmd`, `predicates`, `proptest`, `rstest`, `futures-lite`, `gdk4-x11`, `gtk4`, `x11rb`
 
 Why `tessera-ui-gtk`, `tessera-ui-gtk-toolkit`, `tessera-ui-adwaita`, `gtk4` and `gdk4-x11` are dev dependencies: the composition-root tests in `tests/` drive the real GTK and libadwaita windows (cross-provider parity, GNOME integration, rule retry). They share the GTK test support through `tessera-ui-linux-test-support`, which reads the X11 surface. Provider-only tests live in the provider crate.
 
 ## Known deviations
 
-- Backend-failure streak and limit (`src/runtime/poller.rs`): move to `tessera-backend`.
 - GNOME drift check (`src/platform/gnome.rs`): use `tessera-backend-gnome`.
 - Session classification (`src/platform/ui.rs`): move the classification to `tessera-backend`.
-- HUD and shortcut-collision text (`src/runtime/hud_controller.rs`): move to `tessera-ui`.
+- Shortcut-collision text (`src/runtime/hud_controller.rs`): move to `tessera-ui`.
 - Overflow rule (`src/wiring/overflow.rs`), float verdict, hide-tiled and natural-size memory (`src/wiring/`): move to `tessera-core`.
 - Availability matrix and macOS shortcut withholding (`src/wiring/`): move to `tessera-ui` and `tessera-backend-macos`.
 - Cross-provider parity tests in `tests/preferences/ui_and_parity/`: they drive the app session or its composition (backend ports, UI providers and platform services together), so no single provider crate can hold them.

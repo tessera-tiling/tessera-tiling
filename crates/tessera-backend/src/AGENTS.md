@@ -1,7 +1,7 @@
 # crates/tessera-backend/src
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 The whole backend port: capability declarations, atomic facet traits, the request-observe-judge driver, the asynchronous frame confirmation engine, the event queue and gate, the session contract, and the shared timing, limits and tracing rules every adapter obeys. It names no concrete adapter and talks to no OS.
@@ -15,7 +15,7 @@ The whole backend port: capability declarations, atomic facet traits, the reques
 | `facets.rs` | Root of `facets/`: `RequestStatus` and the facet re-exports |
 | `driver.rs` | `drive`: template for synchronous mutating operations (one write, one reread) |
 | `confirm.rs` | Confirmation engine for asynchronous frame requests (`FrameRequestLedger`, `Observation`); the ledger is in `confirm/ledger.rs` |
-| `operation.rs` | `OperationResult`, `OperationId`, `DiagnosticCode`, `Clock`, `FakeClock` |
+| `operation.rs` | `OperationResult`, `OperationId`, `DiagnosticCode`, `Clock`, `SystemClock` |
 | `error.rs`, `classify.rs` | `BackendError` and its reasons; `ErrorClass` for every error type |
 | `registry.rs` | Selection types: `BackendFactory`, `BackendSlug`, `SessionFacts`, `Probe`; `BackendRegistry` is in `registry/backend_registry.rs` |
 | `session.rs` | `SessionDriver` and the selected `BackendSession` (children in `session/`) |

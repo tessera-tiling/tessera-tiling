@@ -4,7 +4,7 @@
 **Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
-The libadwaita preferences window: frame, palette and the page, group and dialog wrappers that implement `GtkLook`.
+The libadwaita preferences window: frame and the page, group and dialog wrappers that implement `GtkLook`.
 
 ## Key Files
 | File | Description |
@@ -23,7 +23,7 @@ The libadwaita preferences window: frame, palette and the page, group and dialog
 ## For AI Agents
 
 ### Working In This Directory
-- Charter rules apply (`../AGENTS.md`): no new literal size, colour, font or icon, no branch for one page or control id, no duplicated `tessera-ui` tables or texts. Window structure, sizes and text come from `tessera-ui`; this directory only picks the libadwaita widget that obeys. The charter lists `AdwChrome::build`'s stub `focus_navigation` closure as a known deviation.
+- Charter rules apply (`../AGENTS.md`): no new literal size, colour, font or icon, no branch for one page or control id, no duplicated `tessera-ui` tables or texts. Window structure, sizes and text come from `tessera-ui`; this directory only picks the libadwaita widget that obeys.
 - `chrome/`: Keep the window-opening tests `#[ignore]`d for the live session. The chrome code itself is `chrome.rs`; its stylesheet is `parity.rs`. Tests: `xvfb-run -a dbus-run-session -- cargo nextest run --locked -p tessera-ui-adwaita --lib preferences::chrome --run-ignored only`
 
 ### Testing Requirements
@@ -32,7 +32,7 @@ The libadwaita preferences window: frame, palette and the page, group and dialog
 ## Dependencies
 
 ### Internal
-`tessera-ui` (`toolkit`, `hud`, `preferences`), `tessera-ui-gtk` (`ChromeParts`, `GtkLook`, `PageFrame`).
+`tessera-ui` (`toolkit`, `hud`, `preferences`), `tessera-ui-gtk-toolkit` (`ChromeParts`, `GtkLook`, `PageFrame`).
 
 ### External
 `gtk4`, `glib`.

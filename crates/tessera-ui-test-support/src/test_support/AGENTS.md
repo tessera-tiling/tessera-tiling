@@ -1,7 +1,7 @@
 # crates/tessera-ui-test-support/src/test_support
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 Support code for live-session and preview tests.
@@ -19,6 +19,8 @@ Support code for live-session and preview tests.
 | `platform_session.rs` | `desktop_facts`, `apply_platform_session`: the session previews and the sweep build pages for |
 | `rules_session.rs` | `RulesRig`: the Rules page state with a session that answers inside the call |
 | `session.rs` | `Rig`: a page under test with the session that answers its changes |
+| `extension/navigation_fixture.rs` | Navigation fixtures with the same feature declarations as a contributed group |
+| `extension/page_checks.rs` | Checks of the pages that an extension contributes |
 
 ## For AI Agents
 

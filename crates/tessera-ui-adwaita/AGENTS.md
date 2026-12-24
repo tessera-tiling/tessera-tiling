@@ -7,13 +7,15 @@
 
 This crate is the libadwaita provider on Linux, built on the shared `tessera-ui-gtk-toolkit` (it never depends on `tessera-ui-gtk`). It is responsible for loading `libadwaita-1.so.0` at run time through `libloading` (never at link time), checking the ABI symbol contract (`ADW_CONTRACT`) and the minimum version (`1.5`), and realizing the `GtkLook` seam of `tessera-ui-gtk-toolkit` with libadwaita widgets: the window chrome, rows, dialogs and toasts. It does not decide what a screen shows or how it looks, and it falls back to the plain GTK look when libadwaita is not usable.
 
+This crate obeys `tessera-ui`: it decides nothing and has no rule of its own (root `AGENTS.md`, "The neutral crates decide, the adapters obey").
+
 ## Owns
 
 - `src/platform/loader/`: dynamic library loading (`LibraryLoader`, `Adw`), symbol resolution, and the file-trust check of the library path. The process privilege (`ProcessTrust`) is read once by the `tessera-app` composition root and arrives in `UiSessionFacts::trust`; this crate never probes it. This is the only module in the crate allowed to use `unsafe` (`#![deny(unsafe_code)]` at crate root).
 - `src/platform/requirements.rs`: `ADW_CONTRACT` required GTypes, properties, signals, and C symbols, plus version verification (`MINIMUM_VERSION = (1, 5)`).
 - `src/provider.rs`: `AdwProvider`, `AdwLook`; `src/runtime.rs`: `start` (libadwaita init and the colour scheme it follows); `src/platform.rs`: the library probe (`probe_with`, `toolkit_with`, `library_path`, `DEFAULT_LIBRARY`).
 - `src/preferences/chrome.rs` (frame in `src/preferences/chrome.ui`) and `src/platform/color_scheme.rs`: Libadwaita window chrome (`AdwOverlaySplitView`, `AdwHeaderBar`) and `AdwStyleManager` or portal color scheme synchronization.
-- `src/preferences/widgets/`: Libadwaita row (`AdwActionRow`, `AdwComboRow`, `AdwSpinRow`, `AdwSwitchRow`), dialog (`AdwDialog`, `AdwAlertDialog`), and toast (`AdwToastOverlay`) wrappers implementing `GtkLook`. `src/peers.rs` and `src/profile.rs` realize the node tree with these types.
+- `src/preferences/widgets/`: the dialogs of the look and helpers that walk the widget tree. `src/peers.rs`, `src/peers/` and `src/profile.rs` realize the node tree with libadwaita rows and toasts.
 - `src/error.rs` and `src/error/reason.rs`: typed Libadwaita FFI failure mapping to localized `UiUnavailableReason` values.
 - Native control rule (`AGENTS.md`, *Before you write your own*): uses native Libadwaita 1.5+ and GTK 4.18 controls first. Any custom widget requires a `Native-Check` and `Repo-Check` record with an accepted reason.
 
@@ -34,7 +36,7 @@ Obeys `tessera-ui` (`AGENTS.md`, *UI rules for `tessera-ui` and `tessera-ui-*`*)
 
 ## Error Model
 
-- Exports typed `thiserror::Error` enums and structs: `LoadError` and `VersionError` (`src/platform/loader.rs`), `MissingName` (`src/platform/requirements.rs`), `NativeError` (`src/error.rs`), and private `InitFailed` (`src/provider.rs`).
+- Exports typed `thiserror::Error` enums and structs: `LoadError` and `VersionError` (`src/platform/loader.rs`), `MissingName` (`src/platform/requirements.rs`), `NativeError` (`src/error.rs`), `DialogError` (`src/preferences/widgets/dialogs.rs`), and private `InitFailed` (`src/provider.rs`).
 - Converts load and symbol verification failures into `tessera_ui::UiUnavailableReason` and `tessera_ui::UiError`.
 - Never names `AppError`, never implements `Display` or `std::error::Error` by hand, and never returns `Result<_, String>`.
 
@@ -49,7 +51,7 @@ Obeys `tessera-ui` (`AGENTS.md`, *UI rules for `tessera-ui` and `tessera-ui-*`*)
 
 - Workspace: `tessera-i18n`, `tessera-ui`, `tessera-ui-tables`, and (on Linux) `tessera-ui-gtk-toolkit`.
 - External: `libloading`, `thiserror`, and (on Linux) `glib`, `gtk4`, `libc`.
-- Dev-dependencies: `tempfile`, `tessera-core` (core geometry/layout/identity types in tests), `tessera-settings`, `tessera-ui-test-support`, `tessera-ui-linux-test-support` (`adwaita` feature: the widget-suite look, `TESSERA_EXPECT_LIBADWAITA`, theme colours), and (on Linux) `gdk4-x11` (the `X11Display` check of `support::input::press_keys`), `x11rb` (`xtest` feature for `preferences::chrome::tests` and `preferences_shortcut_capture`), `zbus`.
+- Dev-dependencies: `tempfile`, `tessera-core` (core geometry/layout/identity types in tests), `tessera-settings`, `tessera-app-test-support`, `tessera-ui-test-support`, `tessera-ui-linux-test-support` (`adwaita` feature: the widget-suite look, `TESSERA_EXPECT_LIBADWAITA`, theme colours), and (on Linux) `gdk4-x11` (the `X11Display` check of `support::input::press_keys`), `x11rb` (`xtest` feature for `preferences::chrome::tests` and `preferences_shortcut_capture`), `zbus`.
 
 ## Testing & Focal Command
 
@@ -99,7 +101,7 @@ Obeys `tessera-ui` (`AGENTS.md`, *UI rules for `tessera-ui` and `tessera-ui-*`*)
 ## Known deviations
 
 - `Cargo.toml` has a Linux dev-dependency on `tessera-core` for core geometry/layout/identity types in tests.
-- Test suite files still include duplicated window-opening scaffolding across 36+ test binaries, and process-global `switch_language` calls.
+- Test suite files still include duplicated window-opening scaffolding across test binaries, and process-global `switch_language` calls.
 
 ## Manual Notes
 

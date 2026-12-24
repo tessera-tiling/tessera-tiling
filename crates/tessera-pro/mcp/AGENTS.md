@@ -1,7 +1,7 @@
 # tessera-mcp
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Responsibility
 
@@ -37,7 +37,7 @@ Paths are relative to `crates/tessera-pro/mcp/`.
 
 - **Key modules:**
   - `server`: `TesseraServer`, `SKILLS_EXTENSION_ID`, `ServerError`, JSON-RPC tool/resource/skill routing, rate-limit metering, and idle timeouts.
-  - `tools`: `ToolSpec`, static `REGISTRY` of 24 tools, closed JSON schemas (`additionalProperties: false`), argument parsing, and `ArgError`.
+  - `tools`: `ToolSpec`, the static `REGISTRY` of the tools, closed JSON schemas (`additionalProperties: false`), argument parsing, and `ArgError`.
   - `resources`: `ResourceSpec`, `RESOURCES` (`tessera://session/state`, `tessera://session/rules`, `tessera://config/current`), allow-list grants, and `redact_titles`.
   - `skills`: `Skill`, `SkillFile`, `Catalog`, `CatalogError`, and `SkillsError` serving embedded `skill://` documentation.
   - `policy`: `Policy`, `SharedPolicy`, `SharedLimiter`, and `tick` wrapping `tessera_core::mcp`.

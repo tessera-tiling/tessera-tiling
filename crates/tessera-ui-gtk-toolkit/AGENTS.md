@@ -1,11 +1,13 @@
 # tessera-ui-gtk-toolkit
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-23 · **Updated:** 2026-12-23
+**Generated:** 2026-12-23 · **Updated:** 2026-12-24
 
 ## Responsibility
 
 This crate turns the neutral trees of `tessera-ui` into plain GTK 4.18 widgets on Linux. It is the non-provider GTK realization both GTK providers share: `tessera-ui-gtk` (plain GTK) and `tessera-ui-adwaita` (libadwaita) depend on it and never on each other. It is responsible for the Preferences window, the HUD window, the tray and clipboard glue, AT-SPI announcements, and the `GtkLook` seam that `tessera-ui-adwaita` implements. It implements no `UiProvider`, does not decide what a screen shows or how it looks, does not link libadwaita, and does not hold application state.
+
+This crate obeys `tessera-ui`: it decides nothing and has no rule of its own (root `AGENTS.md`, "The neutral crates decide, the adapters obey").
 
 ## Owns
 

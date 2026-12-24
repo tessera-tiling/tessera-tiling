@@ -12,7 +12,7 @@ Pure, toolkit-free layout preview: the scene of a layout built from the core lay
 | `../preview.rs` | `PreviewColorScheme`, `SAMPLE_WINDOWS`, `stands_still` |
 | `build.rs` | `build_scene`, `build_scene_with`, `arrangement_frames` |
 | `scene.rs` | `PreviewScene`, `PreviewWindow`, `WindowPose` |
-| `easing.rs` | `EASING`, `ease`, `SWAP_MS`, pose along the timeline |
+| `easing.rs` | `EASING`, `ease`, pose along the timeline |
 | `palette.rs` | `PreviewColor`, `PreviewPalette`, `WindowColors` |
 | `plan.rs`, `picture.rs` | What a library draws for a picture (`PictureFit`, `RoundRect`, `PaletteRole`); `scene_plan`, `scene_plan_settled` |
 | `cells.rs` | Cells of the thumbnail on an area card |

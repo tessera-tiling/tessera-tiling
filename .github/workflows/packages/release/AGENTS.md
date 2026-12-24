@@ -1,7 +1,7 @@
 # .github/workflows/packages/release
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-23 · **Updated:** 2026-12-23
+**Generated:** 2026-12-23 · **Updated:** 2026-12-24
 
 ## Purpose
 Scripts that the release workflow runs as steps, and their tests.
@@ -26,6 +26,7 @@ Scripts that the release workflow runs as steps, and their tests.
 | `write-checksums.sh` | Writes the checksum manifest; renames `~` to `.` in asset names first |
 | `test-one-tree.py` | Offline release contract tests; can also inspect a source archive |
 | `test_write_checksums.py` | Tests the asset names that `write-checksums.sh` writes |
+| `check-notices.sh` | Compares the notices in a package or archive with the checkout |
 
 ## Subdirectories
 | Directory | Purpose |

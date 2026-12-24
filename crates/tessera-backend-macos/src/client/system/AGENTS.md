@@ -1,7 +1,7 @@
 # crates/tessera-backend-macos/src/client/system
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 Submodules of `SystemAxClient`: the `AXObserver` event producer and the interactive click-pick overlay.
@@ -17,6 +17,7 @@ Submodules of `SystemAxClient`: the `AXObserver` event producer and the interact
 | `ax.rs` | `AxClient` for `SystemAxClient` |
 | `pick.rs` | Click-pick overlay |
 | `tracking.rs` | `LastKnown` and `Settled` (last read state of each window while reads fail), `RetryBudget` (observer attach retries, spaced by the core backoff) |
+| `apps.rs` | Which running apps the client reads |
 
 ## For AI Agents
 

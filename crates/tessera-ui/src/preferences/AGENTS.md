@@ -33,6 +33,9 @@ Everything the Preferences window decides, as pure data: the model it renders, t
 | `change/failure.rs` | `ChangeFailure`: why the session refused a change |
 | `shortcuts/chord.rs` | `ChordKey`, `ChordMods`, `RecordedChord` |
 | `shortcuts/keycaps.rs` | `keycap_titles`, `keycap_titles_on`, `modifier_label`, `base_key_text`: the core splits a combination so a library splits nothing; re-exported by `pages/shortcuts.rs` |
+| `mcp_levels.rs` | Computes the policy in effect for an agent |
+| `problems.rs` | Issues that the diagnostics page and the notices of the session share |
+| `updates.rs` | Release facts shared with a detached Preferences window |
 
 ## Subdirectories
 | Directory | Purpose |

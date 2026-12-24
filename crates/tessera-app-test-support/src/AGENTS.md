@@ -1,7 +1,7 @@
 # crates/tessera-app-test-support/src
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 The library sources of the application test support crate.
@@ -25,6 +25,8 @@ The library sources of the application test support crate.
 | `recording_adapter.rs` | `RecordingAdapter`: a double of the UI runtime duty traits of `tessera_ui` |
 | `undo_live.rs` | `undo_moves_the_windows_back`: the live Undo scenario each toolkit runs with its own `GapPage`, over the real session (`Desk::live`) or fake windows (`Desk::fake`) |
 | `test_env.rs` | Guards of the live tests, such as `assert_not_user_display` and `rerun_with_env` |
+| `live_client.rs` | Windows that a live test opens for itself, one implementation for each system |
+| `undo_input.rs` | Live checks on Linux of pointer hold and keyboard history |
 
 ## Subdirectories
 | Directory | Purpose |

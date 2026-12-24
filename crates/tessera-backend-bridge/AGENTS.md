@@ -1,7 +1,7 @@
 # tessera-backend-bridge
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Responsibility
 
@@ -11,6 +11,8 @@
 - The session driver: `BridgeSessionDriver<P: CompositorPlatform>` implements `SessionDriver` and every facet once (`CompositorPlatform` is what a compositor adds; its client carries mutating requests through `BridgeMutationTransport`).
 - The paged snapshot, resync, cache and inspection core (`BridgeSessionCore`, `CompositorBridgeClient`).
 - The wire policy both scripts enforce (`ExtensionPolicy`): one value, one renderer per artifact (the GNOME `POLICY` block, the KWin script constants).
+
+This crate obeys `tessera-backend`: it decides nothing and has no rule of its own (root `AGENTS.md`, "The neutral crates decide, the adapters obey").
 
 ## Main files
 

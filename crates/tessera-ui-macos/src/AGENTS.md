@@ -18,7 +18,7 @@ The provider's source: entry points in `lib.rs`, the provider (`provider.rs`) an
 | `clipboard.rs` | `NSPasteboard` writes. |
 | `hud.rs` | The `NSPanel` HUD behind `AppKitHudSurface`. |
 | `peers.rs` | Module root of the `AppKitFactory` realizer. |
-| `platform.rs` | Application catalog, single-instance guard, fatal alert, host facts, notice thumbnail. |
+| `platform.rs` | Application catalog, fatal alert, host facts, notice thumbnail. |
 | `preferences.rs` | Module root of the Preferences window. |
 | `platform/host_facts.rs` | What diagnostics report about the host process: OS version, architecture, Accessibility grant, bundle and signing. |
 | `platform/thumbnail.rs` | The layout tile drawn in the HUD beside the notice text, with this provider's colour table over the primitives of `tessera-ui-platform-macos`. |
@@ -38,7 +38,7 @@ The provider's source: entry points in `lib.rs`, the provider (`provider.rs`) an
 - `platform/`: Mechanism for OS services (tray, notifications, autostart, run loop) does not belong here; it belongs in `tessera-ui-platform-macos`.
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-ui-macos` (cross-platform and golden tests). Native cases: `cargo test -p tessera-ui-macos --test native_views -- <case> --exact`; runs that need Accessibility trust use the `app.tesseratiling.Smoke` bundle under `/tmp/tessera-mac-ax.lock` (see the crate charter).
+`cargo nextest run --locked -p tessera-ui-macos` (tests that need no window). Native cases: `cargo test -p tessera-ui-macos --test native_views -- <case> --exact`; runs that need Accessibility trust use the `app.tesseratiling.Smoke` bundle under `/tmp/tessera-mac-ax.lock` (see the crate charter).
 
 ### Common Patterns
 Native objects are `!Send` and kept behind `MainThreadMarker`; `AppKitHudSurface` is `!Send` through `PhantomData`. Modules open with `//!` docs stating what they own.
@@ -49,7 +49,7 @@ Native objects are `!Send` and kept behind `MainThreadMarker`; `AppKitHudSurface
 `tessera-ui`, `tessera-ui-platform-macos`, `tessera-ui-tables`, `tessera-core`, `tessera-i18n`, `tessera-settings`
 
 ### External
-`objc2`, `objc2-app-kit`, `objc2-foundation`, `block2`, `thiserror`
+`objc2`, `objc2-app-kit`, `objc2-core-foundation`, `objc2-core-graphics`, `objc2-foundation`, `objc2-quartz-core`, `block2`, `thiserror`
 
 ## Manual Notes
 

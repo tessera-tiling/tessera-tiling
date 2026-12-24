@@ -51,7 +51,7 @@ Generic driver over a platform trait; exact JSON bytes asserted for each wire ty
 `tessera-backend`, `tessera-core`.
 
 ### External
-`serde`, `serde_json`, `strum`, `thiserror`.
+`getrandom`, `serde`, `serde_json`, `strum`, `thiserror`.
 
 ## Manual Notes
 

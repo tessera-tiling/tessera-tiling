@@ -63,7 +63,7 @@ Paths are relative to `crates/tessera-config/`.
 - Write directly to the target config file without atomic replacement, or use `serde_yaml`.
 - Read the process environment (`std::env::var`, `var_os`, `home_dir`) or hold platform `cfg` blocks.
 - Decide runtime tiling, UI or backend policy. It stores and validates values without interpreting session behavior.
-- Be a dependency of any workspace crate except `tessera-app`. UI crates edit the neutral values of `tessera-settings`, and backends receive projected values.
+- Be a dependency of any core crate except `tessera-app`; of the Pro packages only `crates/tessera-pro/features` depends on it. UI crates edit the neutral values of `tessera-settings`, and backends receive projected values.
 - Depend on `tessera-backend*`, `tessera-ui*` or `tessera-app`.
 
 ## Error model

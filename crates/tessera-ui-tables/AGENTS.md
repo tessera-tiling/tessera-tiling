@@ -1,10 +1,12 @@
 # tessera-ui-tables
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Responsibility
 The native value of every semantic name `tessera-ui` declares, one module per system: spacing, control sizes, text sizes and measures as each design guideline gives them. Pure data over `tessera-ui`, so any host computes the geometry of any system: the toolkit crates read their table from here, and the `tessera-ui` layout invariants test reads every table on one host.
+
+This crate obeys `tessera-ui`: it only gives the native value of each name that `tessera-ui` declares (root `AGENTS.md`, "The neutral crates decide, the adapters obey").
 
 ## Owns
 - `Cargo.toml`: the manifest; `tessera-ui` is the only dependency.

@@ -26,7 +26,6 @@ The StatusNotifierItem tray and the GNOME panel indicator provider. `../tray.rs`
 
 ### Working In This Directory
 - Order, groups, shortcut hints and attention come from the tray tree; the item is `NeedsAttention` while the root carries a reason.
-- Only the backend, the provider and the Flatpak probe are exported.
 - GNOME indicator limits must equal the ones the shipped extension enforces on receipt (`tessera-backend-gnome/extension/policy.js`); the composition root tests assert it.
 - `gnome/`: Limits equal the shipped extension policy (`tessera-backend-gnome/extension/policy.js`); change both together and keep the composition root test passing. Entries arrive already localized; do not pick Fluent ids here.
 

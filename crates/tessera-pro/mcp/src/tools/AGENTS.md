@@ -1,7 +1,7 @@
 # crates/tessera-pro/mcp/src/tools
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 The static tool table (`REGISTRY`) and the argument tables each entry declares: one source for every closed schema and for the parser's unknown/missing-key checks.
@@ -9,7 +9,7 @@ The static tool table (`REGISTRY`) and the argument tables each entry declares: 
 ## Key Files
 | File | Description |
 |---|---|
-| `registry.rs` | `REGISTRY` (`[ToolSpec; 40]`) and the argument tables. |
+| `registry.rs` | `REGISTRY` (a slice of `ToolSpec`) and the argument tables. |
 
 ## For AI Agents
 

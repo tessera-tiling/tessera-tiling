@@ -10,7 +10,7 @@ GitHub configuration of the repository: CI and release workflows, composite acti
 | File | Description |
 |---|---|
 | `actionlint.yaml` | Declares `xcode-27` and `xcode-27-xlarge` as self-hosted runner labels until actionlint's built-in list knows them |
-| `dependabot.yml` | Weekly Dependabot updates for `cargo` and `github-actions`, with a 7-day cooldown and `chore(deps)` commit prefix |
+| `dependabot.yml` | Weekly Dependabot updates for `cargo`, `github-actions` and `docker` (the base images), with a 7-day cooldown and `chore(deps)` commit prefix |
 | `PULL_REQUEST_TEMPLATE.md` | Pull request template |
 | `FUNDING.yml` | Funding platforms |
 | `ISSUE_TEMPLATE/bug_report.md` | Bug report template |

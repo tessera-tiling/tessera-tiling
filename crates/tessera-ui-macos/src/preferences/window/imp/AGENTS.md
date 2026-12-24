@@ -20,6 +20,7 @@ The parts of `../imp.rs`, the AppKit half of the Preferences window, built only 
 | `search.rs` | The search box, the list of its hits and what opening a hit does. |
 | `build/header.rs` | The organization header of a page: its parts, the compact picker, where the head goes and the organization state. |
 | `build/sidebar.rs` | The sidebar of the window: its width, the selected row and the column it sizes. |
+| `hold.rs` | Holds the Undo toast while the pointer or the focus is on it |
 
 ## Subdirectories
 | Directory | Purpose |

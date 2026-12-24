@@ -1,7 +1,7 @@
 # crates/tessera-ui-macos/src/preferences/window
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 The Preferences window controller, split by concern.
@@ -34,7 +34,7 @@ The Preferences window controller, split by concern.
 Obey the crate charter (`crates/tessera-ui-macos/AGENTS.md`): AppKit work runs on the main thread, no private macOS APIs, no visual literals outside `tessera-ui` tokens, no `std::env`. Only the window that shows the plan touches AppKit; `plan.rs` reads the core's tree. A reload waits for every open sheet.
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-ui-macos` (cross-platform and golden tests). Native cases: `cargo test -p tessera-ui-macos --test native_views -- <case> --exact`; runs that need Accessibility trust use the `app.tesseratiling.Smoke` bundle under `/tmp/tessera-mac-ax.lock` (see the crate charter). Native cases in `tests/window/` via `native_views`.
+`cargo nextest run --locked -p tessera-ui-macos` (tests that need no window). Native cases: `cargo test -p tessera-ui-macos --test native_views -- <case> --exact`; runs that need Accessibility trust use the `app.tesseratiling.Smoke` bundle under `/tmp/tessera-mac-ax.lock` (see the crate charter). Native cases in `tests/window/` via `native_views`.
 
 ## Dependencies
 

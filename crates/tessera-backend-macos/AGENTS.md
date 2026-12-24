@@ -1,7 +1,7 @@
 # tessera-backend-macos
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Responsibility
 
@@ -10,6 +10,8 @@ The macOS Accessibility (`AXUIElement`) and CoreGraphics (`CGWindowList`) adapte
 - Checks attribute settability (`AXUIElementIsAttributeSettable`) before every write. Confirms geometry and focus changes through AX read-back.
 - Reports Spaces operations (`WorkspaceEnumerate`, `WorkspaceObserve`, `WorkspaceActivate`, `WindowWorkspaceMove`) and maximize operations (`WindowMaximize`, `WindowUnmaximize`) as unavailable (`UnsupportedReason`) because macOS offers no public API for them.
 - For every run that uses macOS Accessibility, package with `TESSERA_BUNDLE_ID=app.tesseratiling.Smoke` and `TESSERA_CODESIGN_IDENTITY="Tessera Local Signing"`, and launch with `open -n --env …` under `lockf -k /tmp/tessera-mac-ax.lock`. Runs that test the untrusted state use `app.tesseratiling.SmokeNoGrant`.
+
+This crate obeys `tessera-backend`: it decides nothing and has no rule of its own (root `AGENTS.md`, "The neutral crates decide, the adapters obey").
 
 ## Main files
 
@@ -81,11 +83,11 @@ The macOS Accessibility (`AXUIElement`) and CoreGraphics (`CGWindowList`) adapte
 
 - Workspace: `tessera-backend`, `tessera-core`
 - External (AppKit family, only here and in tessera-ui-macos): `block2`, `objc2`, `objc2-app-kit`, `objc2-application-services`, `objc2-core-foundation`, `objc2-core-graphics`, `objc2-foundation`
-- External: `thiserror`, `tracing`, `tracing-subscriber`
+- External: `libc` (macOS only), `thiserror`, `tracing`, `tracing-subscriber`
 
 ## Known deviations
 
-- `src/client/system/observer.rs` keeps its own warm-up and resync loop instead of sharing the pure tracker state machine `tessera_backend::tracker`.
+- `src/client/system/observer.rs` keeps its own warm-up and resync loop. That rule belongs in `tessera_backend::tracker`.
 
 ## Manual Notes
 

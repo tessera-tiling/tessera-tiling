@@ -1,7 +1,7 @@
 # crates/tessera-ui-iced/src/shell
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-23 · **Updated:** 2026-12-23
+**Generated:** 2026-12-23 · **Updated:** 2026-12-24
 
 ## Purpose
 Parts of the daemon loop (`../shell.rs`).
@@ -12,6 +12,14 @@ Parts of the daemon loop (`../shell.rs`).
 | `shared.rs` | `Shared`: command queue, reported events and timer and wake scheduler. |
 | `drag.rs` | A cycle row dragged in a pane window: grab, carry, drop or cancel. |
 | `tests.rs` | Tests of pane windows, dialogs, theme and the HUD window settings. |
+| `card_window.rs` | The window of a HUD card |
+| `events.rs` | What the daemon loop listens to, and the message each system event becomes |
+| `focus.rs` | One keyboard target per painted pane, shared with the accessibility adapter |
+| `guide.rs` | The guide window and its work area |
+| `guide/observation.rs` | Records the layout and renderer calls of the guide for the tests |
+| `menu.rs` | The menu of a drop-down and its keyboard preview |
+| `pane.rs` | Carries out the commands of a pane window |
+| `welcome.rs` | The focus order of the Welcome window |
 
 ## For AI Agents
 - Timer, wake and command latency is bounded by the 30 ms `TICK`.

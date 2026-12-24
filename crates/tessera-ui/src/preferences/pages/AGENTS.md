@@ -36,6 +36,8 @@ Each surface of the Preferences window declared once as a tree of nodes (`crate:
 | `rule_editor/reach.rs` | What the rule does and which windows it reaches |
 | `settings_state/inputs.rs` | The inputs of the pages (sides and rows): send and settle |
 | `settings_state/status.rs` | The screen state of the pages and the answers they wait for |
+| `welcome.rs` | The Welcome page |
+| `shell/organization.rs` | The line beside the organization switch of the header |
 
 The AI agents and Profiles pages belong to Pro, in `crates/tessera-pro/features/src/preferences/`.
 

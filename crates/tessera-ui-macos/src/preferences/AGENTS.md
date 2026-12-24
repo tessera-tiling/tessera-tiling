@@ -12,7 +12,7 @@ The Preferences window of the AppKit provider: window construction, navigation (
 | `window.rs` | Native Preferences window: sidebar mirroring the `tessera-ui` section table, detail pane, permissions page. |
 | `render.rs`, `render/sheets.rs` | `PageView`: the page realized with `AppKitFactory` peers; its dialogs and sheets. |
 | `navigation.rs` | The borderless search-hit list hung under the search box as the core's `hung_rect` says, one flat button per hit. |
-| `pages.rs` | `top`: the one place a page asks for its view. |
+| `pages.rs` | The search index this window offers; the pages themselves are the core's. |
 | `pictures.rs` | Layout and spacing previews, drawn from the `tessera_ui::preview` plan. |
 | `permission.rs` | Accessibility permission model and panel. |
 | `toast.rs` | Toast and failed-save band realized from the core's notice state. |
@@ -20,11 +20,12 @@ The Preferences window of the AppKit provider: window construction, navigation (
 | `widgets.rs` | Native controls of the Preferences and consent windows. |
 | `permission/view.rs` | The permissions page realized from `PermissionPageState::tree`. |
 | `pictures/diagram.rs` | `DiagramView`: an `NSView` that passes the neutral shapes of a `RowDiagram` to the core's `paint_mouse_diagram` through the AppKit vector painter. |
+| `welcome.rs` | The Welcome window |
 
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
-| `pages/` | Per-section page bodies (see `pages/AGENTS.md`) |
+| `pages/` | The key grammar of the Shortcuts recorder |
 | `permission/` | The Accessibility (macOS TCC) permission model and the page that explains it |
 | `pictures/` | Mouse diagram view and picture tests |
 | `widgets/` | Native control wrappers and layout helpers (see `widgets/AGENTS.md`) |

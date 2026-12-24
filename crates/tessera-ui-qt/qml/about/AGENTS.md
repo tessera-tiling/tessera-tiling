@@ -1,7 +1,7 @@
 # crates/tessera-ui-qt/qml/about
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 Pieces of the About page. The nodes, values and compact-form flag come from the page tree; each file draws one card or group.
@@ -20,7 +20,7 @@ Pieces of the About page. The nodes, values and compact-form flag come from the 
 ## For AI Agents
 
 ### Working In This Directory
-QML renders typed properties from the Rust bridge and sends user edits back; it holds no business or configuration policy, no hardcoded user-facing strings and no new visual literal (native design values live in `../Translation.qml` or come from `tessera-ui`). Use native Qt Quick Controls, Kirigami and Kirigami Addons controls first. Use no Qt or Kirigami API newer than Qt 6.11.2 / Kirigami 6.29.
+QML renders typed properties from the Rust bridge and sends user edits back; it holds no business or configuration policy, no hardcoded user-facing strings and no visual literal (values come from `tessera-ui` through `../Translation.qml`). Use native Qt Quick Controls, Kirigami and Kirigami Addons controls first. The floor is Qt 6.8 and Kirigami 6.13: use a newer API only with a fallback.
 
 ### Testing Requirements
 QML views are exercised through the real QML engine by the offscreen `qt_ui` binary: `env QT_QPA_PLATFORM=offscreen cargo test -p tessera-ui-qt --test qt_ui` (opt-in, `harness = false`; exits 3 when a prerequisite is missing). Never write tests that read `.qml` files as text.

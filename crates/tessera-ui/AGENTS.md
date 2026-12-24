@@ -36,10 +36,10 @@
 |`src/toolkit/native_exceptions.rs`, `src/toolkit/reference.rs`|The closed E1 to E5 list with `PEER_TOLERANCE_CEILING`, and the reference tree that peers are compared with.|
 |`src/hud/`|HUD display: `place.rs` placement and fit math, `card.rs`, `notice.rs`, `message.rs`.|
 |`src/tray/`, `src/tray.rs`|Tray model: menu (`menu.rs`), planned entries (`plan.rs`), shortcut hints, native backend contract, the shell-extension indicator port (`shell_channel.rs`), in-memory and unsupported backends.|
-|`src/accent.rs`, `src/system_appearance.rs`|The accent in force and its legible roles; the system appearance port (`SystemAppearanceSource`, `follow_system_appearance`): a provider supplies the platform accent and its change notification, the core re-resolves the accent and refreshes every open surface through the accent listeners (contract: `tests/system_appearance_contract.rs`).|
+|`src/accent.rs`, `src/system_appearance.rs`|The accent in force and its legible roles; the system appearance port (`SystemAppearanceSource`, `follow_system_appearance`): a provider supplies the platform accent and its change notification, the core re-resolves the accent and refreshes every open surface through the accent listeners (contract: `tests/ui_a/system_appearance_contract.rs`).|
 |`src/notification/`|Notification strategy, backend, notifier, body and errors.|
 |`src/autostart.rs`|`AutostartProvider`, `AutostartState`, `AutostartError`, and the unsupported provider.|
-|`src/provider/`|`UiProvider` and `UiProviderFactory` (`probe.rs`), `UiRegistry` (`registry.rs`), provider selection, platform and session facts, design.|
+|`src/provider/`|`UiProviderFactory` (`probe.rs`), `UiRegistry` (`registry.rs`), provider selection, platform and session facts, design.|
 |`src/application/`|Application duty traits and `ApplicationHandle` (`src/application.rs`), actions, clipboard, lifecycle, surfaces, timers.|
 |`src/plugin.rs`, `src/plugin/validate.rs`|Plugin ABI: header, entry symbol, `export_ui_plugin!`, and the header validation. Only place that may use `unsafe`.|
 |`Cargo.toml`|Package manifest: dependencies and features.|
@@ -47,7 +47,7 @@
 |`src/preview/`, `src/thumbnail.rs`|Layout preview scene model and the thumbnail raster.|
 |`src/brand.rs`, `src/wcag.rs`, `src/stacking.rs`, `src/trust.rs`, `src/redact.rs`, `src/integration.rs`|Brand colours (icon, tray and brand mark only), contrast math, surface stacking, plugin-trust judgement, report redaction, window-manager integration flow.|
 |`../tessera-ui-test-support/src/conformance/`, `../tessera-ui-test-support/src/test_support/`|Conformance suite for provider crates (`rows.rs`, `peers.rs`) and test fakes, in the dev-only `tessera-ui-test-support` crate; providers take it as a dev-dependency.|
-|`tests/provider_conformance.rs`, `tests/control_plan.rs`, `tests/os_providers_contract_test.rs`|The conformance tests named in the focal commands.|
+|`tests/ui_c/provider_conformance.rs`, `tests/ui_c/control_plan.rs`, `tests/ui_a/os_providers_contract_test.rs`|The conformance tests named in the focal commands.|
 |`examples/generate_layout_svgs.rs`|Generator for the layout preview SVGs.|
 
 ## Subdirectories
@@ -102,7 +102,7 @@ Rule stated once in (`AGENTS.md`, *UI rules for `tessera-ui` and `tessera-ui-*`*
 ## Allowed dependencies
 
 - Workspace: `tessera-core`, `tessera-i18n`, `tessera-settings`.
-- External: `percent-encoding`, `serde`, `serde_json`, `strum`, `thiserror`, `unicode-normalization`.
+- External: `percent-encoding`, `serde`, `serde_json`, `strum`, `thiserror`, `tracing`, `unicode-normalization`.
 - Dev-dependencies: `fluent-syntax`, `insta`, `rstest`, `tempfile`, `tessera-ui-tables`, `tessera-ui-test-support`.
 
 ## Testing & Focal Command

@@ -1,7 +1,7 @@
 # crates/tessera-backend-test-support/src
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 Library root of the backend test support: clock, live-session guard, native-test runner and the contract suite.
@@ -20,6 +20,8 @@ Library root of the backend test support: clock, live-session guard, native-test
 | `own_windows.rs` | `OwnWindows`: windows a live macOS test opens for itself, so it uses no application of the user |
 | `pick.rs` | `picks`: the pick events a session reports |
 | `query_hook.rs` | `QueryHook`: injected delay, failure, panic and call counting for query ports |
+| `kwin_settings.rs` | Serializes changes to the script switch of the live KWin profile across test binaries (Linux) |
+| `windows_live.rs` | Desktop observations that the Windows integration tests share |
 
 ## Subdirectories
 | Directory | Purpose |
@@ -40,7 +42,7 @@ Advance `FakeClock` by hand; tests never sleep. Live tests are `#[ignore]`d and 
 `tessera-backend`, `tessera-core`.
 
 ### External
-`pretty_assertions`, `strum`, `thiserror`.
+`pretty_assertions`, `serde_json`, `strum`, `thiserror`, and `windows` on Windows.
 
 ## Manual Notes
 

@@ -1,13 +1,15 @@
 # tessera-backend-x11
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Responsibility
 
 `tessera-backend-x11` is the Xfwm4 and X11 mechanism adapter (`#![cfg(target_os = "linux")]`, `#![forbid(unsafe_code)]`). It implements `request(op)` and `observe()` against xfwm4 4.20.0 over X11, EWMH, ICCCM, RandR, and XKB through `x11rb`.
 
 It acts as an ordinary X11 client. At `xfwm4-4.20.0` (upstream `main.c:67-77`), the window manager selects `SubstructureRedirectMask | SubstructureNotifyMask` on the root window. This adapter selects only property and notification masks (`SubstructureNotifyMask`, `PropertyChangeMask`, RandR, and XKB events). It never selects `SubstructureRedirectMask`, never claims `WM_Sn`, and never reparents windows.
+
+This crate obeys `tessera-backend`: it decides nothing and has no rule of its own (root `AGENTS.md`, "The neutral crates decide, the adapters obey").
 
 ## Main files
 
@@ -43,7 +45,7 @@ It acts as an ordinary X11 client. At `xfwm4-4.20.0` (upstream `main.c:67-77`), 
 - `src/xfwm4/keyboard.rs`, `src/hotkeys.rs` and `src/hotkeys/`: X11 keymap decoding, keysym resolution, passive root key grabs (`GrabKey`), and `xfconf-query` shortcut collision checks.
 - `src/contracts/`, `src/xfwm4/decorations.rs`, `src/session/drain.rs`, `src/session/inventory.rs`, `src/xfwm4/mouse_filter.rs` and `src/xfwm4/debug.rs`: atomic capability facets and event drain.
 - Atomic facet confirmations: every mutating operation sends the X11 or EWMH request and reads back server state before it reports `OperationResult::Applied`.
-- `MouseFocusFilter` and `MouseFocusConfig` (`src/session/mouse_focus.rs`): focus-follows-mouse hysteresis over the hover, warp and focus guard durations of `tessera_core::ops`. The drag deltas (`RESIZE_MIN_DELTA`, `MOVE_MIN_DELTA`) and the modal/transient hover rule live in `tessera-backend` (`events::drag`). This crate decodes X11 events (button mask, `QueryPointer`, `WM_TRANSIENT_FOR`) and passes window ids and timestamps. Two rules stay here because they are X11 mechanism. `XFCE_PANEL_CLASS` is a `WM_CLASS` string only X11 and XFCE have; the neutral part, "a shell component is not tileable", and every other eligibility verdict (window type, modal, transient, fixed size) is `tessera_core` `managed_verdict`; `unmanaged_reason_for` only reduces X11 facts to its inputs. `OutputGeometry::scale` reports a known output as `RationalScale::ONE`, because X11 has no per-output scale.
+- `MouseFocusFilter` and `MouseFocusConfig` (`src/session/mouse_focus.rs`): decide when a hovered window takes focus and when the pointer moves with it, over the durations of `tessera_core::ops`. That is a rule, so it is a known deviation: it belongs in `tessera-backend`. The drag deltas (`RESIZE_MIN_DELTA`, `MOVE_MIN_DELTA`) and the modal/transient hover rule live in `tessera-backend` (`events::drag`). This crate decodes X11 events (button mask, `QueryPointer`, `WM_TRANSIENT_FOR`) and passes window ids and timestamps. Every eligibility verdict (shell component, window type, modal, transient, fixed size) is `tessera_core` `managed_verdict`, and `tessera_core::shell::is_panel_plugin_window` recognizes an Xfce panel plugin; `unmanaged_reason_for` only reduces X11 facts to its inputs. `OutputGeometry::scale` reports a known output as `RationalScale::ONE`, because X11 has no per-output scale.
 
 ## Must not
 
@@ -83,7 +85,7 @@ Why `gio` is a dev dependency: `tests/smoke_x11/wake_fd_live.rs` (a module of th
   `cargo nextest run --locked -p tessera-backend-x11 --test x11_behavior`
 - Live X11 and xfwm4 contract tests MUST run inside the isolated display harness, never against the user's display:
   the `x11` live session runs `cargo nextest run --locked -p tessera-backend-x11 --test smoke_x11 --run-ignored only` (add a module filter such as `xfwm4_semantic_contract::` to narrow; `--test smoke_x11_wm_restart` replaces the window manager and runs last)
-- The conformance kit runs in its own target on the `x11` live session: `cargo nextest run --locked -p tessera-backend-x11 --test contract --run-ignored only` (elsewhere it prints `UNRUN`).
+- The conformance kit runs in its own target on the `x11` or `x11-dummy` live session: `cargo nextest run --locked -p tessera-backend-x11 --test contract --run-ignored only` (elsewhere it prints `UNRUN`).
 - Multi-monitor RandR dummy-driver tests run under the `x11-dummy` profile:
   the `x11-dummy` live session runs `cargo nextest run --locked -p tessera-backend-x11 --test smoke_x11 randr_dummy --run-ignored only`
 

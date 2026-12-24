@@ -5,9 +5,11 @@
 
 ## Responsibility
 
-`tessera-ui-plugin-gtk` is the packaging crate for the GTK family of UI providers. It builds `tessera-ui-gtk` (`GtkProvider`) and `tessera-ui-adwaita` (`AdwProvider::SYSTEM`) into the Linux runtime shared library `libtessera_ui_plugin_gtk.so` (crate type `cdylib` only). It exports the versioned C-ABI entry `tessera_ui_plugin` and the optional `tessera_ui_plugin_set_language`. The loader calls `tessera_ui_plugin_set_language(ptr, len)` on every loaded plugin after a language switch. A plugin without it still loads. The `tessera` binary links neither GTK 4 nor libadwaita and compiles no GTK provider in: this library is its only source of GTK. It holds no widgets, rules or strings.
+`tessera-ui-plugin-gtk` is the packaging crate for the GTK family of UI providers. It builds `tessera-ui-gtk` (`GtkProvider`) and `tessera-ui-adwaita` (`AdwProvider::SYSTEM`) into the Linux runtime shared library `libtessera_ui_plugin_gtk.so` (crate type `cdylib` only). It exports the versioned C-ABI entry `tessera_ui_plugin` and the optional `tessera_ui_plugin_set_language`, `tessera_ui_plugin_set_scheme` and `tessera_ui_plugin_set_accent`. The loader calls `tessera_ui_plugin_set_language(ptr, len)` on every loaded plugin after a language switch. A plugin without it still loads. The `tessera` binary links neither GTK 4 nor libadwaita and compiles no GTK provider in: this library is its only source of GTK. It holds no widgets, rules or strings.
 
 Why a crate of its own: the two providers do not depend on each other, so neither can carry the other's factory. Cargo also builds every crate type of a dependency (rust-lang/cargo#11232). A `cdylib` in `tessera-ui-gtk` would link a GTK shared object in every build of the `tessera-app` tests. No crate depends on this one, so it needs no `rlib`.
+
+This crate obeys `tessera-ui`: it decides nothing and has no rule of its own (root `AGENTS.md`, "The neutral crates decide, the adapters obey").
 
 ## Main files
 

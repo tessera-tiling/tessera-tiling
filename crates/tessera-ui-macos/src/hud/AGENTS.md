@@ -1,10 +1,10 @@
 # crates/tessera-ui-macos/src/hud
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
-The implementation of the borderless, non-activating, click-through `NSPanel` HUD that `src/hud.rs` exposes.
+The implementation of the borderless, non-activating `NSPanel` HUD that `src/hud.rs` exposes. The panel lets clicks through unless the notice has buttons.
 
 ## Key Files
 | File | Description |
@@ -12,6 +12,7 @@ The implementation of the borderless, non-activating, click-through `NSPanel` HU
 | `imp.rs` | The panel and what it keeps between two notices. |
 | `imp/draw.rs` | Realizing the card tree, painting its picture and miniature, and laying out and masking its text. |
 | `paint.rs` | CoreGraphics / AppKit implementation of `VectorPainter` for `drawRect:` contexts. |
+| `panel.rs` | The key panel of the guide; it does not activate the application |
 
 ## For AI Agents
 

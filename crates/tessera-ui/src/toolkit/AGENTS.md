@@ -21,6 +21,9 @@ The neutral node model of every surface: a tree of nodes with stable ids, kinds,
 | `native_exceptions.rs`, `reference.rs` | The closed E1 to E5 list with `PEER_TOLERANCE_CEILING`; reference trees (one node of every `NodeKind`) |
 | `factory/resolved.rs` | `ResolvedNode`: one node ready for a peer, with its position, options and ground |
 | `factory/equality.rs` | `PartialEq` of `ResolvedNode`: when two resolved nodes are the same for a peer |
+| `focus_ring.rs` | The ring that shows which control has the keyboard: when it shows, where it runs and how it is drawn |
+| `tray/notice.rs` | The notification card: its texts, its buttons and the tree a notifier posts |
+| `tray/status.rs` | The words for whether windows are being organized |
 
 ## Subdirectories
 | Directory | Purpose |

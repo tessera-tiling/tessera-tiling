@@ -1,7 +1,7 @@
 # crates/tessera-app/src/runtime/poller
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-23 · **Updated:** 2026-12-23
+**Generated:** 2026-12-23 · **Updated:** 2026-12-24
 
 ## Purpose
 Parts of the controller tick in `../poller.rs`.
@@ -11,6 +11,7 @@ Parts of the controller tick in `../poller.rs`.
 |---|---|
 | `tick.rs` | One poll tick (`TickState`): what the loop drains, applies and reports each time it wakes. |
 | `tests.rs` | Unit tests of which UI actions a reload or a session change runs. |
+| `working_set.rs` | A surface of its own for progress, so that other notices do not replace Cancel |
 
 ## For AI Agents
 

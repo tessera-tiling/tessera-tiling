@@ -9,7 +9,7 @@ The status menu model: protocol-neutral actions and entries, the native-tray bac
 ## Key Files
 | File | Description |
 |---|---|
-| `../tray.rs` | `TrayProvider`, `TrayAvailability`, `ICON_SIZES`, `icon_rgba`, `RECOVERY_RETRY_DELAYS`, tray error types |
+| `../tray.rs` | `TrayProvider`, `TrayAvailability`, `ICON_SIZES`, `icon_rgba`, tray error types |
 | `menu.rs` | `TrayAction`, `TrayMenuItem`, `TrayMenuModel` |
 | `plan.rs` | `MenuEntry`, `PlanKey`, `KeyEquivalent`, `key_equivalent` |
 | `native.rs` | `NativeTrayBackend`, `NativeTrayHandle`, `NativeTrayProvider` |

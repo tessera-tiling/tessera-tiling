@@ -1,11 +1,11 @@
 # tessera-backend-test-support
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Responsibility
 
-`tessera-backend-test-support` is the dev-only shared test support for backend ports and adapters (`publish = false`). It holds the semantic contract suite every adapter must pass, the conformance kit, reference fakes, the controllable `FakeClock`, the live-session guard and the runner for `harness = false` native test binaries. It is depended on only as a dev-dependency.
+`tessera-backend-test-support` is the dev-only shared test support for backend ports and adapters (`publish = false`). It holds the semantic contract suite every adapter must pass, the conformance kit, reference fakes, the controllable `FakeClock`, the live-session guard and the runner for `harness = false` native test binaries. Only test code uses it: crates list it under `[dev-dependencies]`, and `tessera-app-test-support` and `tessera-ui-test-support` as a normal dependency.
 
 ## Main files
 
@@ -27,12 +27,12 @@
 ## Owns
 
 - The adapter-neutral semantic contract cases (`src/contract/`), the conformance kit (`ConformanceHarness`, `run`), `FakeClock`, the live-session guard and the native-test runner.
-- Allowed dependencies: `tessera-backend`, `tessera-core`, `pretty_assertions`, `strum`, `thiserror`.
+- Allowed dependencies: `tessera-backend`, `tessera-core`, `pretty_assertions`, `serde_json`, `strum`, `thiserror`, and `windows` on Windows.
 
 ## Must not
 
 - Be a normal dependency of a production crate; use it from `[dev-dependencies]` only.
-- Depend on or name a concrete adapter or the compositor bridge (adapter doubles live in each adapter crate behind its `test-doubles` feature), talk to an OS or window manager, or read source text as a test input.
+- Depend on or name a concrete adapter or the compositor bridge (adapter doubles live in each adapter crate behind its `test-doubles` feature), talk to an OS or window manager outside the helpers for live sessions, or read source text as a test input.
 - Weaken a contract case to make one adapter pass.
 
 ## Where new code goes

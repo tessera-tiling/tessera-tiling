@@ -1,11 +1,13 @@
 # tessera-ui-windows
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Responsibility
 The Windows 11 native UI provider. The Preferences window is WinUI 3 (`windows-reactor`, `src/platform.rs`): it realizes the tree `tessera-ui` describes and registers its window inside the shared shell run owned by `tessera-ui-platform-windows`. Runtime availability checks (`tessera_ui_platform_windows::shell::probe`) decide from the manifest marker, the runtime files and the installed framework package whether WinUI 3 can run; without it the "Preferences" action shows a localized alert with the reason, never another window. Windows OS services (notification-area tray and flyout, AppNotification toasts, HUD overlay, Registry `Run` autostart, Win32 message-loop runtime, clipboard, single-instance mutex, fatal alert, GDI/FFI) live in `tessera-ui-platform-windows` and are consumed here, never reimplemented.
 This crate keeps no state the core owns and decides nothing: sizes, spaces, text, colours, order, wrap, scroll and state come from `tessera-ui`.
+
+This crate obeys `tessera-ui`: it decides nothing and has no rule of its own (root `AGENTS.md`, "The neutral crates decide, the adapters obey").
 
 ## Owns
 - `Cargo.toml`: the package manifest of the provider (`publish = false`).

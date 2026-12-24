@@ -1,7 +1,7 @@
 # crates/tessera-ui-platform-windows/src/hud
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 The HUD overlay: pure staging of the card on the root-chosen monitor, and the WinUI overlay window that shows it. The parent `../hud.rs` holds `Win32HudSurface`.
@@ -10,7 +10,7 @@ The HUD overlay: pure staging of the card on the root-chosen monitor, and the Wi
 | File | Description |
 |---|---|
 | `stage.rs` | HUD card without Win32: the monitor holds the work area the root hands over (`HudSurface::place_within`), the monitor scale and the core `fit_card` result; lengths in device pixels unless logical. |
-| `window.rs` | The HUD card window on the WinUI shell: borderless, click-through overlay shown without activation and closed when its time is up; it draws the core metrics and decides nothing. |
+| `window.rs` | The HUD card window on the WinUI shell: borderless overlay shown without activation, click-through unless the card has buttons, and closed when its time is up; it draws the core metrics and decides nothing. |
 
 ## For AI Agents
 

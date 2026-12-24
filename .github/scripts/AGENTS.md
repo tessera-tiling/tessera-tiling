@@ -1,7 +1,7 @@
 # .github/scripts
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 Helper scripts for pre-commit hooks, architecture-boundary lints and third-party license generation. The scoped hook scripts are referenced from `.pre-commit-config.yaml` at the repository root.
@@ -18,12 +18,14 @@ Helper scripts for pre-commit hooks, architecture-boundary lints and third-party
 | `third-party-licenses.sh` | Regenerates `THIRD_PARTY_LICENSES.txt` with the pinned `cargo-about` (0.9.3), or verifies it with `--check` |
 | `check-rustfmt.ps1` | Runs `cargo fmt --check` one workspace package at a time, which limits the file list given to `rustfmt` on Windows; used by CI and the mise format check |
 | `core-only.sh` | Copies the tree without `crates/tessera-pro/` into a new directory, then builds, tests and runs `cargo deny` there; `--metadata-only` stops after the manifest and lock checks |
+| `lint-own-main.py` | Lists the integration programs that `--all-targets` leaves out, or runs Clippy on them |
+| `test-core-only.sh` | Self-test of `core-only.sh` on a tiny workspace |
 
 ## For AI Agents
 
 ### Working In This Directory
 - `tessera_lints.py` encodes the repository rules from the root `AGENTS.md`. Its exception tables (`R1_BASELINE_EXEMPT`, `R2_RECORDED_EXCEPTIONS`, `R3_TOOLKIT_OWN_ENV`) must match the crate charters; an R2 exception needs its reason recorded in the crate's `AGENTS.md`.
-- The scoped scripts map directory names to package names, so crate directory and package name must stay equal.
+- The scoped scripts read the package name from the `Cargo.toml` of the crate, also below `crates/tessera-pro/`.
 
 ### Testing Requirements
 `python3 .github/scripts/tessera_lints.py` prints `checked R1/R2/R3: N violations`. `.github/scripts/third-party-licenses.sh --check` verifies the license file.

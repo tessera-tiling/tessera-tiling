@@ -12,7 +12,7 @@ Source of the Windows OS service mechanisms behind the `tessera-ui` ports: tray,
 | `lib.rs` | Module list and exports; off Windows `forbid(unsafe_code)`. |
 | `tray.rs` | Tray module root: declares `menu` and re-exports `Win32TrayHost` from `tray/host.rs`. |
 | `notification.rs`, `notification/app_notification.rs` | `AppNotificationPayload` and Windows App SDK `AppNotificationManager` delivery. |
-| `autostart.rs` | `WindowsRegistryBackend` trait, `WindowsRegistryRunAutostartProvider`, `InMemoryWindowsRegistryBackend` (test-support), run-command helpers. |
+| `autostart.rs` | `WindowsRegistryBackend` trait, `WindowsRegistryRunAutostartProvider`, run-command helpers. |
 | `hud.rs` | `Win32HudSurface` and HUD parts. |
 | `shell.rs` | Process-wide WinUI shell: `start_shell`, `open_window`, `shell_available`, `take_failures`, `take_first_failure`. |
 | `runtime.rs` | Re-exports the message-loop `Runtime`; a no-op runtime off Windows. |
@@ -41,7 +41,7 @@ Source of the Windows OS service mechanisms behind the `tessera-ui` ports: tray,
 - Every `unsafe` block carries a `SAFETY` comment; no GDI handle leaks; no panic unwinds across a Win32 callback (use `guard`).
 - New failures extend the `thiserror` enums in `error.rs`; ports convert them to the `tessera-ui` port errors.
 - Put pure logic (menu plan, staging, probe decision) in code that compiles without Win32 so it tests on any host.
-- `autostart/`: Only the Registry mechanism belongs here; when to enable autostart and which command line is policy from `tessera-ui` / `tessera-app`. Do not overwrite a `Run` value Tessera does not own (`is_managed_windows_run_value` in `autostart.rs` decides). Tests: `cargo nextest run --locked -p tessera-ui-platform-windows --test registry_run_contract` (drives the in-memory backend on any host; needs the `test-support` feature, enabled by the self dev-dependency).
+- `autostart/`: Only the Registry mechanism belongs here; when to enable autostart and which command line is policy from `tessera-ui` / `tessera-app`. Do not overwrite a `Run` value Tessera does not own (`is_managed_windows_run_value` in `autostart.rs` decides). Tests: `cargo nextest run --locked -p tessera-ui-platform-windows --test registry_run_contract` (drives the in-memory backend that the test itself declares).
 - `render/`: Every `unsafe` block needs a `SAFETY` comment. `draw_text` draws nothing for empty text: an empty slice crashes `DrawTextW`. Keep that guard. `cross check --target x86_64-pc-windows-msvc -p tessera-ui-platform-windows`
 - `runtime/`: Callbacks run on the UI thread only; a trigger before the loop starts or after it ends must neither panic nor run elsewhere. Off Windows the parent `runtime.rs` exposes a no-op runtime. Tests: `cargo nextest run --locked -p tessera-ui-platform-windows`. The wake behaviour is tested live by `cargo nextest run --locked -p tessera-ui-windows --test wake_registration` on Windows.
 

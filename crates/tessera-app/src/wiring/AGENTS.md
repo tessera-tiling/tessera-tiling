@@ -37,6 +37,16 @@ Session assembly: the `App` controller that connects the neutral crates (core st
 | `window_sessions.rs` | Window session restore: claims open windows, launches missing applications, sends one placement step at a time, confirms from observation, times out on the session clock and reports. |
 | `placement/open_windows.rs` | The open windows the rule editors offer (`open_windows_model`) and the wording of a backend error the editors show. |
 | `workspace/assignments.rs` | Assignment rules: the workspace a new window belongs to. Unit tests in `assignments/tests/rule.rs`. |
+| `monitor_return.rs` | Collects the changes of the connected displays, then applies one final layout |
+| `monitor_return/archive.rs` | The file that keeps the places of the windows across a restart |
+| `recovery.rs` | One-off restore orders and their record across process lifetimes |
+| `new_version.rs` | The daily check for a new version: consent, choice of the release and its clocks |
+| `panel.rs` | The session side of the shortcut guide, and the invitation to a first arrangement |
+| `problem_notices.rs` | One notice for the problems of a start |
+| `session_keys.rs` | The shortcut slots of the saved sessions |
+| `layout_arrangement.rs` | The saved choice between one layout for every monitor and one for each |
+| `window_sessions/card.rs` | The card that shows the progress of a session restore |
+| `window_sessions/windows.rs` | The open windows that a restore can claim, and the steps of each to its saved place |
 
 ## Subdirectories
 | Directory | Purpose |

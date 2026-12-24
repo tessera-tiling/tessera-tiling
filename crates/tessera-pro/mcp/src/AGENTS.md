@@ -20,6 +20,7 @@ Source of the embedded MCP server: the `rmcp` handler, the static tool registry,
 | `bridge.rs` | stdio-to-socket relay: `run`, `run_as`, `Trust`, `BridgeError`. |
 | `server/render.rs` | Runs tool and resource calls, turns port responses into MCP results and errors (JSON-RPC refusal mapping), and writes the audit line of each call. |
 | `server/transport.rs` | Connection transport: frame cap, handshake and idle deadlines, and the loop that serves one peer. |
+| `agent_log.rs` | Display data of the agents for this session only; the names are self-reported |
 
 ## Subdirectories
 | Directory | Purpose |

@@ -1,7 +1,7 @@
 # tessera-ui-macos
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Responsibility
 
@@ -11,12 +11,14 @@ The macOS AppKit UI provider (`APPKIT_PROVIDER_ID = "appkit"`). It renders the t
 - Consumes the macOS services of `tessera-ui-platform-macos` (tray, notification, LaunchAgent autostart, run loop, main menu, thumbnails); it never reimplements them.
 - Follows the macOS Accessibility rule of the root `AGENTS.md` for any live run that needs Accessibility trust. Package with `TESSERA_BUNDLE_ID=app.tesseratiling.Smoke` and `TESSERA_CODESIGN_IDENTITY="Tessera Local Signing"`, and launch under `lockf -k /tmp/tessera-mac-ax.lock`.
 
+This crate obeys `tessera-ui`: it decides nothing and has no rule of its own (root `AGENTS.md`, "The neutral crates decide, the adapters obey").
+
 ## Owns
 
 - `provider.rs`: `AppKitProviderFactory` and `AppKitUiProvider`; `runtime.rs`: `AppKitRuntimeAdapter`; `hud.rs`: `AppKitHudSurface`; `lib.rs` re-exports them. Surfaces come from the `ToolkitFactory` of `tessera-ui`.
 - `preferences.rs`, `preferences/` and `profile.rs`: AppKit Preferences window: the `WindowHost` of the core window controller (`window.rs`, `window/`), the page renderer (`render.rs`), widgets (`widgets/`), layout pictures (`pictures/`), permission panel, toast layer, and the AppKit component profile. The window decides nothing: sections, pages, requests, questions, timers and Escape come from `tessera_ui::preferences::window_controller`.
 - `hud.rs`, `hud/`: the borderless `NSPanel` HUD overlay. It realizes the HUD tree with `AppKitFactory`, so it stays with the peers it draws with.
-- `platform.rs`, `platform/host_facts.rs` and `platform/thumbnail.rs`: the application catalog, the single-instance guard, the fatal alert, the host facts and the notice thumbnail (drawn with this provider's colour table, over the primitives of `tessera-ui-platform-macos`). `platform.rs` and `error.rs` name the moved modules and `NativeError` crate-internally so the peers keep their paths.
+- `platform.rs`, `platform/host_facts.rs` and `platform/thumbnail.rs`: the application catalog, the fatal alert, the host facts and the notice thumbnail (drawn with this provider's colour table, over the primitives of `tessera-ui-platform-macos`). `platform.rs` and `error.rs` name the moved modules and `NativeError` crate-internally so the peers keep their paths.
 - `preferences/permission.rs`, `preferences/permission/view.rs`, `announce.rs` and `clipboard.rs`: Accessibility permission guidance views (from capability values), VoiceOver announcements and `NSPasteboard`.
 - Thread-safety invariants: AppKit views, `NSWindow`, `NSPanel`, `NSStatusItem`, and `AppKitHudSurface` (`!Send` through `PhantomData`) run only on the main thread (`MainThreadMarker`). Wake triggers signal the main `CFRunLoop`.
 - DPI and scale handling: uses AppKit point coordinates, scale-aware `NSImage` and bitmap representations, and `NSScreen` scale factors without hardcoded pixel assumptions.
@@ -78,7 +80,7 @@ Obeys `tessera-ui` (`AGENTS.md`, *UI rules for `tessera-ui` and `tessera-ui-*`*)
 |`src/preferences.rs`, `src/preferences/window.rs`|The Preferences window: `PrefsController` (the registered actions) and `App` (the core `WindowController` plus the native `WindowHost`).|
 |`src/preferences/render.rs`|`PageView`: the `PageRenderer` of AppKit, one page realized with `AppKitFactory` peers.|
 |`tests/window/window_contract.rs`|The window contract of the kit against the native window (`MacHarness`), a case of `native_views`.|
-|`src/hud.rs`|The `NSPanel` HUD: borderless, non-activating, click-through.|
+|`src/hud.rs`|The `NSPanel` HUD: borderless and non-activating; it takes clicks only when the notice has buttons.|
 |`src/preferences/permission.rs`|Accessibility permission model and panel.|
 |`src/error.rs`|`PrefsError`.|
 |`tests/factory/peer_factory.rs`|Peer conformance against the declared tree, and the layout invariants of every swept page.|

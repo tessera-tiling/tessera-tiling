@@ -28,6 +28,8 @@ The source of `tessera-pro`: the parts `extensions()` adds to the core. `../AGEN
 | `mcp/listener.rs` | The listener thread with its own Tokio runtime: one socket, a few connections, one shared bridge; each peer is checked with `verify_peer`, and dropping the host removes the socket |
 | `mcp/listener/follower.rs` | The registry of live session-change subscribers and `McpFollower` |
 | `mcp/port.rs` | `McpPort`: the listener of one session behind the listener port of the core |
+| `launcher/windows.rs` | Opens an item of the Windows Applications folder, never another object |
+| `mcp_cli/bridge.rs` | The stdio bridge of `tessera mcp` over the socket of the daemon |
 
 ## Subdirectories
 | Directory | Purpose |

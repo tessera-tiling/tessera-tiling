@@ -7,6 +7,8 @@
 
 `tessera-ui-platform-freedesktop` is the Linux FreeDesktop mechanism adapter for Tessera's user interface (`#![cfg(target_os = "linux")]`, `#![forbid(unsafe_code)]`). It implements the toolkit-neutral ports of `tessera-ui` for the StatusNotifierItem system tray (`ksni`), the GNOME panel indicator, Desktop Notifications (`notify-rust`), and XDG and systemd user session autostart. These are desktop-bus and XDG mechanisms, not toolkit widgets. It holds no policy and no toolkit code. On non-Linux targets this crate compiles empty, so `tessera-ui` never carries `ksni` or `notify-rust`.
 
+This crate obeys `tessera-ui`: it decides nothing and has no rule of its own (root `AGENTS.md`, "The neutral crates decide, the adapters obey").
+
 ## Main files
 
 |File|Responsibility|
@@ -20,7 +22,7 @@
 |`src/tray/gnome.rs`, `src/tray/gnome/{model,wire}.rs`|Tray provider for the panel indicator that the GNOME Shell extension draws, over the `tessera_ui::tray::ShellIndicatorChannel` port; the indicator model and limits (`model`), and the wire items of its menu (`wire`).|
 |`src/notification.rs`, `src/notification/`|`SystemNotificationBackend` over `org.freedesktop.Notifications`, capability probing, markup escaping; `DeliveryBreaker` in `notification/breaker.rs`; a notice with buttons and the wait for its answer in `notification/answer.rs`.|
 |`src/autostart.rs`, `src/autostart/provider.rs`|`XdgSystemdAutostart`: the XDG entry and the systemd user unit enabled and disabled as one.|
-|`src/autostart/entry.rs`, `src/autostart/provider.rs`|FreeDesktop autostart policy: who owns a command line, the state, the edit the entry gets.|
+|`src/autostart/entry.rs`, `src/autostart/provider.rs`|Who owns a command line, the state, and the edit the entry gets. Known deviation: these rules belong in `tessera-ui`.|
 |`src/autostart/entry.rs`|The XDG autostart entry and the application-menu entry copy.|
 |`src/autostart/systemd.rs`|`systemctl --user` behind the `ServiceManager` seam, and the unit Tessera renders.|
 |`src/autostart.rs`|`ServiceError` and the module re-exports.|
@@ -36,7 +38,7 @@
 
 ## Owns
 
-- `src/tray.rs` and `src/tray/{item,menu,pixmap,provider}.rs`: `SniTrayBackend` and `sni_tray_provider()` implementing `tessera_ui::tray::NativeTrayBackend` over D-Bus `StatusNotifierItem` (`ksni`): the published item, the dbusmenu mapping of the tray tree (order, groups, shortcut hints and attention come from the tree; the item is `NeedsAttention` while the root carries a reason), ARGB pixmap conversion, PNG layout thumbnails, and Flatpak sandbox detection (`running_in_flatpak_sandbox`). Only the backend, the provider and the sandbox probe are exported. `SniTrayBackend` and `SystemNotificationBackend` are also the tray and notifier peers that the GTK, Adwaita and Qt factories return for `tray_menu` and `notification` nodes.
+- `src/tray.rs` and `src/tray/{item,menu,pixmap,provider}.rs`: `SniTrayBackend` and `sni_tray_provider()` implementing `tessera_ui::tray::NativeTrayBackend` over D-Bus `StatusNotifierItem` (`ksni`): the published item, the dbusmenu mapping of the tray tree (order, groups, shortcut hints and attention come from the tree; the item is `NeedsAttention` while the root carries a reason), ARGB pixmap conversion, PNG layout thumbnails, and Flatpak sandbox detection (`running_in_flatpak_sandbox`). `SniTrayBackend` and `SystemNotificationBackend` are also the tray and notifier peers that the GTK and Adwaita factories return for `tray_menu` and `notification` nodes; the Qt factory wraps them in `QtTray` and `QtNotifier`.
 - `FreedesktopTrayHost` (`src/tray.rs`): the one `tessera_ui::TrayHost` of a Linux session (the offered panel indicator first, then the StatusNotifierItem tray, and the system notification). The GTK and Qt runtimes and the headless runtime of `tessera-app` hold one and forward their `TrayHost` to it.
 - `src/notification.rs`: `SystemNotificationBackend` implementing `tessera_ui::notification::NativeNotificationBackend` over `org.freedesktop.Notifications` (`notify-rust`), posting the card the notification tree declares (summary, body, icon symbol) and taking the display time from the drawn values; server capability probing (`body-markup`), markup escaping, and the `DeliveryBreaker` that stops a delivery from blocking on a silent bus server. A notice with buttons goes through `notification/answer.rs` (`dbus`): only the server that answered `Notify`, and that the bus names as the owner of the service, can start its action or close it, and the wait ends when that server loses the bus name. The questions about the capabilities and the name of the server use the same check. The bus is not trusted: never read an answer without its sender.
 - `src/autostart.rs` and `src/autostart/{provider,entry,systemd}.rs`: `XdgSystemdAutostart` implementing `tessera_ui::autostart::AutostartProvider`, XDG autostart `.desktop` entry management, `systemctl --user` unit control (`ServiceManager`, `Systemctl`), and `ServiceError`.
@@ -74,15 +76,15 @@ Obeys `tessera-ui` (`AGENTS.md`, *UI rules for `tessera-ui` and `tessera-ui-*`*)
 ## Where new code goes
 
 - `StatusNotifierItem` D-Bus mechanism, `org.freedesktop.Notifications` delivery, XDG `.desktop` entry parsing, `systemctl --user` execution, and atomic file writes on Linux: here.
-- Neutral tray menu models, layout thumbnail raster math, and the neutral autostart state and port traits: `tessera-ui`. The FreeDesktop autostart policy (`src/autostart/entry.rs`, `src/autostart/provider.rs`) stays here.
+- Neutral tray menu models, layout thumbnail raster math, and the neutral autostart state and port traits: `tessera-ui`. The autostart rules in `src/autostart/entry.rs` and `src/autostart/provider.rs` belong there too (known deviation); add no new one here.
 - Composition root wiring, CLI service verbs, and error localization: `tessera-app`.
 - `examples/`: Preview harnesses may read environment variables (`TESSERA_PREVIEW_DONE`); production code in `src/` must not. Run only against a private session bus, never the owner's. Tests: `cargo check -p tessera-ui-platform-freedesktop --examples`.
 
 ## Allowed dependencies
 
-- Workspace: `tessera-core`, `tessera-i18n`, `tessera-ui`, `tessera-settings`; dev only: `tessera-ui-test-support`, `tessera-ui-linux-test-support` (`freedesktop::FakeServiceManager`, `SHIPPED`)
+- Workspace: `tessera-core`, `tessera-i18n`, `tessera-ui`; dev only: `tessera-settings`, `tessera-ui-test-support`, `tessera-ui-linux-test-support` (`freedesktop::FakeServiceManager`, `SHIPPED`)
 - External (tray and notifications, only here): `ksni`, `notify-rust`, `dbus`
-- External: `png`, `serde`, `serde_json`, `tempfile`, `thiserror`, `futures-lite`, `zbus`
+- External: `freedesktop-desktop-entry`, `png`, `serde`, `serde_json`, `tempfile`, `thiserror`, `tracing`; dev only: `futures-lite`, `zbus`
 
 ## Testing and focal commands
 

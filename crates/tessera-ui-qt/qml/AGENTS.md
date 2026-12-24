@@ -12,7 +12,7 @@ The QML module `app.tesseratiling.tessera`: the Preferences window, the HUD and 
 | `PreferencesWindow.qml` | The Preferences window view |
 | `Sidebar.qml` | Sidebar and search of the sections |
 | `RowDelegate.qml` | Delegate of one row of the open page (dispatches on the realized node) |
-| `Translation.qml` | The one QML place with native design values |
+| `Translation.qml` | Native values for the names of `tessera-ui`; the values of its own are a known deviation (crate charter) |
 | `Ui.qml` | Shared QML helpers |
 | `HudWindow.qml, HudCard.qml, HudLayer.qml` | The HUD surface and its card |
 | `RulesPagePanel.qml, LayoutGalleryPanel.qml, AreasPanel.qml, AboutPanel.qml, ShortcutsPanel.qml, SettingsPanel.qml` | Panels of the pages (rich panels and tree-driven pages) |
@@ -26,6 +26,10 @@ The QML module `app.tesseratiling.tessera`: the Preferences window, the HUD and 
 | `areas/AreaCard.qml` | One card of the board: miniature, name, text, layout |
 | `areas/AreaRow.qml` | One window of the list: grip, check box, name, state, "Move to" and rule button |
 | `layouts/WhereToUse.qml` | Switches that put layouts in use, and the table of areas and monitors |
+| `GuideWindow.qml` | The guide window |
+| `GuideLayer.qml` | The guide as a layer-shell overlay |
+| `PanelLayout.qml` | Measures the native items of a page and applies the solved layout |
+| `WelcomeWindow.qml` | The Welcome window |
 
 ## Subdirectories
 | Directory | Purpose |
@@ -40,7 +44,7 @@ The QML module `app.tesseratiling.tessera`: the Preferences window, the HUD and 
 ## For AI Agents
 
 ### Working In This Directory
-- QML renders typed properties from the Rust bridge and sends user edits back; it holds no business or configuration policy, no hardcoded user-facing strings and no new visual literal (native design values live in `Translation.qml` or come from `tessera-ui`). Use native Qt Quick Controls, Kirigami and Kirigami Addons controls first. Use no Qt or Kirigami API newer than Qt 6.11.2 / Kirigami 6.29. `build.rs` builds these files into the QML module `app.tesseratiling.tessera`; check how it lists files before adding one. Known deviations (rule-editing policy and hardcoded control anchors in `RowDelegate.qml`, `Sidebar.qml`, `RulesPagePanel.qml`, `LayoutGalleryPanel.qml`, `AboutPanel.qml`) are listed in the crate charter; do not add more.
+- QML renders typed properties from the Rust bridge and sends user edits back; it holds no business or configuration policy, no hardcoded user-facing strings and no visual literal (values come from `tessera-ui` through `Translation.qml`). Use native Qt Quick Controls, Kirigami and Kirigami Addons controls first. The floor is Qt 6.8 and Kirigami 6.13: use a newer API only with a fallback. `build.rs` builds these files into the QML module `app.tesseratiling.tessera`; check how it lists files before adding one. Known deviations (rule-editing policy and hardcoded control anchors in `RowDelegate.qml`, `Sidebar.qml`, `RulesPagePanel.qml`, `LayoutGalleryPanel.qml`, `AboutPanel.qml`) are listed in the crate charter; do not add more.
 - `areas/`: Area destination logic still partly lives in QML (crate charter, Known deviations); do not extend it.
 
 ### Testing Requirements

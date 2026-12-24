@@ -1,13 +1,15 @@
 # tessera-ui-platform-macos
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Responsibility
 
 The macOS service mechanisms of Tessera's user interface: the `NSStatusItem` tray, the `UserNotifications` backend, the LaunchAgent autostart, the `NSApplication` run loop with its main menu and reopen hand-off, and the layout thumbnails drawn with `NSImage`. They implement the toolkit-neutral ports of `tessera-ui` (`NativeTrayBackend`, `NativeNotificationBackend`, `AutostartProvider` through `NativeAutostartBackend`, `Timers` through the run loop) and decide no UI behaviour. `tessera-ui-macos` and `tessera-ui-iced` both consume them, so no provider depends on another. It is the non-provider counterpart of `tessera-ui-platform-freedesktop`.
 
 `unsafe` is confined here and in `tessera-ui-macos`: `#![deny(unsafe_code)]` with an `allow` per module that calls AppKit, Foundation or Core Foundation, and a `SAFETY` comment on every block.
+
+This crate obeys `tessera-ui`: it decides nothing and has no rule of its own (root `AGENTS.md`, "The neutral crates decide, the adapters obey").
 
 ## Owns
 
@@ -35,7 +37,7 @@ This crate decides no position, size, colour, text or state. It receives the pla
 ## Must not
 
 - Depend on any `tessera-ui-*` provider crate (`tessera-ui-macos`, `tessera-ui-iced`) or `tessera-app`; the colour table, the peers and the window code stay in `tessera-ui-macos`.
-- Hold notification, tray or autostart policy (when to notify, which text, which state), or pick Fluent message ids: `tessera-ui` and `tessera-app` do.
+- Hold notification, tray or autostart policy (when to notify, which text, which state), or pick Fluent message ids: `tessera-ui` and `tessera-app` do. Known deviation: `MAIN_MENU` in `src/app_menu.rs` holds the items, order, ids and keys of the main menu; they belong in `tessera-ui`.
 - Use private macOS APIs (`CGS*`, undocumented selectors), or write a LaunchAgent `.plist` without atomic temporary-file replacement.
 - Read `std::env`, or depend on `tessera-config` or `tessera-backend*`.
 
@@ -59,7 +61,7 @@ This crate decides no position, size, colour, text or state. It receives the pla
 ## Allowed dependencies
 
 - Workspace: `tessera-i18n`, `tessera-settings`, `tessera-ui`, `tessera-ui-tables`
-- External (AppKit family): `block2`, `dispatch2`, `objc2`, `objc2-app-kit`, `objc2-core-foundation`, `objc2-foundation`, `objc2-service-management`, `objc2-user-notifications`
+- External (AppKit family): `block2`, `dispatch2`, `objc2`, `objc2-app-kit`, `objc2-application-services`, `objc2-core-foundation`, `objc2-foundation`, `objc2-service-management`, `objc2-user-notifications`
 - External: `plist`, `serde`, `tempfile`, `thiserror`
 
 ## Manual Notes

@@ -1,7 +1,7 @@
 # crates/tessera-ui-gtk-toolkit/src/hud
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 The parts of the HUD driven from `../hud.rs`: its window, its stylesheet and its painter.
@@ -13,6 +13,7 @@ The parts of the HUD driven from `../hud.rs`: its window, its stylesheet and its
 | `style.rs` | The HUD stylesheet and colours from the core's drawn values; `DisplayStyle` of the card. |
 | `window.rs` | `HudWindow`: the GTK window of the HUD card, its placement, fitting and teardown. |
 | `tests.rs` | Unit tests of the HUD. |
+| `first_paint.rs` | X11 background picture before the first map, for a session without a compositor |
 
 ## For AI Agents
 

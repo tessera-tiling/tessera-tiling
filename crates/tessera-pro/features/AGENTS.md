@@ -1,7 +1,7 @@
 # tessera-pro
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-17 · **Updated:** 2026-12-23
+**Generated:** 2026-12-17 · **Updated:** 2026-12-24
 
 ## Responsibility
 
@@ -25,7 +25,7 @@
 | `src/profiles/context/network_manager.rs` | Linux `NetworkManagerSource`: NetworkManager over the system bus, signal-driven; no service reads `Unknown(ServiceAbsent)` |
 | `src/profiles/context/system_configuration.rs` | macOS `SystemConfigurationSource`: primary interface from the dynamic store, change notifications on its own run loop; SSID `Unknown(PermissionMissing)` |
 | `src/profile_cli.rs` | The `profile` subcommand (`ProfileSubcommand`): reads or chooses the daemon's context profile over the control port |
-| `src/launcher.rs` | `session_launcher()`, the factory of the session's `tessera_core::saved_session::Launcher`: `DesktopEntryLauncher` (Linux, installed desktop entries in the XDG data folders, with `PATH` to find their programs) and `BundleLauncher` (macOS, `open -b` through an injected `ProcessRunner`); the core's `UnsupportedLauncher` elsewhere |
+| `src/launcher.rs` | `session_launcher()`, the factory of the session's `tessera_core::saved_session::Launcher`: `DesktopEntryLauncher` (Linux, installed desktop entries in the XDG data folders, with `PATH` to find their programs) and `BundleLauncher` (macOS, `open -b` through an injected `ProcessRunner`) and the launcher of the Applications folder on Windows (`src/launcher/windows.rs`); the core's `UnsupportedLauncher` elsewhere |
 | `src/session_cli.rs` | The `session` subcommand (`SessionSubcommand`): lists, shows, saves, restores, renames and deletes window sessions over the control port |
 | `src/sync_folder.rs` | `open()`, the sync folder factory, and `FolderSync`: the `tessera_core::sync::folder::SyncFolder` mechanism on disk (temporary dot names, flush, rename, manifest last, symlinks refused, stale temporary cleanup of this machine's directory) |
 | `src/presets.rs` | `PresetHandler`: the `CommandHandler` that saves and applies named layout presets; the core captures and applies the layout |

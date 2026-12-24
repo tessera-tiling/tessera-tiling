@@ -1,7 +1,7 @@
 # crates/tessera-ui-gtk-toolkit/src
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 The GTK 4 toolkit library shared by the `tessera-ui-gtk` and `tessera-ui-adwaita` providers. It realizes the neutral node trees of `tessera-ui` as GTK widgets (`peers/`), runs the GTK application lifecycle (`runtime.rs`), draws the HUD (`hud.rs`, `hud/`) and builds the Preferences window (`preferences/`). The crate compiles only on Linux (`#![cfg(target_os = "linux")]`) and forbids `unsafe`.
@@ -16,6 +16,9 @@ The GTK 4 toolkit library shared by the `tessera-ui-gtk` and `tessera-ui-adwaita
 | `peers.rs` | `GtkFactory` module root: one native peer per node; no design number lives here. |
 | `profile.rs` | `GtkProfile`: the GTK 4 component that realizes each kind of node. |
 | `preferences.rs` | Module root of the Preferences window. |
+| `panel.rs` | The guide window that GTK and Adwaita share |
+| `panel/appearance.rs` | Reads the GTK children of the guide, also the rows below the viewport |
+| `panel/modifiers.rs` | Sends the modifier mask from just before each change to the controller of the guide |
 
 ## Subdirectories
 | Directory | Purpose |
@@ -34,7 +37,7 @@ The GTK 4 toolkit library shared by the `tessera-ui-gtk` and `tessera-ui-adwaita
 
 ### Testing Requirements
 - `cargo nextest run --locked -p tessera-ui-gtk-toolkit` under a private X server: `xvfb-run -a dbus-run-session -- cargo nextest run --locked -p tessera-ui-gtk-toolkit`.
-- Unit tests live next to the code (for example `preferences/pages/test_support.rs`, `preferences/pictures/layout_preview/tests.rs`); integration targets are in `../tests/`.
+- Unit tests live next to the code (for example `preferences/test_support.rs`, `preferences/pictures/layout_preview/tests.rs`); integration targets are in `../tests/`.
 
 ### Common Patterns
 - `mod.rs`-less layout: `foo.rs` beside a `foo/` directory.

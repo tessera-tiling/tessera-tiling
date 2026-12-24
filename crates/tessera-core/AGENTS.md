@@ -1,7 +1,7 @@
 # tessera-core
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Responsibility
 
@@ -67,7 +67,7 @@
   - `mcp`: pure MCP admission, `Mode`, `ToolClass`, `TokenBucket` rate limiter, `Outcome`, `RejectCode`, `permits`, and `allows`.
   - `model`: `Session`, `Policy`, `LayoutSlot`, `SlotLayout`, `Area`, `ApplicationIdentity`, `IdentityField`, `RuleSelector`, `OutputId`, `WorkspaceId`, `OutputLayout`, `ArrangementMode`, `TilingScope`, and `WindowRole`.
   - `observed`: `ObservedChange`, `ObservedDelta`, `ObservedSnapshot`, `ObservedWindow`, `Window`, `WindowIntent`, `SessionIntent`, `Intent`, `ObsSeq`, `WindowModel`, `WindowMembership`, `Output`, and `Workspace`.
-  - `natural_size`: `NaturalSizes` and the 500 px small-window threshold.
+  - `natural_size`: `NaturalSizes`, the sizes that windows had before tiling.
   - `overflow`: `OverflowPolicy`, `LearnedMinimum`, `floors_fit`, and `holds_another`.
   - `resync`: `SessionValidity`.
   - `rules`: `WindowRule`, `WindowRuleSet`, `WorkspaceRule`, `FloatReason`, `should_float`, `unmanaged_reason`, `WindowKind`, `WindowVerdict`, `workspace_ref_for`, `placement_verdict`, `PlacementVerdict`, `UntiledReason`, `ManageabilityFacts`, `TitleKnowledge`, `Eligibility`, and `IneligibleReason`.
@@ -99,7 +99,7 @@
 
 - Depend on any `tessera-*` crate, GUI toolkit (`gtk4`, `cxx-qt`), display or OS library (`x11rb`, `zbus`, `windows`, `objc2`), YAML parser (`serde-saphyr`), i18n crate (`i18n-embed`), JS engine (`rquickjs`), or async runtime (`tokio`).
 - Use any platform `cfg` attribute (`target_os`, `target_arch`, `target_env`, `target_abi`, `target_vendor`, `target_family`, `unix`, `windows`). This crate has zero exceptions; the reviewer checks this in the diff.
-- Read process environment variables (`std::env::var`, `var_os`, `vars`, `vars_os`, `home_dir`), the system clock (`Instant::now`), or the filesystem.
+- Read process environment variables (`std::env::var`, `var_os`, `vars`, `vars_os`, `home_dir`), or the system clock (`Instant::now`), or read the filesystem outside `src/process_folders.rs` and `src/own_processes.rs`.
 - Hold user-facing localized text or UI presentation state (widget tokens, section rows, or view models). The core keeps no presentation text. The shell builds all text from core values.
 
 ## 4. Error Model
@@ -139,7 +139,7 @@
 
 ## 7. Known deviations
 
-- `application_id_matches` and monitor-vs-workspace `layout_place` selection still sit in `tessera-app`.
+- `src/process_folders.rs` and `src/own_processes.rs` read files and processes of the system.
 - Action definitions (`ACTION_DEFINITIONS`, ID constants, `ShortcutAction`, `ConfigurableAction`) and layout tables (`LayoutId`, `ALL`, `LAYOUT_META`) repeat entries across parallel lists.
 - Upstream/backend doc citations are still missing in places.
 

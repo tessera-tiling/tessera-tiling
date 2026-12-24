@@ -1,7 +1,7 @@
 # crates/tessera-backend-test-support/src/contract
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 The shared semantic contract suite a backend adapter must pass before it may be reported as supported. Each checker returns one tagged entry per broken invariant, so a lying implementation is caught with the rule's own tag.
@@ -19,6 +19,7 @@ The shared semantic contract suite a backend adapter must pass before it may be 
 | `monitors.rs` | The monitors every backend must give the same key, and the EDID bytes of a monitor |
 | `shortcuts.rs`, `picker.rs`, `decorations.rs`, `inspection.rs` | Hotkey, pick, decoration, inspection and window-state cases |
 | `tracker.rs` | Top-level tracker tombstone and resync-timing contract |
+| `fakes/populated.rs` | The conformance population over the stub session, and the faults its platform performs |
 
 ## Subdirectories
 | Directory | Purpose |

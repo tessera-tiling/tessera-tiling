@@ -1,7 +1,7 @@
 # tessera-ui-test-support
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Responsibility
 
@@ -16,7 +16,7 @@ Dev-only shared test support for UI models and providers (`publish = false`). It
 ## Must not
 
 - Be a production dependency of any crate: consumers list it under `[dev-dependencies]` only.
-- Name a toolkit widget or hold a platform `cfg`: checks take the provider through a trait or a value the provider's own test supplies.
+- Name a toolkit widget, or add a platform `cfg` outside the observers of the live system: checks take the provider through a trait or a value the provider's own test supplies.
 - Weaken a contract rule to make one provider pass; fix the provider.
 
 ## Subdirectories
@@ -38,7 +38,7 @@ Dev-only shared test support for UI models and providers (`publish = false`). It
 
 ## Dependencies
 
-Workspace: `pretty_assertions`, `serde_json`, `strum`, `tessera-backend-test-support`, `tessera-core`, `tessera-i18n`, `tessera-settings`, `tessera-ui`.
+Workspace: `tessera-backend-test-support`, `tessera-core`, `tessera-i18n`, `tessera-settings`, `tessera-ui`. External: `pretty_assertions`, `serde_json`, `strum`, and on macOS `objc2`, `objc2-app-kit`, `objc2-foundation`.
 
 ## Manual Notes
 

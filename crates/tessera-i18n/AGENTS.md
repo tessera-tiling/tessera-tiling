@@ -1,7 +1,7 @@
 # tessera-i18n
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Responsibility
 
@@ -59,7 +59,7 @@ Paths are relative to `crates/tessera-i18n/`.
 ## Where new code goes
 
 - A new user-visible string: add a lowercase hyphen-separated id (`error-*`, `ui-*`, `hud-*`, `log-*`, `cli-*`, `language-*`) to all 10 `i18n/<lang>/tessera.ftl` catalogs with identical placeholders.
-- Mapping a `tessera-core` error code to a catalog id: `src/lib.rs` (`layout_error_id`).
+- Mapping a `tessera-core` error code to a catalog id: `src/message.rs` (`layout_error_id`).
 - Choosing which message to show: the owning policy crate (`tessera-config`, `tessera-ui`, `tessera-app`), by catalog id.
 - Reading the OS locale or environment variables: `tessera-app` (`crates/tessera-app/src/locale.rs` and `crates/tessera-app/src/platform.rs`).
 
@@ -72,7 +72,7 @@ Paths are relative to `crates/tessera-i18n/`.
 ## Allowed dependencies
 
 - Workspace: `tessera-core`
-- External: `fluent`, `fluent-langneg`, `fluent-syntax`, `i18n-embed`, `rust-embed`, `unicode-normalization`
+- External: `fluent`, `fluent-langneg`, `fluent-syntax`, `i18n-embed`, `rust-embed`, `serde`; tests only: `unicode-normalization`
 
 ## Known deviations
 

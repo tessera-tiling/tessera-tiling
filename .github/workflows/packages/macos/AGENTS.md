@@ -1,7 +1,7 @@
 # .github/workflows/packages/macos
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 macOS packaging: assembles and signs `Tessera.app`, writes the release `.zip` and `.dmg`, and verifies them. The `*.lproj` folders (`de`, `en`, `es`, `fr`, `it`, `ja`, `ko`, `pt-BR`, `ru`, `zh-Hans`) each hold an `InfoPlist.strings` and are skipped as locale data.
@@ -11,7 +11,7 @@ macOS packaging: assembles and signs `Tessera.app`, writes the release `.zip` an
 |---|---|
 | `package.sh` | Builds both slices, fuses them with `lipo`, bundles, packages and verifies; usage `package.sh [--install] [--bundle-only] [out-dir]` |
 | `bundle-app.sh` | Assembles the release `Tessera.app` and signs it; `CODESIGN_IDENTITY` gives a Developer ID signature, `TESSERA_CODESIGN_IDENTITY` a local identity, neither gives ad-hoc with a grant-loss warning; `TESSERA_BUNDLE_ID` gives a non-shipped bundle its own id |
-| `bundle-test-app.sh` | Wraps built binaries into a minimal ad-hoc-signed universal `Tessera.app` for Accessibility (TCC) tests |
+| `bundle-test-app.sh` | Wraps built binaries into a minimal universal `Tessera.app`, signed with `CODESIGN_IDENTITY` or `TESSERA_CODESIGN_IDENTITY` or else ad hoc, for Accessibility (TCC) tests |
 | `bundle-common.sh` | Steps shared by the two bundle scripts; sourced, never run |
 | `package-artifacts.sh` | Turns a built `.app` into `tessera-<version>-macos-universal.{zip,dmg}`; the `.zip` is reproducible with `SOURCE_DATE_EPOCH` |
 | `verify-artifacts.sh` | Checks the `.zip` and `.dmg` hold a universal app with the release `Info.plist` and a valid signature |

@@ -9,6 +9,8 @@
 
 Why a crate of its own: only plugin libraries are `cdylib` (`cargo nextest run --locked -p tessera-backend --test dependency_rules`, R4), and Cargo builds every crate type of a dependency (rust-lang/cargo#11232), so a `cdylib` in `tessera-ui-qt` would link a Qt shared object in every build that depends on the provider, its own tests included. No crate depends on this one, so it needs no `rlib`.
 
+This crate obeys `tessera-ui`: it decides nothing and has no rule of its own (root `AGENTS.md`, "The neutral crates decide, the adapters obey").
+
 ## Main files
 
 |File|Responsibility|

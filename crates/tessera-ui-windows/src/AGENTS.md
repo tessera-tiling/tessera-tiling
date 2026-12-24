@@ -1,7 +1,7 @@
 # crates/tessera-ui-windows/src
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 Source of the WinUI 3 UI provider: the provider factory, the pure peers and profile, the runtime adapters that wire Preferences actions beside the `tessera-ui-platform-windows` services, and the Windows-only WinUI window code.
@@ -17,6 +17,8 @@ Source of the WinUI 3 UI provider: the provider factory, the pure peers and prof
 | `runtime.rs` | `Win32RuntimeAdapter`; `runtime/preferences.rs` (`dispatch_preferences_change`, opening Preferences, owner requests), `runtime/winui.rs` (`WinUiRuntimeAdapter`); delegates OS services to `tessera-ui-platform-windows`. |
 | `platform.rs` | Windows only: the WinUI 3 host (`open`, `reload`, `ask`, `STYLE`). |
 | `preferences.rs` | `WinUiThemePalette` and the `preferences/` parts (`#[doc(hidden)] pub`). |
+| `panel.rs` | The WinUI guide window on the shared shell |
+| `panel/observation.rs` | Measured values of the guide, read on the window thread for the tests |
 
 ## Subdirectories
 | Directory | Purpose |

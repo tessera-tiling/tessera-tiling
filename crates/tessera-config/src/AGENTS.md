@@ -26,6 +26,10 @@ Source of `tessera-config`: the YAML codec, the store (load, merge, atomic save,
 | `layouts.rs`, `windows_rules.rs` | Module roots of the layout and window-rule data. |
 | `windows_rules/floating.rs` | Validated source templates for nested `floating` extensions. |
 | `windows_rules/workspace_assignments.rs` | Window-to-workspace assignment rules (`WINDOW_WORKSPACES_KEY`). |
+| `first_frames.rs` | Private record of the first window frames, for recovery |
+| `monitor_arrangements.rs` | State of the arrangement for each set of monitors, on this computer only |
+| `replace.rs` | Helper that replaces a file |
+| `profiles/editor.rs` | Editor of the context profiles |
 
 ## Subdirectories
 | Directory | Purpose |

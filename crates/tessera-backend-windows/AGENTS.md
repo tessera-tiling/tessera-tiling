@@ -1,17 +1,19 @@
 # tessera-backend-windows
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Responsibility
 
 The Windows 11 window management adapter over documented Win32 (`User32`), Desktop Window Manager (`DWM`), and `IVirtualDesktopManager` APIs. It provides mechanism only and implements `request(op)` and `observe()` behind the `Win32Client` trait seam.
 
 - Never elevates privileges. A User Interface Privilege Isolation (UIPI) refusal (`ERROR_ACCESS_DENIED`) returns `OperationResult::Denied` with `DiagnosticCode::PermissionRequired` and performs no retry or injection.
-- Checks `IsHungAppWindow` before each synchronous window call. A window that does not answer gets `OperationResult::Denied` with `DiagnosticCode::RequestFailed`.
+- Checks `IsHungAppWindow` before each synchronous window call. Known deviation: `src/session.rs` judges the result for a window that does not answer (`Denied` with `RequestFailed`); that judgement belongs in `tessera-backend`.
 - Confirms focus changes by re-reading `GetForegroundWindow`.
 - Returns `None` for `WorkspaceEnumeration`, `WorkspaceActivation`, and `WindowWorkspaceMove` because `IVirtualDesktopManager::MoveWindowToDesktop` only moves windows owned by the calling process and Tessera never calls undocumented COM interfaces.
 - Keeps zero UI toolkit code. Windows UI lives in `tessera-ui-windows` on `comctl32` v6 for now.
+
+This crate obeys `tessera-backend`: it decides nothing and has no rule of its own (root `AGENTS.md`, "The neutral crates decide, the adapters obey").
 
 ## Main files
 

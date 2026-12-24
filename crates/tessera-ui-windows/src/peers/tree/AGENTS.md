@@ -1,7 +1,7 @@
 # crates/tessera-ui-windows/src/peers/tree
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-23 · **Updated:** 2026-12-23
+**Generated:** 2026-12-23 · **Updated:** 2026-12-24
 
 ## Purpose
 Modules of `../tree.rs`, which draws a neutral tree as WinUI 3 controls and sends edits back as the core `Edit`. Windows only, tests included.
@@ -19,6 +19,8 @@ Modules of `../tree.rs`, which draws a neutral tree as WinUI 3 controls and send
 | `rows.rs` | Settings, window, radio, checkbox, filter and layout cycle rows |
 | `surfaces.rs` | Dialogs, sheets, cards and folds |
 | `tests.rs` | Unit tests of heading levels, glyphs, frames and text sizes |
+| `appearance.rs` | Declarations that the painter of the Windows preferences uses |
+| `window_row.rs` | Window names, status tags and actions on the Areas page |
 
 ## For AI Agents
 - Take values from the core; add no decision here.

@@ -1,13 +1,15 @@
 # tessera-backend-kwin
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Responsibility
 
 `tessera-backend-kwin` is the opt-in KWin Wayland mechanism adapter and D-Bus IPC service (`#![cfg(target_os = "linux")]`, `#![forbid(unsafe_code)]`). It implements `request(op)` and `observe()` for KDE Plasma Wayland by hosting the session-bus service `app.tesseratiling.Tessera.KWin` (`OBJECT_PATH = "/app/tesseratiling/Tessera/KWin"`) that the user-installed KWin script (rendered by `src/package.rs` from `script/body.js`) calls through `callDBus` (`Hello`, `Poll`, `Push`).
 
 Integration is strictly opt-in. The user explicitly installs and enables the KWin script, or approves the consent flow in `tessera-app`. While the script is absent, disabled, unverified, or disconnected, this crate fails closed: every mutating operation returns `OperationResult::Unsupported` with `DiagnosticCode::CapabilityUnavailable` and never claims `OperationResult::Applied`.
+
+This crate obeys `tessera-backend`: it decides nothing and has no rule of its own (root `AGENTS.md`, "The neutral crates decide, the adapters obey").
 
 ## Main files
 
@@ -41,7 +43,7 @@ Integration is strictly opt-in. The user explicitly installs and enables the KWi
 
 ## Owns
 
-- `src/protocol.rs`: versioned wire DTOs (`PROTOCOL_VERSION`, `BUS_NAME`, `OBJECT_PATH`, `SCRIPT_PLUGIN_ID`), 1-based wire desktop conversion (`workspace_from_wire`, `workspace_to_wire`), closed command enum (`KWinCommand`, `CommandKind`), `KWinResponse`, `KWinSnapshotPage`, and `KWinIpcError`. Arbitrary JavaScript evaluation, shell commands, and filesystem paths do not exist in the protocol.
+- `src/protocol.rs`: versioned wire DTOs (`PROTOCOL_VERSION`, `BUS_NAME`, `OBJECT_PATH`, `SCRIPT_PLUGIN_ID`), 1-based wire desktop conversion (`workspace_from_wire`, `workspace_to_wire`), closed command enum (`KWinCommand`, `CommandKind`), `KWinResponse`, and `KWinSnapshotPage`; `src/error.rs` holds `KWinIpcError`. Arbitrary JavaScript evaluation, shell commands, and filesystem paths do not exist in the protocol.
 - `src/origin.rs`: compositor peer attestation (`OwnerProcessOrigin`, `PeerOrigin`, `PeerProcess`, `PidResolver`, `ExeStatter`). It verifies that the D-Bus caller owns `org.kde.KWin`.
 - `src/service.rs` and `src/service/`: D-Bus interface server (`Hello`, `Poll`, `Push`), session epoch rotation, 1 MiB frame size enforcement, in-band `HelloRefusal` notices (`HelloRefusalNotice`, `HelloRefusalSink`), and long-poll command dispatch.
 - `src/client/`: `KWinIpcClient`, snapshot page assembly (capped at 256 windows per page), sequence-gap gating, output geometry records (`KWinOutputGeometry`), and interactive window pick state.
@@ -89,7 +91,7 @@ Integration is strictly opt-in. The user explicitly installs and enables the KWi
 
 ## Known deviations
 
-- `src/client/pick.rs` and `src/service.rs` keep adapter-owned poll/snapshot-walk budgets; `PICK_TICK`, `INTROSPECT_LIMIT`, script liveness, and Hello backoff are declared in `tessera_backend::timing`.
+- `src/client/bridge.rs`, `src/client/wake.rs` and `src/session/platform.rs` still judge a slow snapshot walk, a late key press and a lost link. These rules belong in `tessera-backend`. Every duration already comes from `tessera_backend::timing`.
 
 ## Manual Notes
 

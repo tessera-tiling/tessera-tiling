@@ -1,7 +1,7 @@
 # tessera-control
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-17 · **Updated:** 2026-12-23
+**Generated:** 2026-12-17 · **Updated:** 2026-12-24
 
 ## Responsibility
 
@@ -52,7 +52,7 @@ Paths are relative to `crates/tessera-control/`.
 
 ## Used by
 
-`tessera-app` (control socket, daemon job queue, CLIs), `tessera-app-test-support` and the Pro extension.
+`tessera-app` (control socket, daemon job queue, CLIs) and the Pro extension.
 
 ## Testing
 

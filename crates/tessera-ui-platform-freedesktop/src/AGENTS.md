@@ -1,7 +1,7 @@
 # crates/tessera-ui-platform-freedesktop/src
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 Source of the FreeDesktop mechanisms behind the `tessera-ui` ports: StatusNotifierItem tray, GNOME panel indicator, Desktop Notifications, XDG and systemd user autostart, desktop entry parsing and atomic writes. The crate is empty off Linux (`#![cfg(target_os = "linux")]`).
@@ -18,11 +18,12 @@ Source of the FreeDesktop mechanisms behind the `tessera-ui` ports: StatusNotifi
 | `atomic_write.rs` | `write_atomically`: crash-safe temp-file-and-rename. |
 | `translation.rs` | Icon-theme names that convert the drawn values of `tessera-ui`. |
 | `icon_dir.rs` | Writes the icons an extension registered as loose SVG files that a toolkit loads by name |
+| `motion.rs` | The motion preference of the session, read from the settings portal |
 
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
-| `autostart/` | XDG entry, systemd unit, provider and test double (see `autostart/AGENTS.md`) |
+| `autostart/` | XDG entry, systemd unit and provider (see `autostart/AGENTS.md`) |
 | `tray/` | StatusNotifierItem tray and GNOME indicator (see `tray/AGENTS.md`) |
 
 ## For AI Agents
@@ -38,7 +39,7 @@ Source of the FreeDesktop mechanisms behind the `tessera-ui` ports: StatusNotifi
 ## Dependencies
 
 ### Internal
-`tessera-core`, `tessera-i18n`, `tessera-ui`, `tessera-settings`.
+`tessera-core`, `tessera-i18n`, `tessera-ui`.
 
 ### External
 `ksni`, `notify-rust`, `png`, `serde`, `serde_json`, `tempfile`, `thiserror`, `tracing`, `freedesktop-desktop-entry`.

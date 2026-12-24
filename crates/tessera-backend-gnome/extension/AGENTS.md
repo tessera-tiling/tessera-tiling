@@ -1,7 +1,7 @@
 # crates/tessera-backend-gnome/extension
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 The opt-in GNOME Shell extension `tessera-integration@tesseratiling.app`, shipped as ES modules loaded from one directory. It is installed and enabled only by the user (or through the consent flow in `tessera-app`); this crate embeds its bytes for the drift check.
@@ -28,7 +28,7 @@ The opt-in GNOME Shell extension `tessera-integration@tesseratiling.app`, shippe
 - No arbitrary JavaScript evaluation, shell commands or filesystem paths over the socket.
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-backend-gnome --test gnome_behavior --run-ignored only js_` (needs `node`).
+`cargo nextest run --locked -p tessera-backend-gnome --test gnome_behavior js_` (needs `node`).
 
 ## Dependencies
 
