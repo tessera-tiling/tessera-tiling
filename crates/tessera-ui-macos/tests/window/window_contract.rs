@@ -113,6 +113,47 @@ fn a_window_that_restates_a_core_value_fails_the_kit() {
     }
 }
 
+/// The sheet of the question comes each time the window asks, however the last one ended.
+fn a_question_opens_again_after_each_way_to_close() {
+    use tessera_ui::preferences::pages::dialogs::DialogRequest;
+    use tessera_ui::preferences::window_controller::WindowInput;
+    let harness = harness();
+    let words = tessera_i18n::Localizer::with_locale("en");
+    harness.post(WindowInput::Open { page: None });
+    common::spin();
+    let window = harness.window().expect("open window");
+    for way in [
+        None,
+        Some(tessera_i18n::ids::UI_RESET_LAYOUTS_CANCEL),
+        Some(tessera_i18n::ids::UI_RESET_LAYOUTS_CONFIRM),
+        None,
+    ] {
+        harness.post(WindowInput::Ask {
+            request: DialogRequest::ResetLayouts,
+            focus_return: None,
+        });
+        common::spin();
+        let sheet = window
+            .attachedSheet()
+            .unwrap_or_else(|| panic!("no sheet before the end by {way:?}"));
+        sheet.setAlphaValue(0.0);
+        if let Some(button) = way {
+            let content = sheet.contentView().expect("the sheet has content");
+            let button = common::titled(&content, &words.text(button.as_str()))
+                .unwrap_or_else(|| panic!("no button {button:?}"));
+            // SAFETY: a press without a sender, on the main thread.
+            unsafe { button.performClick(None) };
+        } else {
+            harness.post(WindowInput::Escape);
+        }
+        common::spin();
+        assert!(!harness.question_open(), "open after {way:?}");
+        assert!(window.attachedSheet().is_none(), "sheet after {way:?}");
+    }
+    window.close();
+    common::spin();
+}
+
 pub fn run() {
     let mtm = MainThreadMarker::new().expect("runner must own the main thread");
     NSApplication::sharedApplication(mtm)
@@ -127,6 +168,11 @@ pub fn run() {
             mtm,
             "a_window_that_restates_a_core_value_fails_the_kit",
             a_window_that_restates_a_core_value_fails_the_kit,
+        ),
+        common::run_case(
+            mtm,
+            "a_question_opens_again_after_each_way_to_close",
+            a_question_opens_again_after_each_way_to_close,
         ),
     ];
     common::finish(&results);
