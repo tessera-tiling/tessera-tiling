@@ -11,7 +11,7 @@
 
 use crate::support;
 use crate::support::fixtures::{
-    ABOUT_VIEW, BACK, KEY_DOWN, OPEN_PANEL, OpenWindow, PANEL, Probe, ScriptedPicker,
+    ABOUT_VIEW, BACK, KEY_DOWN, KEY_RETURN, OPEN_PANEL, OpenWindow, PANEL, Probe, ScriptedPicker,
     keep_both_schemes,
 };
 use tessera_ui::SectionId;
@@ -561,6 +561,26 @@ crate::support::qt_tests! {
                 "{section:?}: Qt cannot find {icon}"
             );
         }
+    }
+
+    /// A screen reader presses a row, or puts the focus on it and the person presses Return.
+    fn a_screen_reader_opens_a_row_by_a_press_and_by_focus_and_return() {
+        let open = open();
+        let row = |section| {
+            let sections = open.app().sections();
+            let at = sections.iter().position(|id| *id == section);
+            format!("section-{}", at.expect("the sidebar lists the section"))
+        };
+        assert!(open.root.accessible_press(&row(SectionId::Spacing)), "the row offers a press");
+        support::until(|| open.app().controller().shown() == SectionId::Spacing);
+        assert_eq!(open.app().controller().shown(), SectionId::Spacing);
+
+        assert!(open.root.emit(&row(SectionId::Mouse), "forceActiveFocus"));
+        support::settle();
+        assert_eq!(open.app().controller().shown(), SectionId::Spacing, "the focus opens nothing");
+        assert!(open.root.press_key("", KEY_RETURN, 0, "\r"));
+        support::until(|| open.app().controller().shown() == SectionId::Mouse);
+        assert_eq!(open.app().controller().shown(), SectionId::Mouse);
     }
 
     fn every_rich_panel_opens_over_its_section_from_the_sidebar() {
