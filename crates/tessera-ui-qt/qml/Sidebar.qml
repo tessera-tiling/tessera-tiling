@@ -130,7 +130,8 @@ Rectangle {
                         anchors.leftMargin: Translation.spacingComfortable
                         anchors.verticalCenter: parent.verticalCenter
                         source: Ui.symbol("search")
-                        color: Ui.mutedText
+                        color: Ui.textColor
+                        opacity: Ui.mutedText.a
                         isMask: true
                         implicitWidth: Translation.values.measureNavIconSize
                         implicitHeight: Translation.values.measureNavIconSize
@@ -478,7 +479,8 @@ Rectangle {
                     source: item.model.icon
                     // The theme's ink goes dark on the sidebar in the dark scheme: the icon is a
                     // mask painted by the window's own text colour, as the title beside it is.
-                    color: Ui.mutedText
+                    color: Ui.textColor
+                    opacity: Ui.mutedText.a
                     isMask: true
                     implicitWidth: Translation.values.measureNavIconSize
                     implicitHeight: Translation.values.measureNavIconSize

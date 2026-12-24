@@ -87,6 +87,8 @@ QtObject {
     // A button face while hovered / pressed: the theme's own hover and focus roles.
     readonly property color controlHoverBackground: Translation.colorHover
     readonly property color controlPressedBackground: Translation.colorFocus
+    // For text. An icon takes `textColor` and this alpha as its opacity: newer versions of Kirigami
+    // draw a translucent icon colour darker and opaque.
     readonly property color mutedText: Translation.colorSecondaryText
     // The selected and hovered fills: the live highlight at the prototype alphas, never a hex.
     readonly property color selectionColor: Qt.alpha(accentColor, Translation.opacitySelection)
