@@ -201,6 +201,13 @@ pub(crate) fn show_sign(title: &gtk4::Label, text: &str, level: Option<Level>, c
         title.set_text(text);
         return;
     };
+    area.set_widget_name(if level == Level::Failure {
+        "tessera-hud-failure"
+    } else {
+        "tessera-hud-warning"
+    });
+    // The area covers the title; its content is the side of the sign it draws.
+    area.set_content_width(px(card.sign));
     title.set_text(&format!("{HOLDER}{text}"));
     let room = px(card.sign + card.sign_gap) * gtk4::pango::SCALE;
     let room = gtk4::pango::Rectangle::new(0, 0, room, 0);
@@ -225,7 +232,7 @@ pub(crate) fn show_sign(title: &gtk4::Label, text: &str, level: Option<Level>, c
         let logical = |units: i32| f64::from(units) / f64::from(gtk4::pango::SCALE);
         let (_, line) = layout.iter().line_extents();
         let held = layout.index_to_pos(0);
-        let side = f64::from(card.sign);
+        let side = f64::from(area.content_width());
         // In a right-to-left text the room runs to the left of its position.
         let start = if held.width() < 0 { -side } else { 0.0 };
         paint_sign(

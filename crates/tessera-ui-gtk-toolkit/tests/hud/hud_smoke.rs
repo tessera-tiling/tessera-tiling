@@ -152,9 +152,6 @@ fn a_screen_reader_hears_every_card_once() {
         for text in ["Windows: 1", "Windows: 2", "Windows: 2"] {
             announcements.clear();
             show_text(&hud, text);
-            // The reader hears who speaks first.
-            let text = format!("Tessera: {text}");
-            let text = text.as_str();
             assert!(
                 announcements.wait_for(text),
                 "{text:?} is spoken; heard {:?}",
