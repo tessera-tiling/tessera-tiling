@@ -209,7 +209,8 @@ impl Check {
             self.day_end = Some(now + DAY);
             self.retry = None;
             if status == 200
-                && let Some(version) = parse(crate::VERSION).and_then(|v| select(&v, self.platform, &body))
+                && let Some(version) =
+                    parse(crate::VERSION).and_then(|v| select(&v, self.platform, &body))
             {
                 self.memory.available = version;
                 if manual && self.memory.available.is_some() {
