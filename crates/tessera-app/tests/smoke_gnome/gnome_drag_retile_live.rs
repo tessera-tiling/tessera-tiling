@@ -71,6 +71,31 @@ pub(crate) fn assert_fixture_ready() {
         "python3 cannot import PyGObject GTK4+Gio, so no client window can appear: {}",
         String::from_utf8_lossy(&probe.stderr)
     );
+    let windows = observed_windows(&socket()).expect("HARNESS: cannot read GNOME windows");
+    if let Some((id, _)) = windows.first() {
+        panic!("HARNESS: foreign GNOME window {id}");
+    }
+}
+
+#[test]
+#[ignore = "requires the private GNOME Shell session"]
+fn fixture_rejects_a_foreign_window() {
+    if !test_env::require_profile("gnome_drag_retile_live", &["gnome-wayland"]) {
+        return;
+    }
+    let (dir, _) = scratch();
+    assert_fixture_ready();
+    let title = "tessera-foreign";
+    let _foreign = Client::spawn(&[], &dir, title);
+    let (mut observer, _) = connect_observer(&socket());
+    let id = window_titled(&mut observer, title).window.raw();
+    drop(observer);
+    let error = std::panic::catch_unwind(assert_fixture_ready)
+        .expect_err("GNOME fixture accepted a foreign client");
+    assert_eq!(
+        error.downcast_ref::<String>(),
+        Some(&format!("HARNESS: foreign GNOME window {id}"))
+    );
 }
 
 fn same(a: Rect, b: Rect) -> bool {

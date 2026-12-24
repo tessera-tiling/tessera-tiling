@@ -62,6 +62,7 @@ fn the_main_pane_count_set_in_the_preferences_retiles_once_and_survives_a_restar
         client.map("pane-b", 300),
         client.map("pane-c", 500),
     ];
+    common::x11_session::assert_only_windows(&client.conn, client.root, windows);
     let read = || -> Vec<Rect> {
         windows
             .iter()
