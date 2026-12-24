@@ -952,7 +952,14 @@ void tessera_qt_set_language(const char *tag) {
     apply_language();
 }
 
-void tessera_qt_quit(void) { QCoreApplication::quit(); }
+// Not `quit()`: it asks each window to close, and one that refuses keeps the program running. The
+// windows still go while the loop runs, as `quit()` takes them away, so no frame is drawn after it.
+void tessera_qt_quit(void) {
+    for (QWindow *window : QGuiApplication::topLevelWindows()) {
+        window->destroy();
+    }
+    QCoreApplication::exit(0);
+}
 
 void tessera_qt_every(int milliseconds, tessera_qt_tick tick, tessera_qt_release release, void *context) {
     auto callback = std::make_shared<Callback>(tick, release, context);

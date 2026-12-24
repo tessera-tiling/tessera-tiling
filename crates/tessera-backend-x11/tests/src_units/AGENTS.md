@@ -14,6 +14,7 @@ The `src_units` target: session internals against a scripted X server.
 | `session_drain.rs`, `session_settle.rs`, `session_sticky.rs` | Check the event drain, the settle of requests in flight and sticky requests. |
 | `session_inspect.rs`, `session_output_cache.rs`, `session_randr.rs` | Check the inspection dump, the output cache wiring and the RandR read path. |
 | `keymap_claim.rs`, `worker.rs` | Check the shortcut worker. |
+| `unread_shortcut_list.rs` | Checks that the keys are taken also when the desktop's shortcuts cannot be read. |
 
 ## For AI Agents
 

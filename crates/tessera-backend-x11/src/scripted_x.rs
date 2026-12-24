@@ -52,6 +52,7 @@ pub const X_GET_KEYBOARD_MAPPING: u8 = 101;
 pub const X_GET_MODIFIER_MAPPING: u8 = 119;
 pub const X_GRAB_POINTER: u8 = 26;
 pub const X_GRAB_KEYBOARD: u8 = 31;
+pub const X_GRAB_KEY: u8 = 33;
 pub const X_QUERY_TREE: u8 = 15;
 pub const X_INTERN_ATOM: u8 = 16;
 pub const X_GET_ATOM_NAME: u8 = 17;
@@ -117,6 +118,8 @@ pub struct Script {
     /// Windows whose `ChangeWindowAttributes` (the event mask) the server
     /// refuses with `BadAccess`: the client is alive, the subscription failed.
     pub refused_masks: HashSet<u32>,
+    /// Keycodes another client holds: `GrabKey` answers `BadAccess`.
+    pub held_keys: HashSet<u8>,
     /// The window the server marks on all desktops when a request reaches it:
     /// the window manager's own reaction, applied at the send.
     pub sticky_on_send: Option<u32>,
@@ -229,6 +232,17 @@ pub fn serve(mut stream: UnixStream, server: Arc<Mutex<Server>>) -> JoinHandle<(
                 error[1] = 10;
                 error[2..4].copy_from_slice(&sequence.to_le_bytes());
                 error[4..8].copy_from_slice(&window.unwrap().to_le_bytes());
+                error[10] = header[0];
+                if stream.write_all(&error).is_err() {
+                    return;
+                }
+                continue;
+            }
+            if header[0] == X_GRAB_KEY && server.script.held_keys.contains(&body[10]) {
+                let mut error = [0_u8; 32];
+                // `BadAccess`: another client holds the key.
+                error[1] = 10;
+                error[2..4].copy_from_slice(&sequence.to_le_bytes());
                 error[10] = header[0];
                 if stream.write_all(&error).is_err() {
                     return;
