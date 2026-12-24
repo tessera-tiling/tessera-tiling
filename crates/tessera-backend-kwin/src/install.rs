@@ -353,6 +353,26 @@ mod tests {
     }
 
     #[test]
+    fn removing_the_script_keeps_the_files_behind_a_linked_folder() {
+        for linked in ["contents", "contents/code"] {
+            let home = tempfile::tempdir().unwrap();
+            let own = tempfile::tempdir().unwrap();
+            let script = KwinScript::new(home.path().to_owned());
+            let control = control_tests::Fake::default();
+            script.install_using(&control).expect("installs");
+            let link = script.location().join(linked);
+            let copy = own.path().join("copy");
+            std::fs::rename(&link, &copy).unwrap();
+            std::os::unix::fs::symlink(&copy, &link).unwrap();
+            script.remove_using(&control).expect("removes");
+            let kept = installed_main_js(home.path());
+            let kept = copy.join(kept.strip_prefix(&link).unwrap());
+            assert_eq!(std::fs::read(kept).unwrap(), package::main_js(), "{linked}");
+            assert!(!script.location().exists(), "{linked}");
+        }
+    }
+
+    #[test]
     fn an_edited_script_is_drift() {
         let home = tempfile::tempdir().unwrap();
         let script = KwinScript::new(home.path().to_owned());
