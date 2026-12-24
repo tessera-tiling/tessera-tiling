@@ -24,7 +24,7 @@ Row {
                 textFormat: Text.PlainText
                 visible: index > 0
                 anchors.verticalCenter: parent.verticalCenter
-                text: "+"
+                text: root.cap?.join ?? ""
                 font.pointSize: Translation.fontPointSizeBody
                 color: Qt.alpha(Ui.textColor, Translation.opacityDescription)
             }

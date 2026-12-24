@@ -393,6 +393,7 @@ pub fn drawn_json(drawn: &DrawnValues) -> serde_json::Value {
             "fillAlphaPercent": drawn.rules.verdict_fill_alpha_percent,
         },
         "keycap": {
+            "join": tessera_ui::preferences::KEY_JOIN,
             "radius": drawn.keycap.shape.radius,
             "paddingBlock": drawn.keycap.shape.padding_block,
             "paddingInline": drawn.keycap.shape.padding_inline,
