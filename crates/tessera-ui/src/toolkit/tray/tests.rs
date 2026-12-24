@@ -119,8 +119,18 @@ fn broken_configuration_tray_and_stopped_with_or_without_permission() {
                     tree.root().attention.is_some(),
                     stopped || permission || broken
                 );
+                let restart = Some(TrayAction::Relaunch);
+                assert_eq!(
+                    items.iter().filter(|item| item.action == restart).count(),
+                    usize::from(stopped),
+                    "the first level has the restart only while Tessera is stopped"
+                );
                 if stopped {
                     assert_eq!(items[0].label, l.text("ui-config-tray-stopped"));
+                    assert!(items[1].action == restart && items[1].enabled);
+                    if broken {
+                        assert!(items[2].action == Some(TrayAction::OpenConfigFile));
+                    }
                     assert!(
                         tree.nodes()
                             .any(|n| n.action == Some(TrayAction::Relaunch) && n.enabled)
