@@ -507,7 +507,9 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
             Queued::Guide(panel) => {
                 tasks.push(guide::apply_guide(state, panel.map(|p| *p), shared))
             }
-            Queued::Quit => tasks.push(iced::exit()),
+            // Windows looks for the end of the loop only after its next message. Without a window
+            // none may come, so the request itself arrives as one: `done` yields once first.
+            Queued::Quit => tasks.push(Task::done(()).then(|()| iced::exit())),
             Queued::Pane(command) => tasks.push(apply_pane(&mut state.panes, command, shared)),
             Queued::Action(window, request)
                 if state.guide.as_ref().is_some_and(|g| g.id == window) =>

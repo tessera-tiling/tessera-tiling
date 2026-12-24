@@ -232,6 +232,25 @@ fn a_card_shows_only_after_its_accessibility_adapter_is_attached() {
     assert!(state.may_dress(), "the card may show now");
 }
 
+/// The library runs what a task has ready in the same turn as the update. On Windows an exit in
+/// that turn waits for a further message, which never comes while no window is open.
+#[test]
+fn the_request_to_quit_waits_for_a_turn_of_its_own() {
+    use iced::futures::{FutureExt, StreamExt, executor::block_on};
+    let (runtime, _hud) = hud_of_the_shell(Duration::from_secs(8));
+    runtime.shared.request_quit();
+    let task = update(&mut State::default(), Message::Tick, &runtime.shared);
+    let mut actions = iced_runtime::task::into_stream(task).expect("a task");
+    assert!(
+        actions.next().now_or_never().is_none(),
+        "nothing is ready in the turn of the update"
+    );
+    assert!(matches!(
+        block_on(actions.next()),
+        Some(iced_runtime::Action::Exit)
+    ));
+}
+
 #[test]
 fn undo_is_local_to_any_focused_entry_even_when_empty() {
     assert!(matches!(undo_target(&[false, true]), Message::Sink));
