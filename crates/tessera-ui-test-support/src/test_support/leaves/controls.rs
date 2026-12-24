@@ -13,6 +13,9 @@ use crate::toolkit::drawn::{
 pub(super) fn control_leaves(values: &DrawnValues, out: &mut Vec<(&'static str, String)>) {
     let DrawnValues {
         sheet_anchor: _,
+        sheet_backdrop: _,
+        sheet_backdrop_percent: _,
+        dark_detail_fill: _,
         hud: _,
         diagram: _,
         preview: _,
