@@ -24,7 +24,7 @@ use tessera_ui_windows::{Win32RuntimeAdapter, platform};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Accessibility::{UIA_ButtonControlTypeId, UIA_EditControlTypeId};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY, VK_DOWN,
+    INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY, VK_RETURN,
     VK_SPACE, VK_TAB,
 };
 use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, InternalGetWindowText};
@@ -84,12 +84,8 @@ fn the_profiles_page_works_with_the_keyboard_only() {
     pump_for(Duration::from_secs(1));
     keys.tab_to(&search);
     keys.type_text("context profiles");
-    pump_for(Duration::from_secs(1));
-    keys.press(VK_DOWN);
-    keys.shows(
-        &new,
-        "Down on the first result of the search opens the page",
-    );
+    keys.press(VK_RETURN);
+    keys.shows(&new, "Return in the search opens the page");
 
     for (profile, expected) in [("desk", vec!["desk"]), ("sofa", vec!["sofa", "desk"])] {
         keys.tab_to(&new);
