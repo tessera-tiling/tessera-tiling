@@ -167,6 +167,7 @@ fn an_agent_connected_before_the_socket_moved_needs_no_new_setting() {
             &[
                 "--exact",
                 "mcp_cli::an_agent_connected_before_the_socket_moved_needs_no_new_setting",
+                "--nocapture",
             ],
             &[
                 ("HOME", home.path().as_os_str()),

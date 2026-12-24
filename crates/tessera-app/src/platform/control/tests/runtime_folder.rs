@@ -126,6 +126,7 @@ fn every_command_reaches_the_program_through_the_folder_of_the_system() {
             &[
                 "--exact",
                 "platform::control::tests::runtime_folder::every_command_reaches_the_program_through_the_folder_of_the_system",
+                "--nocapture",
             ],
             &[
                 ("HOME", home.path().as_os_str()),
