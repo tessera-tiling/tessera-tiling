@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use tessera_core::geometry::{Insets, Rect};
 use tessera_core::layout::{LayoutId, LayoutOptions};
+use tessera_ui::preferences::layout_preview_slug;
 use tessera_ui::preview::svg::{render_svg, render_svg_with};
 use tessera_ui::preview::{PreviewColor, PreviewPalette, PreviewScene, build_scene};
 use tessera_ui::toolkit::drawn::DrawnValues;
@@ -241,5 +242,18 @@ fn accent_comes_from_theme_not_literal() {
         for teal in ["#0f766e", "#5fd6c8", "#d5f0ec", "#16403c", "#06302c"] {
             assert!(!svg.contains(teal), "no teal {teal} in the render");
         }
+    }
+}
+
+#[test]
+fn the_files_are_the_pictures_of_the_scenes() {
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/layouts");
+    for (layout, scene) in scenes() {
+        let file = folder.join(format!("{}.svg", layout_preview_slug(layout)));
+        assert!(
+            std::fs::read_to_string(&file).unwrap() == render_svg(&scene, &DrawnValues::DEFAULT),
+            "{} is old: run the example generate_layout_svgs",
+            file.display()
+        );
     }
 }
