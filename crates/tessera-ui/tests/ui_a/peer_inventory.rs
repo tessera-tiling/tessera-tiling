@@ -319,6 +319,42 @@ fn the_title_that_opens_a_page_is_marked() {
 }
 
 #[test]
+fn an_empty_action_recorder_names_its_subject_and_shows_its_action() {
+    let id = root().child("window").child("recorder");
+    let action = TreeNode::new(id.clone(), NodeKind::ShortcutRecorder)
+        .with_shortcut_action(TextRef::verbatim("Set shortcut"))
+        .with_subject(TextRef::verbatim("writing"))
+        .with_state(NodeState::Text(String::new()));
+    let nodes = realized(&window_of([action]), false);
+    let recorder = at(&nodes, &id);
+    assert_eq!(recorder.off_text.as_deref(), Some("Set shortcut"));
+    let spoken = recorder.spoken_label.as_deref().unwrap();
+    assert!(spoken.contains("writing") && spoken.contains("Set shortcut"));
+}
+
+#[test]
+fn an_empty_shortcuts_command_keeps_its_disabled_caption() {
+    let mut model = PreferencesModel::new(&english());
+    model
+        .shortcuts
+        .command_accelerators
+        .insert("focus-main".into(), String::new());
+    let state = ShortcutsPageState::new(content(), english(), Box::new(move || model.clone()));
+    let id = page_id(&content())
+        .child("list")
+        .keyed("row", "focus-main")
+        .child("controls")
+        .child("recorder");
+    let nodes = realized(state.tree(), false);
+    let recorder = at(&nodes, &id);
+    assert!(recorder.keycaps.is_empty());
+    assert_eq!(
+        recorder.off_text,
+        Some(english().text("ui-shortcut-disabled"))
+    );
+}
+
+#[test]
 fn a_recorder_carries_whether_the_core_has_it_recording() {
     let model = PreferencesModel::new(&english());
     let mut state = ShortcutsPageState::new(content(), english(), Box::new(move || model.clone()));

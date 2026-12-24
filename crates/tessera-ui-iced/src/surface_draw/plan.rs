@@ -220,8 +220,12 @@ fn widget_of(node: &ResolvedNode) -> Widget {
         | NodeKind::FieldButton
         | NodeKind::Link
         | NodeKind::Chip
-        | NodeKind::Fold
-        | NodeKind::ShortcutRecorder => Widget::Button(text),
+        | NodeKind::Fold => Widget::Button(text),
+        NodeKind::ShortcutRecorder => Widget::Button(if node.recording {
+            node.shortcut_prompt.clone().unwrap_or(text)
+        } else {
+            node.off_text.clone().unwrap_or(text)
+        }),
         NodeKind::NavItem => Widget::Tab {
             label: text,
             icon: tab_icon(node.symbol),

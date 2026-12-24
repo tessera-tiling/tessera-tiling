@@ -70,9 +70,7 @@ impl PreferencesWindow {
         let tree = self.app.shell_tree();
         let shown = self.app.shown();
         let mut page = self.app.page_tree();
-        let floating = page.as_mut().map(take_toasts).unwrap_or_default();
-        let voice = self.app.notices().voice();
-        let mut children = alerts::regions(page.as_mut(), voice, &localizer);
+        let (mut children, notice) = self.live_regions(page.as_mut(), &localizer);
         let sections = pages::navigation_entries(&localizer, &model);
         // The core puts the focus on a sidebar row (opening the window, or giving it back after a
         // question): the row of that node takes the keyboard focus once it is realized.
@@ -116,8 +114,12 @@ impl PreferencesWindow {
         }
         let announced = {
             let host = self.app.host();
-            host.announced()
-                .map(|text| (text.resolve(&localizer), host.announce_seq()))
+            host.announced().map(|text| {
+                (
+                    crate::peers::tree::text_on_windows(text, &localizer),
+                    host.announce_seq(),
+                )
+            })
         };
         if let Some((text, seq)) = announced {
             let target = announcer.clone();
@@ -195,7 +197,7 @@ impl PreferencesWindow {
                 }
                 .font_size(11.0)
                 .font_weight(FontWeight::SEMI_BOLD)
-                .padding(Thickness::new(10.0, 12.0, 10.0, 4.0))
+                .padding(Thickness::new(10.0, 4.0, 10.0, 4.0))
                 .foreground(ink),
             )
         };
@@ -326,9 +328,6 @@ impl PreferencesWindow {
             ));
         }
         let edge_gap = f64::from(DrawnValues::for_design(Design::Windows).toast.edge_gap);
-        let notices = self.app.notices();
-        let notice = notices.toast().into_iter().chain(floating);
-        drop(notices);
         for toast in notice {
             let enter = toast.id.clone();
             let exit = enter.clone();

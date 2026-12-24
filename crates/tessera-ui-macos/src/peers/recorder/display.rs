@@ -30,7 +30,7 @@ impl Recorder {
                 _ => spoken.clone(),
             }
         });
-        *ivars.prompt.borrow_mut() = node.text.clone().unwrap_or_default();
+        *ivars.prompt.borrow_mut() = node.shortcut_prompt.clone().unwrap_or_default();
         *ivars.chip.borrow_mut() = node.drawn.keycap;
         ivars.tag.set(node.drawn.areas.tag);
         // The row draws what its node declares: the core records, the row shows the prompt.

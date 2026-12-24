@@ -183,6 +183,8 @@ pub struct ResolvedNode {
     /// The text a recorder shows while it holds no combination (and is not recording);
     /// `None` for any other node and while it holds one.
     pub off_text: Option<String>,
+    /// The recorder's listening prompt, independent of its resting caption.
+    pub shortcut_prompt: Option<String>,
     /// What a reader speaks for a recorder: the command and its combination as one element;
     /// `None` for any other node.
     pub spoken_label: Option<String>,
@@ -253,7 +255,7 @@ impl ResolvedNode {
             .unwrap_or_default();
         let off_text = recorder_text
             .filter(|_| keycaps.is_empty())
-            .map(|_| localizer.text("ui-shortcut-disabled"));
+            .map(|_| node.shortcut_empty_text(localizer));
         let spoken_label = node
             .subject
             .as_ref()
@@ -391,6 +393,8 @@ impl ResolvedNode {
             unit: node.unit.as_ref().map(|unit| unit.resolve(localizer)),
             keycaps,
             off_text,
+            shortcut_prompt: (node.kind == NodeKind::ShortcutRecorder)
+                .then(|| node.shortcut_prompt(localizer)),
             spoken_label,
             row_captions: false,
             ground: Ground::Plain,
