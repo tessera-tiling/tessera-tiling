@@ -226,7 +226,14 @@ fn a_window_that_opens_during_a_drag_is_arranged_when_the_drop_settles() {
     rig.moves_windows.store(true, Ordering::SeqCst);
     let push = |event| rig.script.events.lock().unwrap().push(event);
     let orders = || std::mem::take(&mut *rig.requests.lock().unwrap());
-    orders(); // The session start placed A and B.
+    // The orders of the session start come again after their wait, and the windows follow them.
+    clock.advance(Duration::from_millis(500));
+    for _ in 0..3 {
+        tick(&mut session);
+    }
+    orders();
+    tick(&mut session);
+    assert_eq!(orders(), [], "A and B are at rest");
 
     rig.held.lock().unwrap().push(A);
     push(BackendEvent::WindowDragged {
