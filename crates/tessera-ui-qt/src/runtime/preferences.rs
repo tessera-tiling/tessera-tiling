@@ -264,14 +264,20 @@ pub(super) fn apply_user_accent() {
     let ink = [red, green, blue].map(|channel| f32::from(channel) / 255.0);
     let dark = tessera_ui::color_scheme::EffectiveScheme::from_foreground_rgb(ink)
         == tessera_ui::color_scheme::EffectiveScheme::Dark;
-    match tessera_ui::accent::accent_in_force(dark) {
-        Some(accent) => {
-            let [red, green, blue] = accent;
-            let [ink_red, ink_green, ink_blue] = tessera_ui::accent::on_accent(accent);
-            shim::paint_accent((red, green, blue), (ink_red, ink_green, ink_blue));
-        }
+    let (r, g, b) = shim::window_background();
+    match highlight_pair(dark, [r, g, b]) {
+        Some((fill, ink)) => shim::paint_accent(fill, ink),
         None => shim::restore_native_accent(),
     }
+}
+
+type Rgb = (u8, u8, u8);
+
+fn highlight_pair(dark: bool, ground: [u8; 3]) -> Option<(Rgb, Rgb)> {
+    let accent = tessera_ui::accent::accent_in_force(dark)?;
+    let ([r, g, b], [ir, ig, ib]) =
+        tessera_ui::accent::AccentPaint::new(accent, dark, ground).action(true);
+    Some(((r, g, b), (ir, ig, ib)))
 }
 
 impl PreferencesHost for QtRuntime {
@@ -352,11 +358,9 @@ mod accent_paint {
         for dark in [false, true] {
             let ground = tessera_ui::toolkit::names::Color::WindowBackground.srgb(dark);
             tessera_ui_test_support::conformance::assert_accent_paint(dark, ground, |paint| {
-                let ([r, g, b], [ir, ig, ib]) = paint.action(true);
-                assert_eq!(
-                    super::highlight_pair(dark, ground),
-                    Some(((r, g, b), (ir, ig, ib)))
-                );
+                let ((r, g, b), (ir, ig, ib)) = super::highlight_pair(dark, ground).unwrap();
+                assert_eq!([ir, ig, ib], paint.action(true).1);
+                [r, g, b]
             });
         }
     }
