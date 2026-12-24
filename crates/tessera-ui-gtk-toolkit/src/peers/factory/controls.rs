@@ -284,12 +284,13 @@ impl GtkFactory {
                 chip.set_tooltip_text(Some(name));
             }
             let send = self.reporter(node);
-            let level = node.id.key("level").is_some();
             let guard = self.guard(node);
             chip.connect_clicked(move |chip| {
-                // GTK toggles before reporting a press. Only the tree selects a level.
-                if level {
-                    chip.set_active(guard.is_shown(&Edit::Toggle(true)));
+                // GTK toggles before reporting a press. Restore the last
+                // checked state until the tree changes it, even when no filter is selected.
+                let previous = !chip.is_active();
+                if guard.is_shown(&Edit::Toggle(previous)) {
+                    chip.set_active(previous);
                 }
                 send(Edit::Press);
             });
