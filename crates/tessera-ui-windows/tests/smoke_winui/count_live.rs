@@ -121,19 +121,20 @@ impl CountPage for WinUiCount {
         }
         let digit = VIRTUAL_KEY(0x30 + u16::try_from(count).expect("one digit"));
         let last = match end {
-            End::Return => VK_RETURN,
-            End::Leave => VK_TAB,
+            End::Return => Some(VK_RETURN),
+            End::Leave => Some(VK_TAB),
+            End::Open => None,
         };
-        send_keys(&[
+        let mut keys = vec![
             (VK_CONTROL, true),
             (VK_A, true),
             (VK_A, false),
             (VK_CONTROL, false),
             (digit, true),
             (digit, false),
-            (last, true),
-            (last, false),
-        ])
+        ];
+        keys.extend(last.into_iter().flat_map(|key| [(key, true), (key, false)]));
+        send_keys(&keys)
     }
 }
 

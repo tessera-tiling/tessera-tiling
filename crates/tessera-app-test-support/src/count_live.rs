@@ -36,6 +36,8 @@ pub enum End {
     Return,
     /// The focus goes to another control.
     Leave,
+    /// Nothing: the text stays in the box, not confirmed.
+    Open,
 }
 
 /// The number of main windows in one toolkit's window. `origin` is the place of that window on
@@ -56,15 +58,19 @@ pub trait CountPage {
 enum Act {
     Press(bool),
     Type(End),
+    /// Types this number, leaves the box open and clicks minus: the step starts from it.
+    TypeThenMinus(u32),
 }
 
 /// Each action and the number it gives; every one starts from the other number.
-const ACTS: [(&str, Act, u32); 5] = [
+const ACTS: [(&str, Act, u32); 7] = [
     ("plus", Act::Press(true), 2),
     ("minus", Act::Press(false), 1),
     ("2 and Return", Act::Type(End::Return), 2),
     ("minus again", Act::Press(false), 1),
     ("2 and leave", Act::Type(End::Leave), 2),
+    ("minus once more", Act::Press(false), 1),
+    ("3, then minus", Act::TypeThenMinus(3), 2),
 ];
 
 #[derive(Clone, Copy, Debug)]
@@ -89,6 +95,8 @@ struct Scenario<P, F> {
     last: Vec<Rect>,
     equal: u32,
     before: Vec<Rect>,
+    /// The number of [`Act::TypeThenMinus`] stands in the box.
+    typed: bool,
     failed: bool,
 }
 
@@ -161,7 +169,7 @@ impl<P: CountPage, F: Fn() -> Option<Vec<Rect>>> Scenario<P, F> {
 
     fn act(&mut self, at: usize) -> Result<bool, String> {
         let (name, act, wanted) = ACTS[at];
-        if matches!(act, Act::Type(_)) && !self.page.has_box() {
+        if !matches!(act, Act::Press(_)) && !self.page.has_box() {
             self.line(name, "no field");
             return Ok(self.next(at));
         }
@@ -178,6 +186,11 @@ impl<P: CountPage, F: Fn() -> Option<Vec<Rect>>> Scenario<P, F> {
         let done = match act {
             Act::Press(more) => self.page.press(more, origin),
             Act::Type(end) => self.page.type_in(wanted, end, origin),
+            Act::TypeThenMinus(count) if !self.typed => {
+                self.typed = self.page.type_in(count, End::Open, origin);
+                false
+            }
+            Act::TypeThenMinus(_) => self.page.press(false, origin),
         };
         if done {
             self.enter(Step::Answer(at));
@@ -295,6 +308,7 @@ where
             last: Vec::new(),
             equal: 0,
             before: Vec::new(),
+            typed: false,
             failed: false,
         },
     )

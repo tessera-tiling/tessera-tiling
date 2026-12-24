@@ -73,13 +73,14 @@ impl CountPage for QtCount {
         }
         let digit = i32::try_from(count).expect("one digit");
         let last = match end {
-            End::Return => (KEY_RETURN, 0, "\r"),
-            End::Leave => (KEY_TAB, 0, "\t"),
+            End::Return => Some((KEY_RETURN, "\r")),
+            End::Leave => Some((KEY_TAB, "\t")),
+            End::Open => None,
         };
         self.page.0.preferences_window().is_some_and(|window| {
             window.type_key(KEY_A, CONTROL, "")
                 && window.type_key(KEY_0 + digit, 0, &count.to_string())
-                && window.type_key(last.0, last.1, last.2)
+                && last.is_none_or(|(key, text)| window.type_key(key, 0, text))
         })
     }
 }
