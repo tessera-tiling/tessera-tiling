@@ -5,10 +5,13 @@ use super::*;
 
 impl MonitorReturn {
     pub(in crate::wiring) fn load(path: Option<PathBuf>) -> Self {
-        let data = path
-            .as_deref()
-            .map(monitor_arrangements::load)
-            .transpose()
+        let read = path.as_deref().map(monitor_arrangements::load).transpose();
+        // An intact archive may be readable again at the next start.
+        let path = match &read {
+            Err(tessera_config::SessionFileError::Io { .. }) => None,
+            _ => path,
+        };
+        let data = read
             .unwrap_or_else(|_| {
                 tracing::warn!("Cannot read monitor-arrangements.json");
                 None
