@@ -9,12 +9,12 @@ Cargo examples of the crate.
 ## Key Files
 | File | Description |
 |---|---|
-| `generate_cli_assets.rs` | Writes the completions and manpage from `cli::CliArgs` into `crates/tessera-app/data/` using `build/cli_assets.rs`; run it from the repository root. |
+| `generate_cli_assets.rs` | Writes the completions and manpage from `cli::CliArgs` into `crates/tessera-app/data/` using `crates/tessera-app-build-support/src/cli_assets.rs`; run it from the repository root. |
 
 ## For AI Agents
 
 ### Working In This Directory
-Includes `src/cli.rs` and `build/cli_assets.rs` with `#[path]`, so it compiles only the grammar, not the library.
+Includes `src/cli/args.rs` with `#[path]`, so it compiles only the grammar, not the library.
 
 ### Testing Requirements
 `cargo run -p tessera-app --example generate_cli_assets`.
@@ -22,7 +22,7 @@ Includes `src/cli.rs` and `build/cli_assets.rs` with `#[path]`, so it compiles o
 ## Dependencies
 
 ### Internal
-`../src/cli.rs`, `../build/cli_assets.rs`.
+`../src/cli.rs`, `crates/tessera-app-build-support/src/cli_assets.rs`.
 
 ### External
 `clap`.
