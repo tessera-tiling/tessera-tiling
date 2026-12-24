@@ -19,9 +19,9 @@ use windows::Win32::UI::{
 };
 use windows_reactor::{
     Border, Button, ButtonStyle, Canvas, Color, Component, ComponentContext, ComponentTimer,
-    ElementRef, FontWeight, HorizontalAlignment, KeyEventInfo, RoutedCallback, ScreenPoint,
-    ScrollBarVisibility, ScrollViewer, TextAlignment, TextBlock, TextWrapping, Thickness,
-    VerticalAlignment, View, ViewContext, WindowVisuals,
+    ElementRef, EncodedImage, FontWeight, HorizontalAlignment, Image, KeyEventInfo, RoutedCallback,
+    ScreenPoint, ScrollBarVisibility, ScrollViewer, Stretch, TextAlignment, TextBlock,
+    TextWrapping, Thickness, VerticalAlignment, View, ViewContext, WindowVisuals,
 };
 
 #[cfg(test)]
@@ -282,7 +282,18 @@ impl Component for Window {
             if c.centers() {
                 text = text.text_alignment(TextAlignment::Center);
             }
-            let tile = if c.edit {
+            let tile = if c.icon {
+                // Twice the side, so that the picture stays sharp at 200 %.
+                let picture = tessera_ui_platform_windows::app_icon::frame_for(2 * c.width as u32);
+                let image = Image::new()
+                    .width(c.width.into())
+                    .height(c.height.into())
+                    .stretch(Stretch::Uniform);
+                tile.content(match picture {
+                    Some(frame) => image.source_data(EncodedImage::from_static(frame)),
+                    None => image,
+                })
+            } else if c.edit {
                 tile.content(
                     Button::new()
                         .style(ButtonStyle::TextLink)

@@ -3,8 +3,8 @@
 use objc2::{MainThreadMarker, rc::Retained};
 use objc2_app_kit::{
     NSAccessibility, NSAppearance, NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSApplication,
-    NSButton, NSColor, NSEvent, NSEventModifierFlags as Flags, NSEventType, NSScrollView,
-    NSTextField, NSView, NSWindow,
+    NSButton, NSColor, NSEvent, NSEventModifierFlags as Flags, NSEventType, NSImageView,
+    NSScrollView, NSTextField, NSView, NSWindow,
 };
 use objc2_foundation::{NSPoint, NSString};
 use tessera_ui::panel::{PanelSurface, Scene};
@@ -109,7 +109,23 @@ fn observe(w: &NSWindow) -> (Value, Retained<NSButton>) {
         let f = v.frame();
         let mut cell = json!({"x":f.origin.x as i32,"y":(size.height-f.origin.y-f.size.height) as i32,
             "width":f.size.width as i32,"height":f.size.height as i32,
-            "name":v.accessibilityLabel().map(|s|s.to_string()),"edit":v.downcast_ref::<NSButton>().is_some()});
+            "name":v.accessibilityLabel().map(|s|s.to_string()),"edit":v.downcast_ref::<NSButton>().is_some(),
+            "icon":v.downcast_ref::<NSImageView>().is_some()});
+        if let Some(icon) = v.downcast_ref::<NSImageView>() {
+            assert!(icon.image().is_some_and(|image| image.size().width > 0.));
+            assert!(!icon.isAccessibilityElement(), "the icon is decoration");
+            for (field, value) in [
+                ("name", json!("")),
+                ("text", json!("")),
+                ("fill", json!(null)),
+                ("line", json!(null)),
+                ("radius", json!(0)),
+            ] {
+                cell[field] = value;
+            }
+            cells.push(cell);
+            continue;
+        }
         if v.downcast_ref::<NSButton>().is_none() {
             let field = text_of(&v);
             cell["name"] = json!(field.accessibilityLabel().map(|s| s.to_string()));

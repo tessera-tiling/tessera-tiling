@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! A nonactivating key panel. Ordering it out returns AppKit's key window.
+use crate::peers::tessera_icon;
 use crate::platform::AppKitEnvironmentAppearance;
+use crate::preferences::widgets::decorative;
 use objc2::{
     DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, rc::Retained,
     runtime::AnyObject,
 };
 use objc2_app_kit::NSAccessibility;
 use objc2_app_kit::{
-    NSBackingStoreType, NSButton, NSColor, NSFont, NSLineBreakMode, NSPanel, NSScreen,
-    NSScrollView, NSTextAlignment, NSTextField, NSView, NSWindowStyleMask,
+    NSBackingStoreType, NSButton, NSColor, NSFont, NSImageScaling, NSImageView, NSLineBreakMode,
+    NSPanel, NSScreen, NSScrollView, NSTextAlignment, NSTextField, NSView, NSWindowStyleMask,
 };
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_foundation::NSString;
@@ -85,9 +87,10 @@ pub struct Guide {
     shown: Option<(Scene, Vec<Drawn>)>,
 }
 
-/// The views of one cell: a tile with its text, or the link.
+/// The views of one cell: a tile with its text, the Tessera icon, or the link.
 enum Drawn {
     Tile(Retained<NSView>, Retained<NSTextField>),
+    Icon,
     Link(Retained<NSButton>),
 }
 impl Drawn {
@@ -99,6 +102,7 @@ impl Drawn {
                     paint_layer(&layer, c, fill);
                 }
             }
+            Self::Icon => {}
             Self::Link(link) => link.setContentTintColor(Some(&color(c.ink))),
         }
     }
@@ -229,6 +233,13 @@ impl PanelSurface for Guide {
                 }
                 doc.addSubview(&b);
                 Drawn::Link(b)
+            } else if c.icon {
+                let image = NSImageView::initWithFrame(NSImageView::alloc(mtm), frame);
+                image.setImage(tessera_icon(mtm).as_deref());
+                image.setImageScaling(NSImageScaling::ScaleProportionallyUpOrDown);
+                decorative(&image);
+                doc.addSubview(&image);
+                Drawn::Icon
             } else {
                 let drawn = tile(c, frame, mtm);
                 if let Drawn::Tile(tile, _) = &drawn {
@@ -336,6 +347,7 @@ mod tests {
             text: text.into(),
             name: text.into(),
             edit: false,
+            icon: false,
         };
         let original = Scene {
             width: 810,
@@ -348,8 +360,12 @@ mod tests {
                     ..label(0, 0, 810, "")
                 },
                 Cell {
+                    icon: true,
+                    ..label(24, 16, 28, "")
+                },
+                Cell {
                     size: 20,
-                    ..label(24, 16, 746, &panel.title)
+                    ..label(62, 16, 708, &panel.title)
                 },
                 Cell {
                     radius: 8,

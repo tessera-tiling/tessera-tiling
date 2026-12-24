@@ -50,12 +50,15 @@ Window {
         for (let i = 0; i < tiles.count; ++i) {
             const tile = tiles.itemAt(i)
             const label = tile.children[0]
-            cells.push({
+            const icon = tile.children[1].status === Image.Ready
+            const cell = {
                 text: label.text, name: tile.Accessible.name, edit: tile.Accessible.role === Accessible.Button,
                 x: tile.x, y: tile.y, width: tile.width, height: tile.height,
                 size: label.font.pixelSize, ink: rgb(label.color), fill: rgb(tile.color),
-                radius: tile.radius, line: tile.border.width ? [tile.border.width, rgb(tile.border.color)] : null
-            })
+                radius: tile.radius, line: tile.border.width ? [tile.border.width, rgb(tile.border.color)] : null, icon
+            }
+            if (icon) { delete cell.size; delete cell.ink }
+            cells.push(cell)
         }
         observation = JSON.stringify({
             title: canvas.Accessible.name, role: canvas.Accessible.role === Accessible.Dialog ? "dialog" : "other",
@@ -112,6 +115,7 @@ Window {
                 radius: modelData.radius || 0
                 color: modelData.fill || "transparent"
                 Accessible.name: modelData.name || ""
+                Accessible.ignored: modelData.icon || false
                 Accessible.focusable: activeFocusOnTab
                 Accessible.role: modelData.edit ? Accessible.Button : Accessible.StaticText
                 Accessible.onPressAction: if (modelData.edit) guide.finish("change")
@@ -125,6 +129,12 @@ Window {
                     verticalAlignment: Text.AlignVCenter
                     wrapMode: Text.Wrap
                     elide: Text.ElideRight
+                }
+                Image {
+                    anchors.fill: parent
+                    sourceSize: Qt.size(width * Screen.devicePixelRatio, height * Screen.devicePixelRatio)
+                    source: cell.modelData.icon
+                            ? "qrc:/icons/hicolor/scalable/apps/app.tesseratiling.Tessera.svg" : ""
                 }
                 TapHandler {
                     enabled: cell.modelData.edit || false

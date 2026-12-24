@@ -66,7 +66,7 @@ impl text::Renderer for Recorder {
             .map(|l| l.text())
             .collect::<Vec<_>>()
             .join("\n");
-        let mut cell = json!({"text":text,"ink":rgb(c),"size":p.size().0 as i32,"fill":null,"radius":0,"line":null});
+        let mut cell = json!({"text":text,"ink":rgb(c),"size":p.size().0 as i32,"fill":null,"radius":0,"line":null,"icon":false});
         if let Some((q, b)) = self.quad.take() {
             let Background::Color(fill) = b else {
                 panic!("unexpected gradient")

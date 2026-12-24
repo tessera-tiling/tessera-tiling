@@ -95,6 +95,21 @@ fn secondary_tiles_take_a_quarter_tint_from_the_accent() {
     );
 }
 
+#[test]
+fn the_tessera_icon_stands_before_the_title_without_a_name() {
+    let guide = panel("en");
+    let scene = guide.scene(&[]);
+    let icons: Vec<_> = scene.cells.iter().filter(|c| c.icon).collect();
+    let [icon] = icons[..] else {
+        panic!("one icon, found {}", icons.len());
+    };
+    let title = scene.cells.iter().find(|c| c.text == guide.title).unwrap();
+    assert_eq!((icon.width, icon.height), (28, 28));
+    assert_eq!(icon.x + icon.width + 10, title.x);
+    assert_eq!(2 * icon.y + icon.height, 2 * title.y + title.height);
+    assert_eq!((icon.name.as_str(), icon.text.as_str()), ("", ""));
+}
+
 /// WCAG 2: 3:1 for a fill against what it is drawn on, 4.5:1 for each text.
 #[rstest::rstest]
 #[case::blue([10, 132, 255])]

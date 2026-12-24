@@ -31,13 +31,23 @@ fn label(element: Element) -> Option<Element> {
 fn cell(tile: Element) -> Option<Value> {
     let child = tile.children().into_iter().next()?;
     let edit = child.is_button();
-    let text = label(child)?;
     let (x, y) = tile.position();
     let (width, height) = tile.size();
-    Some(json!({"text":text.text(),"name":tile.name(),"edit":edit,
+    if child.is_picture() {
+        return Some(
+            json!({"text":"","name":tile.name(),"edit":false,"icon":true,
+            "x":x as i32,"y":y as i32,"width":width as i32,"height":height as i32,
+            "radius":tile.radius() as i32,"fill":tile.fill(),
+            "line":tile.outline().map(|(n,c)|(n as i32,c))}),
+        );
+    }
+    let text = label(child)?;
+    Some(
+        json!({"icon":false,"text":text.text(),"name":tile.name(),"edit":edit,
         "x":x as i32,"y":y as i32,"width":width as i32,"height":height as i32,
         "radius":tile.radius() as i32,"size":text.font_size() as i32,"ink":text.ink(),
-        "fill":tile.fill(),"line":tile.outline().map(|(n,c)|(n as i32,c))}))
+        "fill":tile.fill(),"line":tile.outline().map(|(n,c)|(n as i32,c))}),
+    )
 }
 
 pub(super) fn on_tick() {

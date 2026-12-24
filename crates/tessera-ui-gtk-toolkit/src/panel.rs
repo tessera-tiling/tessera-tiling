@@ -145,6 +145,13 @@ impl PanelSurface for Guide {
                     }
                 });
                 button.upcast()
+            } else if c.icon {
+                gtk::Image::builder()
+                    .icon_name(tessera_ui::WINDOW_ICON_NAME)
+                    .pixel_size(c.width)
+                    .accessible_role(gtk::AccessibleRole::Presentation)
+                    .build()
+                    .upcast()
             } else if c.text.is_empty() {
                 // Even an empty label reserves a line, taller than some preview tiles.
                 gtk::Box::new(gtk::Orientation::Horizontal, 0).upcast()

@@ -30,6 +30,8 @@ pub struct Cell {
     pub text: String,
     pub name: String,
     pub edit: bool,
+    /// The Tessera icon fills the cell, which has no text. It is decoration for a screen reader.
+    pub icon: bool,
 }
 const WHITE: [u8; 3] = [250, 250, 252];
 const SOFT: [u8; 3] = [193, 193, 200];
@@ -156,6 +158,8 @@ const LEFT: i32 = 174;
 const SUBJECT: i32 = 310;
 /// The space at the right side.
 const RIGHT: i32 = 24;
+/// The side of the Tessera icon before the title.
+const ICON: i32 = 28;
 /// The space at each side of the text of the link.
 const PAD: i32 = 10;
 
@@ -239,6 +243,7 @@ impl Canvas {
             text: text.into(),
             name: text.into(),
             edit: false,
+            icon: false,
         });
         self.scene.cells.last_mut().expect("just inserted")
     }
@@ -281,14 +286,16 @@ impl Panel {
             },
             colors,
         };
+        s.label(24, 16, ICON, "").icon = true;
+        let title = 24 + ICON + 10;
         let caps: i32 = self.toggle.iter().map(|k| cap_width(k) + 5).sum();
         let mut x = if self.toggle.is_empty() {
             right
         } else {
             (right - text_width(&self.toggle_hint, 13) - caps)
-                .max(24 + text_width(&self.title, 20) + 16)
+                .max(title + text_width(&self.title, 20) + 16)
         };
-        s.label(24, 16, x - 40, &self.title).size = 20;
+        s.label(title, 16, x - 16 - title, &self.title).size = 20;
         if !self.toggle.is_empty() {
             for k in &self.toggle {
                 x += s.cap(x, 16, k, colors.key, colors.text);
