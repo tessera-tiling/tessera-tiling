@@ -139,7 +139,7 @@ This page lists each action that can have a shortcut. For the names of the keys 
 | `disable-tiling` | Disable window organization | none |
 | `reevaluate-windows` | Reorganize windows now | `mod1+z` |
 | `show-shortcuts` | Show the shortcuts on screen | `mod1+/` |
-| `restore-window-positions` | Put my windows back | none |
+| `restore-window-positions` | Stop arranging and put windows back | none |
 | `toggle-focus-follows-mouse` | Toggle “activate the window under the pointer” | `mod2+x` |
 | `relaunch-controller` | Relaunch Tessera | `mod2+z` |
 | `toggle-presentation-mode` | Toggle presentation mode | none |
