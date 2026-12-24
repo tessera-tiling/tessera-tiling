@@ -35,6 +35,8 @@ impl GtkHudWindow {
     }
 }
 
+/// The peer announces nothing: [`HudWindow`] speaks every card it shows, also one with the text of
+/// the last card.
 impl Peer for GtkHudWindow {
     fn update(&mut self, node: &ResolvedNode) {
         let card = node.drawn.hud;
@@ -51,10 +53,6 @@ impl Peer for GtkHudWindow {
 
     fn remove(&mut self) {
         self.hud.destroy();
-    }
-
-    fn announce(&mut self, text: &str, live: tessera_ui::toolkit::component::Live) {
-        super::announce(self.hud.card().upcast_ref(), text, live);
     }
 }
 
