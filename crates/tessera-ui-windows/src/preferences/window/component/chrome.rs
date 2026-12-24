@@ -190,7 +190,6 @@ impl PreferencesWindow {
             );
             KeyedView::new(
                 format!("group-{}", group.message_id().map_or("", |id| id.as_str())),
-                
                 TextBlock::new()
                     .text(title.as_str())
                     .automation_name(title.as_str())
