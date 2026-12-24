@@ -7,6 +7,8 @@
 
 `tessera-backend` is the contract between `tessera-core` and every window-manager adapter (`tessera-backend-*`). It defines what an adapter can do (capability facets and values), how a request is sent and judged (`SessionDriver`, `drive`), and which events an adapter reports (bounded queue, snapshot cache). It does not talk to any window manager, does not know any concrete adapter, does not choose which adapters are compiled in (its `BackendRegistry` only holds the factories the composition root registers), and holds no tiling policy.
 
+`tessera-backend` decides and every `tessera-backend-*` adapter obeys: see "The neutral crates decide, the adapters obey" in the root `AGENTS.md`.
+
 ## Main files
 
 | File | Responsibility |

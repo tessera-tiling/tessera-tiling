@@ -323,6 +323,10 @@ fn a_late_load_check_keeps_the_mark_of_a_failure() {
 fn a_script_without_a_target_refuses_the_per_monitor_choice() {
     let mut desktop = snapshot();
     desktop.active_window = None;
+    // An X11 session can have no primary monitor.
+    for output in &mut desktop.outputs {
+        output.primary = false;
+    }
     let mut fx = fixture_with(CONFIG, Some(desktop));
     fx.session
         .install_custom_layouts(Box::new(FakeCustomLayouts::with_scripts(&[(

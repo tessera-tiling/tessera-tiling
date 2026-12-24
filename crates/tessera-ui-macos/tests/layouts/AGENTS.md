@@ -16,6 +16,7 @@ The Layouts page.
 | `layouts_matrix_popups.rs` | Per-monitor pop-ups keep the width of their longest item. |
 | `preview_plan.rs` | The preview follows the plan's clock. |
 | `layouts_detail_press.rs` | Each control of the layout card sends its change, and the card shows the value the session then has. |
+| `layouts_detail_click.rs` | A real click on an arrow or a slider of the layout card reaches it, and a typed number counts after Return and after the box is left. |
 
 ## For AI Agents
 

@@ -64,6 +64,20 @@ Nested `AGENTS.md` files carry a `**Parent context:**` line; read the nearest on
 
 ## Architecture
 
+### The neutral crates decide, the adapters obey
+
+This rule comes before every other rule of this section.
+
+- `tessera-backend` and `tessera-ui` hold the rules. `tessera-backend-*` and `tessera-ui-*` only carry them out.
+- A `tessera-ui-*` crate has no size, radius, distance, colour, text, order, step, visibility condition or meaning of a press of its own. It reads them from `tessera-ui` and draws them with its toolkit.
+- A `tessera-backend-*` crate has no policy, retry rule, order of operations or judgement of a result of its own. It reports facts and runs the operation that `tessera-backend` asks for.
+- A difference between systems is a value that the neutral crate holds for that system, not a condition in the adapter.
+- An adapter keeps only what its toolkit, window manager or OS does by itself: the native control, its focus and animation, the accessibility bridge, the protocol.
+- Fix a fault in the neutral crate first, also when it was seen on one system only. Change an adapter only when it does not follow the rule or when its mechanism is at fault.
+- Test the rule once in the neutral crate. The conformance and contract suites prove that every adapter follows it.
+
+### Boundaries
+
 - Tiling policy is protocol-neutral and lives in the core. Backend protocol details stay out of it.
 - Backends expose capability facets and values through `tessera-backend`, one active adapter per session. Each adapter's `BackendFactory` declares its `BackendSlug`, aliases and `SupportTier`; `tessera-backend` holds the generic `BackendRegistry` of static factories, and `tessera-app` alone chooses which adapters are compiled in (`NativePlatform::compiled_backends`, one per OS in `src/platform/`). Backends are never loaded as plugins.
 - Crate dependency rules are an executable test: `cargo nextest run --locked -p tessera-backend --test dependency_rules` (backends depend only downward, UI crates never on a backend, the bridge only for GNOME/KWin/app). A forbidden edge is fixed at its root; the test lists no exception except a dated, reasoned entry that fails once the edge is gone.
