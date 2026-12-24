@@ -17,7 +17,7 @@ use objc2_foundation::{
     NSAttributedString, NSDictionary, NSInteger, NSMutableAttributedString, NSNumber, NSRect,
     NSSize, NSString,
 };
-use tessera_ui::toolkit::component::{HeadingLevel, Level, Look, NodeKind, TagTone};
+use tessera_ui::toolkit::component::{HeadingLevel, Look, NodeKind, TagTone};
 use tessera_ui::toolkit::drawn::TagValues;
 use tessera_ui::toolkit::factory::ResolvedNode;
 use tessera_ui::toolkit::layout::{Align, SizeRule, TranslationTable, Weight};
@@ -508,22 +508,6 @@ impl AppKitFactory {
             return peer;
         }
         let peer = self.label_of(node, NodeKind::Info);
-        // A fact that is true now (where a layout is in use) is drawn in the accent's ink.
-        if node.level == Level::Success
-            && let Some(label) = peer
-                .native
-                .view()
-                .and_then(|view| view.downcast_ref::<NSTextField>())
-        {
-            label.setTextColor(Some(&system(Color::Accent)));
-            // The shown text carries the colour it was set in; set it again in the accent's.
-            // Text and empty from the node the core delivered (no control readback).
-            let text = node
-                .text
-                .as_deref()
-                .map_or_else(NSString::new, NSString::from_str);
-            show_text(label, &text);
-        }
         // A text that only pictures what its row says (an arrow, the place of a rule beside
         // its handle) is no element of its own.
         if node.decorative

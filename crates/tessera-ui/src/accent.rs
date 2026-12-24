@@ -198,6 +198,19 @@ pub fn legible_text(ink: [u8; 3], fills: &[[u8; 3]], scheme: ColorScheme) -> [u8
     legible(ink, fills, scheme, AA_NORMAL_TEXT_RATIO)
 }
 
+/// `accent` as the ink of small text in `dark` or light: it reads on every surface that text in the
+/// accent stands on, a chosen row included ([`legible_text`]).
+#[must_use]
+pub fn accent_text(accent: [u8; 3], dark: bool) -> [u8; 3] {
+    let scheme = if dark {
+        ColorScheme::Dark
+    } else {
+        ColorScheme::Light
+    };
+    let palette = AccentPalette::new(&crate::toolkit::names::DefaultThemePalette, accent);
+    legible_text(accent, &palette.grounds(scheme), scheme)
+}
+
 /// `color` moved toward the text extreme of `scheme` (black on light, white on dark), in the
 /// fewest 5% steps that give it `ratio` against every surface; unchanged when it already has it.
 fn legible(color: [u8; 3], surfaces: &[[u8; 3]], scheme: ColorScheme, ratio: f64) -> [u8; 3] {
@@ -305,12 +318,15 @@ impl<'a> AccentPalette<'a> {
         })
     }
 
+    /// The surfaces of `scheme` that the accent is drawn on.
+    fn grounds(&self, scheme: ColorScheme) -> [[u8; 3]; 4] {
+        let [window, card, field] = [Color::WindowBackground, Color::Card, Color::Field]
+            .map(|role| self.surface(role, scheme));
+        [window, card, field, self.selected_row(scheme)]
+    }
+
     fn accent_for(&self, scheme: ColorScheme) -> [u8; 3] {
-        let mut surfaces = [Color::WindowBackground, Color::Card, Color::Field]
-            .map(|role| self.surface(role, scheme))
-            .to_vec();
-        surfaces.push(self.selected_row(scheme));
-        legible_accent(self.accent, &surfaces, scheme)
+        legible_accent(self.accent, &self.grounds(scheme), scheme)
     }
 }
 
