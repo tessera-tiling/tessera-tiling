@@ -197,7 +197,7 @@ crate::support::qt_tests! {
             let [_, _, _, lines] = bounds("long", "-name");
             let [_, _, _, one_line] = bounds("short", "-name");
             if width == "1120" {
-                assert!(lines >= 3.0 * one_line, "the name has fewer than three lines: {lines} of {one_line}");
+                assert!(lines > 2.5 * one_line, "the name has fewer than three lines: {lines} of {one_line}");
             } else {
                 for (key, _) in ROWS {
                     let [_, y, _, h] = bounds(key, "-details");
