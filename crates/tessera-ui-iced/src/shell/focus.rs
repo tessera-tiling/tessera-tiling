@@ -227,6 +227,7 @@ mod tests {
                     Role::Button
                 }),
                 name: name.into(),
+                value: None,
                 description: None,
                 live: None,
             },

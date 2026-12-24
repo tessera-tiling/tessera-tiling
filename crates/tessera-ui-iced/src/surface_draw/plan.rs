@@ -138,24 +138,6 @@ fn tab_icon(symbol: Option<Symbol>) -> Option<TabIcon> {
     Some(TabIcon::Svg(icon.svg))
 }
 
-pub(super) fn accessible_name(node: &ResolvedNode) -> String {
-    let action = node.accessible_name.as_ref().or(node.text.as_ref());
-    if !node.keycaps.is_empty()
-        && let Some(spoken) = &node.spoken_label
-    {
-        // The core joins the keys without a sign: say them as they are drawn.
-        let spoken = match spoken.strip_suffix(&node.keycaps.concat()) {
-            Some(lead) => format!("{lead}{}", node.keycaps.join("+")),
-            None => spoken.clone(),
-        };
-        return match action {
-            Some(name) => format!("{name}, {spoken}"),
-            None => spoken,
-        };
-    }
-    action.cloned().unwrap_or_default()
-}
-
 fn widget_of(node: &ResolvedNode) -> Widget {
     let text = node.text.clone().unwrap_or_default();
     if let NodeState::Number(number) = &node.state {

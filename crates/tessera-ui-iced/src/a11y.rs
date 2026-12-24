@@ -134,6 +134,9 @@ pub(crate) fn tree(
                 node.set_label(item.semantics.name.clone());
             }
         }
+        if let Some(value) = &item.semantics.value {
+            node.set_value(value.as_str());
+        }
         if let Some(description) = &item.semantics.description {
             node.set_description(description.as_str());
         }
