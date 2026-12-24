@@ -163,6 +163,28 @@ mod tests {
     use super::*;
 
     #[test]
+    fn adaptive_columns_preview_shows_two_columns_on_a_desktop() {
+        let scene = build_scene(LayoutId::AdaptiveColumns, &LayoutOptions::default()).unwrap();
+        let frames: Vec<_> = scene
+            .windows
+            .iter()
+            .map(|window| {
+                let frame = window.frame;
+                (frame.x(), frame.y(), frame.width(), frame.height())
+            })
+            .collect();
+        assert_eq!(
+            frames,
+            [
+                (0, 0, 80, 50),
+                (0, 50, 80, 50),
+                (80, 0, 80, 50),
+                (80, 50, 80, 50)
+            ]
+        );
+    }
+
+    #[test]
     fn column_preview_follows_the_engine_main_pane() {
         let options = LayoutOptions::default();
         let scene = build_scene_with(LayoutId::Column, &options, 4).unwrap();
