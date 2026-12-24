@@ -420,7 +420,8 @@ jobs:
     concurrency:
       group: build-macos-${{ github.event_name }}-${{ github.ref }}
       cancel-in-progress: true
-    timeout-minutes: 60
+    # Two waits for Apple of at most 120 minutes each (macos/notarize.sh), and the build.
+    timeout-minutes: 300
     env:
       RELEASE_VERSION: ${{ needs.version.outputs.version }}
       # Signing and notarization run only when these secrets exist; otherwise the bundle
