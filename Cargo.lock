@@ -6224,6 +6224,7 @@ dependencies = [
  "libc",
  "libloading 0.9.1",
  "tempfile",
+ "tessera-app-test-support",
  "tessera-core",
  "tessera-i18n",
  "tessera-settings",
