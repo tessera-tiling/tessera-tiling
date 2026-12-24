@@ -364,6 +364,15 @@ pub(crate) fn icon_pixels_for_artwork(box_side: i32) -> i32 {
     (wanted + WINDOW_ICON_ARTWORK_PERMILLE / 2) / WINDOW_ICON_ARTWORK_PERMILLE
 }
 
+/// The real icon of Tessera (`tessera-window` in the icon theme) for a square of `box_side`.
+pub(in crate::peers) fn brand_icon(box_side: i32) -> gtk4::Image {
+    gtk4::Image::builder()
+        .icon_name(tessera_ui::WINDOW_ICON_NAME)
+        .pixel_size(icon_pixels_for_artwork(box_side))
+        .accessible_role(gtk4::AccessibleRole::Presentation)
+        .build()
+}
+
 /// The role of the picture of `node`. A decorative one is `Presentation`, which GTK never shows
 /// to assistive technology; the `Hidden` state is no substitute, since GTK clears it on each map.
 pub(super) fn picture_role(node: &ResolvedNode) -> gtk4::AccessibleRole {

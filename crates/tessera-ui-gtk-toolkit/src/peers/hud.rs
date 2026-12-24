@@ -10,17 +10,19 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gtk4::prelude::*;
-use tessera_ui::hud::{HudPlacement, HudSurface};
-use tessera_ui::toolkit::component::{Miniature, Tree};
+use tessera_ui::hud::{HudCard, HudPlacement, HudSurface};
+use tessera_ui::toolkit::component::{Level, Miniature, Tree};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::factory::{Position, ResolvedNode};
 use tessera_ui::toolkit::layout::{Align, child_form};
 use tessera_ui::toolkit::names::DrawnText;
+use tessera_ui::toolkit::paint::RectF;
 use tessera_ui::toolkit::peers::Peer;
 
+use super::factory::brand_icon;
 use super::{Host, px};
 use crate::hud::HudWindow;
-use crate::hud::paint::paint_thumbnail;
+use crate::hud::paint::{paint_sign, paint_thumbnail};
 
 /// The peer of the HUD node: the window of the HUD. Its children are the peers of the thumbnail
 /// and of the lines, placed in its card by the container of the node.
@@ -145,6 +147,108 @@ pub(super) fn thumbnail_size(drawn: &DrawnValues) -> (i32, i32) {
         i32::try_from(drawn.hud.thumbnail_width).unwrap_or(i32::MAX),
         i32::try_from(drawn.hud.thumbnail_height()).unwrap_or(i32::MAX),
     )
+}
+
+/// The size of the mark of Tessera beside the text of a card.
+pub(super) fn mark_size(drawn: &DrawnValues) -> (i32, i32) {
+    (px(drawn.hud.mark), px(drawn.hud.mark))
+}
+
+/// The thumbnail with the mark of Tessera on its top left corner. The stylesheet of the card moves
+/// the mark out of the corner, so it takes no room.
+pub(super) fn marked(thumbnail: &gtk4::DrawingArea, drawn: &DrawnValues) -> gtk4::Overlay {
+    let side = px(drawn.hud.thumbnail_mark);
+    let mark = brand_icon(side);
+    mark.set_size_request(side, side);
+    mark.set_halign(gtk4::Align::Start);
+    mark.set_valign(gtk4::Align::Start);
+    mark.add_css_class("tessera-hud-thumbnail-mark");
+    let root = gtk4::Overlay::builder()
+        .child(thumbnail)
+        .valign(gtk4::Align::Center)
+        .build();
+    root.add_overlay(&mark);
+    root
+}
+
+/// The title with an area over it for the sign of its level, which [`show_sign`] draws.
+pub(super) fn with_room_for_a_sign(title: &gtk4::Label) -> gtk4::Overlay {
+    let root = gtk4::Overlay::builder()
+        .child(title)
+        .halign(title.halign())
+        .build();
+    root.add_overlay(
+        &gtk4::DrawingArea::builder()
+            .can_target(false)
+            .visible(false)
+            .accessible_role(gtk4::AccessibleRole::Presentation)
+            .build(),
+    );
+    root
+}
+
+/// Shows `text` in the title of a card and, before its first word, the sign of `level` when it has
+/// one. A GTK label cannot indent its first line alone, so a word joiner, which nothing shows and
+/// no reader speaks, holds the room of the sign there; the next lines start at the edge.
+pub(crate) fn show_sign(title: &gtk4::Label, text: &str, level: Option<Level>, card: HudCard) {
+    const HOLDER: &str = "\u{2060}";
+    let Some(area) = title.next_sibling().and_downcast::<gtk4::DrawingArea>() else {
+        return;
+    };
+    area.set_visible(level.is_some());
+    let Some(level) = level else {
+        title.set_attributes(None);
+        title.set_text(text);
+        return;
+    };
+    area.set_widget_name(if level == Level::Failure {
+        "tessera-hud-failure"
+    } else {
+        "tessera-hud-warning"
+    });
+    // The area covers the title; its content is the side of the sign it draws.
+    area.set_content_width(px(card.sign));
+    title.set_text(&format!("{HOLDER}{text}"));
+    let room = px(card.sign + card.sign_gap) * gtk4::pango::SCALE;
+    let room = gtk4::pango::Rectangle::new(0, 0, room, 0);
+    let mut held = gtk4::pango::AttrShape::new(&room, &room);
+    held.set_start_index(0);
+    held.set_end_index(HOLDER.len() as u32);
+    let attributes = gtk4::pango::AttrList::new();
+    attributes.insert(held);
+    title.set_attributes(Some(&attributes));
+    let label = title.downgrade();
+    area.set_draw_func(move |area, cr, _, _| {
+        let Some(title) = label.upgrade() else {
+            return;
+        };
+        let layout = title.layout();
+        let (left, top) = title.layout_offsets();
+        let Some(origin) =
+            title.compute_point(area, &gtk4::graphene::Point::new(left as f32, top as f32))
+        else {
+            return;
+        };
+        let logical = |units: i32| f64::from(units) / f64::from(gtk4::pango::SCALE);
+        let (_, line) = layout.iter().line_extents();
+        let held = layout.index_to_pos(0);
+        let side = f64::from(area.content_width());
+        // In a right-to-left text the room runs to the left of its position.
+        let start = if held.width() < 0 { -side } else { 0.0 };
+        paint_sign(
+            cr,
+            &card,
+            level,
+            RectF {
+                x: f64::from(origin.x()) + logical(held.x()) + start,
+                y: f64::from(origin.y())
+                    + logical(line.y())
+                    + (logical(line.height()) - side) / 2.0,
+                width: side,
+                height: side,
+            },
+        );
+    });
 }
 
 /// Paints the thumbnail of a card from the miniature its node carries: the tiled windows, then

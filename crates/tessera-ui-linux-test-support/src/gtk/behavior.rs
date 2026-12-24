@@ -215,7 +215,31 @@ impl tessera_ui_test_support::conformance::RealizedHud for LiveHud {
             .into_iter()
             .filter_map(|widget| widget.downcast::<gtk4::Label>().ok())
             .filter(|label| super::is_shown(label.upcast_ref()) && !label.label().is_empty())
-            .map(|label| label.label().to_string())
+            // The word joiner holds the room of the sign and has no glyph.
+            .map(|label| label.label().replace('\u{2060}', ""))
+            .collect()
+    }
+
+    fn drawn_symbols(&self) -> Vec<(tessera_ui::toolkit::component::Symbol, u32)> {
+        use tessera_ui::toolkit::component::{Level, Symbol};
+        let Some(card) = self.card() else {
+            return Vec::new();
+        };
+        descendants(&card)
+            .into_iter()
+            .filter(super::is_shown)
+            .filter_map(|widget| {
+                if let Some(image) = widget.downcast_ref::<gtk4::Image>() {
+                    return Some((Symbol::BrandMark, image.pixel_size().unsigned_abs()));
+                }
+                let area = widget.downcast_ref::<gtk4::DrawingArea>()?;
+                let level = match area.widget_name().as_str() {
+                    "tessera-hud-warning" => Level::Warning,
+                    "tessera-hud-failure" => Level::Failure,
+                    _ => return None,
+                };
+                Some((Symbol::Level(level), area.content_width().unsigned_abs()))
+            })
             .collect()
     }
 
