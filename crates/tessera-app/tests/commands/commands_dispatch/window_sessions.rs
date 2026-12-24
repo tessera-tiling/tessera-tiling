@@ -915,7 +915,15 @@ fn working_set_waits_for_placement_before_resolving(#[case] frame_failure: Optio
     if frame_failure == Some(true) {
         *fx.shared.faults.fail_geometry_connection.lock().unwrap() = true;
     }
-    fx.handle(Input::Tick).unwrap();
+    let ticked = fx.handle(Input::Tick).map(drop);
+    if frame_failure == Some(true) {
+        assert_eq!(
+            ticked.unwrap_err().detail(),
+            Some("request-failed: operation=window_move detail=mock connection lost")
+        );
+    } else {
+        ticked.unwrap();
+    }
     if frame_failure == Some(false) {
         clock.advance(Duration::from_millis(1999));
         fx.handle(Input::Tick).unwrap();
