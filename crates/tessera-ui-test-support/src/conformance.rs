@@ -18,7 +18,7 @@ mod chord;
 mod cycle_rows;
 mod disabled_reason;
 pub mod guide;
-mod hud;
+pub mod hud;
 mod invariants;
 mod keyboard;
 mod navigation;

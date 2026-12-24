@@ -9,6 +9,7 @@ pub(super) struct ProblemNotices {
     start_end: Option<Instant>,
     due: Option<Instant>,
     held: bool,
+    first_page_held: bool,
     told: Vec<Problem>,
     /// What a notice told about the file, in this session or an earlier one ([`told_as`]).
     named: BTreeSet<String>,
@@ -107,6 +108,7 @@ impl App {
         // The notice that says why tiling is paused stays alone: another one would cover it.
         if self.allow_arrangement().is_err() || self.problems.recovered {
             self.problems.due = None;
+            self.problems.first_page_held = false;
             return;
         }
         let now = self.clock.now();
@@ -135,12 +137,16 @@ impl App {
             self.problems.found(now);
         }
         let Some(due) = self.problems.due else { return };
-        if self.state.presentation_mode {
-            self.problems.held = true;
+        self.problems.held |= self.state.presentation_mode;
+        if self.first_page_shows() {
+            self.problems.first_page_held = true;
             return;
         }
-        if self.first_page_shows() {
+        if std::mem::take(&mut self.problems.first_page_held) {
             self.problems.start(now);
+            return;
+        }
+        if self.state.presentation_mode {
             return;
         }
         if now < due {
