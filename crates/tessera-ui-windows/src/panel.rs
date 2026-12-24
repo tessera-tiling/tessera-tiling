@@ -134,8 +134,17 @@ fn down(key: u16) -> bool {
     // SAFETY: Each caller names a valid virtual key. Read only the high (down) bit.
     unsafe { GetAsyncKeyState(i32::from(key)) < 0 }
 }
-fn should_close(active: Option<isize>, _before: isize, _current: isize, front: isize) -> bool {
-    front != 0 && active.is_some_and(|panel| panel != front)
+
+fn should_close(active: Option<isize>, before: isize, current: isize, front: isize) -> bool {
+    // During a handoff Windows can report no foreground window.
+    if front == 0 {
+        return false;
+    }
+    match active {
+        Some(panel) => front != panel,
+        // The previous window (including a notification) may still hold the keyboard.
+        None => front != current && front != before,
+    }
 }
 
 /// Whether a panel that is not in front asks for it at this check, which uses up one of `asks`.
