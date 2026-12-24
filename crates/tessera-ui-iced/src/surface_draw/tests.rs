@@ -612,6 +612,23 @@ fn accent_button_states_follow_the_core() {
                 assert_eq!(style.background, Some(Rgb::from_rgb8(r, g, b).into()));
                 assert_eq!(style.text_color, Rgb::from_rgb8(ir, ig, ib));
             }
+            let [r, g, b, _] = theme(dark).extended_palette().primary.weak.color.into_rgba8();
+            let selection = tessera_ui::accent::AccentPaint::new(
+                tessera_ui::accent::accent_in_force(dark).unwrap(),
+                dark,
+                [r, g, b],
+            );
+            for name in [Color::Selection, Color::OnSelection, Color::OnAccent] {
+                let [r, g, b] = selection.tinted_role(name);
+                assert_eq!(role(name, dark), Rgb::from_rgb8(r, g, b));
+            }
+            let Some(iced::Background::Color(fill)) =
+                accent_button(&theme(dark), button::Status::Active).background
+            else {
+                panic!("missing action fill");
+            };
+            let [r, g, b, _] = fill.into_rgba8();
+            [r, g, b]
         });
     }
 }

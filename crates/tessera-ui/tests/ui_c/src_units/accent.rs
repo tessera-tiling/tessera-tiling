@@ -370,3 +370,13 @@ fn accent_before_a_windows_report_uses_the_fluent_scheme() {
     }
     notify_accent(None);
 }
+
+#[test]
+fn accent_washes_start_with_the_mark_before_action_shading() {
+    use tessera_ui::accent::solid_base;
+    use tessera_ui::toolkit::names::ColorSpec;
+    let solid = ColorSpec::role(Color::Accent);
+    assert_eq!(solid_base(solid), Color::Accent);
+    assert_eq!(solid_base(solid.alpha(15)), Color::Focus);
+    assert_eq!(solid_base(ColorSpec::role(Color::Card)), Color::Card);
+}

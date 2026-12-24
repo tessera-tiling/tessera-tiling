@@ -664,12 +664,22 @@ fn accent_primary_and_tag_follow_the_core() {
                 tag_paint(Look::Tag(TagTone::Brand), dark).ink,
                 color(paint.text())
             );
+            let effect = tag_paint(Look::Effect, dark);
+            let tint = effect.fill.unwrap();
+            let expected = tessera_ui::accent::AccentPaint::new(
+                tessera_ui::accent::accent_in_force(dark).unwrap(),
+                dark,
+                [tint.r, tint.g, tint.b],
+            );
+            assert_eq!(effect.ink, color(expected.text()));
             for (role, expected) in [
                 (Role::Selection, paint.action(true).0),
                 (Role::OnSelection, paint.action(true).1),
             ] {
                 assert_eq!(rgb(Win32Translation::role(role, dark)), color(expected));
             }
+            let fill = primary_pair(true).0;
+            [fill.r, fill.g, fill.b]
         },
     );
 }
