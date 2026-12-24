@@ -93,11 +93,19 @@ crate::support::qt_tests! {
             .position(|section| *section == FAKE_SECTION)
             .expect("the sidebar lists the fake section");
         let icon = format!("section-{row}-icon");
-        let [_, _, width, height] = open.root.item_rect(&icon).expect("the row has an icon");
-        let alpha = |at: f64| open.root.item_pixel(&icon, width * at, height * at).map(|pixel| pixel[0]);
+        let content = format!("section-{row}-content");
+        let [left, top, width, height] = open.root.item_rect(&icon).expect("the row has an icon");
+        let [x, y, ..] = open.root.item_rect(&content).expect("the row has a content");
+        let alpha = |at: f64| {
+            open.root
+                .item_pixel(&content, left - x + width * at, top - y + height * at)
+                .map(|pixel| f64::from(pixel[0]) / 255.0)
+                .expect("the content is drawn")
+        };
         // The icon is a quarter of a disc around its upper left corner.
-        assert_eq!(alpha(0.8), Some(0), "the lower right corner is empty");
-        assert_eq!(alpha(0.3), Some(255), "the disc is painted");
+        assert!(alpha(0.8) < 0.01, "the lower right corner is empty: {}", alpha(0.8));
+        // As strong as the secondary text, in every version of Kirigami.
+        assert!((alpha(0.3) - 0.66).abs() < 0.01, "the disc is muted: {}", alpha(0.3));
     }
 
     fn pro_pages_follow_without_moving_the_open_page() {

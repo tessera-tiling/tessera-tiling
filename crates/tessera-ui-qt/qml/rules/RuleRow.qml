@@ -130,7 +130,8 @@ Item {
             anchors.fill: parent
             source: pill.glyph
             isMask: true
-            color: Ui.mutedText
+            color: Ui.textColor
+            opacity: Ui.mutedText.a
             Accessible.ignored: true
         }
         QQC2.Label {
@@ -211,7 +212,8 @@ Item {
                         // A theme without the Breeze handle draws the freedesktop one, not a blank.
                         fallback: Ui.symbol("gripfallback")
                         isMask: true
-                        color: Qt.alpha(Ui.textColor, Translation.opacityDescription)
+                        color: Ui.textColor
+                        opacity: Translation.opacityDescription
                         Accessible.ignored: true
                         // The drag is driven here, not bound: the move happens only on Drag.drop().
                         Drag.source: line

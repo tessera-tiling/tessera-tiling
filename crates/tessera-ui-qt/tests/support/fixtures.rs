@@ -40,6 +40,7 @@ pub const KEYPAD: i32 = 0x2000_0000;
 pub const KEY_ESCAPE: i32 = 0x0100_0000;
 pub const KEY_TAB: i32 = 0x0100_0001;
 pub const KEY_BACKTAB: i32 = 0x0100_0002;
+pub const KEY_BACKSPACE: i32 = 0x0100_0003;
 pub const KEY_RETURN: i32 = 0x0100_0004;
 pub const KEY_UP: i32 = 0x0100_0013;
 pub const KEY_DOWN: i32 = 0x0100_0015;
@@ -48,6 +49,8 @@ pub const KEY_CONTROL: i32 = 0x0100_0021;
 pub const KEY_F5: i32 = 0x0100_0034;
 pub const KEY_SPACE: i32 = 0x20;
 pub const KEY_A: i32 = 0x41;
+pub const KEY_K: i32 = 0x4b;
+pub const KEY_U: i32 = 0x55;
 
 /// The control of a section page that opens the panel of the section.
 pub const OPEN_PANEL: &str = "open-panel";
@@ -432,12 +435,14 @@ impl Shortcut {
         self.open.text(&object, property)
     }
 
-    /// What the key sequence control reports after a recording: it holds `sequence`, then says
-    /// so.
-    pub fn record(&self, sequence: &str) {
+    /// Records the press of `key` with `modifiers`, as a person does.
+    pub fn record(&self, key: i32, modifiers: i32) {
         let recorder = self.part("recorder");
-        assert!(self.open.root.set_text(&recorder, "keySequence", sequence));
-        assert!(self.open.root.emit(&recorder, "keySequenceModified"));
+        assert!(self.open.root.emit(&recorder, "startCapturing"));
+        assert!(super::until(
+            || self.open.text(&recorder, "recording") == "true"
+        ));
+        self.open.root.press_key("", key, modifiers, "");
         super::settle();
     }
 }
