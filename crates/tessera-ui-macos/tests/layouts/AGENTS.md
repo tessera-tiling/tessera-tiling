@@ -9,6 +9,7 @@ The Layouts page.
 ## Key Files
 | File | Description |
 |---|---|
+| `count_live.rs` | Case `count_live` of `native_loop`: the number of main windows under real events, over a real session with two fake windows |
 | `layouts_cycle_drag.rs` | A cycle row dragged onto another shows the drop line, clears it when the drag ends elsewhere, and moves its layout to that place on a drop. |
 | `layouts_cycle_row_cjk.rs` | In-use tag never covers the layout name in Japanese. |
 | `layouts_cycle_row_columns.rs` | A long in-use line leaves every row its grip, picture and name in one column across the list. |

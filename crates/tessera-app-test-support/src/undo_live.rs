@@ -17,11 +17,12 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use tessera_app::wiring::{App, Input, preferences_model, preferences_on_change};
-use tessera_backend::BackendRegistry;
+use tessera_backend::{BackendRegistry, InspectionRequest, InspectionScope, TitleVisibility};
 use tessera_core::geometry::Rect;
-use tessera_ui::preferences::OpenWindows;
+use tessera_core::rules::WindowRuleSet;
 use tessera_ui::preferences::navigation::{SectionId, preferences_page_action};
 use tessera_ui::preferences::pages::notices::TOAST_ACTION_LIFETIME;
+use tessera_ui::preferences::{ChangeFailure, OpenWindows, PreferencesChange};
 use tessera_ui::{
     ActionBus, AppLifecycle, NotificationStrategy, Notifier, PreferencesHost, Timers,
 };
@@ -123,6 +124,12 @@ pub(crate) fn session_state(session: &App) -> String {
     )
 }
 
+/// A scenario on the loop of a toolkit.
+pub(crate) trait Look {
+    /// One look; `Ok(true)` ends the scenario.
+    fn look(&mut self) -> Result<bool, String>;
+}
+
 impl<P: GapPage, F: Fn() -> Option<Vec<Rect>>> Scenario<P, F> {
     fn enter(&mut self, step: Step) {
         self.step = step;
@@ -136,8 +143,9 @@ impl<P: GapPage, F: Fn() -> Option<Vec<Rect>>> Scenario<P, F> {
             && self.page.shown_gap() == Some(gap)
             && saved_gap(&self.config) == Some(gap)
     }
+}
 
-    /// One look; `Ok(true)` ends the scenario.
+impl<P: GapPage, F: Fn() -> Option<Vec<Rect>>> Look for Scenario<P, F> {
     fn look(&mut self) -> Result<bool, String> {
         // The borrow ends here: a control calls back into the session.
         let ticked = self.session.borrow_mut().handle(Input::Tick).result;
@@ -202,11 +210,10 @@ impl<P: GapPage, F: Fn() -> Option<Vec<Rect>>> Scenario<P, F> {
 }
 
 /// Looks every [`POLL`], one look after the other: a look may turn the loop itself.
-fn poll<R, P, F>(runtime: Rc<R>, mut scenario: Scenario<P, F>, outcome: Outcome)
+fn poll<R, S>(runtime: Rc<R>, mut scenario: S, outcome: Outcome)
 where
     R: AppLifecycle + Timers + 'static,
-    P: GapPage + 'static,
-    F: Fn() -> Option<Vec<Rect>> + 'static,
+    S: Look + 'static,
 {
     let next = Rc::clone(&runtime);
     runtime.once_after(
@@ -214,7 +221,8 @@ where
         Box::new(move || {
             let failures = next.take_failures();
             let looked = if failures.is_empty() {
-                scenario.look()
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| scenario.look()))
+                    .unwrap_or_else(|_| Err("live input or observation panicked".to_owned()))
             } else {
                 Err(format!("the toolkit failed: {failures:?}"))
             };
@@ -227,11 +235,36 @@ where
     );
 }
 
-pub(crate) type Outcome = Rc<RefCell<Option<Result<(), String>>>>;
+type Outcome = Rc<RefCell<Option<Result<(), String>>>>;
 
-pub(crate) fn end(runtime: &dyn AppLifecycle, outcome: &Outcome, result: Result<(), String>) {
+fn end(runtime: &dyn AppLifecycle, outcome: &Outcome, result: Result<(), String>) {
     *outcome.borrow_mut() = Some(result);
     runtime.quit();
+}
+
+/// Wayland clients lack global coordinates. Ask the compositor for the client origin of
+/// Preferences; the two test windows can belong to this process too.
+pub(crate) fn origin(app: &App) -> Option<(i32, i32)> {
+    let windows = app
+        .backend()
+        .inspection()
+        .ok()?
+        .windows(
+            InspectionRequest {
+                scope: InspectionScope::All,
+                titles: TitleVisibility::Visible,
+            },
+            &WindowRuleSet::default(),
+        )
+        .ok()?;
+    let own = windows
+        .iter()
+        .filter(|w| w.pid == Some(std::process::id()) && !TITLES.contains(&w.title.as_str()))
+        .max_by_key(|w| u64::from(w.frame.width()) * u64::from(w.frame.height()))?;
+    let (x, y) = own
+        .frame_extents
+        .map_or((0, 0), |e| (e.left as i32, e.top as i32));
+    Some((own.frame.x() + x, own.frame.y() + y))
 }
 
 /// The windows the scenario moves: the backend that sees them, and the rules of the session.
@@ -301,13 +334,54 @@ where
     P: GapPage + 'static,
     F: Fn() -> Option<Vec<Rect>> + 'static,
 {
+    let settings = format!(
+        "tiling-enabled: true\nfloat-small-windows: false\nwindow-margins: true\n\
+         window-margin-size: {GAP}\nlayouts:\n  - tall\n"
+    );
+    run_scenario(
+        runtime,
+        desk,
+        &settings,
+        SectionId::Spacing,
+        move |opened| Scenario {
+            session: opened.session,
+            config: opened.config,
+            page,
+            frames,
+            step: Step::Tiled,
+            since: Instant::now(),
+            last: Vec::new(),
+            equal: 0,
+            before: Vec::new(),
+        },
+    )
+}
+
+/// The session a scenario looks at, its file and the change path of its window.
+pub(crate) struct Opened {
+    pub(crate) session: Rc<RefCell<App>>,
+    pub(crate) config: PathBuf,
+    pub(crate) change: Change,
+}
+
+pub(crate) type Change = Rc<dyn Fn(PreferencesChange) -> Result<(), ChangeFailure>>;
+
+/// Opens the page `section` over a session with `settings` and the rules of `desk`, and runs the
+/// scenario that `start` gives until it ends.
+pub(crate) fn run_scenario<R, S>(
+    runtime: Rc<R>,
+    desk: &Desk,
+    settings: &str,
+    section: SectionId,
+    start: impl FnOnce(Opened) -> S + 'static,
+) -> Result<(), String>
+where
+    R: PreferencesHost + AppLifecycle + Timers + ActionBus + 'static,
+    S: Look + 'static,
+{
     let dir = tempfile::tempdir().map_err(|error| error.to_string())?;
     let config = dir.path().join("tessera.yml");
-    let text = format!(
-        "tiling-enabled: true\nfloat-small-windows: false\nwindow-margins: true\n\
-         window-margin-size: {GAP}\nlayouts:\n  - tall\n{}",
-        desk.rules
-    );
+    let text = format!("{settings}{}", desk.rules);
     std::fs::write(&config, text).map_err(|error| error.to_string())?;
     let (session, _) = App::load_with_registry(config.clone(), "en", &desk.registry)
         .map_err(|error| format!("the session: {error}"))?;
@@ -319,13 +393,13 @@ where
         Rc::clone(&silent),
         silent,
     );
-    let on_change = preferences_on_change(
+    let change: Change = Rc::new(preferences_on_change(
         Rc::clone(&session),
         Rc::default(),
         Rc::new(RefCell::new(notifier)),
         Rc::new(Cell::new("en")),
         tessera_i18n::LocaleEnv::new(Some("en"), &[]),
-    );
+    ));
     let read = Rc::clone(&session);
     let snapshot = Rc::new(move || preferences_model(&read.borrow()));
     let model = snapshot();
@@ -340,7 +414,7 @@ where
         snapshot,
         Rc::new(|| OpenWindows::Unsupported),
         None,
-        Rc::new(on_change),
+        change.clone(),
     );
     runtime.connect_activate(Rc::new(|| {}));
     let _hold = runtime.hold();
@@ -351,18 +425,12 @@ where
     runtime.once_after(
         POLL,
         Box::new(move || {
-            opener.activate_action(&preferences_page_action(SectionId::Spacing));
-            let scenario = Scenario {
+            opener.activate_action(&preferences_page_action(section));
+            let scenario = start(Opened {
                 session,
                 config,
-                page,
-                frames,
-                step: Step::Tiled,
-                since: Instant::now(),
-                last: Vec::new(),
-                equal: 0,
-                before: Vec::new(),
-            };
+                change,
+            });
             poll(opener, scenario, ended);
         }),
     );

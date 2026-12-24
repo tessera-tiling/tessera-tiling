@@ -18,6 +18,7 @@ Integration tests of `tessera-app`, in three tiers. Display-free wiring tests li
 | `smoke_scrolling_feasibility.rs` | Measurement probe, not an acceptance test: what the window system does with the frames a scrolling layout would ask for. |
 | `smoke_macos_live_move.rs` | Live macOS test with `harness = false` and `test = false` in `Cargo.toml`; `cargo test` skips it. Run it with `--test smoke_macos_live_move` in a logged-in session through the Accessibility smoke bundle (root `AGENTS.md`). It opens its own windows and tiles only those. |
 | `smoke_macos_live_main_pane.rs` | Live macOS test with `harness = false` and `test = false`: a Preferences main-pane change retiles its three windows once and survives a restart. Run it with `--test smoke_macos_live_main_pane` through `.github/workflows/packages/macos/smoke-test-runner.sh`. It opens its own windows and tiles only those. |
+| `preferences_session_live/count_live.rs` | Module of `preferences_session_live.rs`: on GNOME and Xfce, plus and minus of the number of main windows under the real pointer (`tessera_app_test_support::count_live`) |
 | `preferences_session_live/undo_live.rs` | Module of `preferences_session_live.rs`: on GNOME and Xfce, Undo of the gap puts the control, the file and two windows back. The scenario is `tessera_app_test_support::undo_live`; KDE Plasma runs it in `tessera-ui-qt/tests/runtime/undo.rs`, macOS in `tessera-ui-macos/tests/undo/undo_live.rs` (`native_loop`), Windows in `tessera-ui-windows/tests/smoke_winui/undo_live.rs`. |
 
 ## Subdirectories

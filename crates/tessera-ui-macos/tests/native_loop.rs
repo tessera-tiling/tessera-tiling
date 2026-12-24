@@ -9,6 +9,10 @@
 mod common;
 
 #[cfg(target_os = "macos")]
+#[path = "common/input.rs"]
+mod input;
+
+#[cfg(target_os = "macos")]
 #[path = "common/new_pages.rs"]
 mod new_pages;
 
@@ -37,6 +41,10 @@ mod native_status_item;
 mod native_status_item_backends;
 
 #[cfg(target_os = "macos")]
+#[path = "layouts/count_live.rs"]
+mod count_live;
+
+#[cfg(target_os = "macos")]
 #[path = "undo/undo_live.rs"]
 mod undo_live;
 
@@ -55,6 +63,7 @@ fn main() -> std::process::ExitCode {
         &[
             ("appkit_loop_readable", appkit_loop_readable::run),
             ("appkit_loop_timer", appkit_loop_timer::run),
+            ("count_live", count_live::run),
             ("native_status_item", native_status_item::run),
             (
                 "native_status_item_backends",

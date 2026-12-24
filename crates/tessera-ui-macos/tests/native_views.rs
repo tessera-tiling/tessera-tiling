@@ -10,6 +10,10 @@
 mod common;
 
 #[cfg(target_os = "macos")]
+#[path = "common/input.rs"]
+mod input;
+
+#[cfg(target_os = "macos")]
 #[path = "common/new_pages.rs"]
 mod new_pages;
 

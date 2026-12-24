@@ -1,25 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Linux live checks of pointer hold and keyboard history. Each run owns a fresh session.
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use tessera_app::wiring::{App, Input, preferences_model, preferences_on_change};
-use tessera_backend::{InspectionRequest, InspectionScope, TitleVisibility};
+use tessera_app::wiring::{App, Input};
 use tessera_core::geometry::Rect;
-use tessera_core::rules::WindowRuleSet;
-use tessera_ui::preferences::OpenWindows;
-use tessera_ui::preferences::navigation::{SectionId, preferences_page_action};
+use tessera_ui::preferences::navigation::SectionId;
 use tessera_ui::preferences::pages::notices::TOAST_ACTION_LIFETIME;
-use tessera_ui::{
-    ActionBus, AppLifecycle, NotificationStrategy, Notifier, PreferencesHost, Timers,
-};
+use tessera_ui::{ActionBus, AppLifecycle, PreferencesHost, Timers};
 
-use crate::harness::Silent;
 use crate::undo_live::{
-    Desk, GAP, GapPage, Outcome, POLL, STEP, STILL, TITLES, WIDER, apart, end, saved_gap,
+    Desk, GAP, GapPage, Look, STEP, STILL, WIDER, apart, origin, run_scenario, saved_gap,
     session_state,
 };
 
@@ -39,31 +33,6 @@ pub trait InputPage: GapPage {
     fn move_to_undo(&self, pointer: &mut Self::Pointer, origin: Option<(i32, i32)>) -> bool;
     fn hovering_without_focus(&self) -> bool;
     fn ctrl_z(&self);
-}
-
-/// Wayland clients lack global coordinates. Ask the compositor for the client origin of
-/// Preferences; the two test windows can belong to this process too.
-fn origin(app: &App) -> Option<(i32, i32)> {
-    let windows = app
-        .backend()
-        .inspection()
-        .ok()?
-        .windows(
-            InspectionRequest {
-                scope: InspectionScope::All,
-                titles: TitleVisibility::Visible,
-            },
-            &WindowRuleSet::default(),
-        )
-        .ok()?;
-    let own = windows
-        .iter()
-        .filter(|w| w.pid == Some(std::process::id()) && !TITLES.contains(&w.title.as_str()))
-        .max_by_key(|w| u64::from(w.frame.width()) * u64::from(w.frame.height()))?;
-    let (x, y) = own
-        .frame_extents
-        .map_or((0, 0), |e| (e.left as i32, e.top as i32));
-    Some((own.frame.x() + x, own.frame.y() + y))
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -98,7 +67,9 @@ impl<P: InputPage, F: Fn() -> Option<Vec<Rect>>> Scenario<P, F> {
         self.since = Instant::now();
         self.equal = 0;
     }
+}
 
+impl<P: InputPage, F: Fn() -> Option<Vec<Rect>>> Look for Scenario<P, F> {
     fn look(&mut self) -> Result<bool, String> {
         self.session
             .borrow_mut()
@@ -182,38 +153,6 @@ impl<P: InputPage, F: Fn() -> Option<Vec<Rect>>> Scenario<P, F> {
     }
 }
 
-/// Looks every [`POLL`], one look after the other: a look may turn the loop itself.
-fn poll<R, P, F>(runtime: Rc<R>, mut scenario: Scenario<P, F>, outcome: Outcome)
-where
-    R: AppLifecycle + Timers + 'static,
-    P: InputPage + 'static,
-    F: Fn() -> Option<Vec<Rect>> + 'static,
-{
-    let next = Rc::clone(&runtime);
-    runtime.once_after(
-        POLL,
-        Box::new(move || {
-            let failures = next.take_failures();
-            let looked = if failures.is_empty() {
-                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| scenario.look()))
-                    .unwrap_or_else(|_| {
-                        Err(format!(
-                            "{:?}: live input or observation panicked",
-                            scenario.step
-                        ))
-                    })
-            } else {
-                Err(format!("the toolkit failed: {failures:?}"))
-            };
-            match looked {
-                Ok(false) => poll(next, scenario, outcome),
-                Ok(true) => end(&*next, &outcome, Ok(())),
-                Err(reason) => end(&*next, &outcome, Err(reason)),
-            }
-        }),
-    );
-}
-
 pub fn check_input<R, P, F>(
     runtime: Rc<R>,
     desk: &Desk,
@@ -226,77 +165,28 @@ where
     P: InputPage + 'static,
     F: Fn() -> Option<Vec<Rect>> + 'static,
 {
-    let dir = tempfile::tempdir().map_err(|error| error.to_string())?;
-    let config = dir.path().join("tessera.yml");
-    let text = format!(
+    let settings = format!(
         "tiling-enabled: true\nfloat-small-windows: false\nwindow-margins: true\n\
-         window-margin-size: {GAP}\nlayouts:\n  - tall\n{}",
-        desk.rules
+         window-margin-size: {GAP}\nlayouts:\n  - tall\n"
     );
-    std::fs::write(&config, text).map_err(|error| error.to_string())?;
-    let (session, _) = App::load_with_registry(config.clone(), "en", &desk.registry)
-        .map_err(|error| format!("the session: {error}"))?;
-    let session = Rc::new(RefCell::new(session));
-
-    let silent: Rc<dyn NotificationStrategy> = Rc::new(Silent);
-    let notifier = Notifier::with_strategies(
-        tessera_settings::NotificationStyle::Hud,
-        Rc::clone(&silent),
-        silent,
-    );
-    let on_change = preferences_on_change(
-        Rc::clone(&session),
-        Rc::default(),
-        Rc::new(RefCell::new(notifier)),
-        Rc::new(Cell::new("en")),
-        tessera_i18n::LocaleEnv::new(Some("en"), &[]),
-    );
-    let read = Rc::clone(&session);
-    let snapshot = Rc::new(move || preferences_model(&read.borrow()));
-    let model = snapshot();
-    runtime
-        .register()
-        .map_err(|error| format!("the application registers: {error}"))?;
-    if runtime.is_remote() {
-        return Err("another Tessera owns the application of this desktop".to_owned());
-    }
-    runtime.configure_preferences(
-        model,
-        snapshot,
-        Rc::new(|| OpenWindows::Unsupported),
-        None,
-        Rc::new(on_change),
-    );
-    runtime.connect_activate(Rc::new(|| {}));
-    let _hold = runtime.hold();
-
-    let outcome: Outcome = Rc::default();
-    let opener = Rc::clone(&runtime);
-    let ended = Rc::clone(&outcome);
-    runtime.once_after(
-        POLL,
-        Box::new(move || {
-            opener.activate_action(&preferences_page_action(SectionId::Spacing));
-            let scenario = Scenario {
-                session,
-                config,
-                page,
-                frames,
-                check,
-                moved: false,
-                step: Step::Start,
-                since: Instant::now(),
-                last: Vec::new(),
-                equal: 0,
-                before: Vec::new(),
-                middle: Vec::new(),
-            };
-            poll(opener, scenario, ended);
-        }),
-    );
-    runtime.run(&[]);
-    outcome
-        .borrow_mut()
-        .take()
-        .unwrap_or_else(|| Err("the loop of the toolkit ended before the scenario".to_owned()))
+    run_scenario(
+        runtime,
+        desk,
+        &settings,
+        SectionId::Spacing,
+        move |opened| Scenario {
+            session: opened.session,
+            config: opened.config,
+            page,
+            frames,
+            check,
+            moved: false,
+            step: Step::Start,
+            since: Instant::now(),
+            last: Vec::new(),
+            equal: 0,
+            before: Vec::new(),
+            middle: Vec::new(),
+        },
+    )
 }

@@ -7,6 +7,8 @@
 
 mod common;
 
+#[path = "smoke_winui/count_live.rs"]
+mod count_live;
 #[path = "smoke_winui/hud_area.rs"]
 mod hud_area;
 
