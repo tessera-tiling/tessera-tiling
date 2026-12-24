@@ -26,3 +26,43 @@ fn page_and_text_roles_differ_between_schemes() {
         assert_ne!(role.srgb(false), role.srgb(true), "{role:?}");
     }
 }
+
+/// The warning colour paints marks (the glyph of a banner or a status card), so it holds the 3:1
+/// of a graphical object on every surface of its scheme and on the band of a warning, which mixes
+/// a share of the same colour into the card.
+#[test]
+fn the_warning_mark_holds_three_to_one_on_every_surface_and_band() {
+    use tessera_ui::provider::Design;
+    use tessera_ui::toolkit::drawn::DrawnValues;
+    use tessera_ui::toolkit::names::ColorSpec;
+    use tessera_ui::wcag::contrast_ratio;
+
+    let channels = |[r, g, b]: [u8; 3]| [r, g, b].map(f64::from);
+    for scheme in [ColorScheme::Light, ColorScheme::Dark] {
+        let dark = scheme.is_dark();
+        let mark = channels(Color::Warning.srgb(dark));
+        for surface in [
+            Color::WindowBackground,
+            Color::Card,
+            Color::Field,
+            Color::Surface,
+            Color::Inset,
+            Color::Hover,
+            Color::Sidebar,
+        ] {
+            let ratio = contrast_ratio(mark, channels(surface.srgb(dark)));
+            assert!(ratio >= 3.0, "{surface:?} in {scheme:?}: {ratio:.2}:1");
+        }
+        for &design in Design::ALL {
+            let share = DrawnValues::for_design(design).notice_fill_percent;
+            let band = ColorSpec::role(Color::Card)
+                .mixed(Color::Warning, share)
+                .resolve(dark);
+            let ratio = contrast_ratio(mark, channels([band.red, band.green, band.blue]));
+            assert!(
+                ratio >= 3.0,
+                "band of {design:?} in {scheme:?}: {ratio:.2}:1"
+            );
+        }
+    }
+}

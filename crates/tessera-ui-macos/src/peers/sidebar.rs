@@ -200,7 +200,16 @@ impl AppKitFactory {
     /// The line before the untitled last group of the sidebar: a row of the source list that
     /// holds the system separator.
     pub(super) fn realize_nav_separator(&mut self, node: &ResolvedNode) -> AppKitPeer {
-        let cell = widgets::separator_cell(self.mtm);
+        let spacing = match self
+            .scene
+            .borrow()
+            .slots
+            .get(node.parent.as_ref().unwrap_or(&node.id))
+        {
+            Some(Slot::Rows { table, .. }) => table.intercellSpacing().height,
+            _ => 0.0,
+        };
+        let cell = widgets::separator_cell(self.mtm, spacing);
         self.realize_nav_cell(node, NodeKind::Separator, cell)
     }
 

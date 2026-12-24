@@ -2439,3 +2439,29 @@ fn elsewhere_tracks_cloaked_destroyed_and_unknown_windows() {
         Unknown(Unobserved::Unread)
     );
 }
+
+#[test]
+fn a_window_that_shows_again_during_the_read_stays_open() {
+    let (client, _, session) = setup_test_session();
+    let handle = Hwnd::new(444);
+    let id = handle.to_window_id();
+    client.hidden.lock().unwrap().push(handle);
+    session.snapshot().unwrap();
+
+    // It is in neither list of this read.
+    client.hidden.lock().unwrap().clear();
+    client.unlisted.lock().unwrap().push(handle);
+    assert_eq!(session.snapshot().unwrap().elsewhere, Known(vec![id]));
+
+    client.unlisted.lock().unwrap().clear();
+    client.insert_window(Win32WindowRecord {
+        hwnd: handle,
+        ..window(0, None)
+    });
+    let shown = session.snapshot().unwrap();
+    assert!(shown.window(id).is_some());
+    assert_eq!(shown.elsewhere, Known(vec![]));
+
+    client.windows.lock().unwrap().clear();
+    assert_eq!(session.snapshot().unwrap().elsewhere, Known(vec![]));
+}

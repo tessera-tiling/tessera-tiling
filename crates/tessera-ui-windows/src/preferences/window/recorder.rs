@@ -131,4 +131,42 @@ mod tests {
         );
         assert_eq!(edit_of(transition, &escape), Some(Edit::Toggle(false)));
     }
+
+    #[cfg(windows)]
+    #[test]
+    fn session_recorder_installs_capture_only_while_listening() {
+        use super::super::component::recording_recorder;
+        use tessera_ui_test_support::conformance::session_recorder::{
+            Gesture, SessionRow, assert_session_recorder,
+        };
+        let mut row = SessionRow::default();
+        let mut capture = RecorderCapture::default();
+        assert_session_recorder(|gesture| {
+            let node = row.node();
+            match gesture {
+                Gesture::Draw => assert!(super::super::component::page_has_recorder(&node)),
+                Gesture::Press => row.receive(&node.id, Edit::Toggle(true)),
+                Gesture::ControlAltK | Gesture::Escape => {
+                    let id = recording_recorder(&node).expect("chrome installs capture");
+                    let key = if matches!(gesture, Gesture::Escape) {
+                        press(ESCAPE, ChordMods::default())
+                    } else {
+                        press(
+                            u32::from(b'K'),
+                            ChordMods {
+                                control: true,
+                                alt: true,
+                                ..ChordMods::default()
+                            },
+                        )
+                    };
+                    row.receive(
+                        &id,
+                        edit_of(capture.step(&id, &key), &key).expect("captured key"),
+                    );
+                }
+            }
+            (recording_recorder(&row.node()).is_some(), row.observed().1)
+        });
+    }
 }

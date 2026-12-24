@@ -199,12 +199,17 @@ impl NavigationShell {
         let on_result: Rc<dyn Fn(&SearchEntry)> = Rc::new({
             let active = Rc::clone(&shell.active);
             let list = shell.list.downgrade();
+            let search = search.downgrade();
             move |entry| {
                 active.set(entry.section);
                 if let Some(list) = list.upgrade() {
                     select_section(&list, entry.section);
                 }
                 on_result(entry);
+                // The popover does not hide by itself, so it would stay over the opened page.
+                if let Some(search) = search.upgrade() {
+                    search.set_text("");
+                }
             }
         });
 

@@ -30,14 +30,25 @@ fn c_broken() {
 RUST
 # The real cargo, but cargo deny reads no advisories from the network here.
 # shellcheck disable=SC2016 # the wrapper expands them
-printf '#!/bin/sh\n[ "$1" = deny ] && exec echo "deny ran"\nexec "%s" "$@"\n' "$(command -v cargo)" >"$tmp/bin/cargo"
-chmod +x "$tmp/bin/cargo"
-export PATH="$tmp/bin:$PATH" CARGO_TARGET_DIR="$tmp/target" NEXTEST_TEST_THREADS=1
+printf '#!/bin/sh\necho "$1 $2" >>"%s"\n[ "$1" = deny ] && exec echo "deny ran"\nexec "%s" "$@"\n' "$tmp/calls" "$(command -v cargo)" >"$tmp/bin/cargo"
+# Like a python3 of mise: it refuses to start in a folder whose tools are not trusted.
+# shellcheck disable=SC2016 # the wrapper expands them
+printf '#!/bin/sh\ncase ":$MISE_TRUSTED_CONFIG_PATHS:" in *":$(pwd -P):"*) ;; *) echo "$(pwd -P) is not trusted" >&2; exit 1 ;; esac\nexec "%s" "$@"\n' "$(command -v python3)" >"$tmp/bin/python3"
+chmod +x "$tmp/bin/cargo" "$tmp/bin/python3"
+# Colour codes would stand inside the text that is searched below.
+export PATH="$tmp/bin:$PATH" CARGO_TARGET_DIR="$tmp/target" NEXTEST_TEST_THREADS=1 CARGO_TERM_COLOR=never
 (cd "$tree" && cargo generate-lockfile --offline -q)
+: >"$tmp/calls"
 status=0
 bash "$tree/.github/scripts/core-only.sh" "$tmp/copy" >"$tmp/log" 2>&1 || status=$?
 if [ "$status" -ne 100 ] || ! grep -q '3 tests run' "$tmp/log" || ! grep -q '^deny ran$' "$tmp/log"; then
     cat "$tmp/log"
     echo "test-core-only: status $status; want 100, 3 tests run and cargo deny" >&2
+    exit 1
+fi
+# Without the crates of the lock, the offline step takes older ones and reports a lock drift.
+if [ "$(head -1 "$tmp/calls")" != "fetch --locked" ]; then
+    cat "$tmp/calls"
+    echo "test-core-only: want the crates of the lock before anything else" >&2
     exit 1
 fi

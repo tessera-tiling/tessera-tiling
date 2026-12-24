@@ -72,6 +72,34 @@ fn shown(open: OpenWindow) -> OpenWindow {
 }
 
 crate::support::qt_tests! {
+    /// The desktop style of KDE draws an icon through KDE's own loader. For a name that no theme
+    /// has, it takes the application icon, whose name is the beginning of it: a filled square.
+    fn the_row_of_a_contributed_section_draws_its_icon_in_the_style_of_kde() {
+        const STYLE: &str = "QT_QUICK_CONTROLS_STYLE";
+        const KDE: &str = "org.kde.desktop";
+        let test = "the_row_of_a_contributed_section_draws_its_icon_in_the_style_of_kde";
+        if std::env::var_os(CHILD).is_none() {
+            let name = format!("{}::{test}", module_path!());
+            let envs = [(CHILD, "1".as_ref()), (STYLE, KDE.as_ref())];
+            let status = rerun::rerun_with_env(&["--exact", &name], &envs, &[]);
+            assert!(status.success(), "{name} failed in its child run: {status}");
+            return;
+        }
+        let open = shown(OpenWindow::builder().sections(sections()).edit(offer_fake_page).open());
+        let row = open
+            .app()
+            .sections()
+            .iter()
+            .position(|section| *section == FAKE_SECTION)
+            .expect("the sidebar lists the fake section");
+        let icon = format!("section-{row}-icon");
+        let [_, _, width, height] = open.root.item_rect(&icon).expect("the row has an icon");
+        let alpha = |at: f64| open.root.item_pixel(&icon, width * at, height * at).map(|pixel| pixel[0]);
+        // The icon is a quarter of a disc around its upper left corner.
+        assert_eq!(alpha(0.8), Some(0), "the lower right corner is empty");
+        assert_eq!(alpha(0.3), Some(255), "the disc is painted");
+    }
+
     fn pro_pages_follow_without_moving_the_open_page() {
         use tessera_ui::preferences::navigation::SectionId;
         use tessera_ui::preferences::window_controller::WindowInput;
@@ -220,6 +248,21 @@ crate::support::qt_tests! {
         open.click(&page().child("connect").to_string(), "open the sheet");
         assert!(support::until(|| drawn(&open, &card("0"))));
         check(card("0"), card("1"));
+    }
+
+    fn a_search_answer_focuses_a_button_of_the_page_itself() {
+        if !in_the_child("a_search_answer_focuses_a_button_of_the_page_itself") {
+            return;
+        }
+        let open = shown(OpenWindow::builder().sections(sections()).edit(offer_fake_page).open());
+        let connect = page().child("connect").to_string();
+        assert_ne!(open.root.text_of(&connect, "activeFocus").as_deref(), Some("true"));
+        let section = i32::try_from(open.page_of(FAKE_SECTION)).unwrap();
+        assert!(open.root.invoke_text("selectSection", "fake.connect", section));
+        assert!(
+            support::until(|| open.root.text_of(&connect, "activeFocus").as_deref() == Some("true")),
+            "the button takes the focus"
+        );
     }
 
     fn a_typed_text_and_the_press_reach_the_session() {

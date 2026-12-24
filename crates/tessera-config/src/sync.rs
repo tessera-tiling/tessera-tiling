@@ -8,6 +8,8 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::str::FromStr;
 
+use tessera_core::actions::ids::{SELECT_LAYOUT_PREFIX, SELECT_LAYOUT_SUFFIX};
+use tessera_core::sync::snapshot::cap_of;
 use tessera_core::sync::{ConfigKey as SyncKey, is_synced};
 
 use crate::bindings::is_binding_key;
@@ -17,11 +19,19 @@ use crate::{AppConfig, ConfigError, RawValue};
 /// The Local list of Shared keys this machine neither exports nor imports.
 pub const SYNC_LOCAL_KEYS: &str = "sync-local-keys";
 
-/// The sync key of a YAML key; `None` for a key the codec does not know.
+/// Whether `name` is a shortcut for a layout whose name no synced script can have, such as one with a
+/// path in it. No computer takes such a key from another one or passes it on.
+fn is_for_no_script(name: &str) -> bool {
+    let layout = name.strip_prefix(SELECT_LAYOUT_PREFIX);
+    let layout = layout.and_then(|name| name.strip_suffix(SELECT_LAYOUT_SUFFIX));
+    layout.is_some_and(|layout| cap_of(&format!("layouts/{layout}.js")).is_none())
+}
+
+/// The sync key of a YAML key; `None` for a key the codec does not know or that never syncs.
 fn sync_key(name: &str) -> Option<SyncKey> {
     SyncKey::from_str(name)
         .ok()
-        .or_else(|| is_binding_key(name).then_some(SyncKey::Binding))
+        .or_else(|| (is_binding_key(name) && !is_for_no_script(name)).then_some(SyncKey::Binding))
 }
 
 /// The keys `config` pins as Local.

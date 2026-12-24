@@ -97,6 +97,29 @@ fn the_socket_and_its_folder_are_closed_to_other_users() {
     );
 }
 
+/// The socket has its mode as soon as it has its name.
+#[cfg(unix)]
+#[test]
+fn the_socket_is_never_seen_open_to_other_users() {
+    use std::os::unix::fs::PermissionsExt;
+    for _ in 0..200 {
+        let dir = tempfile::tempdir().expect("runtime directory");
+        let socket = dir.path().join("tessera-control.sock");
+        let first_seen = std::thread::spawn(move || {
+            loop {
+                if let Ok(seen) = std::fs::metadata(&socket) {
+                    return seen.permissions().mode() & 0o777;
+                }
+                std::hint::spin_loop();
+            }
+        });
+        let (waker, _wakes) = crate::platform::wake_channel().expect("a wake channel");
+        let port = ControlPort::start_in(dir.path(), waker);
+        assert!(port.thread.is_some(), "the port is open");
+        assert_eq!(first_seen.join().expect("the watcher"), 0o600);
+    }
+}
+
 /// A connection to the port in `dir` that has sent `line`, and reads for ten seconds at most.
 fn client(dir: &std::path::Path, line: &str) -> super::transport::ControlStream {
     use std::io::Write;

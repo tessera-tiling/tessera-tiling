@@ -989,3 +989,42 @@ fn a_change_whose_save_failed_stays(
     });
     assert_eq!(failed, kept);
 }
+
+#[rstest::rstest]
+#[case::check_value(serde_json::json!({"revision": 2}))]
+#[case::explicit_absence(serde_json::Value::Null)]
+fn sync_conflict_value_is_checked_before_use(#[case] remote: serde_json::Value) {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut desk, mut laptop) = pair(dir.path());
+    let name = "layouts/grid.js";
+    let mine = "export default 'mine';";
+    desk.write(name, "export default 'desk';");
+    laptop.write(name, mine);
+    rounds(&mut [&mut desk, &mut laptop]);
+
+    let file = "layouts%2Fgrid.js.json";
+    let path = sync_dir(laptop.state.path()).join("conflicts").join(file);
+    let mut record = laptop.conflict(file);
+    record["remote"] = remote.clone();
+    let bytes = serde_json::to_vec(&record).unwrap();
+    std::fs::write(&path, &bytes).unwrap();
+    assert_eq!(laptop.conflicts()[0]["local"], mine);
+
+    let answer = SyncChange::Resolve {
+        key: name.to_owned(),
+        take_remote: true,
+    };
+    let change = contributed_change(SECTION, &answer, false);
+    let result = laptop.app.handle(Input::Preferences(change)).result;
+    if remote.is_null() {
+        result.unwrap();
+        assert!(!laptop.file(name).try_exists().unwrap());
+    } else {
+        assert!(result.is_err());
+        assert_eq!(laptop.text(name).as_deref(), Some(mine));
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        resolve(&mut laptop, name, false);
+        assert_eq!(laptop.text(name).as_deref(), Some(mine));
+    }
+    assert!(!path.try_exists().unwrap());
+}

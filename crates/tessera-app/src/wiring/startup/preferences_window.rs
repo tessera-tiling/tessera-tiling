@@ -279,6 +279,34 @@ mod tests {
     }
 
     #[test]
+    fn the_window_waits_for_a_controller_that_is_starting() {
+        let dir = tempfile::tempdir().expect("runtime directory");
+        let (waker, _wakes) = crate::platform::wake_channel().expect("a wake channel");
+        let port = ControlPort::open(dir.path(), waker, true);
+        let (_, service) = controller();
+        let runtime = dir.path().to_path_buf();
+        let (answer, answered) = std::sync::mpsc::channel();
+        let window = std::thread::spawn(move || {
+            let connected = connect(&runtime).map(|_| ());
+            answer.send(connected).expect("the test listens");
+        });
+
+        let early = answered.recv_timeout(Duration::from_millis(250));
+        assert!(early.is_err(), "the window did not wait: {early:?}");
+
+        port.starting
+            .store(false, std::sync::atomic::Ordering::Relaxed);
+        let connected = loop {
+            port.run_preferences(&service);
+            if let Ok(connected) = answered.recv_timeout(Duration::from_millis(2)) {
+                break connected;
+            }
+        };
+        connected.expect("the window connects after the start");
+        window.join().expect("the window thread");
+    }
+
+    #[test]
     fn a_controller_that_goes_away_is_lost_and_a_change_is_reported_not_saved() {
         let dir = tempfile::tempdir().expect("runtime directory");
         let (waker, _wakes) = crate::platform::wake_channel().expect("a wake channel");

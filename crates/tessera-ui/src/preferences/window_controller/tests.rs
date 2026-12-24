@@ -641,6 +641,35 @@ mod with_pages {
     }
 
     #[test]
+    fn an_open_window_shows_the_stop_and_the_broken_file_when_the_session_has_them() {
+        let words = Rc::new(Localizer::with_locale("en"));
+        let model = Rc::new(RefCell::new(PreferencesModel::new(&words)));
+        let read = model.clone();
+        let mut w = controller_with_snapshot(words, Rc::new(move || read.borrow().clone()));
+        let mut h = Vec::new();
+        w.handle(WindowInput::Open { page: None }, &mut h);
+        let mut bands = |stopped: bool, fault: Option<crate::preferences::ConfigurationFault>| {
+            model.borrow_mut().stopped = stopped;
+            model.borrow_mut().configuration_fault = fault;
+            w.handle(WindowInput::ModelChanged, &mut h);
+            let page = w.finished_page().expect("the shown page");
+            page.nodes()
+                .filter(|node| node.kind == NodeKind::Banner)
+                .filter_map(|node| node.id.key("banner").map(str::to_owned))
+                .collect::<Vec<_>>()
+        };
+        let fault = crate::preferences::ConfigurationFault {
+            title: "Line 2".into(),
+            code: None,
+            reason: "Invalid input".into(),
+        };
+        assert_eq!(bands(false, None), Vec::<String>::new());
+        assert_eq!(bands(true, None), ["stopped"]);
+        assert_eq!(bands(false, Some(fault)), ["configuration"]);
+        assert_eq!(bands(false, None), Vec::<String>::new());
+    }
+
+    #[test]
     fn restore_page_dialog_and_undo_key_use_only_confirmed_values() {
         let words = Rc::new(Localizer::with_locale("en"));
         let mut base = PreferencesModel::from_config(tessera_settings::Settings::default(), &words);
@@ -1312,8 +1341,9 @@ mod with_pages {
     fn a_dropped_area_rule_moves_renders_says_where_it_landed_and_keeps_the_focus() {
         let (mut window, mut host) = opened_on_rules(false);
         let before = rule_rows(&window);
+        let rows = rule_row_ids(&window);
 
-        window.handle(WindowInput::MoveItem { from: 0, to: 1 }, &mut host);
+        window.handle(dropped(&rows, 0, 1), &mut host);
         let change = host
             .iter()
             .find_map(|command| match command {
@@ -1387,8 +1417,9 @@ mod with_pages {
     fn a_refused_drop_leaves_the_order_and_says_nothing_of_a_move() {
         let (mut window, mut host) = opened_on_rules(true);
         let before = rule_rows(&window);
+        let rows = rule_row_ids(&window);
 
-        window.handle(WindowInput::MoveItem { from: 0, to: 1 }, &mut host);
+        window.handle(dropped(&rows, 0, 1), &mut host);
         let change = host
             .iter()
             .find_map(|command| match command {
@@ -1523,9 +1554,10 @@ mod with_pages {
     fn a_drop_the_window_cannot_apply_is_ignored() {
         let (mut window, mut host) = opened_on_rules(false);
         let before = rule_rows(&window);
-        // A place that holds no area rule, and a drop that goes nowhere.
-        window.handle(WindowInput::MoveItem { from: 9, to: 0 }, &mut host);
-        window.handle(WindowInput::MoveItem { from: 1, to: 1 }, &mut host);
+        let rows = rule_row_ids(&window);
+        // A node that is no rule, and a drop that goes nowhere.
+        window.handle(dropped(&[content(), rows[0].clone()], 0, 1), &mut host);
+        window.handle(dropped(&rows, 1, 1), &mut host);
         assert!(host.is_empty(), "{host:?}");
         // The editor holds the window.
         let effects = window
@@ -1535,7 +1567,7 @@ mod with_pages {
             .draft_rule("firefox", "");
         window.run(effects, &mut host);
         host.clear();
-        window.handle(WindowInput::MoveItem { from: 0, to: 1 }, &mut host);
+        window.handle(dropped(&rows, 0, 1), &mut host);
         assert!(host.is_empty(), "{host:?}");
         window.handle(WindowInput::Escape, &mut host);
         assert_eq!(rule_rows(&window), before);
@@ -1548,18 +1580,19 @@ mod with_pages {
             &mut host,
         );
         host.clear();
-        window.handle(WindowInput::MoveItem { from: 0, to: 1 }, &mut host);
+        window.handle(dropped(&rows, 0, 1), &mut host);
         assert!(host.is_empty(), "{host:?}");
         assert_eq!(rule_rows(&window), before);
     }
 
     #[test]
     fn a_drop_on_another_page_or_without_a_page_is_ignored() {
+        let rows = rule_row_ids(&opened_on_rules(false).0);
         let (mut window, mut host) = opened_on(SectionId::About);
-        window.handle(WindowInput::MoveItem { from: 0, to: 1 }, &mut host);
+        window.handle(dropped(&rows, 0, 1), &mut host);
         assert!(host.is_empty(), "{host:?}");
         let mut bare = super::controller();
-        bare.handle(WindowInput::MoveItem { from: 0, to: 1 }, &mut host);
+        bare.handle(dropped(&rows, 0, 1), &mut host);
         assert!(host.is_empty(), "{host:?}");
     }
 
@@ -1581,7 +1614,7 @@ mod with_pages {
         let (mut window, mut host) = opened_on(SectionId::Layouts);
         let before = cycle_rows(&window);
 
-        window.handle(WindowInput::MoveItem { from: 0, to: 1 }, &mut host);
+        window.handle(dropped(&before, 0, 1), &mut host);
         let change = host
             .iter()
             .find_map(|command| match command {
@@ -1607,7 +1640,7 @@ mod with_pages {
     }
 
     #[test]
-    fn alt_arrows_on_a_cycle_row_move_it_through_the_drop_path() {
+    fn alt_arrows_on_a_cycle_row_move_it_as_a_drop_does() {
         use crate::preferences::OrderArrow;
         let (mut window, mut host) = opened_on(SectionId::Layouts);
         let before = cycle_rows(&window);
@@ -1638,8 +1671,8 @@ mod with_pages {
         );
         let up = submitted(&host);
         host.clear();
-        let (mut dropped, mut dropped_host) = opened_on(SectionId::Layouts);
-        dropped.handle(WindowInput::MoveItem { from: 1, to: 0 }, &mut dropped_host);
+        let (mut dropped_window, mut dropped_host) = opened_on(SectionId::Layouts);
+        dropped_window.handle(dropped(&before, 1, 0), &mut dropped_host);
         assert_eq!(up, submitted(&dropped_host));
     }
 
@@ -1659,37 +1692,26 @@ mod with_pages {
     }
 
     #[test]
-    fn a_row_dropped_onto_another_takes_its_place_through_the_drop_path() {
+    fn a_row_dropped_onto_another_takes_its_place() {
         let (mut window, mut host) = opened_on(SectionId::Layouts);
         let rows = cycle_rows(&window);
 
-        window.handle(
-            WindowInput::Drop {
-                node: rows[1].clone(),
-                onto: rows[1].clone(),
-            },
-            &mut host,
-        );
+        window.handle(dropped(&rows, 1, 1), &mut host);
         assert!(host.is_empty(), "a row dropped on itself stays: {host:?}");
 
-        window.handle(
-            WindowInput::Drop {
-                node: rows[0].clone(),
-                onto: rows[2].clone(),
-            },
-            &mut host,
+        window.handle(dropped(&rows, 0, 2), &mut host);
+        let change = host
+            .iter()
+            .find_map(|command| match command {
+                WindowCommand::Submit(change) => Some(change.clone()),
+                _ => None,
+            })
+            .expect("move submitted");
+        window.handle(WindowInput::ChangeAnswered(change, Ok(())), &mut host);
+        assert_eq!(
+            cycle_rows(&window)[..3],
+            [rows[1].clone(), rows[2].clone(), rows[0].clone()]
         );
-        let submitted = |host: &[WindowCommand]| {
-            host.iter()
-                .find_map(|command| match command {
-                    WindowCommand::Submit(change) => Some(change.clone()),
-                    _ => None,
-                })
-                .expect("move submitted")
-        };
-        let (mut moved, mut moved_host) = opened_on(SectionId::Layouts);
-        moved.handle(WindowInput::MoveItem { from: 0, to: 2 }, &mut moved_host);
-        assert_eq!(submitted(&host), submitted(&moved_host));
     }
 
     #[test]
@@ -1721,8 +1743,7 @@ mod with_pages {
     fn a_layout_drop_the_window_cannot_apply_is_ignored() {
         let (mut window, mut host) = opened_on(SectionId::Layouts);
         let before = cycle_rows(&window);
-        window.handle(WindowInput::MoveItem { from: 9, to: 0 }, &mut host);
-        window.handle(WindowInput::MoveItem { from: 1, to: 1 }, &mut host);
+        window.handle(dropped(&before, 1, 1), &mut host);
         assert!(host.is_empty(), "{host:?}");
         window.handle(
             WindowInput::Ask {
@@ -1732,7 +1753,7 @@ mod with_pages {
             &mut host,
         );
         host.clear();
-        window.handle(WindowInput::MoveItem { from: 0, to: 1 }, &mut host);
+        window.handle(dropped(&before, 0, 1), &mut host);
         assert!(host.is_empty(), "{host:?}");
         assert_eq!(cycle_rows(&window), before);
     }

@@ -2,6 +2,7 @@
 //! Use the same read as undo, with the default and live models in reverse.
 use super::values::{Delta, Setting};
 use super::*;
+use crate::preferences::shortcuts::combination_label;
 use crate::preferences::{self as p, PreferencesChange as C, PreferencesModel as Model, edit};
 use crate::toolkit::component::{NodeKind, TextArg};
 use crate::view_model::PreferencesDraft;
@@ -105,9 +106,9 @@ pub(crate) fn foot(page: &mut TreeNode, section: SectionId, m: &Model) {
         })
         .sum::<usize>();
     let key = if m.general.terms.modifier_names == p::ModifierNames::Glyphs {
-        "⌘Z"
+        "⌘Z".to_owned()
     } else {
-        "Ctrl+Z"
+        combination_label("<Control>z", &m.localizer()).expect("the undo key has a name")
     };
     let help = if section == SectionId::Shortcuts && m.bindings.is_none() {
         TextRef::new(UI_RESTORE_UNREADABLE)
@@ -116,7 +117,7 @@ pub(crate) fn foot(page: &mut TreeNode, section: SectionId, m: &Model) {
     } else {
         TextRef::new(UI_RESTORE_COUNT)
             .arg("count", TextArg::Count(count as i64))
-            .arg("key", TextArg::Shortcut(key.into()))
+            .arg("key", TextArg::Shortcut(key))
     };
     let help = if section == SectionId::Rules {
         TextRef::lines([TextRef::new(UI_RESTORE_RULES), help])
@@ -367,4 +368,34 @@ fn setting_notice_names_the_layout_removed_from_the_cycle() {
         description(&d, &l, None, &m).resolve(&l),
         "“Grid” was removed from the cycle."
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_foot_names_the_undo_key_in_the_language_of_the_window() {
+        for (locale, names, key) in [
+            ("en", p::ModifierNames::Super, "Ctrl+Z"),
+            ("de", p::ModifierNames::Super, "Strg+Z"),
+            ("de", p::ModifierNames::Glyphs, "⌘Z"),
+        ] {
+            let localizer = tessera_i18n::Localizer::with_locale(locale);
+            let mut model = Model::new(&localizer);
+            model.general.terms.modifier_names = names;
+            model.general.accent_follow = !model.general.accent_follow;
+            let mut page = TreeNode::new(
+                NodeId::root(crate::toolkit::id::Surface::Preferences),
+                NodeKind::Page,
+            );
+            foot(&mut page, SectionId::Application, &model);
+            let help = page.children[0]
+                .text
+                .as_ref()
+                .expect("the help")
+                .resolve(&localizer);
+            assert!(help.contains(key), "{help:?} does not name {key}");
+        }
+    }
 }

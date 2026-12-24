@@ -43,8 +43,7 @@ impl App {
     }
 
     fn request_shortcut_registration(&mut self) -> Result<Option<Vec<BindingCollision>>, AppError> {
-        let mut bindings = self.configured_shortcuts()?;
-        self.window_sessions.bindings = self.add_session_keys(&mut bindings);
+        let bindings = self.wanted_keys()?;
         let facet = self
             .backend
             .hotkey_register()
@@ -64,6 +63,13 @@ impl App {
                 applied_shortcut_result("register", result)?.into_collisions(),
             )),
         }
+    }
+
+    /// Every key Tessera takes: those of the commands, then those of the saved sessions.
+    pub(super) fn wanted_keys(&mut self) -> Result<Vec<KeyBinding>, AppError> {
+        let mut bindings = self.configured_shortcuts()?;
+        self.window_sessions.bindings = self.add_session_keys(&mut bindings);
+        Ok(bindings)
     }
 
     /// Unregisters shortcut bindings from the backend so keys are released on shutdown.

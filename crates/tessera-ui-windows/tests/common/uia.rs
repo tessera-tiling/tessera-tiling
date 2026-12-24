@@ -984,6 +984,22 @@ pub fn invoke_named(window: HWND, name: &str) -> bool {
     .unwrap_or(false)
 }
 
+/// Presses the button named `name` through its UI Automation invoke pattern, also when a group,
+/// a label or a field before it has the same name.
+pub fn invoke_button(window: HWND, name: &str) -> bool {
+    with_uia(window, |automation, root| {
+        // SAFETY: the pattern acts on the live button under test.
+        unsafe {
+            largest_live_button(automation, root, name)?
+                .GetCurrentPattern(UIA_InvokePatternId)?
+                .cast::<IUIAutomationInvokePattern>()?
+                .Invoke()?;
+        }
+        Ok(true)
+    })
+    .unwrap_or(false)
+}
+
 /// Holds the process's one preferences window for the length of a test: the WinUI run is
 /// process-wide, so tests that open it take turns instead of reconfiguring each other's page.
 pub fn live_window() -> std::sync::MutexGuard<'static, ()> {

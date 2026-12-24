@@ -37,11 +37,19 @@ mod native_status_item;
 mod native_status_item_backends;
 
 #[cfg(target_os = "macos")]
+#[path = "undo/undo_live.rs"]
+mod undo_live;
+
+#[cfg(target_os = "macos")]
 #[path = "status_item/wake_trigger.rs"]
 mod wake_trigger;
 
 #[cfg(target_os = "macos")]
 fn main() -> std::process::ExitCode {
+    // A regular test program would get a Dock tile, and no case here checks the Dock.
+    tessera_ui_macos::set_shown_window_policy(
+        objc2_app_kit::NSApplicationActivationPolicy::Accessory,
+    );
     common::run_cases(
         "native_loop",
         &[
@@ -52,6 +60,7 @@ fn main() -> std::process::ExitCode {
                 "native_status_item_backends",
                 native_status_item_backends::run,
             ),
+            ("undo_live", undo_live::run),
             ("wake_trigger", wake_trigger::run),
         ],
     )

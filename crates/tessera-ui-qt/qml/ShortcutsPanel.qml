@@ -126,7 +126,7 @@ QQC2.ScrollView {
         onDataChanged: {
             const next = JSON.parse(data);
             const heard = next.heard.seq !== root.model.heard.seq ? next.heard : null;
-            root.model = next;
+            Ui.redraw(body, () => { root.model = next; });
             if (heard)
                 root.hear(heard);
         }
@@ -354,14 +354,15 @@ QQC2.ScrollView {
                                 const next = shortcuts.capture(recorderWrap.nodeId, key, modifiers, pressed);
                                 if (next === "listen")
                                     return true;
-                                const button = findButton();
+                                if (next !== "leave")
+                                    forceActiveFocus();
+                                stop();
+                                // Cancel goes away with the recording: only now is the next control
+                                // one that stays.
                                 if (next === "leave") {
                                     const forward = (modifiers & Qt.ShiftModifier) === 0;
-                                    button.nextItemInFocusChain(forward).forceActiveFocus(forward ? Qt.TabFocusReason : Qt.BacktabFocusReason);
-                                } else {
-                                    forceActiveFocus();
+                                    findButton().nextItemInFocusChain(forward).forceActiveFocus(forward ? Qt.TabFocusReason : Qt.BacktabFocusReason);
                                 }
-                                stop();
                                 return true;
                             }
                             // KDE's button, which records while it is checked.
@@ -518,11 +519,7 @@ QQC2.ScrollView {
                         // A sentence names the command, else the text the box shows.
                         Accessible.name: row.more && row.more.accessibleName ? row.more.accessibleName : displayText
                         model: row.more ? row.more.options.map(option => option.text) : []
-                        currentIndex: -1
-                        onActivated: index => {
-                            root.choose(row.more.id, index);
-                            currentIndex = -1;
-                        }
+                        onActivated: index => root.choose(row.more.id, index)
                     }
             }
         }

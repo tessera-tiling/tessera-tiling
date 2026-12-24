@@ -6,8 +6,12 @@ use std::path::{Path, PathBuf};
 use tessera_config::ConfigError;
 use tessera_config::sync_state::SyncStateError;
 use tessera_core::sync::folder::{SyncFolderError, file_name};
+use tessera_core::text::sanitize_text;
 
 use crate::{AppError, message_ids};
+
+/// The most characters shown of a refused name, which another computer chose.
+const NAME_CHARS: usize = 400;
 
 /// Why a sync step failed. The step is retried at the next poll.
 #[derive(Debug, thiserror::Error)]
@@ -45,6 +49,9 @@ pub enum SyncError {
     /// The file has no place here: one that differs only in upper and lower case has the name.
     #[error("error-sync-file-name-taken: {}", .0.display())]
     NameTaken(PathBuf),
+    /// This system cannot hold a file of that name.
+    #[error("error-sync-file-name-refused: {}", sanitize_text(&.0.to_string_lossy(), NAME_CHARS))]
+    NameRefused(PathBuf),
     /// No conflict is recorded under that key.
     #[error("error-sync-conflict-not-found: {0}")]
     NoConflict(String),
@@ -58,6 +65,7 @@ impl SyncError {
             | Self::InvalidSession { machine, path }
             | Self::InvalidSnapshot { machine, path } => Some(file_name(machine, path)),
             Self::Unread(path) | Self::NameTaken(path) => Some(path.display().to_string()),
+            Self::NameRefused(path) => Some(sanitize_text(&path.to_string_lossy(), NAME_CHARS)),
             _ => None,
         }
     }
@@ -82,6 +90,7 @@ impl SyncError {
             Self::InvalidSnapshot { .. } => ids::ERROR_SYNC_SNAPSHOT_INVALID,
             Self::Unread(_) => ids::ERROR_SYNC_FILE_UNREAD,
             Self::NameTaken(_) => ids::ERROR_SYNC_FILE_NAME_TAKEN,
+            Self::NameRefused(_) => ids::ERROR_SYNC_FILE_NAME_REFUSED,
             Self::NoConflict(_) => ids::ERROR_SYNC_CONFLICT_NOT_FOUND,
             Self::App(error) => error.message_id(),
             Self::Config(error) => error.message_id(),

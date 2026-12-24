@@ -70,7 +70,6 @@ impl WindowController {
             }
             WindowInput::Timer(id) => self.timer(id, host),
             WindowInput::PageToastHeld { toast, held } => self.hold_page_toast(toast, held, host),
-            WindowInput::MoveItem { from, to } => self.move_item(from, to, host),
             WindowInput::Reorder { node, arrow } => {
                 if let Some((from, to)) = self.page().and_then(|page| page.reorder(&node, arrow)) {
                     self.move_item(from, to, host);

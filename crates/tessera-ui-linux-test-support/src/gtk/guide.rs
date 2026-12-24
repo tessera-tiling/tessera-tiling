@@ -39,14 +39,22 @@ impl Surface {
 fn cell(canvas: &gtk::Fixed, w: &gtk::Widget) -> Value {
     let (x, y) = canvas.child_position(w);
     let edit = w.is::<gtk::Button>();
-    let label = if edit {
+    let content = if edit {
         w.first_child().unwrap()
     } else {
         w.clone()
-    }
-    .downcast::<gtk::Label>()
-    .unwrap();
-    let size = label.pango_context().font_description().unwrap().size() / gtk::pango::SCALE;
+    };
+    let text = if !edit && content.is::<gtk::Box>() {
+        assert!(content.first_child().is_none(), "a fill has no children");
+        String::new()
+    } else {
+        content
+            .downcast_ref::<gtk::Label>()
+            .unwrap()
+            .text()
+            .to_string()
+    };
+    let size = content.pango_context().font_description().unwrap().size() / gtk::pango::SCALE;
     let mut surface = Surface::default();
     let snapshot = gtk::Snapshot::new();
     snapshot.render_background(
@@ -62,7 +70,7 @@ fn cell(canvas: &gtk::Fixed, w: &gtk::Widget) -> Value {
     let name =
         super::accessible_property_text(w, gtk::AccessibleProperty::Label).expect("cell name");
     json!({"x":x.round() as i32,"y":y.round() as i32,"width":w.width(),"height":w.height(),
-        "text":label.text().as_str(),"name":name,"edit":edit,"size":size,"ink":rgb(label.color()),
+        "text":text,"name":name,"edit":edit,"size":size,"ink":rgb(content.color()),
         "fill":surface.fill,"radius":surface.radius,"line":surface.line})
 }
 

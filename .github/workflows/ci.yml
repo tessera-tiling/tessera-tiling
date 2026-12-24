@@ -89,7 +89,9 @@ jobs:
 
       - name: Lint
         if: ${{ !cancelled() }}
-        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+        run: |
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          python3 .github/scripts/lint-own-main.py linux --run
       # The lint build and the test build share no artifact, so the lint output is dead
       # weight: the hosted runner's disk ("No space left on device", run 48428168503) holds
       # the test build only.
@@ -98,10 +100,21 @@ jobs:
         run: |
           cargo clean
           df -h .
+
+      # Root ignores file permissions, so the tests that take a permission away need a normal
+      # user. Uid 1001 is the runner's own: it owns the folders the runner mounts. The sccache
+      # server stops here, because it would go on writing its output as root.
+      - name: Give the checkout to a normal user
+        if: ${{ !cancelled() }}
+        run: |
+          useradd --uid 1001 --home-dir "$HOME" --no-create-home tester
+          sccache --stop-server || true
+          chown -R tester: "$HOME" "$GITHUB_WORKSPACE" "$RUNNER_TEMP"
+
       # Tier 3 under nextest, then the doctests (nextest runs none); the first red one gives the exit status.
       - name: Test (Tier 3 and doctests; Xvfb and a private D-Bus session)
         if: ${{ !cancelled() }}
-        shell: bash
+        shell: setpriv --reuid=tester --regid=tester --init-groups bash --noprofile --norc -eo pipefail {0}
         run: |
           set -o pipefail
           status=
@@ -118,7 +131,7 @@ jobs:
       # cadence workflow exists.
       - name: Native route (Qt offscreen custom harness; Xvfb and a private D-Bus session)
         if: ${{ !cancelled() }}
-        shell: bash
+        shell: setpriv --reuid=tester --regid=tester --init-groups bash --noprofile --norc -eo pipefail {0}
         env:
           # Without it the programs refuse to open windows and exit 3 (UNRUN).
           QT_QPA_PLATFORM: offscreen
@@ -129,6 +142,7 @@ jobs:
 
       - name: Fail on a dirty checkout
         if: ${{ !cancelled() }}
+        shell: setpriv --reuid=tester --regid=tester --init-groups bash --noprofile --norc -eo pipefail {0}
         run: |
           if [ -n "$(git status --porcelain)" ]; then
             git status --porcelain
@@ -159,7 +173,9 @@ jobs:
 
       - name: Lint
         if: ${{ !cancelled() }}
-        run: cargo clippy --workspace --all-targets --locked --target aarch64-apple-darwin -- -D warnings
+        run: |
+          cargo clippy --workspace --all-targets --locked --target aarch64-apple-darwin -- -D warnings
+          python3 .github/scripts/lint-own-main.py macos --run --target aarch64-apple-darwin
 
       # The tests assert English messages: a runner locale must not pick another catalog.
       - name: Test (Tier 3)
@@ -210,7 +226,9 @@ jobs:
 
       - name: Lint
         if: ${{ !cancelled() }}
-        run: cargo clippy -p tessera-app -p tessera-backend-windows -p tessera-ui-platform-windows -p tessera-ui-windows --all-targets --locked --target x86_64-pc-windows-msvc -- -D warnings
+        run: |
+          cargo clippy -p tessera-app -p tessera-backend-windows -p tessera-ui-platform-windows -p tessera-ui-windows --all-targets --locked --target x86_64-pc-windows-msvc -- -D warnings
+          python .github/scripts/lint-own-main.py windows --run --target x86_64-pc-windows-msvc
 
       # The live Windows tests launch the freshly built tessera.exe, whose manifest
       # names the self-contained runtime: the provider only serves when the pinned

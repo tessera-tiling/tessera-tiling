@@ -105,34 +105,18 @@ impl ShortcutsPageState {
         Vec::new()
     }
     fn record(&mut self, node: &NodeId, command: &str, input: Edit) -> Vec<PageEffect> {
-        if let Edit::Toggle(on) = input {
-            // Focus may reach the next recorder before the last one reports it left.
-            if on {
-                self.state.recording = Some(command.to_owned());
-            } else if self.state.recording.as_deref() == Some(command) {
-                self.state.recording = None;
+        use crate::preferences::pages::recorder::{RecordingEdit, record};
+        let text = match record(&mut self.state.recording, command, input) {
+            RecordingEdit::Toggled | RecordingEdit::Unchanged => return Vec::new(),
+            RecordingEdit::Refused(reason) => {
+                self.focus_return = Some(node.clone());
+                self.state.refused = Some((command.to_owned(), reason));
+                return Vec::new();
             }
-            return Vec::new();
-        }
-        let Edit::Text(text) = input else {
-            return Vec::new();
+            RecordingEdit::Accepted(text) => text,
         };
-        self.state.recording = None;
         self.focus_return = Some(node.clone());
         let text = text.trim();
-        if !text.is_empty()
-            && let Some((mods, key)) = chord::parse_accelerator(text)
-            && chord::record_chord(mods, key) == chord::RecordedChord::NeedsModifier
-        {
-            // A key that writes text or moves through a field is no shortcut by itself:
-            // say so under the row; the recording goes on, as the chord grammar says.
-            self.state.recording = Some(command.to_owned());
-            self.state.refused = Some((
-                command.to_owned(),
-                TextRef::new(tessera_i18n::ids::UI_SHORTCUT_NEEDS_MODIFIER),
-            ));
-            return Vec::new();
-        }
         let accelerator = if text.is_empty() {
             Ok(String::new())
         } else {

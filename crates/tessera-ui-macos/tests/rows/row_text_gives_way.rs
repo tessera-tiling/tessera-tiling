@@ -168,30 +168,36 @@ mod native {
 
     /// A row that keeps its line in a narrow window, its words in a column that fills.
     fn a_button_keeps_its_text(mtm: MainThreadMarker) {
-        let row = content().child("row");
-        let copy = row.child("copy");
-        let words = TreeNode::new(copy.clone(), NodeKind::Group)
-            .with_layout(LayoutSpec {
-                gap: None,
-                size: SizeRule::Fill,
-                ..LayoutSpec::of(NodeKind::Group)
-            })
-            .with_child(
-                TreeNode::new(copy.child("title"), NodeKind::Info)
-                    .with_text(TextRef::verbatim("Letzte Agenten-Änderung zurücknehmen")),
+        for (locale, title) in [
+            ("de", "Letzte Agenten-Änderung zurücknehmen"),
+            ("pt-BR", "Reverter última alteração do agente"),
+        ] {
+            let row = content().child("row");
+            let copy = row.child("copy");
+            let words = TreeNode::new(copy.clone(), NodeKind::Group)
+                .with_layout(LayoutSpec {
+                    gap: None,
+                    size: SizeRule::Fill,
+                    ..LayoutSpec::of(NodeKind::Group)
+                })
+                .with_child(
+                    TreeNode::new(copy.child("title"), NodeKind::Info)
+                        .with_text(TextRef::verbatim(title)),
+                );
+            let button = TreeNode::new(row.child("undo"), NodeKind::Button).with_text(
+                TextRef::new(tessera_i18n::ids::UI_PREFERENCES_MCP_UNDO_LAST_ACTION),
             );
-        let button = TreeNode::new(row.child("undo"), NodeKind::Button)
-            .with_text(TextRef::verbatim("Letzte Agenten-Aktion rückgängig machen"));
-        let node = TreeNode::new(row.clone(), NodeKind::ListRow)
-            .with_layout(LayoutSpec {
-                compact: Compact::Keep,
-                ..LayoutSpec::of(NodeKind::ListRow)
-            })
-            .with_child(words)
-            .with_child(button);
-        let localizer = Rc::new(Localizer::with_locale("de"));
-        let cut = cut(mtm, node, 402.0, true, &localizer, &|id| *id == row);
-        assert!(cut.is_empty(), "{}", cut.join("\n"));
+            let node = TreeNode::new(row.clone(), NodeKind::ListRow)
+                .with_layout(LayoutSpec {
+                    compact: Compact::Keep,
+                    ..LayoutSpec::of(NodeKind::ListRow)
+                })
+                .with_child(words)
+                .with_child(button);
+            let localizer = Rc::new(Localizer::with_locale(locale));
+            let cut = cut(mtm, node, 402.0, true, &localizer, &|id| *id == row);
+            assert!(cut.is_empty(), "{locale}: {}", cut.join("\n"));
+        }
     }
 
     pub fn main() {

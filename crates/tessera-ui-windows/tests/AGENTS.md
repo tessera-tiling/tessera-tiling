@@ -45,7 +45,7 @@ Integration tests of the WinUI provider. Two kinds: host-neutral tests (pure pee
 ## Dependencies
 
 ### Internal
-`tessera-ui`, `tessera-ui-test-support` (conformance), `tessera-ui-platform-windows`, `tessera-ui-tables`, `tessera-core`, `tessera-i18n`, `tessera-settings`.
+`tessera-ui`, `tessera-ui-test-support` (conformance), `tessera-app-test-support` (the live Undo scenario, `cfg(windows)`), `tessera-ui-platform-windows`, `tessera-ui-tables`, `tessera-core`, `tessera-i18n`, `tessera-settings`.
 
 ### External
 `windows` (live tests).

@@ -45,3 +45,5 @@ tessera-ui-test-support.workspace = true
 
 [target.'cfg(windows)'.dev-dependencies]
 windows-reactor = { package = "windows-reactor-pre", version = "=0.108.0", features = ["test"] }
+# The live Undo scenario over the real session (`tests/smoke_winui/undo_live.rs`).
+tessera-app-test-support.workspace = true

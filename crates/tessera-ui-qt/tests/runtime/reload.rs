@@ -319,6 +319,7 @@ crate::support::qt_tests! {
     /// A desktop that has colours for one appearance only.
     fn a_chosen_scheme_is_drawn_on_a_desktop_of_the_other_one() {
         use tessera_ui::color_scheme::SchemeChoice::{Dark, Light, System};
+        use tessera_ui::toolkit::names::Color;
         const LIGHT: (i32, i32) = (0xef_f0_f1, 0x23_26_29);
         const DARK: (i32, i32) = (0x20_23_26, 0xfc_fc_fc);
         assert!(with_runtime(|_| true));
@@ -328,7 +329,10 @@ crate::support::qt_tests! {
         for (choice, desktop) in [(Dark, LIGHT), (Light, DARK)] {
             let [face, ink, link] = shim::scheme_on_desktop(choice, desktop, false);
             assert_eq!(rgb(ink)[1] > rgb(face)[1], choice == Dark, "{choice:?}");
-            for text in [ink, link] {
+            // A scheme file of the desktop brings the link colour of that scheme with it.
+            let core_face = Color::WindowBackground.srgb(choice == Dark).map(f64::from);
+            let texts = if rgb(face) == core_face { vec![ink, link] } else { vec![ink] };
+            for text in texts {
                 let ratio = tessera_ui::wcag::contrast_ratio(rgb(text), rgb(face));
                 assert!(ratio >= tessera_ui::wcag::AA_NORMAL_TEXT_RATIO, "{choice:?}: {text:06x} on {face:06x} has {ratio:.2}:1");
             }
@@ -347,6 +351,63 @@ crate::support::qt_tests! {
                 );
             }
         }
+    }
+
+    /// Each KDE desktop has a scheme file for the appearance it does not show.
+    fn a_link_of_a_chosen_scheme_has_the_colour_of_the_scheme_file() {
+        let name = concat!(module_path!(), "::a_link_of_a_chosen_scheme_has_the_colour_of_the_scheme_file");
+        if !support::rerun::is_rerun() {
+            let data = tempfile::tempdir().expect("a data folder");
+            let schemes = data.path().join("color-schemes");
+            std::fs::create_dir(&schemes).expect("a folder for the schemes");
+            for (file, roles) in [
+                ("BreezeDark", ["32,35,38", "252,252,252", "29,153,243"]),
+                ("BreezeLight", ["239,240,241", "35,38,41", "41,128,185"]),
+            ] {
+                let [face, ink, link] = roles;
+                std::fs::write(
+                    schemes.join(format!("{file}.colors")),
+                    format!("[Colors:Window]\nBackgroundNormal={face}\nForegroundNormal={ink}\nForegroundLink={link}\n"),
+                )
+                .expect("a scheme");
+            }
+            let system = std::env::var_os("XDG_DATA_DIRS").unwrap_or("/usr/local/share:/usr/share".into());
+            let dirs = std::env::join_paths(
+                std::iter::once(data.path().to_owned()).chain(std::env::split_paths(&system)),
+            )
+            .expect("the data folders");
+            let envs = [("XDG_DATA_DIRS", dirs.as_os_str())];
+            let status = support::rerun::rerun_with_env(&["--exact", name], &envs, &[]);
+            assert!(status.success(), "{name} failed in its child run: {status}");
+            return;
+        }
+        let window = open_on_mouse();
+        let dark = [0x20_23_26, 0xfc_fc_fc, 0x1d_99_f3];
+        let light = [0xef_f0_f1, 0x23_26_29, 0x29_80_b9];
+        for (choice, [face, ink, _], chosen) in [
+            (SchemeChoice::Dark, light, dark),
+            (SchemeChoice::Light, dark, light),
+        ] {
+            assert_eq!(shim::scheme_on_desktop(choice, (face, ink), false), chosen, "{choice:?}");
+        }
+        // Kirigami reads its colours from the file that Tessera publishes. A choice that the desktop
+        // already shows publishes none: the scheme of the desktop stays.
+        let (choice, choose_dark, face, link) = match window.text_of("preferences", "dark").as_deref() {
+            Some("true") => (SchemeChoice::Light, false, "eff0f1", "41,128,185"),
+            _ => (SchemeChoice::Dark, true, "202326", "29,153,243"),
+        };
+        println!("the test chooses {choice:?}");
+        let since = std::time::SystemTime::now();
+        tessera_ui::plugin::notify_accent(Some([0xc2, 0x41, 0x0f]));
+        tessera_ui::plugin::notify_scheme(choice);
+        support::settle();
+        let [red, green, blue] = tessera_ui::accent::accent_in_force(choose_dark).expect("the accent is in force");
+        let published = published_scheme(face, &format!("{red:02x}{green:02x}{blue:02x}"), since);
+        assert_eq!(
+            published.matches(&format!("\nForegroundLink={link}\n")).count(),
+            3,
+            "the window, the view or the button set has another link colour: {published}"
+        );
     }
 
     fn a_scheme_change_forces_the_appearance_the_choice_names() {

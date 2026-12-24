@@ -32,7 +32,6 @@ def stage(flavor, destination, binaries):
         package.build_license("official" if official else "tessera-app"),
         systemd=False,
         worker=official,
-        notices=package.build_notices(),
     )
     package.stage_providers(destination, binaries)
     if flavor == "flatpak":

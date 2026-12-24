@@ -8,10 +8,13 @@ mod areas_window;
 mod contributed_panel;
 mod declared_nodes;
 mod fake_section;
+mod keyboard_place;
 mod layouts;
 mod prototype_lists;
+mod recorded_row;
 mod sample_rows;
 mod save_toast;
+mod session_value;
 mod shortcuts;
 
 /// The tests of this group.
@@ -23,10 +26,13 @@ pub fn tests() -> Vec<(&'static str, fn())> {
         contributed_panel::TESTS,
         declared_nodes::TESTS,
         fake_section::TESTS,
+        keyboard_place::TESTS,
         layouts::TESTS,
         save_toast::TESTS,
+        session_value::TESTS,
         shortcuts::TESTS,
         prototype_lists::TESTS,
+        recorded_row::TESTS,
         sample_rows::TESTS,
     ]
     .concat()

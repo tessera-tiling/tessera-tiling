@@ -43,7 +43,8 @@ pub mod contracts;
 #[cfg(feature = "test-doubles")]
 #[allow(
     clippy::disallowed_methods,
-    reason = "the live-session helper reads the environment the test harness sets"
+    clippy::disallowed_macros,
+    reason = "the live-session helpers read the environment the test harness sets and print to its log"
 )]
 pub mod doubles {
     //! Doubles of the GNOME Shell extension: a fake shell that speaks the extension protocol over

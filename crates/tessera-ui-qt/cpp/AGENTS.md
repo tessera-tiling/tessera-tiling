@@ -15,7 +15,7 @@ The C++ side of the Qt provider: the application object, the shared QML engine, 
 ## For AI Agents
 
 ### Working In This Directory
-The C functions take plain C data; the Rust wrapper `src/platform/shim.rs` is the only Rust module allowed `unsafe`. Every shim function runs on the thread that created the application (the main thread). Keep Qt API use within the Qt 6.11.2 floor; a newer API is bound by name with the older state as fallback (see `shim_probe.cpp` for the accessible expanded state).
+The C functions take plain C data; the Rust wrapper `src/platform/shim.rs` is the only Rust module allowed `unsafe`. Every shim function runs on the thread that created the application (the main thread). Keep Qt API use within the Qt 6.8 floor; a newer API is bound by name with the older state as fallback (see `shim_probe.cpp` for the accessible expanded state).
 
 ### Testing Requirements
 Exercised through the Rust tests that start Qt: `env QT_QPA_PLATFORM=offscreen cargo test -p tessera-ui-qt --test qt_ui` (see `tests/qt_ui/shim_load.rs`) and `env QT_QPA_PLATFORM=offscreen cargo test -p tessera-ui-qt --test runtime`.

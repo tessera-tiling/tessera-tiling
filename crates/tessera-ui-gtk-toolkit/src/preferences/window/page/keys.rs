@@ -41,9 +41,9 @@ impl PageView {
         };
         let page = tree.root().id.clone();
         let detail = detail_id(&page);
-        let step = match key {
-            Key::Up | Key::Left if alt => Some(CycleMove::Earlier),
-            Key::Down | Key::Right if alt => Some(CycleMove::Later),
+        let arrow = match key {
+            Key::Up | Key::Left if alt => Some(OrderArrow::Up),
+            Key::Down | Key::Right if alt => Some(OrderArrow::Down),
             Key::Delete => None,
             _ => return false,
         };
@@ -74,30 +74,18 @@ impl PageView {
         let Some(held) = target else {
             return false;
         };
-        let Some(step) = step else {
+        let Some(arrow) = arrow else {
             if held.kind == NodeKind::ListRow && held.state != NodeState::Checked(true) {
                 (self.post)(WindowInput::Edit(held.id.clone(), Edit::Press));
             }
             (self.post)(WindowInput::Edit(remove_id(&page), Edit::Press));
             return true;
         };
-        // The card moves the layout it shows, the selected row.
-        let rows: Vec<&TreeNode> = tree
-            .nodes()
-            .filter(|node| node.kind == NodeKind::ListRow && node.look == Look::CycleRow)
-            .collect();
-        let place = rows.iter().position(|row| {
-            if held.kind == NodeKind::ListRow {
-                row.id == held.id
-            } else {
-                row.state == NodeState::Checked(true)
-            }
+        // The core moves the row, or the layout that the card shows.
+        (self.post)(WindowInput::Reorder {
+            node: held.id.clone(),
+            arrow,
         });
-        if let Some((from, to)) =
-            place.and_then(|from| Some((from, step.target(from, rows.len())?)))
-        {
-            (self.post)(WindowInput::MoveItem { from, to });
-        }
         true
     }
 

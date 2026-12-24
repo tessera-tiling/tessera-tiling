@@ -31,6 +31,7 @@ fn the_shell_counts_and_switches_workspaces_and_the_inspection_lists_the_session
         return;
     }
     let _exclusive = crate::exclusive();
+    let _shell = gnome_live::ShellState::observe();
     let (mut client, epoch) = connect(&socket());
     let announced = client.announced_operations();
     for op in [

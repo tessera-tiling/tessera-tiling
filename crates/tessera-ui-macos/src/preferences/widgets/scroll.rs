@@ -142,6 +142,10 @@ define_class!(
             }
             if accepted {
                 super::focus_ring::update(self, responder);
+                // An assistive technology moves the focus without an event.
+                if self.ivars().locked {
+                    crate::preferences::window::follow_undo(self);
+                }
             }
             accepted
         }
