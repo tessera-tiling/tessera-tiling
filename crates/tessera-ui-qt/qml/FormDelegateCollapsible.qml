@@ -99,6 +99,8 @@ FormCard.AbstractFormDelegate {
                 textFormat: Text.PlainText
                 objectName: control.objectName + "-title"
                 text: control.label
+                // Let the summary wrap first, leaving room for a long title to wrap as well.
+                Layout.minimumWidth: Math.min(implicitWidth, control.availableWidth / 2)
                 Layout.fillWidth: true
                 font.pointSize: Translation.fontPointSizeBody
                 font.weight: Font.Medium

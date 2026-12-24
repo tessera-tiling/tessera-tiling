@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! A form row of a contributed page that records a shortcut of its own, as the Window sessions
-//! page lays out a saved session: the recorder, the button that takes a held shortcut away and
-//! the refusal of the system.
+//! A form row of a contributed page that records a shortcut of its own: the recorder, the button
+//! that takes a held shortcut away and the refusal of the system. The controls stand at the end of
+//! the first row and under the name in the second, as the Window sessions page draws them; the
+//! refusal is the last text of both.
 //!
 //! The section is registered for the whole process, so the test runs in a child of its own.
 
@@ -62,51 +63,83 @@ thread_local! {
     static HEARD: RefCell<Vec<(String, Edit)>> = const { RefCell::new(Vec::new()) };
 }
 
-fn row_id(content: &NodeId) -> NodeId {
-    let page = content.child("recorded-row");
-    page.child("sessions")
-        .child("card")
-        .keyed("row", "recorded")
+/// The key of the row with the shortcut in its controls, and of the one with it under the name.
+const ROWS: [&str; 2] = ["recorded", "session"];
+
+/// The group of the row `key` that holds the recorder.
+fn line_id(content: &NodeId, key: &str) -> NodeId {
+    let card = content
+        .child("recorded-row")
+        .child("sessions")
+        .child("card");
+    let row = card.keyed("row", key);
+    if key == ROWS[0] {
+        row.child("controls")
+    } else {
+        row.child("copy").child("shortcut")
+    }
 }
 
-/// The page while the row holds `held`; empty for no shortcut.
-fn tree(content: &NodeId, model: &PreferencesModel, held: &str) -> Tree {
+/// The page while the row `holder` holds `held`; empty for no shortcut.
+fn tree(content: &NodeId, model: &PreferencesModel, holder: &str, held: &str) -> Tree {
     let page = content.child("recorded-row");
-    let row = row_id(content);
-    let controls = row.child("controls");
+    let rows = ROWS.map(|key| session(content, key, if key == holder { held } else { "" }));
+    let root = TreeNode::new(page.clone(), NodeKind::Group).with_child(group_card(
+        page.child("sessions"),
+        Some(TextRef::new(ids::UI_SECTION_ACTIONS)),
+        Vec::from(rows),
+    ));
+    Tree::new(shell::headed(root, SECTION, model, None)).expect("the page is a tree")
+}
+
+fn session(content: &NodeId, key: &str, held: &str) -> TreeNode {
+    let card = content
+        .child("recorded-row")
+        .child("sessions")
+        .child("card");
+    let row = card.keyed("row", key);
+    let controls = line_id(content, key);
     let words = |text: &str| TextRef::verbatim(text.to_owned());
     let remove = (!held.is_empty()).then(|| {
-        TreeNode::new(controls.child("remove"), NodeKind::Button).with_text(words("Remove"))
+        TreeNode::new(controls.child("remove"), NodeKind::Button)
+            .with_text(words("Remove"))
+            .with_accessible_name(words("Remove the shortcut for Morning"))
     });
-    let line = TreeNode::new(controls.clone(), NodeKind::Group)
-        .with_layout(LayoutSpec {
+    let across = |id: NodeId| {
+        TreeNode::new(id, NodeKind::Group).with_layout(LayoutSpec {
             axis: Axis::Horizontal,
             align: Align::Center,
             gap: Some(Spacing::OptionColumn),
             wrap: true,
             ..LayoutSpec::of(NodeKind::Group)
         })
+    };
+    let line = across(controls.clone())
         .with_child(
             TreeNode::new(controls.child("recorder"), NodeKind::ShortcutRecorder)
                 .with_text(words("Change"))
                 .with_accessible_name(words("Change"))
                 .with_state(NodeState::Text(held.to_owned())),
         )
-        .with_children(remove)
-        .with_child(
-            TreeNode::new(controls.child("refused"), NodeKind::Note)
-                .with_text(words(REFUSED))
-                .with_level(Level::Failure),
-        );
+        .with_children(remove);
+    let refused = TreeNode::new(row.child("copy").child("refused"), NodeKind::Note)
+        .with_text(words(REFUSED))
+        .with_level(Level::Failure);
     let name = TreeNode::new(row.child("copy").child("name"), NodeKind::Info);
-    let mut session = form_row(row, [name.with_text(words("Morning"))], [line]);
+    let name = name.with_text(words("Morning"));
+    let mut session = if key == ROWS[0] {
+        form_row(row, [name, refused], [line])
+    } else {
+        let buttons = row.child("controls");
+        let button = |part: &'static str| {
+            TreeNode::new(buttons.child(part), NodeKind::Button).with_text(words(part))
+        };
+        let buttons =
+            across(buttons.clone()).with_children(["open", "rename", "delete"].map(button));
+        form_row(row, [name, line, refused], [buttons])
+    };
     session.layout.compact = Compact::Stack;
-    let root = TreeNode::new(page.clone(), NodeKind::Group).with_child(group_card(
-        page.child("sessions"),
-        Some(TextRef::new(ids::UI_SECTION_ACTIONS)),
-        vec![session],
-    ));
-    Tree::new(shell::headed(root, SECTION, model, None)).expect("the page is a tree")
+    session
 }
 
 struct Page {
@@ -127,8 +160,12 @@ impl PreferencesPage for Page {
             Edit::Text(keys) => keys.clone(),
             _ => String::new(),
         };
+        let holder = ROWS.into_iter().find(|key| {
+            node.to_string()
+                .starts_with(&line_id(&self.content, key).to_string())
+        })?;
         HEARD.with_borrow_mut(|heard| heard.push((node.to_string(), input)));
-        self.tree = tree(&self.content, &(self.snapshot)(), &held);
+        self.tree = tree(&self.content, &(self.snapshot)(), holder, &held);
         Some(vec![PageEffect::Realize])
     }
     fn handle_escape(&mut self) -> Vec<PageEffect> {
@@ -152,7 +189,7 @@ impl SectionContribution for Section {
         snapshot: Rc<dyn Fn() -> PreferencesModel>,
     ) -> Result<Box<dyn PreferencesPage>, RowsError> {
         Ok(Box::new(Page {
-            tree: tree(&content, &snapshot(), ""),
+            tree: tree(&content, &snapshot(), "", ""),
             content,
             snapshot,
         }))
@@ -161,7 +198,7 @@ impl SectionContribution for Section {
 
 crate::support::qt_tests! {
     /// A shortcut a row holds is recorded there: Escape records nothing, a combination reaches the
-    /// page and is shown, the row drawn again keeps the focus, the refusal stands under the
+    /// page and is shown, the row drawn again keeps the focus, the refusal covers none of the
     /// controls, and Remove takes the shortcut away.
     fn a_form_row_records_its_shortcut_and_shows_the_refusal() {
         if std::env::var_os(CHILD).is_none() {
@@ -173,88 +210,122 @@ crate::support::qt_tests! {
         tessera_ui::register_sections(&SECTIONS).expect("the child registers the section once");
         let sections: Vec<Arc<dyn SectionContribution>> = vec![Arc::new(Section)];
         let open = OpenWindow::builder().sections(sections).open();
-        assert!(open.root.set_text("preferences", "fixedWidth", "1120"));
         assert!(open.root.set_text("preferences", "compactWidth", "680"));
         open.show(SECTION);
-        let [recorder, label, remove, refused] = ["recorder", "recorder-label", "remove", "refused"]
-            .map(|part| format!("settings-row-recorded-{part}"));
-        assert_eq!(open.root.type_of(&recorder).as_deref(), Some("KeySequenceItem"));
-        assert_eq!(open.root.accessible_name(&recorder).as_deref(), Some("Change"));
-        assert_eq!(open.text(&label, "text"), "Change");
-        assert_eq!(open.text(&refused, "text"), REFUSED);
-        assert!(open.root.item_rect(&remove).is_none(), "nothing to remove yet");
-
-        HEARD.with_borrow_mut(Vec::clear);
-        let start = || {
-            assert!(open.root.emit(&recorder, "forceActiveFocus"));
-            assert!(open.root.emit(&recorder, "startCapturing"));
-            assert!(support::until(|| open.text(&recorder, "recording") == "true"));
-        };
-        let type_key = |key: i32, modifiers: i32, text: &str| {
-            open.root.press_key("", key, modifiers, text);
+        for row in ROWS {
+            assert!(open.root.set_text("preferences", "fixedWidth", "1120"));
             support::settle();
-            assert_eq!(open.text(&recorder, "recording"), "false", "key {key}");
-            assert!(
-                support::until(|| open.text(&recorder, "activeFocus") == "true"),
-                "key {key}: the recorder keeps the focus"
-            );
-        };
-        start();
-        type_key(KEY_ESCAPE, 0, "");
-        assert_eq!(HEARD.with_borrow(Vec::len), 0, "Escape records nothing");
-        assert_eq!(open.text("preferences", "visible"), "true", "Escape ends only the recording");
-        use tessera_ui_test_support::conformance::session_recorder::{Gesture, assert_session_recorder};
-        let mut saved = String::new();
-        assert_session_recorder(|gesture| {
-            match gesture {
-                Gesture::Draw => assert!(open.root.item_rect(&recorder).is_some()),
-                Gesture::Press => start(),
-                Gesture::ControlAltK => {
-                    type_key(KEY_K, CONTROL | ALT, "k");
-                    saved = open.text(&recorder, "keySequence");
-                }
-                Gesture::Escape => {
-                    type_key(KEY_ESCAPE, 0, "");
-                    assert_eq!(open.text(&recorder, "keySequence"), saved);
-                }
-            }
-            let held = HEARD.with_borrow(|events| match events.last() {
-                Some((_, Edit::Text(keys))) => keys.clone(),
-                _ => String::new(),
-            });
-            (open.text(&recorder, "recording") == "true", held)
-        });
-        let shown = open.text(&recorder, "keySequence");
-        assert!(shown.contains('K'), "the recorder shows the combination: {shown:?}");
+            let [recorder, label, remove, refused] = ["recorder", "recorder-label", "remove", "refused"]
+                .map(|part| format!("settings-row-{row}-{part}"));
+            assert_eq!(open.root.type_of(&recorder).as_deref(), Some("KeySequenceItem"));
+            assert_eq!(open.root.accessible_name(&recorder).as_deref(), Some("Change"));
+            assert_eq!(open.text(&label, "text"), "Change");
+            assert_eq!(open.text(&refused, "text"), REFUSED);
+            assert!(open.root.item_rect(&remove).is_none(), "nothing to remove yet");
 
-        for width in ["1120", "430"] {
-            assert!(open.root.set_text("preferences", "fixedWidth", width));
-            support::settle();
-            let bounds = |name: &str| {
-                let rect = open.root.item_rect(name);
-                let rect = rect.unwrap_or_else(|| panic!("{width} px: {name} is not drawn"));
-                assert!(rect[2] > 0.0 && rect[3] > 0.0, "{width} px: {name} has no size: {rect:?}");
-                rect
+            HEARD.with_borrow_mut(Vec::clear);
+            let start = || {
+                assert!(open.root.emit(&recorder, "forceActiveFocus"));
+                assert!(open.root.emit(&recorder, "startCapturing"));
+                assert!(support::until(|| open.text(&recorder, "recording") == "true"));
             };
-            let [[_, y, _, h], [_, below, ..]] = [bounds(&remove), bounds(&refused)];
-            assert!(below >= y + h, "{width} px: the refusal stands under the controls");
-            let window = open.number("preferences", "width");
-            for name in [&recorder, &label, &remove, &refused] {
-                let [x, _, w, _] = bounds(name);
-                assert!(x >= 0.0 && x + w <= window, "{width} px: {name} at {x}+{w} leaves the window");
-            }
-        }
+            let type_key = |key: i32, modifiers: i32, text: &str| {
+                open.root.press_key("", key, modifiers, text);
+                support::settle();
+                assert_eq!(open.text(&recorder, "recording"), "false", "key {key}");
+                assert!(
+                    support::until(|| open.text(&recorder, "activeFocus") == "true"),
+                    "key {key}: the recorder keeps the focus"
+                );
+            };
+            start();
+            type_key(KEY_ESCAPE, 0, "");
+            assert_eq!(HEARD.with_borrow(Vec::len), 0, "Escape records nothing");
+            assert_eq!(open.text("preferences", "visible"), "true", "Escape ends only the recording");
+            use tessera_ui_test_support::conformance::session_recorder::{Gesture, assert_session_recorder};
+            let mut saved = String::new();
+            assert_session_recorder(|gesture| {
+                match gesture {
+                    Gesture::Draw => assert!(open.root.item_rect(&recorder).is_some()),
+                    Gesture::Press => start(),
+                    Gesture::ControlAltK => {
+                        type_key(KEY_K, CONTROL | ALT, "k");
+                        saved = open.text(&recorder, "keySequence");
+                    }
+                    Gesture::Escape => {
+                        type_key(KEY_ESCAPE, 0, "");
+                        assert_eq!(open.text(&recorder, "keySequence"), saved);
+                    }
+                }
+                let held = HEARD.with_borrow(|events| match events.last() {
+                    Some((_, Edit::Text(keys))) => keys.clone(),
+                    _ => String::new(),
+                });
+                (open.text(&recorder, "recording") == "true", held)
+            });
+            let spoken = open.root.accessible_name(&remove);
+            assert_eq!(spoken.as_deref(), Some("Remove the shortcut for Morning"));
+            let shown = open.text(&recorder, "keySequence");
+            assert!(shown.contains('K'), "the recorder shows the combination: {shown:?}");
 
-        open.click(&remove, "take the shortcut away");
-        assert!(support::until(|| open.root.item_rect(&remove).is_none()), "nothing is left to remove");
-        let controls = NodeId::root(Surface::Preferences).child("window").child("content");
-        let controls = row_id(&controls).child("controls");
-        assert_eq!(
-            HEARD.with_borrow(Vec::clone),
-            [
-                (controls.child("recorder").to_string(), Edit::Text("<Control><Alt>k".to_owned())),
-                (controls.child("remove").to_string(), Edit::Press),
-            ]
-        );
+            for width in ["1120", "430"] {
+                assert!(open.root.set_text("preferences", "fixedWidth", width));
+                support::settle();
+                let bounds = |name: &str| {
+                    let rect = open.root.item_rect(name);
+                    let rect = rect.unwrap_or_else(|| panic!("{width} px: {name} is not drawn"));
+                    assert!(rect[2] > 0.0 && rect[3] > 0.0, "{width} px: {name} has no size: {rect:?}");
+                    rect
+                };
+                let name = format!("settings-row-{row}-name");
+                let mut parts = vec![name, label.clone(), recorder.clone(), remove.clone(), refused.clone()];
+                if row == ROWS[1] {
+                    parts.extend(["open", "rename", "delete"].map(|part| format!("settings-row-{row}-{part}")));
+                }
+                let placed = || {
+                    let [_, top, _, high] = bounds(&format!("settings-row-{row}"));
+                    let drawn: Vec<_> = parts.iter().map(|part| bounds(part)).collect();
+                    let apart = drawn.iter().enumerate().all(|(place, [x, y, w, h])| {
+                        drawn[..place].iter().all(|[left, above, wide, tall]| {
+                            x + w <= *left || left + wide <= *x || y + h <= *above || above + tall <= *y
+                        })
+                    });
+                    let held = drawn.iter().all(|[_, y, _, h]| *y >= top && y + h <= top + high);
+                    // With the shortcut in the controls the refusal stands under the name, beside them.
+                    let [_, below, ..] = bounds(&refused);
+                    let under = [&recorder, &remove].into_iter().all(|part| {
+                        let [_, above, _, tall] = bounds(part);
+                        below >= above + tall
+                    });
+                    apart && held && (under || row == ROWS[0])
+                };
+                assert!(
+                    support::until(placed),
+                    "{width} px: a part of the row {:?} covers another or leaves the row, or the refusal is not under the recorder and Remove: {:?}",
+                    bounds(&format!("settings-row-{row}")),
+                    parts.iter().map(|part| (part, bounds(part))).collect::<Vec<_>>()
+                );
+                let delete = "settings-row-session-delete".to_owned();
+                for name in [&recorder, &label, &remove, &refused, &delete] {
+                    let inside = || {
+                        let [x, _, w, _] = bounds(name);
+                        x >= 0.0 && x + w <= open.number("preferences", "width")
+                    };
+                    assert!(support::until(inside), "{width} px: {name} at {:?} leaves the window", bounds(name));
+                }
+            }
+
+            open.click(&remove, "take the shortcut away");
+            assert!(support::until(|| open.root.item_rect(&remove).is_none()), "nothing is left to remove");
+            let controls = NodeId::root(Surface::Preferences).child("window").child("content");
+            let controls = line_id(&controls, row);
+            assert_eq!(
+                HEARD.with_borrow(Vec::clone),
+                [
+                    (controls.child("recorder").to_string(), Edit::Text("<Control><Alt>k".to_owned())),
+                    (controls.child("remove").to_string(), Edit::Press),
+                ]
+            );
+        }
     }
 }

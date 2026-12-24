@@ -186,12 +186,16 @@ pub fn pick_id(page: &NodeId, key: u64) -> NodeId {
     save_row(page, &format!("window-{key}")).child("pick")
 }
 
+fn shortcut_id(page: &NodeId, name: &str) -> NodeId {
+    row_id(page, name).child("copy").child("shortcut")
+}
+
 pub fn key_id(page: &NodeId, name: &str) -> NodeId {
-    row_id(page, name).child("controls").child("recorder")
+    shortcut_id(page, name).child("recorder")
 }
 
 pub fn remove_id(page: &NodeId, name: &str) -> NodeId {
-    row_id(page, name).child("controls").child("remove")
+    shortcut_id(page, name).child("remove")
 }
 
 impl SessionsDraft {
@@ -258,22 +262,28 @@ fn save(
     );
     // A switch stays at the end of its row in the narrow window.
     launch_row.layout.compact = Compact::Keep;
+    let open = save_row(page, "open-windows");
+    let copy = open.child("copy");
+    let help = copy.child("help");
     let mut rows = vec![form_row(
-        save_row(page, "open-windows"),
-        [TreeNode::new(
-            save_row(page, "open-windows")
-                .child("copy")
-                .child("available"),
-            NodeKind::Info,
-        )
-        .with_text(TextRef::new(if pane.windows.is_empty() {
-            pro_ids::UI_WORKING_NONE
-        } else {
-            pro_ids::UI_WORKING_WINDOWS
-        }))],
+        open,
+        [
+            TreeNode::new(copy.child("available"), NodeKind::Info)
+                .with_text(TextRef::new(pro_ids::UI_WORKING_WINDOWS)),
+            row_help(
+                help.clone(),
+                TextRef::new(if pane.windows.is_empty() {
+                    pro_ids::UI_WORKING_NONE
+                } else {
+                    pro_ids::UI_WORKING_WINDOWS_HELP
+                }),
+            ),
+        ],
         [TreeNode::new(choose_id(page), NodeKind::Button)
             .with_anchor("window-sessions.save")
             .with_text(TextRef::new(pro_ids::UI_WORKING_CHOOSE))
+            .with_described_by([help])
+            .with_prominent()
             .with_enabled(!pane.windows.is_empty())],
     )];
     if let Some(picks) = &draft.picks {
@@ -373,35 +383,6 @@ fn row(
         TreeNode::new(delete_id(page, name), NodeKind::Button)
             .with_text(TextRef::new(ids::UI_WINDOW_SESSIONS_DELETE)),
     ];
-    {
-        let keys = pane.shortcuts.get(name);
-        let label = TextRef::new(if keys.is_some() {
-            pro_ids::UI_WORKING_CHANGE
-        } else {
-            pro_ids::UI_WORKING_SET
-        });
-        controls.push(
-            TreeNode::new(key_id(page, name), NodeKind::ShortcutRecorder)
-                .with_text(label.clone())
-                .with_recording(draft.recording.as_deref() == Some(name))
-                .with_subject(TextRef::verbatim(name))
-                .with_accessible_name(label)
-                .with_state(NodeState::Text(keys.cloned().unwrap_or_default())),
-        );
-        if keys.is_some() {
-            controls.push(
-                TreeNode::new(remove_id(page, name), NodeKind::Button)
-                    .with_text(TextRef::new(pro_ids::UI_WORKING_REMOVE)),
-            );
-        }
-        if pane.refused.iter().any(|n| n == name) {
-            controls.push(
-                TreeNode::new(id.child("controls").child("refused"), NodeKind::Note)
-                    .with_text(TextRef::new(pro_ids::UI_WORKING_REFUSED))
-                    .with_level(Level::Failure),
-            );
-        }
-    }
     if let Some((_, typed)) = draft.renaming.as_ref().filter(|(from, _)| from == name) {
         controls.push(
             TreeNode::new(rename_field_id(page, name), NodeKind::TextField)
@@ -423,12 +404,21 @@ fn row(
                 .with_level(Level::Failure),
         );
     }
+    // The refusal has a line of its own: beside the controls it would run on in a wide window.
+    let refused = pane.refused.iter().any(|n| n == name).then(|| {
+        TreeNode::new(copy.child("refused"), NodeKind::Note)
+            .with_text(TextRef::new(pro_ids::UI_WORKING_REFUSED))
+            .with_level(Level::Failure)
+    });
     let mut line = form_row(
         id.clone(),
         [
             TreeNode::new(copy.child("name"), NodeKind::Info).with_text(TextRef::verbatim(name)),
             row_help(copy.child("details"), details),
-        ],
+            shortcut_line(page, name, pane, draft),
+        ]
+        .into_iter()
+        .chain(refused),
         [super::controls_line(id.child("controls"), controls)],
     );
     // The buttons are wider than the narrow window in several languages.
@@ -437,6 +427,38 @@ fn row(
         line = line.with_anchor("window-sessions.shortcut");
     }
     line
+}
+
+fn shortcut_line(
+    page: &NodeId,
+    name: &str,
+    pane: &WindowSessionsPaneModel,
+    draft: &SessionsDraft,
+) -> TreeNode {
+    let id = shortcut_id(page, name);
+    let keys = pane.shortcuts.get(name);
+    let (action, spoken) = if keys.is_some() {
+        (pro_ids::UI_WORKING_CHANGE, pro_ids::UI_WORKING_CHANGE_FOR)
+    } else {
+        (pro_ids::UI_WORKING_SET, pro_ids::UI_WORKING_SET_FOR)
+    };
+    let named = |key| TextRef::new(key).arg("name", TextArg::Data(name.to_owned()));
+    let mut controls = vec![
+        TreeNode::new(key_id(page, name), NodeKind::ShortcutRecorder)
+            .with_shortcut_action(TextRef::new(action))
+            .with_recording(draft.recording.as_deref() == Some(name))
+            .with_subject(TextRef::verbatim(name))
+            .with_accessible_name(named(spoken))
+            .with_state(NodeState::Text(keys.cloned().unwrap_or_default())),
+    ];
+    if keys.is_some() {
+        controls.push(
+            TreeNode::new(remove_id(page, name), NodeKind::Button)
+                .with_text(TextRef::new(pro_ids::UI_WORKING_REMOVE))
+                .with_accessible_name(named(pro_ids::UI_WORKING_REMOVE_FOR)),
+        );
+    }
+    super::controls_line(id, controls)
 }
 
 fn outcome_text(outcome: &RestoreOutcome) -> Message {
