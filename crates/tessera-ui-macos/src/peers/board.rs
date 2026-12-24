@@ -671,8 +671,10 @@ mod table_tests {
 
     #[test]
     fn reorder_chord_stays_whole_in_german_and_english() {
-        use tessera_ui::toolkit::{component::Look, layout::container_form};
+        use tessera_ui::toolkit::{component::Look, layout::container_form, names::Text};
         let drawn = DrawnValues::DEFAULT;
+        // No text line is lower than the body line of the table.
+        let line = TranslationTable::text(&AppKitTable, Text::Body);
         let hint = container_form(
             &LayoutSpec {
                 axis: Axis::Horizontal,
@@ -697,6 +699,7 @@ mod table_tests {
             let prose = text.chars().count() as u32 * 6;
             for width in [320, 402] {
                 let wrapped = prose > width;
+                let words = if wrapped { 2 * line } else { line };
                 let sizes = [prose.min(width), 24, 14, 24, 26, 24, 150];
                 let frames = board_frames(
                     FlowCards {
@@ -710,20 +713,20 @@ mod table_tests {
                     width,
                     |index, _| Size {
                         width: sizes[index],
-                        height: if index == 0 && wrapped { 36 } else { 18 },
+                        height: if index == 0 { words } else { line },
                     },
                     |index, _| {
                         (index == 0 && wrapped).then(|| Size {
                             width: prose - width,
-                            height: 18,
+                            height: line,
                         })
                     },
                 );
                 let x = if wrapped { prose - width } else { prose };
                 let (x, y) = if x + 62 > width {
-                    (0, 18)
+                    (0, words)
                 } else {
-                    (x, if wrapped { 18 } else { 0 })
+                    (x, words - line)
                 };
                 for (frame, offset) in frames[1..4].iter().zip([0, 24, 38]) {
                     tessera_ui_test_support::assert_eq!((frame.x, frame.y), (x + offset, y));
