@@ -2,6 +2,12 @@
 //! Drawing the HUD card: realizing its tree, painting its picture and miniature, and laying out and masking its text.
 
 use super::*;
+use objc2::AnyThread;
+use objc2_app_kit::{
+    NSImageScaling, NSImageSymbolConfiguration, NSMutableParagraphStyle,
+    NSParagraphStyleAttributeName,
+};
+use objc2_foundation::NSMutableAttributedString;
 
 pub(super) fn realize(
     realizer: &mut Realizer<AppKitFactory>,
@@ -38,7 +44,15 @@ pub(super) fn paint(
                 text.weight.css().into(),
             )));
             label.setTextColor(Some(&thumbnail::color(text.color)));
+            if line.id == parts.title.id {
+                show_sign(label, parts.sign(), &drawn.hud, mtm);
+            }
         }
+    }
+    if let Some(view) = parts.mark.and_then(|node| factory.view_of(&node.id))
+        && view.constraints().is_empty()
+    {
+        fix_size(&view, drawn.hud.mark);
     }
     let Some(node) = parts.thumbnail else {
         return;
@@ -56,10 +70,92 @@ pub(super) fn paint(
             .unwrap_or_else(|| {
                 let picture = picture(mtm);
                 holder.addArrangedSubview(&picture);
+                let mark = self::picture(mtm);
+                mark.setImage(crate::peers::tessera_icon(mtm).as_deref());
+                let out = -f64::from(drawn.hud.thumbnail_mark_offset);
+                pin_over(
+                    &mark,
+                    holder,
+                    &picture,
+                    (out, out),
+                    drawn.hud.thumbnail_mark,
+                );
                 picture
             });
         picture.setImage(miniature_image(miniature, drawn).as_deref());
     }
+}
+
+fn fix_size(view: &NSView, side: u32) {
+    view.setTranslatesAutoresizingMaskIntoConstraints(false);
+    for anchor in [view.widthAnchor(), view.heightAnchor()] {
+        anchor
+            .constraintEqualToConstant(f64::from(side))
+            .setActive(true);
+    }
+}
+
+/// Puts the square `image` into `parent`, `(x, y)` from the top left corner of `of`.
+fn pin_over(image: &NSImageView, parent: &NSView, of: &NSView, (x, y): (f64, f64), side: u32) {
+    image.setImageScaling(NSImageScaling::ScaleProportionallyUpOrDown);
+    parent.addSubview(image);
+    fix_size(image, side);
+    image
+        .leftAnchor()
+        .constraintEqualToAnchor_constant(&of.leftAnchor(), x)
+        .setActive(true);
+    image
+        .topAnchor()
+        .constraintEqualToAnchor_constant(&of.topAnchor(), y)
+        .setActive(true);
+}
+
+/// Draws the sign of `level` before the first word of the title: a shape for each level, so the
+/// colour is not the only cue. The text itself stays as it is; only its first line moves aside.
+fn show_sign(title: &NSTextField, level: Option<Level>, card: &HudCard, mtm: MainThreadMarker) {
+    for old in title.subviews().iter() {
+        if old.downcast_ref::<NSImageView>().is_some() {
+            old.removeFromSuperview();
+        }
+    }
+    let (name, color) = match level {
+        Some(Level::Warning) => ("exclamationmark.triangle.fill", card.warning),
+        Some(Level::Failure) => ("exclamationmark.circle.fill", card.failure),
+        _ => return,
+    };
+    let unit = |channel: u8| f64::from(channel) / 255.0;
+    let color = NSColor::colorWithSRGBRed_green_blue_alpha(
+        unit(color.red),
+        unit(color.green),
+        unit(color.blue),
+        1.0,
+    );
+    let ink = thumbnail::color(card.background.alpha(100));
+    let sign = picture(mtm);
+    let palette = NSArray::from_retained_slice(&[ink, color]);
+    sign.setImage(
+        crate::preferences::widgets::system_symbol(name)
+            .and_then(|image| {
+                image.imageWithSymbolConfiguration(
+                    &NSImageSymbolConfiguration::configurationWithPaletteColors(&palette),
+                )
+            })
+            .as_deref(),
+    );
+    pin_over(&sign, title, title, (0.0, 1.0), card.sign);
+
+    let shown = NSMutableAttributedString::initWithAttributedString(
+        NSMutableAttributedString::alloc(),
+        &title.attributedStringValue(),
+    );
+    let aside = NSMutableParagraphStyle::new();
+    aside.setFirstLineHeadIndent(f64::from(card.sign + card.sign_gap));
+    let whole = NSRange::new(0, shown.length());
+    // SAFETY: the attribute takes an `NSParagraphStyle`; the range is the whole string.
+    unsafe {
+        shown.addAttribute_value_range(NSParagraphStyleAttributeName, &aside, whole);
+    }
+    title.setAttributedStringValue(&shown);
 }
 
 /// The decorative picture the thumbnail of the card is drawn on; it keeps its size under

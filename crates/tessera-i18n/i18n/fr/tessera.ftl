@@ -1971,9 +1971,12 @@ hud-problem-keys = { $count ->
    *[other] Le système a refusé { $count } raccourcis.
     }
 hud-problem-held = Un autre programme utilise peut-être les mêmes touches.
+hud-spoken = Tessera : { $text }
+hud-spoken-warning = Tessera, avertissement : { $text }
+hud-spoken-error = Tessera, erreur : { $text }
 hud-problem-settings = { $count ->
-    [one] Un réglage n’a pas été utilisé
-   *[other] { $count } réglages n’ont pas été utilisés
+    [one] Un réglage du fichier n’a pas été utilisé
+   *[other] { $count } réglages du fichier n’ont pas été utilisés
     }
 hud-problem-first = La première disposition des fenêtres a échoué.
 hud-problem-start = { $count } avis au démarrage
@@ -1981,8 +1984,11 @@ hud-problem-held-count = { $count } avis pendant la présentation
 hud-problem-count = { $count } avis
 hud-problem-see = Voir À propos et diagnostic.
 ui-problem-view = Voir les problèmes
-ui-problem-unknown = Tessera ne connaît pas le réglage « { $setting } » de votre fichier de configuration.
-ui-problem-value = Tessera ne peut pas utiliser la valeur de « { $setting } » de votre fichier de configuration.
+ui-problem-unknown = Tessera ne connaît pas « { $setting } ».
+ui-problem-unknown-title = Réglage inconnu dans le fichier de configuration
+ui-problem-value = Tessera ne peut pas utiliser la valeur de « { $setting } ».
+ui-problem-value-title = Valeur non valide dans le fichier de configuration
+ui-problem-rest = { $text } Les autres réglages sont utilisés.
 ui-problem-retry = Réessayer
 ui-problem-file = Voir dans le fichier
 ui-problem-arrange = Réorganiser

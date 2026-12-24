@@ -58,7 +58,7 @@ fn application_icon(id: &str) -> Option<Retained<NSImage>> {
 
 /// The real Tessera icon: the bundle's icon when the process runs bundled, else the shipped
 /// SVG (`tessera_ui::ICON_SVG`). Never the system's generic application icon.
-fn tessera_icon(mtm: MainThreadMarker) -> Option<Retained<NSImage>> {
+pub(crate) fn tessera_icon(mtm: MainThreadMarker) -> Option<Retained<NSImage>> {
     let bundled = NSBundle::mainBundle()
         .bundleIdentifier()
         .is_some_and(|id| id.to_string() == tessera_ui::APPLICATION_ID);

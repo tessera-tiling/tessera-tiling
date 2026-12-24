@@ -9,14 +9,15 @@ fn area(x: i32, y: i32, width: u32, height: u32) -> Rect {
     Rect::new(x, y, width, height).unwrap()
 }
 
-/// Width the card's padding, spacing and thumbnail take around the text.
+/// Width the card's padding, spacing and the picture at its left take around the text: the
+/// thumbnail, or the mark of Tessera without one.
 fn aside(thumbnail: bool) -> u32 {
     let beside = if thumbnail {
-        HUD_CARD.thumbnail_width + HUD_CARD.spacing
+        HUD_CARD.thumbnail_width
     } else {
-        0
+        HUD_CARD.mark
     };
-    HUD_CARD.padding_left + HUD_CARD.padding_right + beside
+    HUD_CARD.padding_left + HUD_CARD.padding_right + beside + HUD_CARD.spacing
 }
 
 #[test]

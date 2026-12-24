@@ -1978,9 +1978,12 @@ hud-problem-keys = { $count ->
    *[other] The system refused { $count } shortcuts.
     }
 hud-problem-held = Another program may already use the same keys.
+hud-spoken = Tessera: { $text }
+hud-spoken-warning = Tessera, warning: { $text }
+hud-spoken-error = Tessera, error: { $text }
 hud-problem-settings = { $count ->
-    [one] One setting was not used
-   *[other] { $count } settings were not used
+    [one] One setting in the file was not used
+   *[other] { $count } settings in the file were not used
     }
 hud-problem-first = The first window arrangement failed.
 hud-problem-start = { $count } notices at start
@@ -1988,8 +1991,11 @@ hud-problem-held-count = { $count } notices during the presentation
 hud-problem-count = { $count } notices
 hud-problem-see = See About & Diagnostics.
 ui-problem-view = View issues
-ui-problem-unknown = Tessera does not know the setting “{ $setting }” in your settings file.
-ui-problem-value = Tessera cannot use the value of “{ $setting }” in your settings file.
+ui-problem-unknown = Tessera does not know “{ $setting }”.
+ui-problem-unknown-title = Unknown setting in the settings file
+ui-problem-value = Tessera cannot use the value of “{ $setting }”.
+ui-problem-value-title = Value that is not valid in the settings file
+ui-problem-rest = { $text } The other settings are in use.
 ui-problem-retry = Try again
 ui-problem-file = View in the file
 ui-problem-arrange = Arrange again

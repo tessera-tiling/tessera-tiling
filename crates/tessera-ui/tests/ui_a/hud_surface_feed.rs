@@ -81,10 +81,10 @@ fn a_layout_notice_reaches_the_surface_as_its_tree() {
             .map(|(_, text)| text)
             .collect::<Vec<_>>()
     };
-    assert_eq!(words(&en)[0], notice.text);
+    assert_eq!(words(&en)[0], format!("Tessera: {}", notice.text));
     // The language switch: the same tree, read by another localizer, says it in the other language.
     let portuguese = HudNotice::layout_card(LayoutId::Tall, Some("Work"), Some(2), &pt);
-    assert_eq!(words(&pt)[0], portuguese.text);
+    assert_eq!(words(&pt)[0], format!("Tessera: {}", portuguese.text));
     assert_ne!(words(&pt), words(&en));
     assert_eq!(
         Hud::tree(&portuguese),

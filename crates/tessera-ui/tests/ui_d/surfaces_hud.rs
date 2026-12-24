@@ -195,6 +195,14 @@ fn the_card_texts_are_the_ids_of_the_hud_messages() {
     let tree = hud(&card(&english()));
     assert_eq!(
         node_text_id(&tree, "hud/hud"),
+        "hud-spoken",
+        "the root says who speaks, then the announcement"
+    );
+    let TextArg::Text(said) = &node(&tree, "hud/hud").text.as_ref().unwrap().args[0].1 else {
+        panic!("the announcement is a text of its own");
+    };
+    assert_eq!(
+        said.id,
         HudMessage::LayoutChangedIn {
             layout: LayoutId::Grid,
             detail: ""
@@ -250,8 +258,11 @@ fn the_place_is_the_users_own_data_and_the_count_a_number() {
 #[test]
 fn a_finished_string_is_carried_verbatim_by_the_echo_message() {
     let tree = hud(&HudNotice::from("Could not save the rule".to_owned()));
-    for id in ["hud/hud", "hud/hud/lines/title"] {
-        let text = node(&tree, id).text.as_ref().unwrap();
+    let title = node(&tree, "hud/hud/lines/title").text.as_ref().unwrap();
+    let TextArg::Text(said) = &node(&tree, "hud/hud").text.as_ref().unwrap().args[0].1 else {
+        panic!("the announcement is a text of its own");
+    };
+    for (id, text) in [("hud/hud", said), ("hud/hud/lines/title", title)] {
         assert_eq!(text.id, "ui-verbatim", "{id}");
         assert_eq!(
             text.args,

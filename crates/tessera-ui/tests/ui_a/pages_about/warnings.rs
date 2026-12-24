@@ -283,14 +283,17 @@ fn a_problem_alone_has_one_row_and_one_notice(
 #[rstest::rstest]
 #[case::unknown(
     UnusedReason::Unknown,
-    "Tessera does not know the setting “margns” in your settings file."
+    "Unknown setting in the settings file",
+    "Tessera does not know “margns”. The other settings are in use."
 )]
 #[case::value(
     UnusedReason::Value,
-    "Tessera cannot use the value of “margns” in your settings file."
+    "Value that is not valid in the settings file",
+    "Tessera cannot use the value of “margns”. The other settings are in use."
 )]
 fn the_notice_of_one_unused_setting_has_a_title_and_one_sentence(
     #[case] kind: UnusedReason,
+    #[case] title: &str,
     #[case] sentence: &str,
 ) {
     let mut model = model();
@@ -303,8 +306,16 @@ fn the_notice_of_one_unused_setting_has_a_title_and_one_sentence(
     let told = notice(&model, &[Problem::Settings], true, false, false, &english);
     let plain =
         |text: &Option<String>| text.as_ref().unwrap().replace(['\u{2068}', '\u{2069}'], "");
-    assert_eq!(plain(&told.title), "One setting was not used");
+    assert_eq!(plain(&told.title), title);
     assert_eq!(plain(&told.detail), sentence);
+    assert_eq!(told.level, tessera_ui::toolkit::component::Level::Warning);
+    let mixed = [Problem::Settings, Problem::Save];
+    let worst = notice(&model, &mixed, true, false, false, &english);
+    assert_eq!(
+        worst.level,
+        tessera_ui::toolkit::component::Level::Failure,
+        "a failed save beside it is worse"
+    );
 }
 
 #[test]

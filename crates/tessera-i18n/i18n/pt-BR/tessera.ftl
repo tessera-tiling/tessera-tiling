@@ -1985,9 +1985,12 @@ hud-problem-keys = { $count ->
    *[other] O sistema recusou { $count } atalhos.
     }
 hud-problem-held = Outro programa pode já usar as mesmas teclas.
+hud-spoken = Tessera: { $text }
+hud-spoken-warning = Tessera, aviso: { $text }
+hud-spoken-error = Tessera, erro: { $text }
 hud-problem-settings = { $count ->
-    [one] Um ajuste não foi usado
-   *[other] { $count } ajustes não foram usados
+    [one] Um ajuste do arquivo não foi usado
+   *[other] { $count } ajustes do arquivo não foram usados
     }
 hud-problem-first = A primeira organização das janelas falhou.
 hud-problem-start = { $count } avisos ao iniciar
@@ -1995,8 +1998,11 @@ hud-problem-held-count = { $count } avisos durante a apresentação
 hud-problem-count = { $count } avisos
 hud-problem-see = Veja em Sobre e diagnóstico.
 ui-problem-view = Ver problemas
-ui-problem-unknown = O Tessera não conhece o ajuste “{ $setting }” do seu arquivo de configuração.
-ui-problem-value = O Tessera não consegue usar o valor de “{ $setting }” do seu arquivo de configuração.
+ui-problem-unknown = O Tessera não conhece “{ $setting }”.
+ui-problem-unknown-title = Ajuste desconhecido no arquivo de configuração
+ui-problem-value = O Tessera não consegue usar o valor de “{ $setting }”.
+ui-problem-value-title = Valor inválido no arquivo de configuração
+ui-problem-rest = { $text } Os outros ajustes valem.
 ui-problem-retry = Tentar de novo
 ui-problem-file = Ver no arquivo
 ui-problem-arrange = Organizar de novo

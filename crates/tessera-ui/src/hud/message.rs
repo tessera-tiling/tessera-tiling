@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+use crate::toolkit::component::Level;
 use crate::toolkit::tray::message_text;
 use tessera_core::layout::LayoutId;
 use tessera_core::overflow::OverflowPolicy;
@@ -226,6 +227,68 @@ impl HudMessage<'_> {
             Self::LayoutSuggestion { .. } => tessera_i18n::ids::HUD_LAYOUT_SUGGESTION,
             Self::ProfileSwitched(Some(_)) => tessera_i18n::ids::HUD_PROFILE_SWITCHED,
             Self::ProfileSwitched(None) => tessera_i18n::ids::HUD_PROFILE_DEFAULT,
+        }
+    }
+
+    /// How bad the news is. A setting Tessera could not use or a window it had to leave out is
+    /// a warning; what Tessera or the system failed to do is a failure.
+    pub const fn level(&self) -> Level {
+        match self {
+            Self::SizesUnsaved
+            | Self::WriteRefused
+            | Self::ShortcutKeysHeld
+            | Self::RefusedShortcuts(_)
+            | Self::FirstArrangementFailed
+            | Self::StartupProblems(_)
+            | Self::PresentationProblems(_)
+            | Self::Problems(_)
+            | Self::GeometryRejected { .. }
+            | Self::WindowNotPlaced { .. }
+            | Self::WindowsUnavailable
+            | Self::PermissionRevoked
+            | Self::ShortcutNeedsAccessibility { .. } => Level::Failure,
+            Self::IgnoredSettings(_)
+            | Self::GeometryAdjusted { .. }
+            | Self::OverflowApplied { .. }
+            | Self::SizeLimitFloated { .. }
+            | Self::WindowsDoNotFit { .. }
+            | Self::MinimumSizeDoesNotFit { .. }
+            | Self::ReorganizedWaiting { .. }
+            | Self::ReorganizedBlocked { .. }
+            | Self::RuleNotSaved
+            | Self::MonitorOutsideScope => Level::Warning,
+            Self::NewVersion { .. }
+            | Self::SeeDiagnostics
+            | Self::LayoutChanged(_)
+            | Self::LayoutChangedIn { .. }
+            | Self::CardDetail { .. }
+            | Self::CardLayout
+            | Self::ScopeChanged(_)
+            | Self::ArrangementChanged(_)
+            | Self::WindowCount(_)
+            | Self::McpAgentsChanged(_)
+            | Self::ResizeClamped { .. }
+            | Self::Reorganized(_)
+            | Self::ReorganizedNothing
+            | Self::ReorganizedReturned { .. }
+            | Self::ArrangeTray
+            | Self::WindowsEmpty
+            | Self::WindowsAlready
+            | Self::WindowsRestored
+            | Self::PermissionGranted
+            | Self::TilingLeftOff
+            | Self::FirstArrangement { .. }
+            | Self::FocusFollowsMouseChanged(_)
+            | Self::TilingSwitched(_)
+            | Self::NewWindowsToMainChanged(_)
+            | Self::PresentationModeChanged(_)
+            | Self::RuleSaved { .. }
+            | Self::ScratchpadEmpty
+            | Self::WindowMaximumChanged(_)
+            | Self::ScratchpadAssigned { .. }
+            | Self::ZoomToggled(_)
+            | Self::LayoutSuggestion { .. }
+            | Self::ProfileSwitched(_) => Level::Info,
         }
     }
 

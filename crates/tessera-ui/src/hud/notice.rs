@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::HudMessage;
 use crate::preferences::layout_message;
-use crate::toolkit::component::{TextArg, TextRef};
+use crate::toolkit::component::{Level, TextArg, TextRef};
 use crate::toolkit::tray::message_text;
 use tessera_core::layout::LayoutId;
 use tessera_i18n::Localizer;
@@ -83,6 +83,8 @@ pub struct HudNotice {
     /// A layout card's second line.
     pub detail: Option<String>,
     pub layout: Option<LayoutId>,
+    /// How bad the news is; the card shows a sign for a warning and for a failure.
+    pub level: Level,
     pub(crate) refs: NoticeRefs,
 }
 
@@ -123,9 +125,17 @@ impl HudNotice {
             title,
             detail,
             layout: None,
+            level: Level::Info,
             actions: None,
             unasked: false,
         }
+    }
+
+    /// This notice as news of `level`.
+    #[must_use]
+    pub const fn with_level(mut self, level: Level) -> Self {
+        self.level = level;
+        self
     }
 
     /// Word both labels in the same language as this announcement.
@@ -157,6 +167,7 @@ impl HudNotice {
                 actions: None,
                 unasked: false,
                 layout: None,
+                level: message.level(),
                 refs: NoticeRefs {
                     summary,
                     title: Some(title),
@@ -175,6 +186,7 @@ impl HudNotice {
         let notice = Self::worded(summary.resolve(localizer), summary);
         Self {
             layout: message.layout(),
+            level: message.level(),
             unasked: matches!(
                 message,
                 HudMessage::TilingLeftOff | HudMessage::FirstArrangement { .. }
@@ -218,6 +230,7 @@ impl HudNotice {
             title: Some(title.resolve(localizer)),
             detail: detail.as_ref().map(|detail| detail.resolve(localizer)),
             layout: Some(layout),
+            level: Level::Info,
             actions: None,
             unasked: false,
             refs: NoticeRefs {
@@ -257,6 +270,11 @@ impl HudNotice {
             .fold(Self::new(first, localizer), |notice, line| {
                 notice.with_line(&line)
             })
+            .with_level(if waiting.is_empty() && outcome.blocked.is_empty() {
+                Level::Info
+            } else {
+                Level::Warning
+            })
     }
 
     /// This notice with `line` (the reason the system channel failed, say) under
@@ -285,6 +303,7 @@ impl HudNotice {
             text,
             detail: Some(detail),
             layout: self.layout,
+            level: self.level,
         }
     }
 }

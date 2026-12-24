@@ -6,7 +6,7 @@ use super::{
 use crate::{hud::HudMessage, toolkit::tray::message_text};
 use crate::{
     hud::{HudNotice, NoticeAction},
-    toolkit::component::{TextArg, TextRef},
+    toolkit::component::{Level, TextArg, TextRef},
     tray::TrayAction,
 };
 use tessera_i18n::{Localizer, Message};
@@ -45,9 +45,11 @@ impl Problem {
             Self::Shortcuts => {
                 message_text(HudMessage::RefusedShortcuts(shown_collisions(m).len()))
             }
-            Self::Settings => {
-                message_text(HudMessage::IgnoredSettings(m.debug.file_warnings.len()))
-            }
+            Self::Settings => match m.debug.file_warnings.as_slice() {
+                [one] if one.kind == UnusedReason::Unknown => label("ui-problem-unknown-title"),
+                [one] if one.kind == UnusedReason::Value => label("ui-problem-value-title"),
+                all => message_text(HudMessage::IgnoredSettings(all.len())),
+            },
             Self::Arrangement => message_text(HudMessage::FirstArrangementFailed),
         }
     }
@@ -62,14 +64,12 @@ impl Problem {
                 "error-app-config-save"
             })),
             Self::Shortcuts => Some(message_text(HudMessage::ShortcutKeysHeld)),
-            Self::Settings => Some(TextRef::lines(
-                m.debug
-                    .file_warnings
-                    .iter()
-                    .take(2)
-                    .map(unused)
-                    .collect::<Vec<_>>(),
-            )),
+            Self::Settings => {
+                let mut told: Vec<_> = m.debug.file_warnings.iter().take(2).map(unused).collect();
+                let last = told.pop()?;
+                told.push(label("ui-problem-rest").arg("text", TextArg::Text(last)));
+                Some(TextRef::lines(told))
+            }
             Self::Arrangement => m
                 .debug
                 .first_arrangement_failure
@@ -117,14 +117,22 @@ pub fn notice(
             lines.extend(problem.cause(m, open));
         }
     }
-    let mut notice = HudNotice::from(TextRef::lines(lines).resolve(l)).with_actions(
-        NoticeAction {
-            label: label("ui-problem-view"),
-            action: TrayAction::OpenPage(SectionId::About),
-        },
-        None,
-        l,
-    );
+    // Several problems are as bad as the worst of them.
+    let level = if problems.iter().all(|p| matches!(p, Problem::Settings)) {
+        Level::Warning
+    } else {
+        Level::Failure
+    };
+    let mut notice = HudNotice::from(TextRef::lines(lines).resolve(l))
+        .with_level(level)
+        .with_actions(
+            NoticeAction {
+                label: label("ui-problem-view"),
+                action: TrayAction::OpenPage(SectionId::About),
+            },
+            None,
+            l,
+        );
     notice.unasked = true;
     notice
 }

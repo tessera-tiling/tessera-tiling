@@ -1968,9 +1968,12 @@ hud-problem-keys = { $count ->
    *[other] Il sistema ha rifiutato { $count } scorciatoie.
     }
 hud-problem-held = Un altro programma potrebbe usare gli stessi tasti.
+hud-spoken = Tessera: { $text }
+hud-spoken-warning = Tessera, avviso: { $text }
+hud-spoken-error = Tessera, errore: { $text }
 hud-problem-settings = { $count ->
-    [one] Un’impostazione non è stata usata
-   *[other] { $count } impostazioni non sono state usate
+    [one] Un’impostazione del file non è stata usata
+   *[other] { $count } impostazioni del file non sono state usate
     }
 hud-problem-first = La prima disposizione delle finestre non è riuscita.
 hud-problem-start = { $count } avvisi all’avvio
@@ -1978,8 +1981,11 @@ hud-problem-held-count = { $count } avvisi durante la presentazione
 hud-problem-count = { $count } avvisi
 hud-problem-see = Vedi Informazioni e diagnostica.
 ui-problem-view = Vedi problemi
-ui-problem-unknown = Tessera non conosce l’impostazione «{ $setting }» del file di configurazione.
-ui-problem-value = Tessera non può usare il valore di «{ $setting }» del file di configurazione.
+ui-problem-unknown = Tessera non conosce «{ $setting }».
+ui-problem-unknown-title = Impostazione sconosciuta nel file di configurazione
+ui-problem-value = Tessera non può usare il valore di «{ $setting }».
+ui-problem-value-title = Valore non valido nel file di configurazione
+ui-problem-rest = { $text } Le altre impostazioni sono in uso.
 ui-problem-retry = Riprova
 ui-problem-file = Vedi nel file
 ui-problem-arrange = Disponi di nuovo

@@ -237,7 +237,7 @@ impl Fault {
         use tessera_i18n::ids::*;
         use tessera_ui::{
             hud::{HudNotice, NoticeAction},
-            toolkit::component::TextRef,
+            toolkit::component::{Level, TextRef},
             tray::TrayAction,
         };
         HudNotice::from(format!(
@@ -245,6 +245,7 @@ impl Fault {
             self.title(l, Place::Login),
             l.text(UI_CONFIG_UNMOVED)
         ))
+        .with_level(Level::Failure)
         .with_actions(
             NoticeAction {
                 label: TextRef::new(UI_CONFIG_PREFERENCES),
@@ -273,7 +274,7 @@ impl App {
     pub(crate) fn stop_arranging(&mut self) -> tessera_ui::hud::HudNotice {
         use tessera_ui::{
             hud::{HudNotice, NoticeAction},
-            toolkit::component::TextRef,
+            toolkit::component::{Level, TextRef},
             tray::TrayAction,
         };
         self.store.stopped = true;
@@ -289,6 +290,7 @@ impl App {
             self.localizer.text("error-window-stopped"),
             self.localizer.text("ui-config-still")
         ))
+        .with_level(Level::Failure)
         .with_actions(
             NoticeAction {
                 label: TextRef::new(tessera_i18n::ids::UI_TRAY_RELAUNCH),
