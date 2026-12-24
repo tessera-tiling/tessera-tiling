@@ -55,8 +55,20 @@ fn layout(fx: &Fixture, name: &str) -> LayoutId {
         .layout()
 }
 
+fn rename_active_profile(fx: &mut Fixture) {
+    let revision = fx.session.profile_facts().revision;
+    let rename = tessera_config::ProfileEdit::Save {
+        index: Some(0),
+        fields: serde_json::json!({ "name": "desk" }),
+    };
+    fx.session.save_profiles(&revision, &rename).unwrap();
+}
+
 #[rstest]
-fn choice_follows_a_new_number(#[values(false, true)] twins: bool) {
+fn choice_follows_a_new_number(
+    #[values(false, true)] twins: bool,
+    #[values(false, true)] renamed: bool,
+) {
     let (mut fx, wall, clock) = under_profile(twins);
     let a = output_id(&fx.session, "A");
     fx.handle(Input::Preferences(P::OnOutput {
@@ -65,6 +77,9 @@ fn choice_follows_a_new_number(#[values(false, true)] twins: bool) {
     }))
     .unwrap();
     pass(&mut fx, &clock);
+    if renamed {
+        rename_active_profile(&mut fx);
+    }
     let mut alone = desk_with_monitors(twins);
     alone.outputs.remove(0);
     alone.outputs[0].primary = true;
@@ -94,7 +109,8 @@ fn choice_follows_a_new_number(#[values(false, true)] twins: bool) {
     pass(&mut fx, &clock);
     assert_eq!(layout(&fx, "A"), LayoutId::Row);
     assert_eq!(profile_at(&mut fx, &wall, 12), None);
-    assert_eq!(profile_at(&mut fx, &wall, 19).as_deref(), Some("evening"));
+    let name = if renamed { "desk" } else { "evening" };
+    assert_eq!(profile_at(&mut fx, &wall, 19).as_deref(), Some(name));
     assert_eq!(layout(&fx, "A"), Column);
 }
 
@@ -134,15 +150,26 @@ fn agent_pick(fx: &mut Fixture, clock: &ManualClock) -> PendingOps {
     ops
 }
 
-#[test]
-fn undo_after_deleting_the_active_profile() {
-    let (mut fx, _, clock) = under_profile(false);
-    let mut ops = agent_pick(&mut fx, &clock);
+fn delete_active_profile(fx: &mut Fixture) {
     let revision = fx.session.profile_facts().revision;
     fx.session
         .save_profiles(&revision, &tessera_config::ProfileEdit::Delete { index: 0 })
         .unwrap();
     assert!(fx.session.active_profile().is_none());
+}
+
+#[test]
+fn deleting_the_active_profile_gives_back_the_own_layout() {
+    let (mut fx, _, _) = under_profile(false);
+    delete_active_profile(&mut fx);
+    assert_eq!(layout(&fx, "A"), Wide);
+}
+
+#[test]
+fn undo_after_deleting_the_active_profile() {
+    let (mut fx, _, clock) = under_profile(false);
+    let mut ops = agent_pick(&mut fx, &clock);
+    delete_active_profile(&mut fx);
     send(&mut fx, &mut ops, AgentRequest::RestoreLastArrangement);
     assert_eq!(layout(&fx, "A"), Wide);
 }
@@ -154,12 +181,7 @@ fn a_new_name_of_the_active_profile_keeps_the_choice(
     #[values(false, true)] independent: bool,
 ) {
     let (mut fx, wall) = picked(areas, independent);
-    let revision = fx.session.profile_facts().revision;
-    let rename = tessera_config::ProfileEdit::Save {
-        index: Some(0),
-        fields: serde_json::json!({ "name": "desk" }),
-    };
-    fx.session.save_profiles(&revision, &rename).unwrap();
+    rename_active_profile(&mut fx);
     assert_eq!(profile_at(&mut fx, &wall, 19).as_deref(), Some("desk"));
     assert_eq!(layout(&fx, "A"), Tall);
 
