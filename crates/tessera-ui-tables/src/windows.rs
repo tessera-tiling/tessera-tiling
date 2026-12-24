@@ -130,11 +130,9 @@ impl Win32Translation {
     pub const ACCENT_LIGHT: u32 = 0x00b8_5f00;
     pub const ACCENT_DARK: u32 = 0x00ff_cd60;
 
-    /// The system colour a role names in the light or the dark theme, `0x00BBGGRR`: the one
-    /// fixed table of this library (Fluent, Windows 11). The accent roles share one value; the
-    /// spec's alpha and mix tell them apart.
+    /// Live Fluent roles in COLORREF byte order.
     #[must_use]
-    pub const fn role(role: Color, dark: bool) -> u32 {
+    pub fn role(role: Color, dark: bool) -> u32 {
         match (role, dark) {
             (Color::WindowBackground, false) => 0x00f3_f3f3,
             (Color::WindowBackground, true) => 0x0020_2020,
@@ -157,12 +155,32 @@ impl Win32Translation {
                     percent,
                 )
             }
-            (Color::Accent | Color::Selection | Color::Focus, false) => Self::ACCENT_LIGHT,
-            (Color::Accent | Color::Selection | Color::Focus, true) => Self::ACCENT_DARK,
-            (Color::OnAccent | Color::OnDanger, false) => 0x00ff_ffff,
-            (Color::OnAccent | Color::OnDanger, true) => 0x0000_0000,
-            (Color::OnSelection, false) => 0x00ff_ffff,
-            (Color::OnSelection, true) => 0x0000_0000,
+            (
+                Color::Accent
+                | Color::Selection
+                | Color::Focus
+                | Color::OnAccent
+                | Color::OnSelection,
+                _,
+            ) => {
+                let fallback = if dark {
+                    Self::ACCENT_DARK
+                } else {
+                    Self::ACCENT_LIGHT
+                };
+                let [r, g, b, _] = fallback.to_le_bytes();
+                let accent = tessera_ui::accent::accent_in_force(dark).unwrap_or([r, g, b]);
+                let [r, g, b] = match role {
+                    Color::Focus => accent,
+                    Color::OnAccent | Color::OnSelection => {
+                        tessera_ui::accent::accent_fill(accent).1
+                    }
+                    _ => tessera_ui::accent::accent_fill(accent).0,
+                };
+                u32::from_le_bytes([r, g, b, 0])
+            }
+            (Color::OnDanger, false) => 0x00ff_ffff,
+            (Color::OnDanger, true) => 0x0000_0000,
             (Color::Danger, false) => 0x001c_2bc4,
             (Color::Danger, true) => 0x00a4_99ff,
             (Color::Field, false) => 0x00ff_ffff,
@@ -191,8 +209,12 @@ impl Win32Translation {
     /// A colour spec as the opaque `0x00BBGGRR` GDI takes: the role of the theme, moved toward
     /// the mix role by its share, then its alpha laid over `under` (GDI fills have no alpha).
     #[must_use]
-    pub const fn color_over(spec: ColorSpec, dark: bool, under: u32) -> u32 {
-        let mut value = Self::role(spec.role, dark);
+    pub fn color_over(spec: ColorSpec, dark: bool, under: u32) -> u32 {
+        let mut value = if spec.role == Color::Accent && (spec.mix.is_some() || spec.alpha < 100) {
+            Self::role(Color::Focus, dark)
+        } else {
+            Self::role(spec.role, dark)
+        };
         if let Some(mix) = spec.mix {
             value = Self::blend(value, Self::role(mix.with, dark), mix.percent);
         }
@@ -201,7 +223,7 @@ impl Win32Translation {
 
     /// A colour spec over the window of the theme: the common case of a fill on the page.
     #[must_use]
-    pub const fn color(spec: ColorSpec, dark: bool) -> u32 {
+    pub fn color(spec: ColorSpec, dark: bool) -> u32 {
         Self::color_over(spec, dark, Self::role(Color::WindowBackground, dark))
     }
 
@@ -218,12 +240,6 @@ impl Win32Translation {
         }
         out
     }
-
-    /// Text on the accent fill (`Color::OnAccent`): white on the light accent, the dark navy
-    /// of Fluent's `TextOnAccentFillColorPrimary` on the light-blue dark accent (>= 4.5:1).
-    pub const ON_ACCENT_LIGHT: u32 = 0x00ff_ffff;
-
-    pub const ON_ACCENT_DARK: u32 = 0x004f_3400;
 
     /// The text of the light tray menu (`#1d1d1f`), opaque, `0xAABBGGRR`: the popup stays light
     /// whatever the apps theme says.
