@@ -52,11 +52,12 @@ sums) (cd built/dist && sha256sum "$stem.zip" "$stem.dmg" "$stem-dSYM.zip") | te
 upload)
     # The published SHA256SUMS is signed and stays as it is.
     cp "$RUNNER_TEMP/SHA256SUMS" built/dist/SHA256SUMS-macos
-    [ ! -f "$RUNNER_TEMP/SHA256SUMS.asc" ] || cp "$RUNNER_TEMP/SHA256SUMS.asc" built/dist/SHA256SUMS-macos.asc
-    others=()
-    for file in built/dist/*; do
-        [ "$file" = "$dmg" ] || others+=("$file")
-    done
+    # Named one by one: dist/ also holds the build record from before the notarization.
+    others=("$zip" "built/dist/$stem-dSYM.zip" built/dist/SHA256SUMS-macos)
+    if [ -f "$RUNNER_TEMP/SHA256SUMS.asc" ]; then
+        cp "$RUNNER_TEMP/SHA256SUMS.asc" built/dist/SHA256SUMS-macos.asc
+        others+=(built/dist/SHA256SUMS-macos.asc)
+    fi
     gh release upload "$version" "${others[@]}" --clobber
     gh release view "$version" --json body --jq .body > "$RUNNER_TEMP/page.md"
     python3 "$here/../release/macos-text.py" "$version" built/BUILD-INFO.txt "$RUNNER_TEMP/page.md"
