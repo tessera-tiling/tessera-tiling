@@ -97,9 +97,13 @@ impl Case {
         );
         let from_right = self == Self::RightWindow;
         let held = if from_right { right } else { left };
-        let x = if from_right { split + 1 } else { split - 2 };
+        let x = if from_right { split - 4 } else { split + 3 };
         let y = cells[held].y() + i32::try_from(cells[held].height() / 2).unwrap();
         let delta = if from_right { 200 } else { -200 };
+        // The resize border lies outside the frame, over the neighbour only while the window is on top.
+        let middle = cells[held].x() + i32::try_from(cells[held].width() / 2).unwrap();
+        pointer.press_at(middle, y);
+        pointer.release_at(middle, y);
         pointer.move_to(x, y);
         pointer.press_at(x, y);
         for step in 1..=20 {

@@ -13,7 +13,7 @@ use objc2::MainThreadMarker;
 use objc2_app_kit::{NSAccessibility, NSStackView, NSTextField, NSView};
 use tessera_i18n::Localizer;
 use tessera_ui::UnsupportedOpener;
-use tessera_ui::toolkit::component::{NodeKind, NodeState, TreeNode};
+use tessera_ui::toolkit::component::{NodeKind, NodeState, TextRef, TreeNode};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::factory::{Position, ResolvedNode, ToolkitFactory};
 use tessera_ui::toolkit::id::{NodeId, Surface};
@@ -26,7 +26,8 @@ use tessera_ui_tables::macos::AppKitTable;
 /// The recorder node of an off shortcut, as the realizer hands it over, with `edit` applied.
 fn node(edit: impl FnOnce(&mut ResolvedNode)) -> ResolvedNode {
     let id = NodeId::root(Surface::Preferences).child("recorder");
-    let mut tree_node = TreeNode::new(id, NodeKind::ShortcutRecorder);
+    let mut tree_node = TreeNode::new(id, NodeKind::ShortcutRecorder)
+        .with_text(TextRef::verbatim("prompt-sentinel"));
     tree_node.state = NodeState::Text(String::new());
     let mut node = ResolvedNode::of(
         &tree_node,
@@ -36,7 +37,6 @@ fn node(edit: impl FnOnce(&mut ResolvedNode)) -> ResolvedNode {
         &Localizer::with_locale("en"),
         Rc::new(DrawnValues::DEFAULT),
     );
-    node.text = Some("prompt-sentinel".to_owned());
     edit(&mut node);
     node
 }

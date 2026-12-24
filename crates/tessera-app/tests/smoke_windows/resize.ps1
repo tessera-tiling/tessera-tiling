@@ -53,7 +53,7 @@ try {
             if ([DateTime]::UtcNow -gt $deadline) { throw 'third window did not open' }
         } while ($c -eq [IntPtr]::Zero)
         Start-Sleep -Milliseconds 500
-        if (!(Near (Frame $a) $wantA)) { throw "held window moved on open: $(Frame $a)" }
+        if (!(Near (Frame $a) $wantA)) { throw "held window moved on open: $(Frame $a); $(Get-Content (Join-Path $Dir 'app.err') -Tail 80 | Out-String)" }
         [void][MouseTest]::SetCursorPos(($x+$delta+40),$y)
         Start-Sleep -Milliseconds 300
         $wantA[2] += 40
