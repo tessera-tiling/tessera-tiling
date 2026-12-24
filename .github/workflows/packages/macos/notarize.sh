@@ -15,6 +15,14 @@ notary() {
     xcrun notarytool "$@" --apple-id "$MACOS_NOTARY_APPLE_ID" \
         --password "$MACOS_NOTARY_PASSWORD" --team-id "$MACOS_NOTARY_TEAM_ID"
 }
+# The first lines of an error, without the three values of the account.
+without_secrets() {
+    local text=$1 value
+    for value in "$MACOS_NOTARY_APPLE_ID" "$MACOS_NOTARY_PASSWORD" "$MACOS_NOTARY_TEAM_ID"; do
+        text=${text//"$value"/***}
+    done
+    printf '%s\n' "${text:0:600}"
+}
 field() { python3 -c 'import json, sys; print(json.load(sys.stdin).get(sys.argv[1], ""))' "$1"; }
 
 # Apple finds a ticket by the code hash, so an earlier run that was accepted later counts for the same item.
@@ -27,10 +35,13 @@ id=$(notary submit "$file" --output-format json | field id)
 [ -n "$id" ] || { echo "Apple gave no submission id for $file" >&2; exit 1; }
 echo "submission id: $id"
 
+errors=$(mktemp)
+trap 'rm -f "$errors"' EXIT
 end=$((SECONDS + minutes * 60))
 while :; do
-    status=$(notary info "$id" --output-format json 2>/dev/null | field status 2>/dev/null) || status="no answer"
+    status=$(notary info "$id" --output-format json 2>"$errors" | field status 2>/dev/null) || status="no answer"
     echo "$(date -u +%T) $status"
+    [ "$status" != "no answer" ] || without_secrets "$(cat "$errors")"
     case $status in
     Accepted) break ;;
     "In Progress" | "no answer") ;;
