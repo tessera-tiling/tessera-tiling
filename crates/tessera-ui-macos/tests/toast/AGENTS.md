@@ -9,7 +9,7 @@ The toast and failure band.
 ## Key Files
 | File | Description |
 |---|---|
-| `toast.rs` | Inverted toast pill and band follow the core's notice declaration. |
+| `toast.rs` | Toast pill and band follow the core's notice declaration. |
 
 ## For AI Agents
 
