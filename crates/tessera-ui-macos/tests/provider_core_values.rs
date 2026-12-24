@@ -1079,7 +1079,7 @@ impl NativeKeyboard for MacKeyboard {
         });
         self.settle();
         if let Some(sheet) = self.sheet() {
-            sheet.setAlphaValue(0.0);
+            common::make_invisible(&sheet);
             sheet.makeKeyWindow();
         }
         self.settle();
