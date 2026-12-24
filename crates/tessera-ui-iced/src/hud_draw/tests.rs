@@ -14,7 +14,8 @@ fn progress_keeps_the_cancel_button_when_detail_appears() {
     let render = |card: &HudView| card_element(card, Duration::ZERO, |_| ());
     let mut widgets = Tree::new(render(&card));
     let marker = Rc::new(());
-    widgets.children.last_mut().unwrap().state = tree::State::new(Rc::clone(&marker));
+    let lines = widgets.children.last_mut().unwrap();
+    lines.children.last_mut().unwrap().state = tree::State::new(Rc::clone(&marker));
     let before = card.accessibility(None);
     card.title = "One of two".into();
     card.detail = Some("Opening Mail".into());
@@ -52,7 +53,7 @@ fn wide_letters_leave_every_button_its_height() {
         &layout::Limits::new(Size::ZERO, size),
     );
     let layout = Layout::new(&node);
-    for button in layout.child(0).children().skip(1) {
+    for button in layout.child(0).child(1).children().skip(1) {
         let bounds = button.bounds();
         let full = (HUD_CARD.title_font_size * 2 + 12) as f32;
         assert!((bounds.height - full).abs() < 0.5, "{bounds:?} in {size:?}");
@@ -65,7 +66,9 @@ pub(super) fn view(title: &str, detail: Option<&str>) -> HudView {
         speak: true,
         reduced_motion: false,
         press: Default::default(),
+        said: format!("Tessera: {title}\n{}", detail.unwrap_or_default()),
         title: title.to_string(),
+        sign: None,
         detail: detail.map(str::to_string),
         thumbnail: None,
         card: HUD_CARD,
@@ -103,10 +106,8 @@ fn the_thumbnail_stands_before_the_lines() {
         &renderer,
         &layout::Limits::new(Size::ZERO, Size::new(400.0, 120.0)),
     );
-    let content = Layout::new(&node)
-        .children()
-        .next()
-        .expect("the card holds its row");
+    // The mark of Tessera lies over the card, on the corner of the thumbnail.
+    let content = Layout::new(&node).child(0).child(0);
     let [first, second]: [_; 2] = content
         .children()
         .map(|part| part.bounds())

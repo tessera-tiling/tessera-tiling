@@ -11,7 +11,7 @@ use iced::{Color, Element, Length, Point, Size, alignment};
 
 use tessera_core::geometry::Rect;
 use tessera_ui::hud::{HudCard, HudColor, HudTimeline, fit_card};
-use tessera_ui::toolkit::component::{Miniature, MiniaturePiece};
+use tessera_ui::toolkit::component::{Level, Miniature, MiniaturePiece};
 use tessera_ui::toolkit::layout::Weight;
 use tessera_ui::toolkit::names::ColorSpec;
 
@@ -39,12 +39,14 @@ pub(crate) fn card_geometry(view: &HudView, work: Rect) -> Option<Rect> {
     let card = &view.card;
     let thumbnail = view.thumbnail.is_some();
     let first = fit_card(card, work, thumbnail, None);
-    let title = measure(
+    let sign = view.sign.map_or(0, |_| card.sign + card.sign_gap);
+    let mut title = measure(
         &view.title,
         card.title_font_size,
         card.title_font_weight,
-        first.text_room,
+        first.text_room.saturating_sub(sign),
     );
+    title.width += sign;
     let detail = view.detail.as_deref().map(|detail| {
         measure(
             detail,
@@ -101,12 +103,19 @@ pub(crate) fn card_element<M: Clone + 'static>(
 
     let mut lines = iced::widget::Column::new().spacing(card.spacing as f32);
     if !view.title.is_empty() {
-        lines = lines.push(
-            words(view.title.clone())
-                .size(card.title_font_size)
-                .color(color(card.text, alpha))
-                .font(font(card.title_font_weight)),
-        );
+        let title = words(view.title.clone())
+            .size(card.title_font_size)
+            .color(color(card.text, alpha))
+            .font(font(card.title_font_weight));
+        lines = match view.sign {
+            // shortcut: iced has no indent for one line, so a second line of the title starts
+            // under the first word; upgrade when its paragraphs take one.
+            Some(level) => lines.push(
+                row![square(card.sign, Sign { level, card, alpha }), title]
+                    .spacing(card.sign_gap as f32),
+            ),
+            None => lines.push(title),
+        };
     }
     if let Some(detail) = &view.detail {
         lines = lines.push(
@@ -145,9 +154,20 @@ pub(crate) fn card_element<M: Clone + 'static>(
             .spacing(card.spacing as f32)
             .align_y(alignment::Vertical::Center)
             .into();
+    } else {
+        // Beside the middle of a text that is not taller than the mark, else at its top.
+        let taller = view.detail.is_some() || !view.labels.is_empty();
+        content = row![square(card.mark, Mark { alpha }), content]
+            .spacing(card.spacing as f32)
+            .align_y(if taller {
+                alignment::Vertical::Top
+            } else {
+                alignment::Vertical::Center
+            })
+            .into();
     }
 
-    container(content)
+    let body = container(content)
         .padding(iced::Padding {
             top: card.padding_top as f32,
             right: card.padding_right as f32,
@@ -156,8 +176,128 @@ pub(crate) fn card_element<M: Clone + 'static>(
         })
         .width(Length::Fill)
         .height(Length::Fill)
-        .style(move |_theme| card_style(&card, alpha))
+        .style(move |_theme| card_style(&card, alpha));
+    if view.thumbnail.is_none() {
+        return body.into();
+    }
+    // The mark stands out of the top left corner of the thumbnail, which is in the middle of the
+    // card's height.
+    let out = card.thumbnail_mark_offset;
+    let corner = container(square(card.thumbnail_mark, Mark { alpha }))
+        .height(Length::Fixed((card.thumbnail_height() + 2 * out) as f32));
+    iced::widget::stack![
+        body,
+        container(corner)
+            .padding(iced::Padding::ZERO.left(card.padding_left.saturating_sub(out) as f32))
+            .height(Length::Fill)
+            .align_y(alignment::Vertical::Center),
+    ]
+    .into()
+}
+
+/// A square of the card that `program` paints.
+fn square<M: 'static>(
+    side: u32,
+    program: impl canvas::Program<M> + 'static,
+) -> Element<'static, M> {
+    canvas::Canvas::new(program)
+        .width(Length::Fixed(side as f32))
+        .height(Length::Fixed(side as f32))
         .into()
+}
+
+/// The icon of Tessera, as the tray shows it.
+/// shortcut: one rectangle for each pixel of the raster, upgrade when iced draws images here.
+struct Mark {
+    alpha: f32,
+}
+
+impl<Message> canvas::Program<Message> for Mark {
+    type State = ();
+
+    fn draw(
+        &self,
+        _state: &Self::State,
+        renderer: &iced::Renderer,
+        _theme: &iced::Theme,
+        bounds: iced::Rectangle,
+        _cursor: mouse::Cursor,
+    ) -> Vec<canvas::Geometry<iced::Renderer>> {
+        let mut frame = Frame::new(renderer, bounds.size());
+        let rasters = tessera_ui::tray::icon_rgba(tessera_ui::tray::TrayIcon::Enabled);
+        let sizes = tessera_ui::tray::ICON_SIZES.into_iter().zip(rasters);
+        let raster = sizes.clone().find(|(size, _)| *size as f32 >= bounds.width);
+        let Some((size, pixels)) = raster.or_else(|| sizes.last()) else {
+            return Vec::new();
+        };
+        let step = bounds.width / size as f32;
+        for (index, pixel) in pixels.chunks_exact(4).enumerate() {
+            let index = index as u32;
+            if pixel[3] > 0 {
+                frame.fill_rectangle(
+                    Point::new((index % size) as f32 * step, (index / size) as f32 * step),
+                    Size::new(step, step),
+                    Color::from_rgba8(
+                        pixel[0],
+                        pixel[1],
+                        pixel[2],
+                        f32::from(pixel[3]) / 255.0 * self.alpha,
+                    ),
+                );
+            }
+        }
+        vec![frame.into_geometry()]
+    }
+}
+
+/// The sign of a warning (a triangle) or of a failure (a circle), each with its exclamation mark.
+struct Sign {
+    level: Level,
+    card: HudCard,
+    alpha: f32,
+}
+
+impl<Message> canvas::Program<Message> for Sign {
+    type State = ();
+
+    fn draw(
+        &self,
+        _state: &Self::State,
+        renderer: &iced::Renderer,
+        _theme: &iced::Theme,
+        bounds: iced::Rectangle,
+        _cursor: mouse::Cursor,
+    ) -> Vec<canvas::Geometry<iced::Renderer>> {
+        let mut frame = Frame::new(renderer, bounds.size());
+        let side = bounds.width;
+        let at = |x: f32, y: f32| Point::new(x * side, y * side);
+        let (shape, fill, top, bottom) = if self.level == Level::Failure {
+            let circle = canvas::Path::circle(at(0.5, 0.5), side * 0.46);
+            (circle, self.card.failure, 0.26, 0.56)
+        } else {
+            let triangle = canvas::Path::new(|path| {
+                path.move_to(at(0.5, 0.08));
+                path.line_to(at(0.96, 0.9));
+                path.line_to(at(0.04, 0.9));
+                path.close();
+            });
+            (triangle, self.card.warning, 0.36, 0.62)
+        };
+        frame.fill(&shape, color(fill, self.alpha));
+        let ink = color(self.card.background.alpha(100), self.alpha);
+        let bar = Stroke {
+            width: side * 0.1,
+            style: canvas::Style::Solid(ink),
+            line_cap: canvas::LineCap::Round,
+            ..Stroke::default()
+        };
+        frame.stroke(&canvas::Path::line(at(0.5, top), at(0.5, bottom)), bar);
+        frame.fill(
+            &canvas::Path::circle(at(0.5, bottom + 0.16), side * 0.06),
+            ink,
+        );
+        vec![frame.into_geometry()]
+    }
 }
 
 fn card_style(card: &HudCard, alpha: f32) -> container::Style {
