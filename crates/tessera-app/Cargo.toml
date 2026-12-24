@@ -109,6 +109,7 @@ tessera-ui-iced = { workspace = true, optional = true }
 ctrlc = "3.5.2"
 windows = { workspace = true, features = [
   "Win32_Foundation",
+  "Win32_System_Recovery",
   "Win32_System_RemoteDesktop",
   "Win32_System_Threading",
 ] }

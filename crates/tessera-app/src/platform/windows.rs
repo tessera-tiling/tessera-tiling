@@ -64,9 +64,10 @@ impl NativePlatform for Native {
         session_scope().map_err(|error| {
             AppError::with_detail(crate::message_ids::LIFECYCLE, error.to_string())
         })?;
-        tessera_ui_platform_windows::claim_single_instance(crate::APPLICATION_ID).map_err(|error| {
-            AppError::with_detail(crate::message_ids::LIFECYCLE, error.to_string())
-        })
+        claim_controller(
+            crate::APPLICATION_ID,
+            std::env::current_exe().ok().as_deref(),
+        )
     }
 
     fn autostart(
@@ -99,6 +100,11 @@ impl NativePlatform for Native {
     ) -> Option<Result<(), AppError>> {
         matches!(command, ServiceCommand::Restart).then(restart_gui)
     }
+}
+
+fn claim_controller(name: &str, _image: Option<&std::path::Path>) -> Result<bool, AppError> {
+    tessera_ui_platform_windows::claim_single_instance(name)
+        .map_err(|error| AppError::with_detail(crate::message_ids::LIFECYCLE, error.to_string()))
 }
 
 /// Polls of [`RESTART_POLL`] a relaunching instance gets to exit before it is terminated.
@@ -253,6 +259,34 @@ mod tests {
 
     use windows::Win32::Foundation::{HANDLE, WAIT_OBJECT_0};
     use windows::Win32::System::Threading::WaitForSingleObject;
+
+    #[test]
+    fn the_gui_controller_registers_only_for_updates() {
+        use windows::Win32::System::Recovery::GetApplicationRestartSettings;
+        use windows::Win32::System::Threading::GetCurrentProcess;
+        use windows::core::PWSTR;
+
+        let name = format!("tessera-update-test-{}", std::process::id());
+        let image = std::path::Path::new("tessera-gui.exe");
+        assert!(super::claim_controller(&name, Some(image)).unwrap());
+        let mut command = [0u16; 256];
+        let mut size = 256;
+        let mut flags = 0;
+        // SAFETY: the pseudo-handle names this process and the buffer holds size UTF-16 units.
+        #[allow(unsafe_code)]
+        unsafe {
+            GetApplicationRestartSettings(
+                GetCurrentProcess(),
+                Some(PWSTR(command.as_mut_ptr())),
+                &raw mut size,
+                Some(&raw mut flags),
+            )
+        }
+        .expect("the running controller registered for updates");
+        let end = command.iter().position(|unit| *unit == 0).unwrap();
+        assert_eq!(String::from_utf16_lossy(&command[..end]), "--autostart");
+        assert_eq!(flags, 1 | 2 | 8);
+    }
 
     #[test]
     fn restart_refuses_to_start_while_another_installation_still_runs() {
