@@ -80,6 +80,12 @@ pub(super) fn accent_rgb(dark: bool) -> [u8; 3] {
         .unwrap_or_else(|| tessera_ui::accent::painted_accent(system_accent_rgb(), dark))
 }
 
+pub(super) fn card_rgb(dark: bool) -> [u8; 3] {
+    hex_of_color(&NSColor::controlBackgroundColor())
+        .and_then(|hex| tessera_ui::accent::parse_hex_rgb(&hex))
+        .unwrap_or_else(|| tessera_ui::toolkit::names::Color::Card.srgb(dark))
+}
+
 fn bezel_fill(dark: bool) -> [u8; 3] {
     tessera_ui::accent::accent_fill(accent_rgb(dark)).0
 }
@@ -424,7 +430,10 @@ mod accent_paint {
         for scheme in [ColorScheme::Light, ColorScheme::Dark] {
             let base = accent_rgb(scheme.is_dark());
             let card = tessera_ui::toolkit::names::Color::Card.srgb(scheme.is_dark());
-            assert_eq!(base, legible_text(base, &[card], scheme));
+            assert_eq!(
+                super::super::text::label_rgb(scheme.is_dark(), card),
+                legible_text(base, &[card], scheme)
+            );
         }
         tessera_ui::plugin::notify_accent(None);
     }

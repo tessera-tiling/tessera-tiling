@@ -202,6 +202,20 @@ fn system(color: Color) -> objc2::rc::Retained<objc2_app_kit::NSColor> {
     })
 }
 
+pub(super) fn label_rgb(dark: bool, card: [u8; 3]) -> [u8; 3] {
+    use tessera_ui::toolkit::names::ColorScheme;
+    let scheme = if dark {
+        ColorScheme::Dark
+    } else {
+        ColorScheme::Light
+    };
+    tessera_ui::accent::legible_text(super::controls::accent_rgb(dark), &[card], scheme)
+}
+
+fn accent_label() -> objc2::rc::Retained<objc2_app_kit::NSColor> {
+    declared_color(|dark| label_rgb(dark, super::controls::card_rgb(dark)))
+}
+
 /// The ink of a muted tag and of the key of the search (`--muted`): at their size the secondary
 /// label of the system reads too faint on a light card.
 pub(crate) fn tag_ink() -> objc2::rc::Retained<objc2_app_kit::NSColor> {
@@ -256,7 +270,7 @@ fn pill_look(node: &ResolvedNode) -> Option<PillLook<'_>> {
             values: &drawn.areas.tag,
             fill: None,
             outline: accent(),
-            ink: accent(),
+            ink: accent_label(),
             role,
         },
         // The mark of the card the user is on: the accent's outline and ink on the card.
@@ -264,7 +278,7 @@ fn pill_look(node: &ResolvedNode) -> Option<PillLook<'_>> {
             values: &drawn.areas.here,
             fill: None,
             outline: accent(),
-            ink: accent(),
+            ink: accent_label(),
             role,
         },
         // A key cap is drawn as the recorder draws its caps (`keycap_peer`), not as a pill.
@@ -515,7 +529,7 @@ impl AppKitFactory {
                 .view()
                 .and_then(|view| view.downcast_ref::<NSTextField>())
         {
-            label.setTextColor(Some(&system(Color::Accent)));
+            label.setTextColor(Some(&accent_label()));
             // The shown text carries the colour it was set in; set it again in the accent's.
             // Text and empty from the node the core delivered (no control readback).
             let text = node
