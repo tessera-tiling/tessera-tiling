@@ -5,6 +5,7 @@
 use std::path::PathBuf;
 
 use tessera_core::actions::chord::ChordError;
+use tessera_core::text::REDACTED_TITLE;
 use tessera_i18n::Localizer;
 
 use crate::{LayoutProblem, RawValue};
@@ -63,15 +64,26 @@ impl ConfigDiagnostic {
         self.code == UNSUPPORTED_KEY_ID
     }
 
-    /// [`detail`](Self::detail) for a log line. A title pattern and the name of a file can hold
-    /// the name of a person or a bank: they stay out, and [`field`](Self::field) names the place.
-    pub fn detail_for_log(&self) -> &str {
-        match self.code.as_str() {
-            GLOB_TITLE_ID | INVALID_TITLE_ID | UNKNOWN_LAYOUT_ID => {
-                tessera_core::text::REDACTED_TITLE
-            }
-            _ => &self.detail,
+    /// The diagnostic for a log line. A title pattern, the name of a file and a value of the file
+    /// can hold the name of a person or a bank: they stay out, and [`field`](Self::field) names
+    /// the place.
+    #[must_use]
+    pub fn for_log(&self) -> Self {
+        let mut shown = self.clone();
+        if matches!(
+            self.code.as_str(),
+            GLOB_TITLE_ID | INVALID_TITLE_ID | UNKNOWN_LAYOUT_ID
+        ) {
+            shown.detail = REDACTED_TITLE.to_owned();
+        } else if let Some((expected, _)) = self.detail.split_once(", got ") {
+            shown.detail = format!("{expected}, got {REDACTED_TITLE}");
         }
+        for (name, value) in &mut shown.args {
+            if matches!(*name, "layout" | "got") {
+                *value = REDACTED_TITLE.to_owned();
+            }
+        }
+        shown
     }
 
     /// Renders the diagnostic code, with its arguments, in `localizer`'s locale.

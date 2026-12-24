@@ -86,12 +86,13 @@ pub fn report_delivery(
 }
 
 /// Logs one localized configuration diagnostic at `warn` level, without the serial number of a
-/// monitor that its path names and without what [`ConfigDiagnostic::detail_for_log`] hides.
+/// monitor that its path names and without what [`ConfigDiagnostic::for_log`] hides.
 pub fn report_diagnostic(localizer: &Localizer, diagnostic: &ConfigDiagnostic) {
+    let diagnostic = diagnostic.for_log();
     tracing::warn!(
         code = %diagnostic.code,
         field = diagnostic.field.as_deref(),
-        detail = %hide_serial_numbers(diagnostic.detail_for_log()),
+        detail = %hide_serial_numbers(&diagnostic.detail),
         "{}",
         hide_serial_numbers(&diagnostic.text(localizer))
     );

@@ -38,15 +38,17 @@ fn no_line_of_the_log_holds_a_title_a_pattern_or_a_name_of_the_person() {
     };
 
     let (_, patterns) = load(&format!(
-        "layouts: [tall, {MARK}]\nfloating:\n  - id: app\n    window-titles: [\"{MARK}*\", \"{MARK}(\"]\n"
+        "layouts: [tall, {MARK}]\nfloating:\n  - id: app\n    window-titles: [\"{MARK}*\", \"{MARK}(\"]\n\
+         tessera-workspace-layouts:\n  \"0\":\n    layout: {MARK}\n\
+         workspace-assignments: {MARK}\n"
     ))
     .expect("the file loads with diagnostics");
     assert_eq!(
         patterns
             .iter()
-            .filter(|found| found.detail.contains(MARK))
+            .filter(|found| { found.detail.contains(MARK) || found.text(&words).contains(MARK) })
             .count(),
-        3,
+        5,
         "Preferences and the command line read the text here: {patterns:?}"
     );
     let not_a_list = load(&format!("floating: \"{MARK}\"\n")).expect_err("a text is no list");
@@ -68,7 +70,12 @@ fn no_line_of_the_log_holds_a_title_a_pattern_or_a_name_of_the_person() {
     });
 
     assert!(!log.contains(MARK), "{log}");
-    for place in ["window-titles[0]", "window-titles[1]", "layouts"] {
+    for place in [
+        "window-titles[0]",
+        "window-titles[1]",
+        "layouts",
+        "tessera-workspace-layouts",
+    ] {
         assert!(log.contains(place), "the log names {place}: {log}");
     }
     let lines = patterns.len() + 2 * 3 + 3;

@@ -141,7 +141,8 @@ pub fn redact_paths(text: &str) -> String {
 #[must_use]
 pub fn log_line(line: &str) -> String {
     // A failure names its file first (`path: cause`), and the cause stays.
-    // shortcut: a name that holds `: ` shows what follows it; only Linux allows one.
+    // shortcut: a name that holds `: ` shows what follows it; Linux allows one, and macOS
+    // stores a `/` typed in the Finder so.
     let end = |rest: &str| {
         let end = path_end(rest);
         rest[..end].find(": ").unwrap_or(end)
@@ -157,24 +158,30 @@ pub fn log_line(line: &str) -> String {
     redact_quoted(&out)
 }
 
-/// `text` without the value a parser says it did not expect (`invalid type: string "…"`): it
-/// can be a window title, or its pattern in a rule. The value ends at the quote as written, with
-/// a backslash before it where the whole message is quoted once more; an unclosed one runs to
-/// the end.
+/// `text` without the value a parser says it did not expect (`invalid type: string "…"`) and
+/// without a key it names twice: each can be a window title, or its pattern in a rule. The value
+/// ends at the quote as written, with a backslash before it where the whole message is quoted
+/// once more; an unclosed one runs to the end of the line.
 #[must_use]
 pub fn redact_quoted(text: &str) -> String {
+    const QUOTES: [(&str, &str); 3] = [
+        ("string \"", "\""),
+        ("string \\\"", "\\\""),
+        ("mapping key `", "`"),
+    ];
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
-    while let Some((at, quote)) = ["string \"", "string \\\""]
+    while let Some((at, quote)) = QUOTES
         .into_iter()
-        .filter_map(|open| Some((rest.find(open)? + open.len(), &open["string ".len()..])))
+        .filter_map(|(open, quote)| Some((rest.find(open)? + open.len(), quote)))
         .min()
     {
         let (head, value) = rest.split_at(at);
-        let end = value
+        let line = &value[..value.find('\n').unwrap_or(value.len())];
+        let end = line
             .match_indices(quote)
-            .find(|(at, _)| !value[..*at].ends_with('\\'))
-            .map_or(value.len(), |(at, _)| at);
+            .find(|(at, _)| !line[..*at].ends_with('\\'))
+            .map_or(line.len(), |(at, _)| at);
         out.push_str(head);
         out.push_str(REDACTED);
         rest = &value[end..];
@@ -291,6 +298,14 @@ mod tests {
             (
                 r#"WARN app: lost error="invalid type: string \"My Bank\", expected a map""#,
                 r#"WARN app: lost error="invalid type: string \"<redacted>\", expected a map""#,
+            ),
+            (
+                "WARN app: duplicate mapping key `My Bank` is not allowed here",
+                "WARN app: duplicate mapping key `<redacted>` is not allowed here",
+            ),
+            (
+                "WARN app: invalid type: string \"My Bank\nWARN app: next",
+                "WARN app: invalid type: string \"<redacted>\nWARN app: next",
             ),
             (
                 "WARN app: key in use command=select-custom-my bank",
