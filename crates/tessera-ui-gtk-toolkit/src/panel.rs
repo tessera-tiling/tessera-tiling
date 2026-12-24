@@ -196,3 +196,6 @@ mod tests {
         guide.close();
     }
 }
+
+#[cfg(test)]
+mod modifiers;
