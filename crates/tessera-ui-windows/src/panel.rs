@@ -19,9 +19,9 @@ use windows::Win32::UI::{
 };
 use windows_reactor::{
     Border, Button, Canvas, Color, Component, ComponentContext, ComponentTimer, ElementRef,
-    HorizontalAlignment, KeyEventInfo, RoutedCallback, ScreenPoint, ScrollBarVisibility,
-    ScrollViewer, TextAlignment, TextBlock, TextWrapping, Thickness, VerticalAlignment, View,
-    ViewContext, WindowVisuals,
+    FontWeight, HorizontalAlignment, KeyEventInfo, RoutedCallback, ScreenPoint,
+    ScrollBarVisibility, ScrollViewer, TextAlignment, TextBlock, TextWrapping, Thickness,
+    VerticalAlignment, View, ViewContext, WindowVisuals,
 };
 
 #[cfg(test)]
@@ -32,13 +32,25 @@ const KEY: &str = "shortcuts";
 struct Input {
     scene: Scene,
     title: String,
+    card_names: Vec<String>,
     result: Arc<AtomicU8>,
     area: Option<Rect>,
     before: isize,
 }
+fn card_names(panel: &Panel) -> Vec<String> {
+    panel
+        .bands
+        .iter()
+        .flat_map(|band| &band.cards)
+        .map(|card| card.accessible.clone())
+        .collect()
+}
+
 impl PartialEq for Input {
     fn eq(&self, other: &Self) -> bool {
-        self.scene == other.scene && Arc::ptr_eq(&self.result, &other.result)
+        self.scene == other.scene
+            && self.card_names == other.card_names
+            && Arc::ptr_eq(&self.result, &other.result)
     }
 }
 /// What the window takes from a work area for its title bar and its frame.
@@ -68,6 +80,7 @@ impl PanelSurface for Guide {
                 &[],
                 tessera_ui_platform_windows::contrast_theme().map(contrast),
             ),
+            card_names: card_names(&panel),
             title: panel.title.clone(),
             result: self.0.clone(),
             area: self.1,
@@ -252,23 +265,30 @@ impl Component for Window {
                     .border_thickness(Thickness::uniform(width.into()))
                     .border_brush(color(line));
             }
-            let text = TextBlock::new()
+            let cap = c.fill.is_some() && !c.text.is_empty();
+            let mut text = TextBlock::new()
                 .text(c.text.clone())
-                .text_wrapping(TextWrapping::Wrap)
+                .text_wrapping(if cap || c.edit {
+                    TextWrapping::NoWrap
+                } else {
+                    TextWrapping::Wrap
+                })
                 .vertical_alignment(VerticalAlignment::Center)
                 .foreground(color(c.ink))
                 .font_size(c.size.into());
-            let text = if c.fill.is_some() && !c.text.is_empty() {
-                text.text_alignment(TextAlignment::Center)
-            } else {
-                text
-            };
+            if cap || c.name == input.title || input.card_names.contains(&c.name) {
+                text = text.font_weight(FontWeight::SEMI_BOLD);
+            }
+            if cap || c.edit {
+                text = text.text_alignment(TextAlignment::Center);
+            }
             let tile = if c.edit {
                 tile.content(
                     Button::new()
                         .horizontal_alignment(HorizontalAlignment::Stretch)
                         .vertical_alignment(VerticalAlignment::Stretch)
                         .horizontal_content_alignment(HorizontalAlignment::Center)
+                        .vertical_content_alignment(VerticalAlignment::Center)
                         .content(text)
                         .on_click(ctx.callback(|()| Message::Change)),
                 )
@@ -372,6 +392,7 @@ mod tests {
         assert!(caps > 0);
         let input = Input {
             scene,
+            card_names: card_names(&panel),
             title: panel.title,
             result: Arc::default(),
             area: None,
