@@ -3,6 +3,7 @@ use super::*;
 use serde_json::{Value, json};
 use tessera_ui::preferences::{WelcomePress, edit::Edit, welcome};
 use tessera_ui::toolkit::component::{NodeKind, TreeNode};
+use tessera_ui::toolkit::names::Spacing;
 
 #[test]
 fn welcome_window_draws_the_shared_commands_and_both_previews() {
@@ -20,6 +21,11 @@ fn welcome_window_draws_the_shared_commands_and_both_previews() {
     assert_eq!(value["pictures"].as_array().unwrap().len(), 2);
     assert_eq!(value["enabled"], true);
     assert_eq!(value["defaultAction"], "main");
+    assert_eq!(
+        (&value["margin"], &value["gap"]),
+        (&json!("page"), &json!("related"))
+    );
+    assert_eq!(value["notes"].as_array().unwrap().len(), 1);
     model.welcome.as_mut().unwrap().can_arrange = false;
     let waiting = payload(&model, &welcome::Install::default()).unwrap();
     assert_eq!(waiting["defaultAction"], "later");
@@ -32,6 +38,8 @@ fn payload(model: &PreferencesModel, install: &welcome::Install) -> Option<Value
     let root = install.tree(model)?;
     let l = model.localizer();
     let label = |n: &TreeNode| n.text.as_ref().map(|t| t.resolve(&l)).unwrap_or_default();
+    let (content, answers, margin) = welcome::split(root.clone())?;
+    let space = |name: Option<Spacing>| name.map(|name| format!("{name:?}").to_lowercase());
     let children = &root.children;
     let rows: Vec<_> = children[2].children.iter().map(label).collect();
     let notes: Vec<_> = children
@@ -54,7 +62,7 @@ fn payload(model: &PreferencesModel, install: &welcome::Install) -> Option<Value
         })
         .collect();
     Some(
-        json!({"defaultAction":default_action,"title":label(&root),"intro":label(&children[0]),"pictures":pictures,"five":label(&children[2]),"rows":rows,
+        json!({"margin":space(margin),"gap":space(content.layout.gap),"rowGap":space(content.children[2].layout.gap),"buttonGap":space(answers.layout.gap),"defaultAction":default_action,"title":label(&root),"intro":label(&children[0]),"pictures":pictures,"five":label(&children[2]),"rows":rows,
     "notes":notes,"login":label(login),"checked":model.welcome?.start_at_login.unwrap_or(false),"available":login.enabled,
     "reason":login.disabled_reason.as_ref().map(|t|t.resolve(&l)), "later":label(&footer[0]),"main":label(&footer[1]),"enabled":footer[1].enabled,"waiting":footer[1].disabled_reason.as_ref().map(|t|t.resolve(&l))}),
     )

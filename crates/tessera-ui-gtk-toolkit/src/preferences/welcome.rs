@@ -6,11 +6,7 @@ use std::{cell::RefCell, rc::Rc};
 use tessera_ui::{
     preferences::{PreferencesChange as C, WelcomePress as P, welcome},
     toolkit::{
-        component::Tree,
-        drawn::DrawnValues,
-        event::UiEvent,
-        layout::{LayoutSpec, TranslationTable, container_form},
-        names::Spacing,
+        component::Tree, event::UiEvent, layout::TranslationTable, names::Spacing,
         realize::Placement,
     },
 };
@@ -36,15 +32,10 @@ fn welcome_window_uses_one_scroll_body_and_a_fixed_footer() {
     assert!(footer.nodes().any(|n| n.id == welcome::main_button()));
 }
 
-/// The content, the answers, the margin around both and the space between them. The buttons of the
-/// answers stand as far apart as the parts of the content.
+/// The content, the answers, the margin around both and the space between them.
 fn parts(root: tessera_ui::toolkit::component::TreeNode) -> (Tree, Tree, i32, i32) {
-    let (body, mut footer, margin) = welcome::split(root).expect("welcome footer");
-    let gap = container_form(&body.layout, body.look, false, &DrawnValues::DEFAULT).gap;
-    footer.layout = LayoutSpec {
-        gap,
-        ..footer.layout
-    };
+    let (body, footer, margin) = welcome::split(root).expect("welcome footer");
+    let gap = footer.layout.gap;
     (Tree::of(body), Tree::of(footer), space(margin), space(gap))
 }
 

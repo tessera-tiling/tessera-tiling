@@ -4,6 +4,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
 use tessera_ui::color_scheme::SchemeChoice;
+use tessera_ui::toolkit::{design_values::DesignValues, names::Spacing};
 use tessera_ui::{AppLifecycle, Timers};
 use tessera_ui_qt::QtRuntime;
 use tessera_ui_qt::platform::shim;
@@ -63,6 +64,49 @@ crate::support::qt_tests! {
         );
         runtime.run(&[]);
         assert_eq!(late.get(), 0, "a queued wake after unregistering ran");
+    }
+
+    /// The first page keeps the margin that the core declares around its text and its buttons, and
+    /// the line about all shortcuts stands apart from the shortcuts.
+    fn the_first_page_keeps_a_margin_around_its_text_and_its_buttons() {
+        if let Some(reason) = support::unrun_reason() {
+            reason.skip("wake_trigger");
+            return;
+        }
+        let Ok(_runtime) = QtRuntime::new("en", SchemeChoice::System) else {
+            support::skip_test("wake_trigger", "Qt could not start offscreen");
+            return;
+        };
+        let page = shim::load("qrc:/qt/qml/app/tesseratiling/tessera/qml/WelcomeWindow.qml")
+            .expect("the first page loads");
+        let payload = serde_json::json!({
+            "margin": "page", "gap": "related", "rowGap": null, "buttonGap": "related",
+            "title": "Welcome", "intro": "Intro", "five": "Five", "rows": ["One", "Two"],
+            "notes": ["All"], "later": "Later", "main": "Main", "enabled": true,
+        });
+        assert!(page.set_text("welcome", "payload", &payload.to_string()));
+        assert!(page.invoke("present"));
+        support::settle();
+        let rect = |name: &str| page.item_rect(name).unwrap_or_else(|| panic!("no {name}"));
+        let size = |side: &str| -> f64 {
+            page.text_of("welcome", side).and_then(|text| text.parse().ok()).expect("a size")
+        };
+        let [margin, gap] = [DesignValues::PAGE_TOP, DesignValues::spacing(Spacing::Related)].map(f64::from);
+        let [intro, rows, note, later, main] =
+            ["welcome-intro", "welcome-shortcuts", "welcome-note-0", "welcome-later", "welcome-main"].map(rect);
+        let found = [
+            intro[0],
+            note[1] - rows[1] - rows[3],
+            later[0],
+            main[0] - later[0] - later[2],
+            size("width") - main[0] - main[2],
+            size("height") - main[1] - main[3],
+        ];
+        for (found, wanted) in found.into_iter().zip([margin, gap, margin, gap, margin, margin]) {
+            assert!((found - wanted).abs() < 1.0, "{found} in place of {wanted}: {intro:?} {rows:?} {note:?} {later:?} {main:?}");
+        }
+        page.invoke("deleteLater");
+        shim::flush_deferred_deletes();
     }
 
     /// The first page refuses each close of its window, also after it was put away. A stop of the

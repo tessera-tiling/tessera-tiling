@@ -131,10 +131,12 @@ fn build(model: &PreferencesModel) -> Option<TreeNode> {
 }
 
 /// The page in two parts, for a window that scrolls the content and keeps the answers in place:
-/// the content, the answers, and the margin that belongs around both.
+/// the content, the answers, and the margin that belongs around both. The buttons of the answers
+/// stand as far apart as the parts of the content, and so do the content and the answers.
 pub fn split(mut page: TreeNode) -> Option<(TreeNode, TreeNode, Option<Spacing>)> {
     let mut answers = page.children.pop()?;
     let margin = page.layout.pad.take();
+    answers.layout.gap = page.layout.gap;
     page.kind = Kind::Group;
     answers.kind = Kind::Group;
     Some((page, answers, margin))

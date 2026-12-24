@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
+import app.tesseratiling.tessera
 
 ApplicationWindow {
     id: welcome
@@ -17,10 +18,22 @@ ApplicationWindow {
     property string prompt: "[]"
     readonly property var dataModel: JSON.parse(payload)
     readonly property var words: JSON.parse(prompt)
-    readonly property real inset: Kirigami.Units.largeSpacing * 2
+    // The margin around the content and the answers, and the space between the parts.
+    readonly property real inset: Ui.space(dataModel.margin)
+    readonly property real gap: Ui.space(dataModel.gap)
+
+    component Line: Label {
+        required property string modelData
+        text: modelData
+        Accessible.name: text
+        textFormat: Text.PlainText
+        Layout.fillWidth: true
+        wrapMode: Text.Wrap
+    }
+
     title: dataModel.title || ""
     width: Math.min(640, screen.width - inset * 2)
-    height: Math.min(screen.height - inset * 4, body.implicitHeight + footer.height + inset * 2)
+    height: Math.min(screen.height - inset * 4, scroll.contentHeight + footer.height)
     function present() { show(); requestActivate(); focusAction() }
     function dismiss() { hide() }
     function ask() { consent.open(); cancel.forceActiveFocus() }
@@ -36,17 +49,19 @@ ApplicationWindow {
         id: scroll
         anchors.fill: parent
         contentWidth: availableWidth
+        contentHeight: welcome.inset + body.implicitHeight + welcome.gap
         clip: true
         ColumnLayout {
             id: body
             x: welcome.inset
             y: welcome.inset
             width: scroll.availableWidth - 2 * welcome.inset
-            spacing: Kirigami.Units.largeSpacing
+            spacing: welcome.gap
             Kirigami.Heading { text: welcome.title; Layout.fillWidth: true; wrapMode: Text.Wrap }
-            Label { text: welcome.dataModel.intro || ""; Layout.fillWidth: true; wrapMode: Text.Wrap }
+            Label { objectName: "welcome-intro"; text: welcome.dataModel.intro || ""; Layout.fillWidth: true; wrapMode: Text.Wrap }
             RowLayout {
                 Layout.fillWidth: true
+                spacing: welcome.gap
                 Repeater {
                     model: welcome.dataModel.pictures || []
                     Image {
@@ -61,9 +76,15 @@ ApplicationWindow {
                 }
             }
             Label { text: welcome.dataModel.five || ""; font.bold: true }
+            ColumnLayout {
+                objectName: "welcome-shortcuts"
+                Layout.fillWidth: true
+                spacing: Ui.space(welcome.dataModel.rowGap)
+                Repeater { model: welcome.dataModel.rows || []; Line {} }
+            }
             Repeater {
-                model: (welcome.dataModel.rows || []).concat(welcome.dataModel.notes || [])
-                Label { required property string modelData; text: modelData; Accessible.name: text; textFormat: Text.PlainText; Layout.fillWidth: true; wrapMode: Text.Wrap }
+                model: welcome.dataModel.notes || []
+                Line { required property int index; objectName: "welcome-note-" + index }
             }
             CheckBox {
                 text: welcome.dataModel.login || ""
@@ -77,10 +98,17 @@ ApplicationWindow {
             Label { visible: text !== ""; text: welcome.dataModel.reason || ""; Layout.fillWidth: true; wrapMode: Text.Wrap }
         }
     }
-    footer: GridLayout {
-        columns: width <= 460 ? 1 : 2
-        Button { Layout.fillWidth: true; id: later; Accessible.name: text; text: welcome.dataModel.later || ""; onClicked: welcome.answer = "later" }
-        Button { Layout.fillWidth: true; id: main; Accessible.name: text; Accessible.description: welcome.dataModel.waiting || ""; text: welcome.dataModel.main || ""; highlighted: true; enabled: !!welcome.dataModel.enabled; onClicked: welcome.answer = "main" }
+    footer: Control {
+        leftPadding: welcome.inset
+        rightPadding: welcome.inset
+        bottomPadding: welcome.inset
+        contentItem: GridLayout {
+            columns: welcome.width <= 460 ? 1 : 2
+            columnSpacing: Ui.space(welcome.dataModel.buttonGap)
+            rowSpacing: columnSpacing
+            Button { objectName: "welcome-later"; Layout.fillWidth: true; id: later; Accessible.name: text; text: welcome.dataModel.later || ""; onClicked: welcome.answer = "later" }
+            Button { objectName: "welcome-main"; Layout.fillWidth: true; id: main; Accessible.name: text; Accessible.description: welcome.dataModel.waiting || ""; text: welcome.dataModel.main || ""; highlighted: true; enabled: !!welcome.dataModel.enabled; onClicked: welcome.answer = "main" }
+        }
     }
     Dialog {
         id: consent

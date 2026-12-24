@@ -35,6 +35,8 @@ fn welcome_window_keeps_its_answers_outside_the_content_and_one_margin_around_bo
     let (content, answers, margin) =
         welcome::split(welcome::tree(&pending("en")).unwrap()).unwrap();
     assert_eq!((margin, content.layout.pad), (Some(Spacing::Page), None));
+    assert_eq!(answers.layout.gap, Some(Spacing::Related));
+    assert_eq!(answers.layout.gap, content.layout.gap);
     assert_eq!(answers.children.len(), 2);
     assert_eq!(answers.children[1].id, welcome::main_button());
     assert!(content.children.iter().all(|node| node.id != answers.id));
