@@ -17,8 +17,9 @@ use windows::Win32::UI::{
 };
 use windows_reactor::{
     Border, Button, Canvas, Color, Component, ComponentContext, ComponentTimer, ElementRef,
-    KeyEventInfo, RoutedCallback, ScreenPoint, ScrollBarVisibility, ScrollViewer, TextBlock,
-    TextWrapping, Thickness, VerticalAlignment, View, ViewContext, WindowVisuals,
+    HorizontalAlignment, KeyEventInfo, RoutedCallback, ScreenPoint, ScrollBarVisibility,
+    ScrollViewer, TextAlignment, TextBlock, TextWrapping, Thickness, VerticalAlignment, View,
+    ViewContext, WindowVisuals,
 };
 
 #[cfg(test)]
@@ -207,9 +208,17 @@ impl Component for Window {
                 .vertical_alignment(VerticalAlignment::Center)
                 .foreground(color(c.ink))
                 .font_size(c.size.into());
+            let text = if c.fill.is_some() && !c.text.is_empty() {
+                text.text_alignment(TextAlignment::Center)
+            } else {
+                text
+            };
             let tile = if c.edit {
                 tile.content(
                     Button::new()
+                        .horizontal_alignment(HorizontalAlignment::Stretch)
+                        .vertical_alignment(VerticalAlignment::Stretch)
+                        .horizontal_content_alignment(HorizontalAlignment::Center)
                         .content(text)
                         .on_click(ctx.callback(|()| Message::Change)),
                 )
