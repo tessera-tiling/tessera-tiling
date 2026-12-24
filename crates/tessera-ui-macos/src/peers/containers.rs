@@ -67,7 +67,8 @@ pub(in crate::peers) fn paint_glyph(glyph: &NSImageView, node: &ResolvedNode, sy
         Level::Failure => system_color(Color::Danger),
         Level::Warning => system_color(Color::Warning),
         Level::Success => system_color(Color::Success),
-        Level::Info => super::accent_color(),
+        // The band under the glyph follows the appearance of its view, not that of the app.
+        Level::Info => super::helpers::declared_color(super::controls::accent_rgb),
     };
     glyph.setImage(
         NSImage::imageWithSystemSymbolName_accessibilityDescription(
