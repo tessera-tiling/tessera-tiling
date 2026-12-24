@@ -1176,9 +1176,16 @@ try {
     $xml = New-Object Windows.Data.Xml.Dom.XmlDocument
     $xml.LoadXml('<toast><visual><binding template="ToastGeneric"><text>Foreground test</text></binding></visual></toast>')
     $manager = [Windows.UI.Notifications.ToastNotificationManager]
-    $manager::CreateToastNotifier($id).Show([Windows.UI.Notifications.ToastNotification]::new($xml))
+    $notifier = $manager::CreateToastNotifier($id)
+    $setting = $notifier.Setting.ToString()
+    [Console]::WriteLine("Setting=$setting")
+    if ($setting -eq 'Enabled') {
+        $notifier.Show([Windows.UI.Notifications.ToastNotification]::new($xml))
+        [Console]::WriteLine("ShownUtc=" + [DateTime]::UtcNow.ToString('o'))
+    }
+    [Console]::Out.Flush()
     $null = [Console]::ReadLine()
-    $manager::History.Clear($id)
+    if ($setting -eq 'Enabled') { $manager::History.Clear($id) }
 } finally { Remove-Item $key }
 "#]);
     command
@@ -1215,6 +1222,73 @@ fn banner_sender_reports_setting_and_show_time() {
     assert!(shown.ends_with('Z') && shown.contains('T'), "{shown}");
 }
 
+fn notification_state() -> Result<(&'static str, bool), String> {
+    use windows::Win32::UI::Shell::{
+        QUNS_ACCEPTS_NOTIFICATIONS, QUNS_APP, QUNS_BUSY, QUNS_NOT_PRESENT, QUNS_PRESENTATION_MODE,
+        QUNS_QUIET_TIME, QUNS_RUNNING_D3D_FULL_SCREEN, SHQueryUserNotificationState,
+    };
+
+    // SAFETY: the shell query takes no input and returns the state by value.
+    Ok(match unsafe { SHQueryUserNotificationState() } {
+        Ok(QUNS_ACCEPTS_NOTIFICATIONS) => ("accepting notifications", false),
+        Ok(QUNS_QUIET_TIME) => ("quiet time", true),
+        Ok(QUNS_RUNNING_D3D_FULL_SCREEN) => ("full-screen Direct3D", true),
+        Ok(QUNS_PRESENTATION_MODE) => ("presentation mode", true),
+        Ok(QUNS_BUSY) => ("busy", true),
+        Ok(QUNS_NOT_PRESENT) => ("user absent", true),
+        Ok(QUNS_APP) => ("immersive app", true),
+        other => return Err(format!("SHQueryUserNotificationState: {other:?}")),
+    })
+}
+
+fn observe_banner(reports: &mpsc::Receiver<String>) -> Result<bool, String> {
+    let read = || {
+        reports
+            .recv_timeout(Duration::from_secs(20))
+            .map_err(|error| format!("waiting for sender: {error}"))
+    };
+    let setting = read()?;
+    let (state, suppressed) =
+        notification_state().map_err(|error| format!("{setting}, {error}"))?;
+    let evidence = format!("{setting}, SHQueryUserNotificationState={state}");
+    match setting.as_str() {
+        "Setting=Enabled" => {}
+        "Setting=DisabledForApplication"
+        | "Setting=DisabledForUser"
+        | "Setting=DisabledByGroupPolicy"
+        | "Setting=DisabledByManifest" => {
+            println!("UNRUN: {evidence}");
+            return Ok(false);
+        }
+        _ => return Err(format!("unknown notifier setting: {evidence}")),
+    }
+    let shown = read().map_err(|error| format!("{error}, {evidence}"))?;
+    if !shown.starts_with("ShownUtc=") || !shown.ends_with('Z') {
+        return Err(format!("missing Show completion: {shown}, {evidence}"));
+    }
+    let start = Instant::now();
+    let evidence = format!("{evidence}, {shown}");
+    if suppressed {
+        println!("UNRUN: {evidence}");
+        return Ok(false);
+    }
+    println!("EVIDENCE {evidence}");
+    let limit = Duration::from_secs(10);
+    while !windows_live::banner_visible() {
+        let Some(left) = limit.checked_sub(start.elapsed()) else {
+            return Err(format!("test banner never appeared: {evidence}"));
+        };
+        match reports.recv_timeout(left.min(Duration::from_millis(50))) {
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
+            Err(mpsc::RecvTimeoutError::Disconnected) => {
+                return Err(format!("sender exited early: {evidence}"));
+            }
+            Ok(line) => return Err(format!("unexpected sender output {line}: {evidence}")),
+        }
+    }
+    Ok(true)
+}
+
 #[test]
 #[ignore = "requires an interactive Windows desktop with banners enabled"]
 fn a_new_fixture_waits_for_the_test_banner() {
@@ -1224,20 +1298,38 @@ fn a_new_fixture_waits_for_the_test_banner() {
     );
     let mut sender = banner_sender()
         .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
         .spawn()
         .expect("start the test sender");
-    let start = Instant::now();
-    while !windows_live::banner_visible() {
-        assert!(
-            start.elapsed() < Duration::from_secs(10),
-            "test banner never appeared"
-        );
-        std::thread::sleep(Duration::from_millis(50));
-    }
-    let _session = live();
-    let _window = Fixture::open("tessera-after-banner", (100, 100, 400, 300));
-    let opened_during_banner = windows_live::banner_visible();
-    assert!(sender.wait().expect("clean up the test sender").success());
+    let stdout = sender.stdout.take().expect("sender stdout");
+    let (sent, reports) = mpsc::channel();
+    let reader = std::thread::spawn(move || {
+        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+            if sent.send(line).is_err() {
+                break;
+            }
+        }
+    });
+    let observed = observe_banner(&reports);
+    let opened_during_banner = if matches!(observed, Ok(true)) {
+        let _session = live();
+        let _window = Fixture::open("tessera-after-banner", (100, 100, 400, 300));
+        windows_live::banner_visible()
+    } else {
+        false
+    };
+    let early = sender.try_wait().expect("check sender").is_some();
+    // Closing stdin releases the sender's registration even on skip or timeout.
+    let output = sender.wait_with_output().expect("clean up the test sender");
+    reader.join().expect("read sender reports");
+    assert!(
+        !early && output.status.success(),
+        "banner sender exited (early={early}, {}): {} ({observed:?})",
+        output.status,
+        String::from_utf8_lossy(&output.stderr)
+    );
+    observed.unwrap_or_else(|error| panic!("{error}"));
     assert!(
         !opened_during_banner,
         "fixture opened during a notification"
