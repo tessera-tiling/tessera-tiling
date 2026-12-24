@@ -39,6 +39,7 @@ use tessera_ui::toolkit::realize::{Placement, Realizer};
 use tessera_ui::{Timers, UiRuntimeError, WakeRegistration, WakeTrigger};
 
 use crate::peers::GtkFactory;
+use crate::peers::hud::show_sign;
 use crate::preferences::GtkEnvironmentAppearance;
 
 mod style;
@@ -173,7 +174,18 @@ fn realize(
     realizer
         .realize(tree, drawn, localizer, Placement::Containers)
         .expect("a container places every node of the HUD tree");
-    realizer.factory().show_miniatures(tree);
+    let factory = realizer.factory();
+    factory.show_miniatures(tree);
+    if let Some(parts) = HudParts::of(tree)
+        && let Some(title) = factory.control_of(&parts.title.id).and_downcast()
+    {
+        let text = parts
+            .title
+            .text
+            .as_ref()
+            .map(|text| text.resolve(localizer));
+        show_sign(&title, &text.unwrap_or_default(), parts.sign(), drawn.hud);
+    }
 }
 
 impl HudSurface for GtkHud {

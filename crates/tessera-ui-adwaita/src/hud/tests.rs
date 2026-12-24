@@ -187,7 +187,8 @@ fn hud_scheme_probe() {
                 .window()
                 .first_child()
                 .and_then(|card| card.last_child())
-                .and_then(|text| text.first_child());
+                .and_then(|text| text.first_child())
+                .and_then(|title| title.first_child());
             title.expect("the HUD card holds the title").color()
         };
         show(&hud, "light");
