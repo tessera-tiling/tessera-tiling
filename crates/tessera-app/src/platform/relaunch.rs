@@ -76,34 +76,54 @@ const RESTART_POLLS: u32 = 50;
 pub(super) fn finish_restart(
     asked: Option<(bool, Option<u32>)>,
     alive: impl Fn(u32) -> bool,
-    pause: impl FnMut(),
+    mut pause: impl FnMut(),
     terminate: impl FnOnce(u32) -> bool,
     start: impl FnOnce() -> Result<u32, AppError>,
-    _occupied: impl FnOnce() -> bool,
-    _responding: impl FnMut() -> Option<u32>,
+    occupied: impl FnOnce() -> bool,
+    mut responding: impl FnMut() -> Option<u32>,
 ) -> Result<(), AppError> {
-    let mut stays = false;
-    let forced = match restart_plan(asked) {
-        RestartPlan::AwaitExit(pid) => await_exit_or_terminate(
-            RESTART_POLLS,
-            || alive(pid),
-            pause,
-            || {
-                stays = !terminate(pid) && alive(pid);
-            },
-        ),
-        RestartPlan::StartFresh => true,
-    };
-    if !forced {
-        return Ok(());
-    }
-    if stays {
-        return Err(AppError::with_detail(
+    let still_running = || {
+        AppError::with_detail(
             crate::message_ids::SERVICE_COMMAND_ERROR,
             "the running Tessera does not end".to_owned(),
-        ));
+        )
+    };
+    let previous = asked.and_then(|(_, pid)| pid);
+    let needs_start = match restart_plan(asked) {
+        RestartPlan::AwaitExit(pid) => {
+            let mut stays = false;
+            let forced = await_exit_or_terminate(
+                RESTART_POLLS,
+                || alive(pid),
+                &mut pause,
+                || stays = !terminate(pid) && alive(pid),
+            );
+            if stays {
+                return Err(still_running());
+            }
+            forced
+        }
+        RestartPlan::StartFresh if occupied() => return Err(still_running()),
+        RestartPlan::StartFresh => true,
+    };
+    // A self-relaunch chooses its own child. When we spawn, only our child counts.
+    let child = needs_start.then(start).transpose()?;
+    // A control read can itself block. Count that time against the startup wait.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    for _ in 0..RESTART_POLLS {
+        if std::time::Instant::now() >= deadline || child.is_some_and(|pid| !alive(pid)) {
+            break;
+        }
+        if let Some(pid) = responding()
+            && Some(pid) != previous
+            && child.is_none_or(|expected| expected == pid)
+            && alive(pid)
+        {
+            return Ok(());
+        }
+        pause();
     }
-    start().map(|_| ())
+    Err(AppError::new(crate::message_ids::SERVICE_COMMAND_ERROR))
 }
 
 /// Polls `alive` up to `polls` times, `pause` between; if the process never exits it is

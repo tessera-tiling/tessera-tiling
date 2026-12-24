@@ -141,9 +141,42 @@ fn restart_gui() -> Result<(), AppError> {
         || std::thread::sleep(RESTART_POLL),
         terminate_in_session,
         start_gui,
-        || false,
-        || None,
+        controller_present,
+        responding_controller,
     )
+}
+
+/// A silent controller still owns the session mutex. Never try to terminate an unknown PID.
+#[allow(unsafe_code)]
+fn controller_present() -> bool {
+    use windows::Win32::Foundation::{CloseHandle, ERROR_FILE_NOT_FOUND};
+    use windows::Win32::System::Threading::{OpenMutexW, SYNCHRONIZATION_SYNCHRONIZE};
+    use windows::core::HSTRING;
+
+    let name = HSTRING::from(tessera_ui_platform_windows::util::instance_mutex_name(
+        crate::APPLICATION_ID,
+    ));
+    // SAFETY: the name outlives the call. Close the temporary handle before any launch.
+    unsafe {
+        match OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, false, &name) {
+            Ok(handle) => {
+                let _ = CloseHandle(handle);
+                true
+            }
+            Err(error) => error.code() != ERROR_FILE_NOT_FOUND.to_hresult(),
+        }
+    }
+}
+
+fn responding_controller() -> Option<u32> {
+    let reply = super::send_control_request(tessera_control::Request::Read(
+        tessera_control::ReadRequest::ReadReconciliation,
+    ))
+    .ok()?;
+    // The diagnostic view has no ok field. As in read_conciliator, orders distinguishes
+    // a live session from the port's starting, busy and unavailable replies.
+    reply.body?.get("orders")?.as_array()?;
+    reply.pid
 }
 
 fn start_gui() -> Result<u32, AppError> {
@@ -152,6 +185,7 @@ fn start_gui() -> Result<u32, AppError> {
     };
     let target = super::relaunch_target(std::env::current_exe().map_err(failed)?);
     std::process::Command::new(target)
+        .arg("--autostart")
         .env(super::relaunch::RELAUNCH_ENV, "1")
         .spawn()
         .map(|child| child.id())
