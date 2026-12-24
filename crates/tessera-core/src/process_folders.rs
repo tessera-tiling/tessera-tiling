@@ -153,7 +153,17 @@ mod tests {
             fs::create_dir(root.path().join(name)).expect("a folder");
         }
         fs::write(root.path().join("another-1").join(LOCK), "").expect("a lock");
+        let similar = ["notes", "1", "1-", "-1", "1-0-notes", "+1-0"];
+        for name in similar {
+            let folder = root.path().join(format!("{PREFIX}{name}"));
+            fs::create_dir(&folder).expect("a folder with a similar name");
+            fs::write(folder.join(LOCK), "").expect("a file with the name of the lock");
+        }
         create_in(root.path(), PREFIX).expect("a folder");
+        for name in similar {
+            let folder = root.path().join(format!("{PREFIX}{name}"));
+            assert!(folder.join(LOCK).exists(), "{name}");
+        }
         assert!(root.path().join("tessera-test-old").exists());
         assert!(root.path().join("another-1").exists());
     }
@@ -168,7 +178,7 @@ mod tests {
         for name in [LOCK, "document"] {
             fs::write(elsewhere.path().join(name), "").expect("a file");
         }
-        std::os::unix::fs::symlink(elsewhere.path(), root.path().join("tessera-test-link"))
+        std::os::unix::fs::symlink(elsewhere.path(), root.path().join("tessera-test-1-0"))
             .expect("a link");
         create_in(root.path(), PREFIX).expect("a folder");
         assert!(elsewhere.path().join("document").exists());
@@ -187,7 +197,7 @@ mod tests {
     fn stale_folders_are_cleaned_only_for_their_owner() {
         use std::os::unix::fs::MetadataExt as _;
         let root = tempfile::tempdir().unwrap();
-        let left = root.path().join("tessera-test-left");
+        let left = root.path().join("tessera-test-1-0");
         fs::create_dir(&left).unwrap();
         fs::write(left.join(LOCK), "").unwrap();
         let owner = fs::metadata(root.path()).unwrap();
