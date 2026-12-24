@@ -143,9 +143,14 @@ pub(super) fn accessible_name(node: &ResolvedNode) -> String {
     if !node.keycaps.is_empty()
         && let Some(spoken) = &node.spoken_label
     {
+        // The core joins the keys without a sign: say them as they are drawn.
+        let spoken = match spoken.strip_suffix(&node.keycaps.concat()) {
+            Some(lead) => format!("{lead}{}", node.keycaps.join("+")),
+            None => spoken.clone(),
+        };
         return match action {
             Some(name) => format!("{name}, {spoken}"),
-            None => spoken.clone(),
+            None => spoken,
         };
     }
     action.cloned().unwrap_or_default()
