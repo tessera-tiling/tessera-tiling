@@ -11,6 +11,7 @@ use tessera_core::timing::NATIVE_TILE_SETTLE;
 
 const A: WindowId = WindowId::new(1);
 const B: WindowId = WindowId::new(2);
+const C: WindowId = WindowId::new(3);
 /// Far outside every work area: a drop here floats the window.
 const OUTSIDE: DropTarget = DropTarget::Position { x: 5000, y: 5000 };
 
@@ -214,6 +215,78 @@ fn a_flush_refreshes_the_frames_before_handling_the_drop() {
     let window = session.state().window(A).unwrap();
     assert_eq!(window.observed.frame, Some(placed));
     assert!(window.is_floating());
+}
+
+/// The system may still place `A` after its release, so a window that opened during the drag
+/// waits for the settled drop too.
+#[test]
+fn a_window_that_opens_during_a_drag_is_arranged_when_the_drop_settles() {
+    let (_dir, mut session, rig, clock) = rig!(true);
+    rig.inventory_in_ticks.store(true, Ordering::SeqCst);
+    rig.moves_windows.store(true, Ordering::SeqCst);
+    let push = |event| rig.script.events.lock().unwrap().push(event);
+    let orders = || std::mem::take(&mut *rig.requests.lock().unwrap());
+    // The orders of the session start come again after their wait, and the windows follow them.
+    clock.advance(Duration::from_millis(500));
+    for _ in 0..3 {
+        tick(&mut session);
+    }
+    orders();
+    tick(&mut session);
+    assert_eq!(orders(), [], "A and B are at rest");
+
+    rig.held.lock().unwrap().push(A);
+    push(BackendEvent::WindowDragged {
+        window: A,
+        frame: left(),
+    });
+    tick(&mut session);
+    // Larger than a window that floats because it is small.
+    let opened = Rect::new(20, 20, 600, 600).unwrap();
+    rig.script
+        .windows
+        .lock()
+        .unwrap()
+        .push(window_info(C, opened));
+    push(BackendEvent::WindowAppeared(C));
+    tick(&mut session);
+    assert_eq!(orders(), [], "the pointer has A");
+
+    rig.held.lock().unwrap().clear();
+    push(BackendEvent::WindowDropped {
+        window: A,
+        target: DropTarget::Position { x: 750, y: 350 },
+    });
+    tick(&mut session);
+    clock.advance(NATIVE_TILE_SETTLE - Duration::from_millis(1));
+    tick(&mut session);
+    assert_eq!(orders(), [], "the drop is still settling");
+
+    clock.advance(Duration::from_millis(1));
+    tick(&mut session);
+    let state = session.state();
+    let output = state.ordered_outputs()[0];
+    assert_eq!(state.area_members(state.workspace, output), [B, A, C]);
+    // A window can wait until another one has left its place.
+    for _ in 0..8 {
+        clock.advance(Duration::from_millis(50));
+        tick(&mut session);
+    }
+    orders();
+    tick(&mut session);
+    assert_eq!(orders(), [], "the windows are at rest");
+    let windows = rig.script.windows.lock().unwrap();
+    let frame = |id: WindowId| windows.iter().find(|info| info.window == id).unwrap().frame;
+    let rect = |x, y, width, height| Rect::new(x, y, width, height).unwrap();
+    assert_eq!(
+        [B, A, C].map(frame),
+        [
+            rect(0, 0, 512, 768),
+            rect(512, 0, 512, 384),
+            rect(512, 384, 512, 384)
+        ],
+        "each window has a place of its own"
+    );
 }
 
 /// A drop of `A` at the point finds `B` (frame 500x700 at (500, 0)) as its target or not: a
