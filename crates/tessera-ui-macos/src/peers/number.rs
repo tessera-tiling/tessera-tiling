@@ -3,9 +3,9 @@
 //! the core declares the number `box_only`.
 
 use objc2_app_kit::{
-    NSAccessibility, NSAppearanceCustomization, NSFont, NSLayoutConstraintOrientation,
-    NSLayoutPriorityDefaultHigh, NSLayoutPriorityRequired, NSSlider, NSStackViewDistribution,
-    NSStepper, NSTextAlignment, NSTextField,
+    NSAccessibility, NSFont, NSLayoutConstraintOrientation, NSLayoutPriorityDefaultHigh,
+    NSLayoutPriorityRequired, NSSlider, NSStackViewDistribution, NSStepper, NSTextAlignment,
+    NSTextField,
 };
 use objc2_foundation::{NSNumber, NSString};
 use tessera_ui::toolkit::component::{Look, NodeKind, NodeState};
