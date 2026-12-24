@@ -1681,7 +1681,7 @@ ui-areas-move-selected-to = Mover as janelas selecionadas para
 ui-shortcuts-conflict-system-uses = O sistema já usa a combinação.
 ui-shortcuts-group-label = Mostrar
 ui-shortcut-more-for = Mais opções para { $action }
-ui-shortcut-needs-modifier = Inclua Ctrl, Alt ou Super na combinação.
+ui-shortcut-needs-modifier = Inclua { $ctrl }, { $alt } ou { $super } na combinação.
 ui-shortcuts-bases-saved = Salvo. { $count ->
        [0] { $count } atalhos mudaram.
        [one] { $count } atalho mudou.

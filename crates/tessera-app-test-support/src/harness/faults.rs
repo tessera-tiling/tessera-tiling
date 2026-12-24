@@ -55,6 +55,7 @@ pub struct Faults {
     pub err_unsupported_unmaximize: Mutex<bool>,
     /// Answers a minimize request with `Denied` after logging it.
     pub deny_minimize: Mutex<bool>,
+    pub shortcut_confirmation_timeout: Mutex<bool>,
     pub fail_shortcut_register: Mutex<bool>,
     pub fail_shortcut_register_once: Mutex<bool>,
     pub fail_shortcut_unregister: Mutex<bool>,

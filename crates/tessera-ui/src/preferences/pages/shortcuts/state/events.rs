@@ -105,8 +105,13 @@ impl ShortcutsPageState {
         Vec::new()
     }
     fn record(&mut self, node: &NodeId, command: &str, input: Edit) -> Vec<PageEffect> {
-        use crate::preferences::pages::recorder::{RecordingEdit, record};
-        let text = match record(&mut self.state.recording, command, input) {
+        use crate::preferences::pages::recorder::{RecordingEdit, record_on};
+        let text = match record_on(
+            &mut self.state.recording,
+            command,
+            input,
+            self.model.general.terms.modifier_names,
+        ) {
             RecordingEdit::Toggled | RecordingEdit::Unchanged => return Vec::new(),
             RecordingEdit::Refused(reason) => {
                 self.focus_return = Some(node.clone());

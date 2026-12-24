@@ -556,6 +556,8 @@ crate::support::qt_tests! {
         shim::set_window_background(face);
         let first = shim::scheme_path();
         let folder = first.parent().expect("scheme folder");
+        let runtime = std::env::var_os("XDG_RUNTIME_DIR").expect("desktop runtime folder");
+        assert_eq!(folder.parent(), Some(std::path::Path::new(&runtime)));
         let metadata = folder.symlink_metadata().expect("private folder");
         assert!(metadata.is_dir());
         assert_eq!(metadata.permissions().mode() & 0o777, 0o700);
