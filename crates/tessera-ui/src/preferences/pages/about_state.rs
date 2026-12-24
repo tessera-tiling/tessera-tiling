@@ -325,7 +325,7 @@ impl PreferencesPage for AboutPageState {
                     }
                     Action::OpenLog => vec![PageEffect::Submit(PreferencesChange::OpenLogFolder)],
                     Action::ViewFile => vec![PageEffect::Ask(DialogRequest::FileWarnings(
-                        (self.snapshot)().debug.file_warnings.clone(),
+                        (self.snapshot)().debug.file_warning_rows(),
                     ))],
                     Action::OpenShortcuts => vec![PageEffect::ShowShortcutConflicts],
                     Action::Copy => {
@@ -464,7 +464,7 @@ impl PreferencesPage for AboutPageState {
         if matches!(change, PreferencesChange::ReloadConfiguration)
             && std::mem::take(&mut self.reading_sheet)
         {
-            let remaining = (self.snapshot)().debug.file_warnings.clone();
+            let remaining = (self.snapshot)().debug.file_warning_rows();
             if !remaining.is_empty() {
                 self.status.clear();
                 effects.push(PageEffect::Ask(DialogRequest::FileWarnings(remaining)));

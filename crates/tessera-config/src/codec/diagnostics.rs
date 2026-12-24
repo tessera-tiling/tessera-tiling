@@ -96,9 +96,7 @@ pub(super) fn entry_diagnostics(
             key,
         ));
     }
-    // A retired key is kept like an unknown one, without a warning.
     if !is_preference_key(key)
-        && !crate::is_retired_key(key)
         && !is_binding_key(key)
         && key != crate::OUTPUT_LAYOUTS_KEY
         && key != crate::WORKSPACE_LAYOUTS_KEY

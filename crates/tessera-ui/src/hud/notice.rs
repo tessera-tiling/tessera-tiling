@@ -106,6 +106,28 @@ impl From<&HudNotice> for HudNotice {
 }
 
 impl HudNotice {
+    /// A notice that says `text`, the words of `summary`. Of several lines the first is the
+    /// title of the card and the others are its text.
+    fn worded(text: String, summary: TextRef) -> Self {
+        let (title, detail) = text
+            .split_once('\n')
+            .map(|(title, detail)| (title.to_owned(), detail.to_owned()))
+            .unzip();
+        Self {
+            refs: NoticeRefs {
+                summary,
+                title: title.clone().map(TextRef::verbatim),
+                detail: detail.clone().map(TextRef::verbatim),
+            },
+            text,
+            title,
+            detail,
+            layout: None,
+            actions: None,
+            unasked: false,
+        }
+    }
+
     /// Word both labels in the same language as this announcement.
     pub fn with_actions(
         mut self,
@@ -150,21 +172,14 @@ impl HudNotice {
                 localizer,
             );
         }
+        let notice = Self::worded(summary.resolve(localizer), summary);
         Self {
-            text: summary.resolve(localizer),
-            title: None,
-            detail: None,
             layout: message.layout(),
-            actions: None,
             unasked: matches!(
                 message,
                 HudMessage::TilingLeftOff | HudMessage::FirstArrangement { .. }
             ),
-            refs: NoticeRefs {
-                summary,
-                title: None,
-                detail: None,
-            },
+            ..notice
         }
     }
 
@@ -277,19 +292,8 @@ impl HudNotice {
 /// A text that names no layout (an error, a warning): a finished string, carried verbatim.
 impl From<String> for HudNotice {
     fn from(text: String) -> Self {
-        Self {
-            actions: None,
-            unasked: false,
-            refs: NoticeRefs {
-                summary: TextRef::verbatim(text.clone()),
-                title: None,
-                detail: None,
-            },
-            text,
-            title: None,
-            detail: None,
-            layout: None,
-        }
+        let summary = TextRef::verbatim(text.clone());
+        Self::worded(text, summary)
     }
 }
 

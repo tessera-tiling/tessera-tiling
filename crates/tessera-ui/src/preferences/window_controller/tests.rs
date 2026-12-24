@@ -767,7 +767,7 @@ mod with_pages {
     fn problem_link_focuses_the_issues_heading() {
         let localizer = Rc::new(Localizer::with_locale("en"));
         let mut model = PreferencesModel::new(&localizer);
-        model.debug.file_warnings.push("unknown".into());
+        model.debug.file_warnings.push(Default::default());
         let mut window = controller_with_snapshot(localizer, Rc::new(move || model.clone()));
         let mut host = Vec::new();
         window.handle(

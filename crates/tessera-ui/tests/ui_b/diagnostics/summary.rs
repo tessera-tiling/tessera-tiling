@@ -76,7 +76,12 @@ fn the_report_lists_the_ignored_settings_after_the_warnings() {
         args: vec![("index", "7".to_owned())],
     }];
     model.debug.diagnostic_summary = Some(snapshot);
-    model.debug.file_warnings = vec!["3  a-key: unknown".into(), "/home/me/x.yml".into()];
+    model.debug.file_warnings = ["3  a-key: unknown", "/home/me/x.yml"]
+        .map(|row| tessera_ui::preferences::FileWarning {
+            row: row.into(),
+            ..Default::default()
+        })
+        .into();
     let report = debug_summary(&model, &english, &DebugRuntimeFacts::default());
     let line = report.split("config-warnings=").nth(1).unwrap();
     assert!(

@@ -114,7 +114,14 @@ impl FakeDaemon {
         self.wait_for_the_false_answer("Notify", &header);
         self.times.lock().expect("times lock").push(expire_timeout);
         if summary != "via-fake" {
-            assert_eq!(_body, "Content");
+            assert_eq!(
+                _body,
+                if summary == "page" {
+                    "Content\nSee About & Diagnostics."
+                } else {
+                    "Content"
+                }
+            );
             if self.actions {
                 let sent = if self.name == XFCE {
                     &["0", "Open", "1", "Copy"][..]
@@ -255,6 +262,10 @@ fn fake_daemon_child_case() {
         return;
     }
     system.try_deliver("plain", &notice).unwrap();
+    let mut page = notice;
+    page.actions.as_mut().unwrap().0.action =
+        OpenPage(tessera_ui::preferences::navigation::SectionId::About);
+    system.try_deliver("page", &page).unwrap();
     let hud = Rc::new(Hud::default());
     assert_eq!(
         notifier(NotificationStyle::System, &hud).try_notify(
@@ -316,10 +327,13 @@ fn system_notifications_reach_an_in_test_daemon() {
         if actions {
             assert_eq!(*times.lock().unwrap(), [8000; 4], "time to press a button");
         } else {
-            assert_eq!(arrivals.iter().collect::<Vec<_>>(), ["plain", "via-fake"]);
+            assert_eq!(
+                arrivals.iter().collect::<Vec<_>>(),
+                ["plain", "page", "via-fake"]
+            );
             assert_eq!(
                 *times.lock().unwrap(),
-                [2500; 2],
+                [2500; 3],
                 "no button, the time of today"
             );
         }

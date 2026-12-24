@@ -96,6 +96,18 @@ pub(super) fn wrap_text_at(view: &NSView, width: f64) {
     }
 }
 
+/// Draws the buttons under `view` as the action of a toast: the system bezel loses its label in
+/// the material of the card.
+pub(super) fn draw_buttons(view: &NSView, drawn: &DrawnValues) {
+    for child in view.subviews().iter() {
+        if let Some(button) = child.downcast_ref::<objc2_app_kit::NSButton>() {
+            crate::preferences::toast::draw_action(button, drawn);
+        } else {
+            draw_buttons(&child, drawn);
+        }
+    }
+}
+
 /// The design draws the title and its detail as one block centered in the card's room.
 /// The stack that arranges them packs them at its top, so they move into its center
 /// gravity, where the stack stands the block the way the design draws it.

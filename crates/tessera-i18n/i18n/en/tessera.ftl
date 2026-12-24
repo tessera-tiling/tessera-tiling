@@ -60,7 +60,7 @@ ui-workspace-name = Workspace { $number }
 
 error-config-parse = the configuration file is not valid YAML
 error-config-unknown-layout = the configuration lists a layout this build does not provide
-error-config-unsupported-key = the configuration uses a key this build does not handle yet
+error-config-unsupported-key = Tessera does not know this setting
 error-config-missing-file = no configuration file was found at the expected location
 error-config-read-failed = the configuration file could not be read
 error-config-save-failed = the configuration file could not be saved
@@ -1979,8 +1979,8 @@ hud-problem-keys = { $count ->
     }
 hud-problem-held = Another program may already use the same keys.
 hud-problem-settings = { $count ->
-    [one] One setting in the file was ignored.
-   *[other] { $count } settings in the file were ignored.
+    [one] One setting was not used
+   *[other] { $count } settings were not used
     }
 hud-problem-first = The first window arrangement failed.
 hud-problem-start = { $count } notices at start
@@ -1988,6 +1988,8 @@ hud-problem-held-count = { $count } notices during the presentation
 hud-problem-count = { $count } notices
 hud-problem-see = See About & Diagnostics.
 ui-problem-view = View issues
+ui-problem-unknown = Tessera does not know the setting “{ $setting }” in your settings file.
+ui-problem-value = Tessera cannot use the value of “{ $setting }” in your settings file.
 ui-problem-retry = Try again
 ui-problem-file = View in the file
 ui-problem-arrange = Arrange again

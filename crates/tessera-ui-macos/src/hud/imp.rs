@@ -486,6 +486,8 @@ impl Realized {
             &self.localizer,
             self.mtm,
         );
+        self.driver
+            .with_layer(|native| draw_buttons(&native.content, &self.drawn));
         show_with_driver(&self.driver, tree);
     }
 }

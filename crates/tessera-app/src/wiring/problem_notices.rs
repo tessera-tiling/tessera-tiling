@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Schedule a single notice while startup and shortcut registration settle.
 use super::{App, AppError, preferences::model::preferences_model};
-use std::time::Instant;
+use std::{collections::BTreeSet, path::PathBuf, time::Instant};
 use tessera_ui::preferences::problems::{Problem, notice, present_problems};
 
 #[derive(Default)]
@@ -10,12 +10,40 @@ pub(super) struct ProblemNotices {
     due: Option<Instant>,
     held: bool,
     told: Vec<Problem>,
+    /// The settings of the file that a notice named, in this session or an earlier one.
+    named: BTreeSet<String>,
+    file: Option<PathBuf>,
     pub(super) first_failure: Option<String>,
     /// The file is correct again and the user does not know yet.
     pub(super) recovered: bool,
 }
 
 impl ProblemNotices {
+    pub(super) fn load(file: Option<PathBuf>) -> Self {
+        let named = file
+            .as_ref()
+            .and_then(|file| std::fs::read(file).ok())
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_default();
+        Self {
+            named,
+            file,
+            ..Self::default()
+        }
+    }
+    /// Keeps the names that the file has now, so a setting that comes back is told again.
+    fn remember(&mut self, now: BTreeSet<String>) {
+        if self.named == now {
+            return;
+        }
+        self.named = now;
+        if let Some(file) = &self.file
+            && let Ok(bytes) = serde_json::to_vec(&self.named)
+            && let Err(error) = super::sync::write_atomic(file, &bytes)
+        {
+            tracing::debug!(%error, "could not save the settings that were told");
+        }
+    }
     pub(super) fn start(&mut self, now: Instant) {
         self.start_end = Some(now + tessera_core::timing::START_NOTICE_WAIT);
         self.due = self.start_end;
@@ -30,6 +58,10 @@ impl ProblemNotices {
 }
 
 impl App {
+    /// Whether the first page or the page about the permission is up: a notice would cover it.
+    pub(super) fn first_page_shows(&self) -> bool {
+        self.login_pending || self.welcome_visible || self.accessibility_withheld()
+    }
     pub(super) fn report_scheduled_save(&mut self, result: Result<(), AppError>) {
         if let Err(error) = result {
             // The retry of another change is not about the window sizes.
@@ -84,8 +116,11 @@ impl App {
             })
             && !self.problems.told.contains(&Problem::Shortcuts)
             || self.problems.start_end.is_some()
-                && !self.store.file_warnings.is_empty()
                 && !self.problems.told.contains(&Problem::Settings)
+                && self.store.file_warnings.iter().any(|warning| {
+                    let name = warning.field.as_ref().unwrap_or(&warning.code);
+                    !self.problems.named.contains(name)
+                })
         {
             self.problems.found(now);
         }
@@ -94,12 +129,22 @@ impl App {
             self.problems.held = true;
             return;
         }
+        if self.first_page_shows() {
+            self.problems.start(now);
+            return;
+        }
         if now < due {
             return;
         }
         self.problems.due = None;
         let held = std::mem::take(&mut self.problems.held);
-        let model = preferences_model(self);
+        let mut model = preferences_model(self);
+        if !self.problems.told.contains(&Problem::Settings) {
+            let warnings = &mut model.debug.file_warnings;
+            let now = warnings.iter().map(|w| w.name.clone()).collect();
+            warnings.retain(|w| !self.problems.named.contains(&w.name));
+            self.problems.remember(now);
+        }
         let mut pending = present_problems(&model);
         pending.retain(|kind| match kind {
             Problem::Save => !self.store.save_told,

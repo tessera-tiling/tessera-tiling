@@ -7,16 +7,19 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 
 use tessera_i18n::Localizer;
+use tessera_ui::hud::{HudMessage, hud_text};
 use tessera_ui::notification::{
     DELIVERY_FAILURE_WINDOW, DELIVERY_STALL_THRESHOLD, NativeNotificationBackend,
     NativeNotificationProvider, NotificationAvailability, NotificationError, NotificationStrategy,
     notification_body,
 };
+use tessera_ui::preferences::navigation::SectionId;
 use tessera_ui::toolkit::component::Tree;
 use tessera_ui::toolkit::drawn::{DrawnValues, NoticeValues};
 use tessera_ui::toolkit::factory::ResolvedNode;
 use tessera_ui::toolkit::peers::Peer;
 use tessera_ui::toolkit::tray::notification_text;
+use tessera_ui::tray::TrayAction;
 
 use crate::translation::notification_icon_of;
 
@@ -171,6 +174,13 @@ impl NativeNotificationBackend for SystemNotificationBackend {
             }
             let interactive = !buttons.is_empty() && self.actions.get() == Some(&true);
             if !interactive {
+                // Without the button only the text can name the page.
+                let about = TrayAction::OpenPage(SectionId::About);
+                if buttons.iter().any(|(_, action)| *action == about) {
+                    let see = hud_text(HudMessage::SeeDiagnostics, localizer);
+                    let see = notification_body(&see, self.body_markup());
+                    card.body = format!("{}\n{see}", card.body);
+                }
                 return card.show().map(drop).map_err(delivery_failed);
             }
             card.timeout(notify_rust::Timeout::Milliseconds(

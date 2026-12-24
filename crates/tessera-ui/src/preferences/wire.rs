@@ -12,7 +12,7 @@ use crate::preferences::{PreferencesChange, PreferencesModel};
 pub type Static = &'static str;
 
 /// Version of the envelope. Bump when a field is removed, reinterpreted or added as required.
-pub const WIRE_VERSION: u16 = 4;
+pub const WIRE_VERSION: u16 = 5;
 
 /// Why a text is not an envelope this build understands.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]

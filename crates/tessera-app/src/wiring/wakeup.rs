@@ -51,7 +51,8 @@ impl App {
             self.decorations_deadline(),
             self.store.save_due(),
             self.recovery.due,
-            self.problems.deadline(self.state.presentation_mode),
+            self.problems
+                .deadline(self.state.presentation_mode || self.first_page_shows()),
             self.sync_deadline(),
             self.drop_hold.deadline(),
             self.profiles.next_check(),

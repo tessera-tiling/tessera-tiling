@@ -201,6 +201,7 @@ fn problem_sheet_reloads_without_writing() {
 }
 
 use tessera_ui::preferences::problems::{Problem, notice, present_problems};
+use tessera_ui::preferences::{FileWarning, UnusedReason};
 
 /// A healthy session with these problems and no other warning.
 fn with_problems(problems: &[Problem]) -> PreferencesModel {
@@ -215,10 +216,16 @@ fn with_problems(problems: &[Problem]) -> PreferencesModel {
                 model.shortcuts.collisions.push(other);
             }
             Problem::Settings => {
-                model.debug.file_warnings = vec![
-                    "3  first-key: unknown".into(),
-                    "second-key: too large".into(),
-                ];
+                model.debug.file_warnings = [
+                    ("3  first-key: unknown", "first-key", UnusedReason::Unknown),
+                    ("second-key: too large", "second-key", UnusedReason::Value),
+                ]
+                .map(|(row, name, kind)| FileWarning {
+                    row: row.into(),
+                    name: name.into(),
+                    kind,
+                })
+                .into();
             }
             Problem::Arrangement => {
                 model.debug.first_arrangement_failure = Some("no answer".into());
@@ -240,11 +247,7 @@ const EVERY_PROBLEM: [Problem; 4] = [
 #[rstest::rstest]
 #[case::save(Problem::Save, "Saving failed", "disk full")]
 #[case::shortcuts(Problem::Shortcuts, "The system refused 2 shortcuts.", "same keys")]
-#[case::settings(
-    Problem::Settings,
-    "2 settings in the file were ignored.",
-    "second-key: too large"
-)]
+#[case::settings(Problem::Settings, "2 settings were not used", "second-key")]
 #[case::arrangement(
     Problem::Arrangement,
     "The first window arrangement failed.",
@@ -264,11 +267,44 @@ fn a_problem_alone_has_one_row_and_one_notice(
     let row = card.accessible_name.as_ref().unwrap().resolve(&english);
     assert!(row.contains(title) && row.contains(cause), "{row}");
     let told = notice(&model, &[problem], false, false, false, &english).text;
+    assert!(
+        !told.contains("About & Diagnostics"),
+        "the button names the page: {told}"
+    );
     if problem == Problem::Save {
         assert!(!told.contains(cause), "{told}");
     } else {
         assert!(told.contains(title) && told.contains(cause), "{told}");
     }
+}
+
+/// The name of the setting is in the text of the card, never in its title; the line number and
+/// the reason of the loader stay on the page.
+#[rstest::rstest]
+#[case::unknown(
+    UnusedReason::Unknown,
+    "Tessera does not know the setting “margns” in your settings file."
+)]
+#[case::value(
+    UnusedReason::Value,
+    "Tessera cannot use the value of “margns” in your settings file."
+)]
+fn the_notice_of_one_unused_setting_has_a_title_and_one_sentence(
+    #[case] kind: UnusedReason,
+    #[case] sentence: &str,
+) {
+    let mut model = model();
+    model.debug.file_warnings = vec![FileWarning {
+        row: "156  margns — reason".into(),
+        name: "margns".into(),
+        kind,
+    }];
+    let english = Localizer::with_locale("en");
+    let told = notice(&model, &[Problem::Settings], true, false, false, &english);
+    let plain =
+        |text: &Option<String>| text.as_ref().unwrap().replace(['\u{2068}', '\u{2069}'], "");
+    assert_eq!(plain(&told.title), "One setting was not used");
+    assert_eq!(plain(&told.detail), sentence);
 }
 
 #[test]
