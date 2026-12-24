@@ -56,26 +56,26 @@ class Stages(unittest.TestCase):
 
     def test_a_step_with_a_release_secret_is_off_in_a_pull_request(self):
         """The secrets belong to the organization: only the `if` of the step keeps them from a pull request."""
-        # Each of these is false in a pull request: `head` answers false there, and the HAS_MACOS
-        # lines, which NOTARIZED follows, are checked below.
-        guards = ("steps.head.outputs.release == 'true'", "env.HAS_MACOS_CERT == 'true'",
-                  "env.HAS_MACOS_NOTARY == 'true'", "env.NOTARIZED == 'true'")
-        secret = r"secrets\.(?!GITHUB_TOKEN\b)"
+        secret = r"secrets\.(?!GITHUB_TOKEN\b)\w+"
         guarded = 0
         for name, job in self.jobs.items():
             if name == "publish":
                 continue
             head, *steps = re.split(r"^      - ", job, flags=re.M)
-            for line in head.split("\n"):
-                if re.search(secret, line):
-                    self.assertIn("github.event_name != 'pull_request' && ", line, name)
+            # A comparison with an empty text tells only whether the secret exists.
+            self.assertNotRegex(head, secret + r"(?! != '')\b", name)
             for step in steps:
                 if re.search(secret, step):
                     guarded += 1
-                    condition = re.search(r"^        if: (.*)$", step, re.M)
-                    self.assertTrue(condition and any(guard in condition[1] for guard in guards), f"{name}: {step[:60]}")
+                    self.assertRegex(step, r"(?m)^        if: github\.event_name != 'pull_request' && ", f"{name}: {step[:60]}")
         self.assertEqual(guarded, 4)
-        self.assertIn("pull_request:*) release=false ;;", self.jobs["version"])
+
+    def test_every_job_reads_the_commit_of_the_run(self):
+        refs = {name: re.findall(r"^          ref: (.*)$", job, re.M) for name, job in self.jobs.items()}
+        # semantic-release needs the branch itself, so `version` stops when the branch has moved.
+        self.assertEqual(refs.pop("version"), ["${{ github.event_name == 'pull_request' && github.sha || github.ref_name }}"])
+        self.assertIn('if [[ "${sha}" != "${GITHUB_SHA}" ]]; then', self.jobs["version"])
+        self.assertLessEqual({ref for found in refs.values() for ref in found}, {"${{ needs.version.outputs.sha }}"})
 
     def test_the_called_stages_start_only_from_here_and_get_no_secret(self):
         called = [key(job, "uses") for job in self.jobs.values() if key(job, "uses")]
@@ -84,6 +84,10 @@ class Stages(unittest.TestCase):
             text = (WORKFLOWS / re.match(r"\./\.github/workflows/(\S+)", path)[1]).read_text()
             self.assertEqual(re.findall(r"^  (\w+):", text.split("\non:\n")[1].split("\npermissions:")[0], re.M), ["workflow_call"])
             self.assertNotIn("secrets.", text)
+            # A skipped job would leave its stage green.
+            called_jobs = jobs(path.split()[0].rsplit("/", 1)[1])
+            self.assertEqual([name for name, job in called_jobs.items() if key(job, "if")], [], path)
+            self.assertNotRegex(text, r"(?m)^          ref: ")
         self.assertNotIn("secrets: inherit", "".join(self.jobs.values()))
 
     def test_dependabot_waits_for_the_last_check(self):

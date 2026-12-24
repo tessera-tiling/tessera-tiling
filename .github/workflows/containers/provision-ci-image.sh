@@ -36,7 +36,7 @@ if [ "$libadwaita" = installation ]; then
         apt-get update
         DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends binutils dbus-daemon jq xauth xvfb
         ;;
-    fedora) dnf install -y --setopt=install_weak_deps=False binutils dbus-daemon jq xorg-x11-server-Xvfb xorg-x11-xauth ;;
+    fedora) dnf install -y --setopt=install_weak_deps=False binutils dbus-daemon findutils jq xorg-x11-server-Xvfb xorg-x11-xauth ;;
     arch) pacman -S --noconfirm --needed binutils dbus jq xorg-server-xvfb xorg-xauth ;;
     esac
     exit 0

@@ -22,7 +22,7 @@ name: Checks and release
 # stages, for a publication that failed halfway. Only the owner starts that.
 #
 # The secrets belong to the organization, so the `release` environment hides none of them. Outside
-# `publish`, a step that names one needs an `if` that is false in a pull request.
+# `publish`, a step that names one needs `github.event_name != 'pull_request'` in its `if`.
 #
 # Concurrency stands on each job, because a group of the workflow would also cancel `publish`.
 
@@ -194,7 +194,7 @@ jobs:
       # mode, so this one step needs write access to the core. It pushes nothing.
       - name: Mint a write token for the push permission check
         id: app_write
-        if: steps.head.outputs.release == 'true'
+        if: github.event_name != 'pull_request' && steps.head.outputs.release == 'true'
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ secrets.RELEASE_APP_CLIENT_ID }}
@@ -425,8 +425,8 @@ jobs:
       RELEASE_VERSION: ${{ needs.version.outputs.version }}
       # Signing and notarization run only when these secrets exist; otherwise the bundle
       # is ad-hoc signed and the release notes say so.
-      HAS_MACOS_CERT: ${{ github.event_name != 'pull_request' && secrets.MACOS_CERTIFICATE != '' && secrets.MACOS_SIGNING_IDENTITY != '' }}
-      HAS_MACOS_NOTARY: ${{ github.event_name != 'pull_request' && secrets.MACOS_NOTARY_APPLE_ID != '' && secrets.MACOS_NOTARY_PASSWORD != '' && secrets.MACOS_NOTARY_TEAM_ID != '' }}
+      HAS_MACOS_CERT: ${{ secrets.MACOS_CERTIFICATE != '' && secrets.MACOS_SIGNING_IDENTITY != '' }}
+      HAS_MACOS_NOTARY: ${{ secrets.MACOS_NOTARY_APPLE_ID != '' && secrets.MACOS_NOTARY_PASSWORD != '' && secrets.MACOS_NOTARY_TEAM_ID != '' }}
     steps:
       - name: Check out the commit to release
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -455,7 +455,7 @@ jobs:
         run: python3 .github/workflows/packages/release_version.py "${RELEASE_VERSION}"
 
       - name: Import the Developer ID certificate
-        if: env.HAS_MACOS_CERT == 'true'
+        if: github.event_name != 'pull_request' && env.HAS_MACOS_CERT == 'true'
         shell: bash
         env:
           MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
@@ -471,7 +471,7 @@ jobs:
         run: bash .github/workflows/packages/macos/assemble-and-sign.sh
 
       - name: Notarize and staple the app
-        if: env.CODESIGN_IDENTITY != '' && env.HAS_MACOS_NOTARY == 'true'
+        if: github.event_name != 'pull_request' && env.CODESIGN_IDENTITY != '' && env.HAS_MACOS_NOTARY == 'true'
         shell: bash
         env:
           MACOS_NOTARY_APPLE_ID: ${{ secrets.MACOS_NOTARY_APPLE_ID }}
@@ -487,7 +487,7 @@ jobs:
         run: bash .github/workflows/packages/macos/archive-dsym.sh
 
       - name: Notarize and staple the .dmg
-        if: env.NOTARIZED == 'true'
+        if: github.event_name != 'pull_request' && env.NOTARIZED == 'true'
         shell: bash
         env:
           MACOS_NOTARY_APPLE_ID: ${{ secrets.MACOS_NOTARY_APPLE_ID }}
