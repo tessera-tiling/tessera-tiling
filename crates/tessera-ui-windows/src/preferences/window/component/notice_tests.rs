@@ -49,6 +49,15 @@ fn refusal(section: SectionId, control: impl Fn(&TreeNode) -> bool, input: &str,
         .unwrap()
         .id
         .clone();
+    if section == SectionId::Shortcuts {
+        post(Message::RecorderStep(
+            target.clone(),
+            Some(Edit::Toggle(true)),
+        ));
+        // Let the recording prompt finish before listening for the refusal.
+        let _ = page();
+        sleep(Duration::from_millis(800));
+    }
     let mut events = NoticeEvents::listen();
     for _ in 0..2 {
         let edit = Edit::Text(input.to_owned());
