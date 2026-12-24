@@ -14,12 +14,20 @@ use tessera_ui_platform_windows::{Win32KeyCaptureTranslator, Win32KeyEvent};
 use std::collections::VecDeque;
 use tessera_ui::preferences::window_controller::WindowInput;
 
-/// Queue a window input in delivery order.
+/// Cancel before another control edits. A late focus loss from the previous
+/// recorder must not cancel the one that just started.
 pub(super) fn enqueue(
     queue: &mut VecDeque<WindowInput>,
     input: WindowInput,
-    _active: impl FnOnce() -> Option<NodeId>,
+    active: impl FnOnce() -> Option<NodeId>,
 ) {
+    if let WindowInput::Edit(target, edit) = &input
+        && !matches!(edit, Edit::Toggle(false))
+        && let Some(id) = active()
+        && &id != target
+    {
+        queue.push_back(WindowInput::Edit(id, Edit::Toggle(false)));
+    }
     queue.push_back(input);
 }
 
