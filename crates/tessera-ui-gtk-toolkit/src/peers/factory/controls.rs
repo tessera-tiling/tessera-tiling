@@ -284,7 +284,15 @@ impl GtkFactory {
                 chip.set_tooltip_text(Some(name));
             }
             let send = self.reporter(node);
-            chip.connect_clicked(move |_| send(Edit::Press));
+            let level = node.id.key("level").is_some();
+            let guard = self.guard(node);
+            chip.connect_clicked(move |chip| {
+                // GTK toggles before reporting a press. Only the tree selects a level.
+                if level {
+                    chip.set_active(guard.is_shown(&Edit::Toggle(true)));
+                }
+                send(Edit::Press);
+            });
         }
         // A monitor of the map is drawn at the size the core gives it (`.mon-node`).
         // shortcut: the size is set when the chip is made; a monitor resized while the page is
