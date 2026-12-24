@@ -408,8 +408,9 @@ impl NoticesState {
     }
 
     /// The failure bands, children of `parent` (the head of the page shown, through
-    /// [`with_band`](super::with_band)), the widest failure first: the stop, the broken file, the
-    /// change that was not saved. None hides another: each one has a way out of its own.
+    /// [`with_band`](super::with_band)), in this order: the stop, the broken file, the change
+    /// that was not saved. `with_band` shows the broken file first, above the description. None
+    /// hides another: each one has a way out of its own.
     pub fn bands_under(&self, parent: &NodeId) -> Vec<TreeNode> {
         let stopped = self.stopped.then(|| {
             let mut band = super::banner_row(
