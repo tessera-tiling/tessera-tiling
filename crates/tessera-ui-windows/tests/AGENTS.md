@@ -37,6 +37,7 @@ Integration tests of the WinUI provider. Two kinds: host-neutral tests (pure pee
 ### Working In This Directory
 - Tests check behaviour of Tessera's own code, not documentation, packaging or source text.
 - A test that needs a desktop must be `#![cfg(windows)]` and state in its header that off Windows it is UNRUN; do not mark it passing elsewhere.
+- The test programs have no manifest: a live window needs the Windows App Runtime framework package that `RUNTIME_VERSION` of `windows-reactor-pre` names, or a newer one, installed on the machine. Without it an error box waits and the test hangs; the profile `tier3` stops it after three minutes.
 - Each top-level `*.rs` here is its own test target.
 
 ### Testing Requirements
