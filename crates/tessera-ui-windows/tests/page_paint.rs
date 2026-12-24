@@ -392,3 +392,29 @@ fn prominent_and_plain_chips_take_the_same_core_radius() {
     let button = TreeNode::new(content().child("action"), NodeKind::Button);
     assert_eq!(paint::chip_radius(&button, false, &drawn, 31), None);
 }
+
+#[test]
+fn crowded_rows_keep_a_readable_text_column_across_the_sidebar_transition() {
+    let drawn = DrawnValues::for_design(Design::Windows);
+    let minimum = Win32Translation.metric(Measure::MinTextWidth);
+    for width in 640..=1400 {
+        for compact in [true, false] {
+            let room = paint::page_room(width, compact, &drawn);
+            // A button group, a recorder with actions, and a long computer name.
+            for fixed in [260, 420, 540, 800] {
+                let stacked = compact || paint::needs_stack(room, fixed, 8);
+                let text = if stacked {
+                    room
+                } else {
+                    paint::star_room(room, 8, &[None, Some(fixed)])
+                };
+                assert!(text >= minimum, "{width}: {fixed} leaves {text}");
+                if !compact && room >= minimum + fixed + 8 {
+                    assert!(!stacked, "room for both at {width}");
+                }
+            }
+        }
+    }
+    assert!(paint::needs_stack(minimum + 107, 100, 8));
+    assert!(!paint::needs_stack(minimum + 108, 100, 8));
+}
