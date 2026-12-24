@@ -15,7 +15,7 @@ use tessera_ui::toolkit::names::{Measure, Spacing, Text};
 
 use super::controls::{accent_paint, card_rgb};
 use super::factory::AppKitFactory;
-use super::helpers::{give_way, number_of};
+use super::helpers::{declared_color, give_way, number_of};
 use super::native::{Built, Knob, Native};
 use super::peer::AppKitPeer;
 use super::target::ControlTarget;
@@ -24,8 +24,8 @@ use crate::preferences::widgets::stack;
 use crate::preferences::widgets::{self};
 use tessera_ui_tables::macos::font_size;
 
-pub(super) fn track_rgb(dark: bool, card: [u8; 3]) -> Option<[u8; 3]> {
-    tessera_ui::accent::user_accent().map(|_| accent_paint(dark, card).mark())
+pub(super) fn track_rgb(dark: bool, card: [u8; 3]) -> [u8; 3] {
+    accent_paint(dark, card).mark()
 }
 
 /// Shows the value, the range and the step of a number node on its knob, when it has one, and
@@ -42,8 +42,8 @@ pub(super) fn apply_number(
     if let Some(slider) = slider {
         slider.setEnabled(node.enabled);
         // A user accent fills the track; the system accent is the slider's own fill.
-        let dark = crate::thumbnail::is_dark(&slider.effectiveAppearance());
-        let tint = track_rgb(dark, card_rgb(dark)).map(|rgb| crate::thumbnail::srgb(rgb, 1.0));
+        let tint = tessera_ui::accent::user_accent()
+            .map(|_| declared_color(|dark| track_rgb(dark, card_rgb(dark))));
         slider.setTrackFillColor(tint.as_deref());
     }
     if let Some(stepper) = stepper {

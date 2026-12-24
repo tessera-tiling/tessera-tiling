@@ -424,13 +424,9 @@ mod accent_paint {
         for dark in [false, true] {
             let card = tessera_ui::toolkit::names::Color::Card.srgb(dark);
             tessera_ui_test_support::conformance::assert_accent_paint(dark, card, |paint| {
-                assert_eq!(
-                    super::super::number::track_rgb(dark, card),
-                    Some(paint.mark())
-                );
+                assert_eq!(super::super::number::track_rgb(dark, card), paint.mark());
                 bezel_fill(dark, card)
             });
-            assert_eq!(super::super::number::track_rgb(dark, card), None);
         }
     }
 }

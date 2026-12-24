@@ -291,7 +291,7 @@ impl AccentPaint {
         let tinted = self.over(self.accent, SELECTED_WASH_PERCENT);
         let picked = self.over(
             Color::Text.srgb(self.scheme.is_dark()),
-            crate::toolkit::drawn::DrawnValues::default()
+            crate::toolkit::drawn::DrawnValues::DEFAULT
                 .layouts
                 .selected_fill_percent,
         );

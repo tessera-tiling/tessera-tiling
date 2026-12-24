@@ -39,8 +39,8 @@ pub(super) fn label_rules(w: &str, accent: [u8; 3], paint: AccentPaint) -> Strin
         [accent, fill, ink, tint, tag, paint.text(), paint.mark()].map(to_hex);
     format!(
         "{w} {{ --accent-color: {a}; --accent-bg-color: {fill}; --accent-fg-color: {ink}; }}
-{w} button.suggested-action:enabled {{ background-image: none; background-color: {fill}; color: {ink}; }}
-{w} button.suggested-action:enabled label {{ color: {ink}; }}
+{w} button.suggested-action:not(:disabled) {{ background-image: none; background-color: {fill}; color: {ink}; }}
+{w} button.suggested-action:not(:disabled) label {{ color: {ink}; }}
 {w} .tessera-pill-effect, {w} .tessera-tag-brand {{ background-color: {tint}; color: {tag}; border-color: {edge}; }}
 {w} .tessera-pill-brand, {w} .tessera-pill-here, {w} .tessera-area-brand {{ color: {text}; border-color: {edge}; }}
 {w} .tessera-brand-small, {w} .tessera-info-accent, {w} button.tessera-add-row, {w} button.tessera-add-row label, {w} button.tessera-add-row image,
@@ -149,7 +149,7 @@ mod tests {
             to_hex(fill),
             to_hex(ink)
         )));
-        let action = "button.suggested-action:enabled { background-image: none;";
+        let action = "button.suggested-action:not(:disabled) { background-image: none;";
         assert!(css.contains(&format!(
             "{action} background-color: {}; color: {}",
             to_hex(fill),
