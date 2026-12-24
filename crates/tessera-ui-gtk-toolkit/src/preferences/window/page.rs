@@ -342,8 +342,6 @@ impl PageView {
             return Ok(());
         };
         self.realizing.set(true);
-        let reordered = configuration_first(tree);
-        let tree = reordered.as_ref().unwrap_or(tree);
         let outcome = body.realize(tree, &drawn, &spoken, Placement::Containers);
         if outcome.is_ok() {
             if matches!(
@@ -504,37 +502,6 @@ fn editor_name(section: SectionId, root: &TreeNode) -> &str {
     } else {
         root.id.key("sheet").unwrap_or("page-editor")
     }
-}
-
-/// Keep the page title first and the description with its action below the fault.
-fn configuration_first(tree: &Tree) -> Option<Tree> {
-    fn place(node: &mut TreeNode) -> bool {
-        if node.layout.page_head {
-            let Some(at) = node.children.iter().position(|child| {
-                child.kind == NodeKind::Banner && child.id.key("banner") == Some("configuration")
-            }) else {
-                return false;
-            };
-            if let Some(line) = node.children[..at]
-                .iter()
-                .position(|child| child.id.name() == Some("line"))
-            {
-                node.children[line..=at].rotate_right(1);
-            }
-            return true;
-        }
-        node.children.iter_mut().any(place)
-    }
-
-    if !tree
-        .nodes()
-        .any(|node| node.kind == NodeKind::Banner && node.id.key("banner") == Some("configuration"))
-    {
-        return None;
-    }
-    let mut root = tree.root().clone();
-    place(&mut root);
-    Some(Tree::new(root).expect("reordering siblings preserves page ids"))
 }
 
 #[test]
