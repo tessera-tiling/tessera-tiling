@@ -78,17 +78,12 @@ test-group = 'live-desktop'
 
 # The app also opens GTK, iced and native windows outside the smoke binaries.
 [[profile.default.overrides]]
-filter = 'package(/^tessera-app$/) and binary(/^(lifecycle|preferences|preferences_session_live|preferences_window_process_live)$/)'
+filter = 'package(/^tessera-app$/) and (binary(/^(preferences_session_live|preferences_window_process_live)$/) or test(/(^|::)(hud_opaque_first_frame|fullscreen_listed_live)::/))'
 test-group = 'live-desktop'
 
 # The X11 contract maps clients on the same display as the xfwm4 smoke tests.
 [[profile.default.overrides]]
 filter = 'package(/^tessera-backend-x11$/) and binary(/^contract$/)'
-test-group = 'live-desktop'
-
-# Opt-in live programs when selected explicitly. Separate invocations still need a private desktop.
-[[profile.default.overrides]]
-filter = '(package(/^tessera-ui-qt$/) and binary(/^(x11|runtime)$/)) or (package(/^tessera-ui-iced$/) and binary(/^(a11y_live|preferences_live|preferences_tour)$/))'
 test-group = 'live-desktop'
 
 # The live tests of the GTK crates, unit tests included, open windows on the one display and press
