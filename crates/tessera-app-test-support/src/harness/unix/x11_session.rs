@@ -242,6 +242,42 @@ pub fn wait_managed(conn: &RustConnection, root: u32, window: u32, within: Durat
     false
 }
 
+/// A private tiling scenario may share the root with the desktop and its panels.
+/// A second application, even one with the same title, changes the layout under test.
+pub fn assert_only_windows(conn: &RustConnection, root: u32, owned: impl IntoIterator<Item = u32>) {
+    let owned: Vec<_> = owned.into_iter().collect();
+    let atom = |name: &[u8]| intern(conn, name).expect("HARNESS: X11 atom lookup failed");
+    let list = atom(b"_NET_CLIENT_LIST");
+    let kind = atom(b"_NET_WM_WINDOW_TYPE");
+    let shell = [
+        atom(b"_NET_WM_WINDOW_TYPE_DOCK"),
+        atom(b"_NET_WM_WINDOW_TYPE_DESKTOP"),
+    ];
+    let clients = conn
+        .get_property(false, root, list, AtomEnum::WINDOW, 0, u32::MAX)
+        .expect("HARNESS: request managed windows")
+        .reply()
+        .expect("HARNESS: read managed windows");
+    for id in clients
+        .value32()
+        .expect("HARNESS: invalid _NET_CLIENT_LIST")
+    {
+        if owned.contains(&id) {
+            continue;
+        }
+        let types = conn
+            .get_property(false, id, kind, AtomEnum::ATOM, 0, 1)
+            .expect("HARNESS: request window type")
+            .reply()
+            .expect("HARNESS: read window type");
+        let first = types.value32().and_then(|mut values| values.next());
+        assert!(
+            first.is_some_and(|value| shell.contains(&value)),
+            "HARNESS: foreign X11 window {id}"
+        );
+    }
+}
+
 fn connect(display: &str) -> Option<(RustConnection, usize)> {
     x11rb::connect(Some(display)).ok()
 }

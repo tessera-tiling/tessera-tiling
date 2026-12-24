@@ -143,6 +143,7 @@ fn resize_windows(display: &str, count: usize) -> (Display, Vec<x11_session::Tit
     let windows: Vec<_> = (0..count)
         .map(|n| map_titled_window(display, &format!("resize-live-{n}")).expect("a window"))
         .collect();
+    x11_session::assert_only_windows(&x.conn, x.root, windows.iter().map(|w| w.id()));
     (x, windows)
 }
 
