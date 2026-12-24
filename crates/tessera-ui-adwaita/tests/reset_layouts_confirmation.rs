@@ -166,6 +166,48 @@ fn the_tray_action_asks_over_the_about_page_and_resets_only_on_confirm() {
     });
 }
 
+/// Read from the accessibility tree, as a screen reader does. The plain look is not described: a
+/// screen reader reads the texts of its window by itself.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn the_message_describes_the_confirmation_each_time_it_opens() {
+    use support::atspi::{RELATION_DESCRIBED_BY, registry_or_unrun, tree_when};
+
+    if !registry_or_unrun("the_message_describes_the_confirmation_each_time_it_opens") {
+        return;
+    }
+    let title = en("ui-reset-layouts-confirm-title");
+    each_look(move |style, look| {
+        let session = open(style, look, "described");
+        let expected = if session.plain {
+            Vec::new()
+        } else {
+            vec![en("ui-reset-layouts-confirm-body")]
+        };
+        for opening in ["first", "second"] {
+            session.app.activate_action(RESET_LAYOUTS_ACTION, None);
+            settle();
+            assert!(dialog(&session).is_some(), "the confirmation is open");
+            let tree = tree_when(std::time::Duration::from_secs(10), settle, |tree| {
+                tree.with_role("alert dialog")
+                    .iter()
+                    .any(|it| it.name == title)
+            })
+            .unwrap_or_else(|error| panic!("{style}, {opening} opening: {error}"));
+            let alerts = tree.with_role("alert dialog");
+            let alert = alerts.iter().find(|it| it.name == title).expect("found");
+            let texts: Vec<String> = alert
+                .related(RELATION_DESCRIBED_BY)
+                .into_iter()
+                .map(|(_, name)| name.clone())
+                .collect();
+            assert_eq!(texts, expected, "{style}, {opening} opening");
+            answer(&session, &en("ui-reset-layouts-cancel"));
+        }
+        close_all(&session);
+    });
+}
+
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn the_about_button_asks_first() {

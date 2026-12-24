@@ -328,6 +328,15 @@ impl NativeDialog<gtk4::Widget> for AdwDialogHandle {
         self.set_default_widget_of(widget);
     }
 
+    fn describe_by(&self, message: &gtk4::Widget) {
+        // An `AdwAlertDialog` is described by the label of its own body, which stays empty: our
+        // message is in its extra child.
+        self.dialog
+            .update_relation(&[gtk4::accessible::Relation::DescribedBy(&[
+                message.upcast_ref()
+            ])]);
+    }
+
     fn present(&self, anchor: &gtk4::Widget) {
         self.present_over(anchor);
     }
