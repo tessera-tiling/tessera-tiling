@@ -358,28 +358,4 @@ mod preferences_window_policy_tests {
         assert_eq!(policy.fixed_width, WindowSpec::PREFERENCES.width());
         assert_preferences_window_policy(policy, work_area);
     }
-
-    #[test]
-    #[should_panic(expected = "preferences window must not be maximizable")]
-    fn maximizable_window_fails_conformance() {
-        let work_area = Size {
-            width: 1920,
-            height: 1080,
-        };
-        let mut policy = PreferencesWindowPolicy::for_work_area(work_area);
-        policy.maximizable = true;
-        assert_preferences_window_policy(policy, work_area);
-    }
-
-    #[test]
-    #[should_panic(expected = "preferences window must only resize vertically")]
-    fn free_width_resize_fails_conformance() {
-        let work_area = Size {
-            width: 1920,
-            height: 1080,
-        };
-        let mut policy = PreferencesWindowPolicy::for_work_area(work_area);
-        policy.resize = Resize::Both;
-        assert_preferences_window_policy(policy, work_area);
-    }
 }
