@@ -126,7 +126,7 @@ QQC2.Frame {
                             wrapMode: Text.Wrap
                             text: Ui.text(tester.trailNode)
                         }
-                        LiteralButton {
+                        QQC2.Button {
                             id: editRule
                             objectName: "rules-verdict-edit-rule"
                             readonly property string nodeId: tester.editNode ? tester.editNode.id : ""

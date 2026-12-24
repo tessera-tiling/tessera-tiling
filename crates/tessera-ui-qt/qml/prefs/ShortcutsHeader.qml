@@ -68,7 +68,7 @@ RowLayout {
             Accessible.ignored: true
         }
     }
-    LiteralButton {
+    QQC2.Button {
         readonly property string nodeId: node?.id ?? ""
         objectName: "shortcuts-filter-clear"
         readonly property var node: Ui.part(header.page, "clear")

@@ -112,7 +112,7 @@ FocusScope {
                         model: choice ? choice.options.map(option => option.text) : []
                         onActivated: index => dialog.controller.choose(choice.id, index)
                     }
-                    LiteralButton {
+                    QQC2.Button {
                         objectName: "rules-pick"
                         readonly property var actionNode: Ui.part(dialog.appLine, "pick") ?? Ui.part(dialog.whenGroup, "pick")
                         visible: actionNode !== null
@@ -189,7 +189,7 @@ FocusScope {
                     }
                     Repeater {
                         model: Ui.parts(dialog.matchGroup, "option")
-                        LiteralRadioButton {
+                        QQC2.RadioButton {
                             required property var modelData
                             objectName: "rules-match-" + modelData.key
                             text: Ui.text(modelData)
@@ -262,7 +262,7 @@ FocusScope {
                 ColumnLayout {
                     Layout.fillWidth: true
                     spacing: Ui.space(dialog.floatGroup ? dialog.floatGroup.gap : null)
-                    LiteralCheckBox {
+                    QQC2.CheckBox {
                         objectName: "rules-float"
                         readonly property var control: Ui.part(dialog.floatGroup, "switch")
                         text: Ui.text(control)
@@ -291,7 +291,7 @@ FocusScope {
                     Layout.fillWidth: true
                     visible: dialog.areaLine !== null
                     spacing: Ui.space(dialog.areaLine ? dialog.areaLine.gap : null)
-                    LiteralCheckBox {
+                    QQC2.CheckBox {
                         objectName: "rules-area"
                         readonly property var control: Ui.part(dialog.areaLine, "switch")
                         text: Ui.text(control)
@@ -317,7 +317,7 @@ FocusScope {
                         onActivated: index => dialog.controller.choose(choice.id, index)
                     }
                 }
-                LiteralCheckBox {
+                QQC2.CheckBox {
                     objectName: "rules-open-in-main"
                     readonly property var control: Ui.part(dialog.thenGroup, "open-in-main")
                     visible: control !== null
@@ -334,7 +334,7 @@ FocusScope {
                         restoreMode: Binding.RestoreNone
                     }
                 }
-                LiteralCheckBox {
+                QQC2.CheckBox {
                     objectName: "rules-sticky"
                     readonly property var control: Ui.part(dialog.thenGroup, "sticky")
                     visible: control !== null
@@ -351,7 +351,7 @@ FocusScope {
                         restoreMode: Binding.RestoreNone
                     }
                 }
-                LiteralCheckBox {
+                QQC2.CheckBox {
                     objectName: "rules-open-fullscreen"
                     readonly property var control: Ui.part(dialog.thenGroup, "open-fullscreen")
                     visible: control !== null
@@ -419,7 +419,7 @@ FocusScope {
             ColumnLayout {
                 Layout.fillWidth: true
                 spacing: Ui.space(dialog.apply ? dialog.apply.gap : null)
-                LiteralCheckBox {
+                QQC2.CheckBox {
                     objectName: "rules-apply-existing"
                     readonly property var control: Ui.part(dialog.apply, "switch")
                     enabled: control ? control.enabled : false
@@ -469,7 +469,7 @@ FocusScope {
                 color: Kirigami.Theme.disabledTextColor
                 text: Ui.text(Ui.part(dialog.footerNode, "reason"))
             }
-            LiteralButton {
+            QQC2.Button {
                 id: cancelButton
             objectName: "rules-cancel"
                 readonly property var actionNode: Ui.part(dialog.footerNode, "cancel")
@@ -477,7 +477,7 @@ FocusScope {
                 Accessible.name: text
                 onClicked: dialog.controller.press(actionNode.id)
             }
-            LiteralButton {
+            QQC2.Button {
                 id: saveButton
             objectName: "rules-save"
             KeyNavigation.tab: appField

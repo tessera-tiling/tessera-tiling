@@ -86,7 +86,7 @@ Rectangle {
                 Layout.fillWidth: true
                 spacing: message.metrics?.gap ?? 0
 
-                LiteralButton {
+                QQC2.Button {
                     objectName: message.name + "-retry"
                     text: message.first?.label ?? ""
                     visible: text !== ""
@@ -94,7 +94,7 @@ Rectangle {
                     onClicked: message.rows.pressBand(message.place, 0)
                 }
 
-                LiteralButton {
+                QQC2.Button {
                     objectName: message.name + "-second"
                     text: message.second?.label ?? ""
                     visible: message.second !== null

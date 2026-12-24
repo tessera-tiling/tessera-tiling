@@ -211,7 +211,7 @@ QQC2.ApplicationWindow {
             wrapMode: Text.Wrap
             text: Ui.text(restoreFooter.help)
         }
-        LiteralButton {
+        QQC2.Button {
             objectName: "restore-page"
             readonly property string nodeId: restoreFooter.action?.id ?? ""
             text: Ui.text(restoreFooter.action)

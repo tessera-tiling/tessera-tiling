@@ -128,7 +128,7 @@ Item {
     Component {
         id: buttonPart
 
-        LiteralButton {
+        QQC2.Button {
             objectName: view.node.id
             text: view.label
             checkable: view.kind === "Radio" || view.kind === "Chip"

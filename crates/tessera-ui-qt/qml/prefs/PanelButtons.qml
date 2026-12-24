@@ -25,7 +25,7 @@ RowLayout {
     Layout.fillHeight: false
     visible: buttons.panelOpen || buttons.title !== ""
 
-    LiteralButton {
+    QQC2.Button {
         objectName: "open-panel"
         visible: buttons.panel === "" && !buttons.inline && buttons.title !== ""
         text: buttons.title !== "" ? Ui.tr(buttons.title) : ""
@@ -33,7 +33,7 @@ RowLayout {
         onClicked: buttons.panelChosen(buttons.role)
     }
 
-    LiteralButton {
+    QQC2.Button {
         objectName: "panel-back"
         visible: buttons.panelOpen
         icon.name: "go-previous"

@@ -65,7 +65,7 @@ ApplicationWindow {
                 model: (welcome.dataModel.rows || []).concat(welcome.dataModel.notes || [])
                 Label { required property string modelData; text: modelData; Accessible.name: text; textFormat: Text.PlainText; Layout.fillWidth: true; wrapMode: Text.Wrap }
             }
-            LiteralCheckBox {
+            CheckBox {
                 text: welcome.dataModel.login || ""
                 checked: !!welcome.dataModel.checked
                 enabled: !!welcome.dataModel.available
@@ -79,8 +79,8 @@ ApplicationWindow {
     }
     footer: GridLayout {
         columns: width <= 460 ? 1 : 2
-        LiteralButton { Layout.fillWidth: true; id: later; Accessible.name: text; text: welcome.dataModel.later || ""; onClicked: welcome.answer = "later" }
-        LiteralButton { Layout.fillWidth: true; id: main; Accessible.name: text; Accessible.description: welcome.dataModel.waiting || ""; text: welcome.dataModel.main || ""; highlighted: true; enabled: !!welcome.dataModel.enabled; onClicked: welcome.answer = "main" }
+        Button { Layout.fillWidth: true; id: later; Accessible.name: text; text: welcome.dataModel.later || ""; onClicked: welcome.answer = "later" }
+        Button { Layout.fillWidth: true; id: main; Accessible.name: text; Accessible.description: welcome.dataModel.waiting || ""; text: welcome.dataModel.main || ""; highlighted: true; enabled: !!welcome.dataModel.enabled; onClicked: welcome.answer = "main" }
     }
     Dialog {
         id: consent
@@ -93,8 +93,8 @@ ApplicationWindow {
         onAccepted: welcome.answer = "yes"
         onRejected: welcome.answer = "no"
         footer: DialogButtonBox {
-            LiteralButton { id: cancel; text: welcome.words[2] || ""; onClicked: consent.reject() }
-            LiteralButton { text: welcome.words[3] || ""; onClicked: consent.accept() }
+            Button { id: cancel; text: welcome.words[2] || ""; onClicked: consent.reject() }
+            Button { text: welcome.words[3] || ""; onClicked: consent.accept() }
         }
     }
 }

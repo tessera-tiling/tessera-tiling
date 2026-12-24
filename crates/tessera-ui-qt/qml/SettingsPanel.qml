@@ -551,7 +551,7 @@ QQC2.ScrollView {
                         }
                     }
                 }
-                LiteralButton {
+                QQC2.Button {
                     visible: parent.part?.kind === "Fold"
                     text: Ui.text(parent.part)
                     checked: parent.part?.checked === true

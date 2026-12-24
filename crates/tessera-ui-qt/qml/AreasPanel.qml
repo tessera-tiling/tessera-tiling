@@ -154,7 +154,7 @@ QQC2.ScrollView {
                     objectName: "areas-integration"
                     enabled: !!parentBand.button && parentBand.button.enabled
                     visible: !!parentBand.button
-                    text: (parentBand.button?.text ?? "").replace(/&/g, "&&")
+                    text: parentBand.button ? parentBand.button.text : ""
                     onTriggered: root.press(parentBand.button.id)
                 }
             ]
@@ -550,7 +550,7 @@ QQC2.ScrollView {
                     selected: 0
                     onActivated: index => root.choose(bar.move.id, index)
                 }
-                LiteralButton {
+                QQC2.Button {
                     objectName: "areas-clear"
                     readonly property var clear: root.part(root.selection, "clear")
                     flat: true

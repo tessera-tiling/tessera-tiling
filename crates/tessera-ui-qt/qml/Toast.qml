@@ -115,7 +115,7 @@ QQC2.Control {
             Accessible.name: text
         }
 
-        LiteralButton {
+        QQC2.Button {
             id: undoButton
 
             objectName: root.undoName

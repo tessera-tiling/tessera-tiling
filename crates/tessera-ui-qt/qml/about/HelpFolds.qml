@@ -115,7 +115,7 @@ FormCard.FormCard {
             }
 
             // Under the report it copies; the sentence that says so is its description.
-            LiteralButton {
+            QQC2.Button {
                 readonly property string nodeId: node?.id ?? ""
                 objectName: "diag-copy"
                 readonly property var node: Ui.part(Ui.part(Ui.part(help.report, "body"), "actions"), "copy-report")
@@ -161,7 +161,7 @@ FormCard.FormCard {
                 Layout.fillWidth: true
                 spacing: Translation.values.spacingRelated
 
-                LiteralButton {
+                QQC2.Button {
                     readonly property string nodeId: node?.id ?? ""
                     objectName: "diag-reset-layouts"
                     readonly property var node: Ui.part(help.buttons, "reset-layouts")
@@ -171,7 +171,7 @@ FormCard.FormCard {
                     onClicked: if (node) help.controller.press(node.id)
                 }
 
-                LiteralButton {
+                QQC2.Button {
                     readonly property string nodeId: node?.id ?? ""
                     objectName: "diag-relaunch"
                     readonly property var node: Ui.part(help.buttons, "relaunch")
@@ -181,7 +181,7 @@ FormCard.FormCard {
                     onClicked: if (node) help.controller.press(node.id)
                 }
 
-                LiteralButton {
+                QQC2.Button {
                     readonly property string nodeId: node?.id ?? ""
                     objectName: "diag-quit"
                     readonly property var node: Ui.part(help.buttons, "quit")
@@ -263,7 +263,7 @@ FormCard.FormCard {
                 Layout.fillWidth: true
                 spacing: Translation.values.spacingRelated
 
-                LiteralButton {
+                QQC2.Button {
                     readonly property string nodeId: node?.id ?? ""
                     objectName: "about-license-view"
                     readonly property var node: Ui.part(Ui.part(Ui.part(help.license, "body"), "actions"), "view-license")
@@ -272,7 +272,7 @@ FormCard.FormCard {
                     onClicked: if (node) help.controller.press(node.id)
                 }
 
-                LiteralButton {
+                QQC2.Button {
                     readonly property string nodeId: node?.id ?? ""
                     objectName: "about-third-party-licenses"
                     readonly property var node: Ui.part(Ui.part(Ui.part(help.license, "body"), "actions"), "third-party-licenses")

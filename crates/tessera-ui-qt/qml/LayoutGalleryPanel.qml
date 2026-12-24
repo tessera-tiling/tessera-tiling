@@ -515,7 +515,7 @@ QQC2.ScrollView {
 
         Repeater {
             model: bandItem.band ? bandItem.band.children.filter(item => item.kind === "Button") : []
-            LiteralButton {
+            QQC2.Button {
                 required property var modelData
                 readonly property string nodeId: modelData.id
                 objectName: bandItem.objectName + "-" + modelData.name
@@ -1127,7 +1127,7 @@ QQC2.ScrollView {
                                 Accessible.name: text
                             }
 
-                            LiteralButton {
+                            QQC2.Button {
                                 readonly property string nodeId: node?.id ?? ""
                                 objectName: "layout-use"
                                 readonly property var useRow: Ui.part(detail.head, "use-row")
@@ -1677,7 +1677,7 @@ QQC2.ScrollView {
                                         Repeater {
                                             model: cliRow.tabs
 
-                                            LiteralButton {
+                                            QQC2.Button {
                                                 readonly property string nodeId: modelData?.id ?? ""
                                                 required property var modelData
                                                 objectName: "layouts-cli-tab-" + (modelData.key ?? "")
@@ -1719,7 +1719,7 @@ QQC2.ScrollView {
                                         Accessible.name: text
                                     }
 
-                                    LiteralButton {
+                                    QQC2.Button {
                                         readonly property string nodeId: cliRow.copy?.id ?? ""
                                         objectName: "layouts-cli-copy"
                                         visible: cliRow.copy !== null

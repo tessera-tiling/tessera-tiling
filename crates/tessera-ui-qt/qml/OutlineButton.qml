@@ -5,7 +5,7 @@ import QtQuick
 import QtQuick.Controls as QQC2
 import app.tesseratiling.tessera
 
-LiteralButton {
+QQC2.Button {
     id: button
 
     property real radius: Translation.measureControlRadius

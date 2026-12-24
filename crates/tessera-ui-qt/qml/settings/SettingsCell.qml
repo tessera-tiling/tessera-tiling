@@ -89,7 +89,7 @@ Item {
         id: levelsPart
         ColumnLayout {
             readonly property bool flow: false
-            LiteralButton {
+            QQC2.Button {
                 id: subject
                 flat: true
                 text: Ui.text(cell.heading)
@@ -364,7 +364,7 @@ Item {
                 Repeater {
                     model: cell.spec.buttons ?? []
 
-                    LiteralButton {
+                    QQC2.Button {
                         required property var modelData
                         readonly property string nodeId: modelData.id
                         objectName: "settings-action-" + (modelData.key ?? cell.anchor + "-" + modelData.name)
@@ -660,7 +660,7 @@ Item {
         Item {
             implicitHeight: plain.implicitHeight
 
-            LiteralButton {
+            QQC2.Button {
                 id: plain
                 readonly property string nodeId: cell.node?.id ?? ""
                 objectName: "settings-button-" + cell.anchor
@@ -675,7 +675,7 @@ Item {
     Component {
         id: formButton
 
-        LiteralButton {
+        QQC2.Button {
             readonly property var entry: parent ? parent.entry : null
             readonly property string nodeId: entry?.id ?? ""
             objectName: "settings-row-" + cell.anchor + "-" + (entry ? entry.name : "")
@@ -934,7 +934,7 @@ Item {
                         Repeater {
                             model: cell.formats.length
 
-                            LiteralButton {
+                            QQC2.Button {
                                 required property int index
                                 readonly property var chip: cell.formats[index] ?? null
                                 objectName: row.objectName + "-format-" + (chip ? chip.key : "")
@@ -972,7 +972,7 @@ Item {
                         }
                     }
 
-                    LiteralButton {
+                    QQC2.Button {
                         id: copyButton
                         objectName: row.objectName + "-copy"
                         visible: cell.copy !== null
@@ -1069,7 +1069,7 @@ Item {
                             cell.controller.press(buttonNode.id);
                     }
 
-                    LiteralButton {
+                    QQC2.Button {
                         readonly property string nodeId: footerItem.buttonNode?.id ?? ""
                         id: footerButton
 

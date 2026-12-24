@@ -99,7 +99,7 @@ Item {
             id: link
             Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
             spacing: line.columnSpacing
-            LiteralToolButton {
+            QQC2.ToolButton {
                 readonly property string nodeId: cell.keyLink?.id ?? ""
                 objectName: row.objectName + "-link"
                 text: Ui.text(cell.keyLink)

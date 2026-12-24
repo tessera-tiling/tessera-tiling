@@ -79,7 +79,7 @@ FormCard.AbstractFormDelegate {
             }
         }
 
-        LiteralButton {
+        QQC2.Button {
             objectName: root.objectName + "-action"
             Layout.alignment: Qt.AlignVCenter
             visible: root.actionText !== ""
