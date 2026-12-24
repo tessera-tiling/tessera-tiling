@@ -473,6 +473,7 @@ fn start_with(test: &str, csd_secondary: bool, config: &str) -> Option<Run> {
         })
         .collect();
 
+    x11_session::assert_only_windows(&probe.conn, probe.root, clients.iter().map(Client::id));
     let home = tempfile::tempdir().expect("temp home");
     let config_dir = home.path().join("config/tessera");
     fs::create_dir_all(&config_dir).expect("config dir");

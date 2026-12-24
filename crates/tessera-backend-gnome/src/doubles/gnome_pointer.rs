@@ -33,14 +33,23 @@ def step(tx, ty):
     while x != tx or y != ty:
         dx = max(-50, min(50, tx - x)); dy = max(-50, min(50, ty - y))
         rel(dx, dy); x += dx; y += dy
+held = False
 try:
     # To the origin, one axis at a time. Mutter keeps the pointer on its monitor when a move would
     # end outside all of them, so a move up and left stays at the top left corner of a second monitor.
     for _ in range(20): rel(-300, 0)
     for _ in range(20): rel(0, -300)
     for line in sys.stdin:
+        if line.strip() in ("press", "release"):
+            held = line.strip() == "press"
+            dragged = True
+            btn(held)
+            time.sleep(0.1)
+            print("ok", flush=True)
+            continue
         start, end = list(map(int, line.split()))[:2], list(map(int, line.split()))[2:]
-        walk(*start)
+        if held: step(*start)
+        else: walk(*start)
         if end:
             dragged = True
             btn(True)
@@ -55,6 +64,7 @@ try:
 finally:
     # A press beside a window opens a menu of the Shell, which holds the input of every later test.
     try:
+        if held: btn(False)
         if dragged:
             for down in (True, False): call(s, S, "NotifyKeyboardKeysym", GLib.Variant("(ub)", (0xff1b, down)))
             time.sleep(0.3)
@@ -94,6 +104,18 @@ impl Pointer {
 
     pub fn move_to(&mut self, x: i32, y: i32) {
         self.send(&format!("{x} {y}"));
+    }
+
+    /// Starts a grab at the current point.
+    pub fn press_at(&mut self, x: i32, y: i32) {
+        self.move_to(x, y);
+        self.send("press");
+    }
+
+    /// Ends the grab without travelling through the middle of the monitor.
+    pub fn release_at(&mut self, x: i32, y: i32) {
+        self.move_to(x, y);
+        self.send("release");
     }
 
     /// Presses at `from`, drags to `to`, releases; returns when the release was delivered.

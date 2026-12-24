@@ -304,11 +304,14 @@ impl PendingOps {
             return send_outcome(session, reply, rejected(RejectCode::ResyncRequired));
         }
         let restoring = matches!(mutation, Mutation::Restore);
-        let in_part = restoring
-            && self
-                .last_arrangement_snapshot
-                .as_ref()
-                .is_some_and(|snapshot| snapshot.keeps_later_changes(session.state()));
+        let undo = self
+            .last_arrangement_snapshot
+            .as_ref()
+            .filter(|_| restoring)
+            .map(|snapshot| session.undo_for_current_profile(snapshot));
+        let in_part = undo
+            .as_ref()
+            .is_some_and(|snapshot| snapshot.keeps_later_changes(session.state()));
         let (commands, custom) = match mutation {
             Mutation::Commands(commands) if commands.len() > MAX_MUTATE_BATCH => {
                 return send_outcome(session, reply, rejected(RejectCode::InvalidArgument));
@@ -319,8 +322,7 @@ impl PendingOps {
             }
             Mutation::Custom(key) => (vec![], Some(key)),
             Mutation::Restore => (
-                self.last_arrangement_snapshot
-                    .as_ref()
+                undo.as_ref()
                     .map(|snapshot| snapshot.commands(session.state()))
                     .unwrap_or_default(),
                 None,
@@ -380,7 +382,7 @@ impl PendingOps {
                 tessera_core::model::LayoutChoice::Custom(key.clone()),
             );
         }
-        if restoring && let Some(snapshot) = &self.last_arrangement_snapshot {
+        if let Some(snapshot) = &undo {
             snapshot.restore_hidden(&mut scratch);
         }
         if scratch == *session.state()
@@ -399,8 +401,8 @@ impl PendingOps {
             return send_answer(session, reply, Outcome::NoChange, in_part);
         }
         let before = session.state().clone();
-        let applied = match &self.last_arrangement_snapshot {
-            Some(snapshot) if restoring => session.restore_arrangement(snapshot),
+        let applied = match &undo {
+            Some(snapshot) => session.restore_arrangement(snapshot),
             _ => session.apply_control_commands(commands, custom.as_deref()),
         };
         if let Err(code) = applied {

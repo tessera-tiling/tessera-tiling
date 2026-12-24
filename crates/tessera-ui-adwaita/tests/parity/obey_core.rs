@@ -518,6 +518,44 @@ fn a_toast_the_tree_drops_is_dismissed_through_its_own_handle() {
             0,
             "the dropped toast never shows"
         );
+
+        // Keep the key and title. A change of level alone must restyle the
+        // visible toast without presenting it (and speaking it) a second time.
+        let pill = window_widget
+            .child()
+            .expect("toast overlay")
+            .last_child()
+            .expect("visible toast");
+        assert_eq!(pill.type_().name(), "AdwToastWidget");
+        use tessera_ui::toolkit::component::Level;
+        for level in [Level::Info, Level::Failure, Level::Info] {
+            realize(
+                &mut realizer,
+                &tree(vec![
+                    toast("first", tessera_i18n::ids::UI_PREFERENCES_TITLE).with_level(level),
+                ]),
+            );
+            settle();
+            assert!(pill.is_mapped());
+            assert_eq!(
+                pill.has_css_class("tessera-failure"),
+                level == Level::Failure
+            );
+        }
+
+        realize(
+            &mut realizer,
+            &tree(vec![
+                toast("failure", tessera_i18n::ids::UI_LABEL_LANGUAGE).with_level(Level::Failure),
+            ]),
+        );
+        assert!(wait_until_within(Duration::from_secs(5), || {
+            toasts_saying(&window_widget, &second) == 1
+                && window_widget
+                    .child()
+                    .and_then(|overlay| overlay.last_child())
+                    .is_some_and(|current| current.has_css_class("tessera-failure"))
+        }));
     });
 }
 

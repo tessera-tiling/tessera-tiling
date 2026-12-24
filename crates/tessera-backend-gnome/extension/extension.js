@@ -35,7 +35,12 @@ import { Transport } from './transport.js';
 // A grab op is a bit set (Mutter 51: MOVING 1, KEYBOARD_MOVING 257, MOVING_UNCONSTRAINED 1025; every
 // resize carries a direction bit from 4096 up or the keyboard-resize bit 512), so a move is tested
 // by its bits and not by equality with three named values.
-const RESIZE_BITS = 0xf000 | 0x200;
+const RESIZE_DIRECTIONS = 0xf000;
+const RESIZE_BITS = RESIZE_DIRECTIONS | 0x200;
+function isPointerResize(op) {
+    // Keyboard grabs have bit 0x100 even after a direction has been chosen.
+    return Number.isInteger(op) && (op & RESIZE_DIRECTIONS) !== 0 && (op & 0x300) === 0;
+}
 function isMove(op) {
     return Number.isInteger(op) && (op & Meta.GrabOp.MOVING) !== 0 && (op & RESIZE_BITS) === 0;
 }
@@ -343,8 +348,12 @@ export default class TesseraExtension {
     }
 
     _emitGrab(event, win, op) {
-        if (!win || !isMove(op)) return;
-        if (event === 'window_drag_ended') {
+        if (!win) return;
+        if (isPointerResize(op)) {
+            event = event === 'window_drag_began' ? 'window_resize_started' : 'window_resize_finished';
+        } else if (!isMove(op)) {
+            return;
+        } else if (event === 'window_drag_ended') {
             const [x, y] = global.get_pointer();
             this._emitWindow(win, event, { x, y });
             return;

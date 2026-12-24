@@ -6,7 +6,9 @@
 
 use crate::support;
 use crate::support::colour::{MUTED_TEXT_RATIO, read_contrast};
-use crate::support::fixtures::{OpenWindow, PinnedScheme, Probe, Shortcut, keep_both_schemes};
+use crate::support::fixtures::{
+    ALT, CONTROL, KEY_K, OpenWindow, PinnedScheme, Probe, Shortcut, keep_both_schemes,
+};
 use tessera_ui::preferences::sections::{
     ShortcutFilter, describe_command_shortcuts, shortcut_change,
 };
@@ -74,7 +76,7 @@ crate::support::qt_tests! {
             Some("false"),
             "nothing is said before an input"
         );
-        row.record("Ctrl+Alt+K");
+        row.record(KEY_K, CONTROL | ALT);
         let data: serde_json::Value =
             serde_json::from_str(&row.open.text("shortcuts-controller", "data")).unwrap();
         let said = data["heard"]["text"].as_str().unwrap_or_default().to_owned();
@@ -184,12 +186,24 @@ crate::support::qt_tests! {
 
     /// A four-key combination in the compact window: More does not overlap the recorder.
     fn the_more_button_goes_under_a_four_key_shortcut_in_the_compact_window() {
-        let shortcut = Shortcut::new(None);
-        assert!(shortcut.open.root.set_text(
-            &shortcut.part("recorder"),
-            "keySequence",
-            "Ctrl+Alt+Shift+K"
-        ));
+        let open = OpenWindow::builder()
+            .edit(|model| {
+                model
+                    .shortcuts
+                    .command_accelerators
+                    .insert("focus-main".into(), "<Control><Alt><Shift>k".into());
+            })
+            .open();
+        open.show(tessera_ui::SectionId::Shortcuts);
+        open.choose_filter(ShortcutFilter::All);
+        let shortcut = Shortcut {
+            open,
+            key: "focus-main".into(),
+        };
+        assert!(
+            support::until(|| shortcut.open.root.type_of("shortcuts-keycap-focus-main-3").is_some()),
+            "the row never drew its four keys"
+        );
         assert!(shortcut.open.root.set_text("preferences", "compactWidth", "2000"));
         support::settle();
         let number = |part: &str, property: &str| -> f64 {
@@ -342,7 +356,7 @@ crate::support::qt_tests! {
 
     fn recording_another_command_sends_set_command_shortcut() {
         let shortcut = Shortcut::on(None, Some("swap-screen-cw"));
-        shortcut.record("Ctrl+Alt+K");
+        shortcut.record(KEY_K, CONTROL | ALT);
         assert_eq!(
             shortcut.open.sent(),
             [shortcut_change("swap-screen-cw", "<Control><Alt>k".to_owned())],
@@ -354,7 +368,7 @@ crate::support::qt_tests! {
     /// session's reason; it is not a toast.
     fn a_refusal_is_said_in_the_failure_band_of_the_window() {
         let shortcut = Shortcut::on(Some("that one is taken"), Some("swap-screen-cw"));
-        shortcut.record("Ctrl+Alt+K");
+        shortcut.record(KEY_K, CONTROL | ALT);
         assert!(
             support::until(|| shortcut
                 .open

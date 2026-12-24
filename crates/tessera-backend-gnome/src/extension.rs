@@ -34,7 +34,7 @@ pub fn installed_script(data_home: &Path) -> PathBuf {
 /// What the extension directory holds relative to the copy this build ships.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Installed {
-    /// No extension directory.
+    /// No extension directory, or one that holds no file GNOME loads.
     Absent,
     /// Every shipped file and the peers file equal the ones this build writes.
     Current,
@@ -47,7 +47,10 @@ pub enum Installed {
 /// Compares the installed files with the shipped ones for `home`.
 pub fn inspect_with_home(data_home: &Path, home: &Path) -> Installed {
     let dir = extension_dir(data_home);
-    if !dir.exists() {
+    if ![EXTENSION_FILE, "metadata.json"]
+        .iter()
+        .any(|file| dir.join(file).exists())
+    {
         return Installed::Absent;
     }
     match ExtensionIntegrity::new(dir.join(EXTENSION_FILE), SHIPPED_EXTENSION_JS).check() {
@@ -334,6 +337,14 @@ fn format_string_list(items: &[String]) -> String {
     format!("[{}]", quoted.join(", "))
 }
 
+/// The names of the files Tessera writes into the extension directory.
+fn own_files() -> impl Iterator<Item = &'static str> {
+    SHIPPED_EXTENSION_FILES
+        .iter()
+        .map(|file| file.name)
+        .chain([PEERS_FILE])
+}
+
 /// Writes every shipped file and the peers file into a new directory and puts it in the place
 /// of the earlier copy, so a failure leaves the earlier copy whole. A link in that place is
 /// replaced, never followed.
@@ -369,9 +380,7 @@ pub fn install_files_with_home(data_home: &Path, home: &Path) -> std::io::Result
             // Move local entries intact, including directories and dangling links.
             for entry in std::fs::read_dir(&old)? {
                 let name = entry?.file_name();
-                if name == PEERS_FILE
-                    || SHIPPED_EXTENSION_FILES.iter().any(|file| name == file.name)
-                {
+                if own_files().any(|file| name == file) {
                     continue;
                 }
                 std::fs::rename(old.join(&name), new.join(&name))?;
@@ -393,10 +402,22 @@ pub fn install_files_with_home(data_home: &Path, home: &Path) -> std::io::Result
     Ok(())
 }
 
-/// Deletes the extension directory; an absent one is already removed.
+/// Deletes the files Tessera wrote, and the directory when nothing else is in it; an absent one is
+/// already removed. A link in its place goes, the files behind it stay.
 pub fn remove_files(data_home: &Path) -> std::io::Result<()> {
-    match std::fs::remove_dir_all(extension_dir(data_home)) {
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+    use std::io::ErrorKind::{DirectoryNotEmpty, NotFound};
+    let dir = extension_dir(data_home);
+    if dir.is_symlink() {
+        return std::fs::remove_file(dir);
+    }
+    for name in own_files() {
+        match std::fs::remove_file(dir.join(name)) {
+            Err(error) if error.kind() != NotFound => return Err(error),
+            _ => {}
+        }
+    }
+    match std::fs::remove_dir(dir) {
+        Err(error) if matches!(error.kind(), NotFound | DirectoryNotEmpty) => Ok(()),
         other => other,
     }
 }

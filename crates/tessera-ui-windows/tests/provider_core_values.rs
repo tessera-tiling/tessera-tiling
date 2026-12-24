@@ -1333,10 +1333,7 @@ impl tessera_ui_test_support::conformance::NativeRecorder for LiveRecorder {
     }
 }
 
-#[test]
-#[ignore = "needs a Windows desktop session: run with --ignored"]
-fn the_live_recorder_follows_the_core_chord_grammar() {
-    let _window = common::uia::live_window();
+fn live_recorder() -> LiveRecorder {
     let localizer = Localizer::with_locale("en");
     let marker = "\u{1}";
     let prefix = |id: tessera_i18n::Message| {
@@ -1346,7 +1343,7 @@ fn the_live_recorder_follows_the_core_chord_grammar() {
             .to_owned()
     };
     let sent = common::Sent::default();
-    let mut recorder = LiveRecorder {
+    LiveRecorder {
         open: Some(open_live_sending(
             tessera_ui::SectionId::Shortcuts,
             std::rc::Rc::clone(&sent),
@@ -1355,7 +1352,43 @@ fn the_live_recorder_follows_the_core_chord_grammar() {
         sent,
         change_prefix: prefix(tessera_i18n::ids::UI_SHORTCUT_CHANGE_FOR),
         cancel_prefix: prefix(tessera_i18n::ids::UI_SHORTCUT_CANCEL_FOR),
-    };
+    }
+}
+
+#[test]
+#[ignore = "needs a Windows desktop session: run with --ignored"]
+fn the_live_recorder_stops_on_a_search_edit_without_saving() {
+    let name = Localizer::with_locale("en").text(tessera_i18n::ids::UI_SHORTCUTS_FILTER);
+
+    let _window = common::uia::live_window();
+    let mut recorder = live_recorder();
+    recorder.start();
+    let before = recorder.sent.borrow().len();
+    with_uia(recorder.window(), |automation, root| {
+        // SAFETY: edit the named Shortcuts filter in this test window.
+        unsafe {
+            let filter = common::uia::named_condition(automation, &name)?;
+            let field = root.FindFirst(TreeScope_Descendants, &filter)?;
+            field.SetFocus()?;
+            let value =
+                field.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId)?;
+            value.SetValue(&windows::core::BSTR::from(" "))?;
+            assert_eq!(value.CurrentValue()?.display().to_string(), " ");
+            Ok(())
+        }
+    })
+    .expect("the filter accepts the edit");
+    wait_until(APPEAR, || (!recorder.recording()).then_some(()))
+        .expect("editing the filter cancels capture");
+    assert_eq!(recorder.sent.borrow().len(), before);
+    destroy_live(recorder.open.take());
+}
+
+#[test]
+#[ignore = "needs a Windows desktop session: run with --ignored"]
+fn the_live_recorder_follows_the_core_chord_grammar() {
+    let _window = common::uia::live_window();
+    let mut recorder = live_recorder();
     tessera_ui_test_support::conformance::assert_recorder_follows_core(&mut recorder);
     destroy_live(recorder.open.take());
 }

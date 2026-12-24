@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use crate::support;
 use crate::support::fixtures::{
-    KEY_ESCAPE, OpenWindow, Probe, Shortcut, logged_on_stderr, wait_until_still,
+    ALT, CONTROL, KEY_ESCAPE, KEY_K, KEY_SPACE, META, OpenWindow, Probe, Shortcut,
+    logged_on_stderr, wait_until_still,
 };
 use tessera_ui::SectionId;
 use tessera_ui::preferences::PreferencesChange;
@@ -201,14 +202,7 @@ crate::support::qt_tests! {
             );
         }
         assert!(shortcut.open.sent().is_empty());
-        assert!(
-            shortcut
-                .open
-                .root
-                .set_text(&recorder, "keySequence", "Ctrl+Alt+K")
-        );
-        assert!(shortcut.open.root.emit(&recorder, "keySequenceModified"));
-        support::settle();
+        shortcut.record(KEY_K, CONTROL | ALT);
         assert_eq!(
             shortcut.open.sent(),
             [set_shortcut("<Control><Alt>k")]
@@ -335,16 +329,18 @@ crate::support::qt_tests! {
         );
     }
 
-    /// Qt's own catalog translates the key names of a native key sequence ("Espaço"); the keys
-    /// of a row come from the portable names, so they show in every language.
+    /// Qt's own catalog translates the key names of a native key sequence ("Espaço", "Umschalt");
+    /// the keys of a row are the core's, so they show in every language.
     fn the_keys_show_when_qt_translates_the_key_names() {
-        shim::set_language("pt-BR");
-        let shortcut = Shortcut::new(None);
-        compact_430(&shortcut.open);
-        let first = format!("shortcuts-keycap-{}-0", shortcut.key);
-        let realized = support::until(|| shortcut.open.root.type_of(&first).is_some());
-        shim::set_language("en");
-        assert!(realized, "the keys are missing under the Portuguese key names");
+        for language in ["pt-BR", "de"] {
+            shim::set_language(language);
+            let shortcut = Shortcut::new(None);
+            compact_430(&shortcut.open);
+            let first = format!("shortcuts-keycap-{}-0", shortcut.key);
+            let realized = support::until(|| shortcut.open.root.type_of(&first).is_some());
+            shim::set_language("en");
+            assert!(realized, "the keys are missing under the key names of {language}");
+        }
     }
 
     /// A collision shows in the name's column: the text in the negative colour, announced as
@@ -382,9 +378,9 @@ crate::support::qt_tests! {
         open.choose_filter(ShortcutFilter::All);
         let other = &described[1];
         let key = other.key.strip_prefix("shortcuts.").unwrap_or(&other.key).to_owned();
-        let recorder = format!("shortcuts-recorder-{key}");
-        assert!(open.root.set_text(&recorder, "keySequence", "Meta+Space"));
-        assert!(open.root.emit(&recorder, "keySequenceModified"));
+        let row = Shortcut { open, key };
+        row.record(KEY_SPACE, META);
+        let (open, key) = (&row.open, &row.key);
         let change = PreferencesChange::SetShortcut {
             shortcut: other.action,
             accelerator: "<Super>space".to_owned(),

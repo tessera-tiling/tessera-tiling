@@ -153,7 +153,8 @@ export const POLICY = {
       "output_geometry_read",
       "output_observe",
       "window_inspect",
-      "pointer_read"
+      "pointer_read",
+      "window_resize_started"
     ],
     "observer": [
       "window_enumerate",

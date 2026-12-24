@@ -32,6 +32,7 @@ impl App {
             }
             ProjectionCause::ResetLayouts => {
                 self.state.reconcile_rules(&self.store.rule_set());
+                self.monitors.profile_choices.clear();
                 self.state.end_profile_layouts();
                 self.clear_custom_layout(None);
                 self.project_config()?;
@@ -184,6 +185,8 @@ impl App {
         }
         if self.store.overlay().is_some() {
             self.state.keep_over_profile(&chosen);
+        } else {
+            self.monitors.profile_choices.clear();
         }
         self.show_profile_layouts()?;
         if self

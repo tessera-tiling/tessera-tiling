@@ -18,7 +18,7 @@ use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_clas
 use objc2_app_kit::{
     NSApplicationDidResignActiveNotification, NSBackingStoreType, NSColor, NSLayoutConstraint,
     NSPanel, NSStackView, NSView, NSWindow, NSWindowDidResignKeyNotification, NSWindowOrderingMode,
-    NSWindowStyleMask,
+    NSWindowStyleMask, NSWindowWillCloseNotification, NSWindowWillMiniaturizeNotification,
 };
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_foundation::{NSNotification, NSNotificationCenter, NSObjectProtocol};
@@ -379,9 +379,9 @@ fn take_away(panel: &NSPanel) {
     panel.orderOut(None);
 }
 
-/// Takes the list away when the window or the app stops being the one with the keys: the
-/// window loses them to another window or app, or closes. A turn later, so the hand-over
-/// to the list itself (the down arrow) is not taken for a loss.
+/// Takes the list away when the window or the app stops being the one with the keys. A turn
+/// later, so the hand-over to the list itself (the down arrow) is not taken for a loss. Before
+/// the window closes or goes to the Dock it goes at once: AppKit would give the list the keys.
 fn watch(
     panel: &Retained<ResultsWindow>,
     window: &NSWindow,
@@ -420,6 +420,26 @@ fn watch(
         // and runs on the thread that posts (the main one, for window and app events).
         observers.push(unsafe {
             center.addObserverForName_object_queue_usingBlock(Some(name), object, None, &block)
+        });
+    }
+    // SAFETY: these are AppKit constants.
+    let leaving = unsafe {
+        [
+            NSWindowWillCloseNotification,
+            NSWindowWillMiniaturizeNotification,
+        ]
+    };
+    for name in leaving {
+        let panel = panel.clone();
+        let block = RcBlock::new(move |_notification: NonNull<NSNotification>| take_away(&panel));
+        // SAFETY: as above.
+        observers.push(unsafe {
+            center.addObserverForName_object_queue_usingBlock(
+                Some(name),
+                Some(window as &AnyObject),
+                None,
+                &block,
+            )
         });
     }
     observers

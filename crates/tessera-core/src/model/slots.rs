@@ -66,6 +66,39 @@ pub struct ChosenOverProfile {
     pub(super) outputs: Vec<OutputId>,
 }
 
+impl ChosenOverProfile {
+    /// The part that belongs to `output`, or nothing without one.
+    #[must_use]
+    pub fn on_output(&self, output: OutputId) -> Option<Self> {
+        let slots = self.slots.iter().filter(|slot| slot.output == Some(output));
+        let part = Self {
+            slots: slots.copied().collect(),
+            outputs: Vec::from_iter(self.outputs.contains(&output).then_some(output)),
+        };
+        (part != Self::default()).then_some(part)
+    }
+
+    /// These choices for the monitor that has the number `output` now.
+    #[must_use]
+    pub fn moved_to(&self, output: OutputId) -> Self {
+        let mut moved = self.clone();
+        for slot in &mut moved.slots {
+            slot.output = Some(output);
+        }
+        moved.outputs.fill(output);
+        moved
+    }
+
+    /// Follows workspaces that have another number.
+    pub fn renumber_workspaces(&mut self, moved: &BTreeMap<WorkspaceId, WorkspaceId>) {
+        for workspace in self.slots.iter_mut().filter_map(|it| it.workspace.as_mut()) {
+            if let Some(next) = moved.get(workspace) {
+                *workspace = *next;
+            }
+        }
+    }
+}
+
 /// What arranges a slot. A script always retains its built-in fallback.
 #[derive(Clone, Debug, PartialEq)]
 enum Selection {

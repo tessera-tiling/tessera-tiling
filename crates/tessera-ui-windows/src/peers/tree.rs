@@ -108,9 +108,19 @@ pub(crate) fn render_focused(
 }
 
 pub(crate) fn focus_in_tree(root: &TreeNode, requested: Option<&NodeId>) -> Option<NodeId> {
-    requested
-        .filter(|id| crate::preferences::window::contains_node(root, id))
-        .cloned()
+    let node = crate::preferences::window::find_node(root, requested?)?;
+    // A rule row is a panel. Give its Edit button the native focus instead.
+    if node.look == Look::RuleRow {
+        return node
+            .nodes()
+            .find(|child| {
+                child.kind == NodeKind::Button
+                    && child.symbol == Some(Symbol::Edit)
+                    && child.enabled
+            })
+            .map(|edit| edit.id.clone());
+    }
+    Some(node.id.clone())
 }
 
 /// Draws `node` and everything under it with UI Automation IDs and spoken names exposed on
@@ -535,26 +545,6 @@ pub(crate) fn text_on_windows(
     } else {
         line
     }
-}
-
-fn level_segment(text: String, checked: bool) -> Border {
-    let drawn = DrawnValues::for_design(Design::Windows);
-    crate::preferences::WinUiThemePalette::level_label(text, checked)
-        .padding(Thickness::xy(
-            f64::from(drawn.chip.padding_inline),
-            f64::from(drawn.chip.padding_block),
-        ))
-        .corner_radius(f64::from(drawn.control_radius))
-}
-
-fn verdict_frame(level: Level, dark: bool) -> Border {
-    let rules = DrawnValues::for_design(Design::Windows).rules;
-    Border::new()
-        .background(rgb(verdict_fill(level, dark)))
-        .padding(Thickness::xy(
-            f64::from(rules.verdict_padding_inline),
-            f64::from(rules.verdict_padding_block),
-        ))
 }
 
 fn wrapped_cell(view: View, align: Align, span: Span) -> View {

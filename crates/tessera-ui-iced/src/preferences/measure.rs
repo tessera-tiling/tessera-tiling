@@ -61,16 +61,25 @@ pub(crate) fn on_one_line(layout: &tessera_ui::toolkit::layout::LayoutSpec) -> b
 
 pub(crate) fn measure(node: &TreeNode, room: u32, localizer: &Localizer) -> Size {
     let width = room;
-    let text = node
-        .text
-        .as_ref()
-        .map(|text| text.resolve(localizer))
-        // A button with no text draws the glyph of its symbol.
-        .or_else(|| {
-            let symbol = node.symbol.filter(|_| node.kind == NodeKind::Button);
-            surface_draw::glyph(symbol).map(str::to_owned)
-        })
-        .unwrap_or_default();
+    use tessera_ui::preferences::pages::shortcuts::keycap_titles;
+    use tessera_ui::toolkit::component::NodeState;
+    let text = if node.kind == NodeKind::ShortcutRecorder
+        && !node.recording
+        && let NodeState::Text(keys) = &node.state
+        && !keys.is_empty()
+    {
+        keycap_titles(keys, localizer).join("+")
+    } else {
+        node.text
+            .as_ref()
+            .map(|text| text.resolve(localizer))
+            // A button with no text draws the glyph of its symbol.
+            .or_else(|| {
+                let symbol = node.symbol.filter(|_| node.kind == NodeKind::Button);
+                surface_draw::glyph(symbol).map(str::to_owned)
+            })
+            .unwrap_or_default()
+    };
     // iced's own font shapes the text: no per-character guess, so a wrapped line is as tall as
     // the painter draws it.
     let (size, bold) = match node.heading {
@@ -149,7 +158,6 @@ pub(crate) fn measure(node: &TreeNode, room: u32, localizer: &Localizer) -> Size
         };
     }
     // A control needs room for its own chrome: the least size iced's widgets draw in.
-    use tessera_ui::toolkit::component::NodeState;
     // A slider's row holds the track and its value box whatever kind carries it.
     let kind_is_slider = matches!(node.state, NodeState::Number(_));
     let (least_width, least_height, padding) = match node.kind {

@@ -90,6 +90,7 @@ impl App {
             .map(|output| output.output)
             .filter(|output| self.translator.output_id(*output).is_none())
             .collect();
+        self.remember_monitor_choices();
         let (outputs, labels_changed) = self
             .translator
             .translate_outputs(

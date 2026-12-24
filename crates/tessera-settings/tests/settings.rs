@@ -15,3 +15,10 @@ mod shortcuts;
 mod theme_preference;
 #[path = "validation.rs"]
 mod validation;
+
+#[test]
+fn zero_uses_the_default_small_window_threshold() {
+    use tessera_settings::limits::small_window_size;
+    assert_eq!(small_window_size(0), 500);
+    assert_eq!(small_window_size(387), 387);
+}

@@ -58,6 +58,15 @@ pub fn runs_own_executable(pid: u32, executable_of: impl FnOnce(u32) -> Option<P
 mod tests {
     use super::*;
 
+    #[cfg(unix)]
+    #[test]
+    fn an_alias_of_the_current_executable_is_ours() {
+        let root = tempfile::tempdir().unwrap();
+        let alias = root.path().join("alias");
+        std::os::unix::fs::symlink(std::env::current_exe().unwrap(), &alias).unwrap();
+        assert!(runs_own_executable(7, |_| Some(alias)));
+    }
+
     #[test]
     fn a_registered_helper_is_own_until_forgotten() {
         register(4_000_001);

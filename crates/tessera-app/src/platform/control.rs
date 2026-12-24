@@ -101,7 +101,7 @@ impl ControlReply {
         }
     }
 
-    fn is_starting(&self) -> bool {
+    pub(super) fn is_starting(&self) -> bool {
         self.error_id.as_deref() == Some(message_ids::STARTING.as_str())
     }
 

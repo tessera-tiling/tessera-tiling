@@ -1094,3 +1094,46 @@ fn an_output_without_workspaces_keeps_its_lines_when_the_first_workspace_goes() 
 
 #[path = "observed_rebuild/reused_number.rs"]
 mod reused_number;
+
+#[test]
+fn first_frame_uses_the_centre_and_the_last_pixel_of_each_screen() {
+    use tessera_core::observed::InitialFrame;
+    let screen = rect(100, 100, 200, 200);
+    let work = rect(110, 110, 180, 180);
+    for (x, y) in [(80, 80), (279, 279), (100, 279), (279, 100)] {
+        let frame = rect(x, y, 40, 40);
+        let saved = InitialFrame {
+            frame,
+            extents: None,
+        };
+        assert_eq!(saved.target(None, [(screen, work)]), frame);
+    }
+    for (x, y) in [(280, 280), (280, 260), (260, 280)] {
+        let saved = InitialFrame {
+            frame: rect(x, y, 40, 40),
+            extents: None,
+        };
+        assert_eq!(saved.target(None, [(screen, work)]), rect(250, 250, 40, 40));
+    }
+}
+
+#[test]
+fn a_reconnected_output_can_stop_spanning_workspaces() {
+    let mut session = Session::default();
+    let id = OutputId::new(1);
+    let connected = || {
+        base_snapshot(
+            vec![sample_output(1, rect(0, 0, 1920, 1080), None)],
+            vec![],
+            0,
+        )
+    };
+    let mut shared = connected();
+    shared.outputs_on_every_workspace.push(id);
+    session.observe(ObservedChange::Rebuild(shared));
+    assert!(session.spans_workspaces(id));
+    session.observe(ObservedChange::Rebuild(base_snapshot(vec![], vec![], 0)));
+    assert!(session.spans_workspaces(id));
+    session.observe(ObservedChange::Rebuild(connected()));
+    assert!(!session.spans_workspaces(id));
+}

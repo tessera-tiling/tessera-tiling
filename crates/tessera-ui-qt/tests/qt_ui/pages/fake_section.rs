@@ -93,11 +93,19 @@ crate::support::qt_tests! {
             .position(|section| *section == FAKE_SECTION)
             .expect("the sidebar lists the fake section");
         let icon = format!("section-{row}-icon");
-        let [_, _, width, height] = open.root.item_rect(&icon).expect("the row has an icon");
-        let alpha = |at: f64| open.root.item_pixel(&icon, width * at, height * at).map(|pixel| pixel[0]);
+        let content = format!("section-{row}-content");
+        let [left, top, width, height] = open.root.item_rect(&icon).expect("the row has an icon");
+        let [x, y, ..] = open.root.item_rect(&content).expect("the row has a content");
+        let alpha = |at: f64| {
+            open.root
+                .item_pixel(&content, left - x + width * at, top - y + height * at)
+                .map(|pixel| f64::from(pixel[0]) / 255.0)
+                .expect("the content is drawn")
+        };
         // The icon is a quarter of a disc around its upper left corner.
-        assert_eq!(alpha(0.8), Some(0), "the lower right corner is empty");
-        assert_eq!(alpha(0.3), Some(255), "the disc is painted");
+        assert!(alpha(0.8) < 0.01, "the lower right corner is empty: {}", alpha(0.8));
+        // As strong as the secondary text, in every version of Kirigami.
+        assert!((alpha(0.3) - 0.66).abs() < 0.01, "the disc is muted: {}", alpha(0.3));
     }
 
     fn pro_pages_follow_without_moving_the_open_page() {
@@ -188,6 +196,26 @@ crate::support::qt_tests! {
             assert!(open.root.set_text("preferences", "compactWidth", "1"));
             support::settle();
         }
+    }
+
+    fn only_the_agents_row_is_selected() {
+        use tessera_ui_test_support::conformance::assert_only_selected;
+        use tessera_ui_test_support::test_support::extension::navigation_fixture::{register, update};
+        if !in_the_child("only_the_agents_row_is_selected") {
+            return;
+        }
+        let open = OpenWindow::builder().sections(register()).edit(|model| {
+            update(model, true);
+        }).open();
+        let app = open.app();
+        let pages = app.sections();
+        let agents = *pages.iter().find(|id| id.id() == "agents").expect("agents");
+        open.show(agents);
+        support::settle();
+        assert_only_selected(agents, pages.iter().enumerate().map(|(index, id)| {
+            let selected = open.root.accessible_selected(&format!("section-{index}")).expect("sidebar item");
+            (*id, selected)
+        }));
     }
 
     fn a_contributed_page_draws_its_entry_and_buttons_under_a_head_in_its_words() {

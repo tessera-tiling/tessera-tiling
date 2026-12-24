@@ -369,6 +369,7 @@ impl App {
             TrayAction::ShowShortcuts => self.action(tessera_core::actions::ids::SHOW_SHORTCUTS),
             TrayAction::Relaunch => self.action(tessera_core::actions::ids::RELAUNCH_CONTROLLER),
             TrayAction::OpenWelcome => {
+                self.store.refuse_while_broken()?;
                 if !self.first_question && !self.state.policy.tiling_enabled {
                     self.revisiting = true;
                     self.welcome_login = self.autostart_enabled();

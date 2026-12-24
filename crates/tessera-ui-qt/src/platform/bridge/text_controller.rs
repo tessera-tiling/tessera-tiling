@@ -24,17 +24,6 @@ impl qobject::TextCatalog {
         QString::from(text.as_str())
     }
 
-    /// The GTK accelerator a key sequence the recorder read (`Ctrl+Alt+K`) stands for;
-    /// empty when it is no combination to keep.
-    pub fn accelerator(&self, sequence: &QString) -> QString {
-        let tessera_ui::preferences::chord::RecordedChord::Chord(name) =
-            crate::peers::recorder::from_sequence(&String::from(sequence))
-        else {
-            return QString::default();
-        };
-        QString::from(name.as_str())
-    }
-
     /// The key sequence (`Ctrl+Alt+K`) of a GTK accelerator, for the recorder to show;
     /// empty for a disabled shortcut.
     pub fn sequence(&self, accelerator: &QString) -> QString {

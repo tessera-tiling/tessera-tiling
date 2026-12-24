@@ -23,6 +23,8 @@ type Position = (OutputId, CoreWorkspaceId, Option<Rect>);
 
 #[derive(Default)]
 pub(super) struct MonitorReturn {
+    /// Choices over the current profile, including monitors that are away. Never archived.
+    pub(super) profile_choices: Vec<(String, tessera_core::model::ChosenOverProfile)>,
     path: Option<PathBuf>,
     data: Archive,
     slots: BTreeMap<WindowId, WindowId>,
@@ -191,6 +193,9 @@ impl MonitorReturn {
         &mut self,
         moved: &BTreeMap<CoreWorkspaceId, CoreWorkspaceId>,
     ) {
+        for (_, chosen) in &mut self.profile_choices {
+            chosen.renumber_workspaces(moved);
+        }
         self.data.store.renumber_workspaces(moved);
         self.workspaces_changed();
     }

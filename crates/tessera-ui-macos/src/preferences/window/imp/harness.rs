@@ -11,7 +11,7 @@ use std::rc::Rc;
 use tessera_ui::SectionId;
 use tessera_ui::preferences::pages::nav;
 use tessera_ui::preferences::window_controller::{
-    TimerId, WindowCommand, WindowController, WindowHost,
+    TimerId, WindowCommand, WindowController, WindowHost, WindowInput,
 };
 use tessera_ui::preferences::{PreferencesChange, PreferencesModel};
 use tessera_ui::toolkit::id::NodeId;
@@ -81,7 +81,7 @@ impl MacHarness {
 /// suite: the window, the sidebar table and the question sheet as live AppKit objects.
 impl MacHarness {
     /// Hands `input` to the window's own controller, as a control of the window does.
-    pub fn post(&self, input: tessera_ui::preferences::window_controller::WindowInput) {
+    pub fn post(&self, input: WindowInput) {
         self.app.post(input);
     }
 
@@ -152,7 +152,16 @@ impl MacHarness {
 
 impl WindowHost for MacHarness {
     fn apply(&mut self, command: WindowCommand) {
-        self.app.apply(command);
+        match command {
+            // The controller of the kit has no pages, so it holds no tree to draw: the window asks
+            // and ends the question through its own controller.
+            WindowCommand::OpenQuestion(request) => self.app.post(WindowInput::Ask {
+                request,
+                focus_return: None,
+            }),
+            WindowCommand::CloseQuestion => self.app.post(WindowInput::Escape),
+            command => self.app.apply(command),
+        }
     }
 }
 

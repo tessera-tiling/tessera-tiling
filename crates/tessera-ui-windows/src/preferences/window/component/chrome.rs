@@ -3,6 +3,9 @@
 
 use super::*;
 use crate::platform::window::prepare_preferences_window;
+use windows_reactor::{TextTrimming, TooltipExt};
+
+mod sidebar;
 
 impl PreferencesWindow {
     pub(crate) fn shell(&self, context: &mut ViewContext<Self>) -> View {
@@ -72,6 +75,7 @@ impl PreferencesWindow {
         let mut page = self.app.page_tree();
         let (mut children, notice) = self.live_regions(page.as_mut(), &localizer);
         let sections = pages::navigation_entries(&localizer, &model);
+        let pane = (!compact).then(|| sidebar::width(&sections, &localizer, &tree));
         // The core puts the focus on a sidebar row (opening the window, or giving it back after a
         // question): the row of that node takes the keyboard focus once it is realized.
         let nav_focus = self.nav_item.borrow().clone().unwrap_or_default();
@@ -150,25 +154,21 @@ impl PreferencesWindow {
             } else {
                 row
             };
-            let badge = SectionId::from_id(entry.slug).and_then(|section| {
-                let id = nav_item_id(section).child("badge");
-                tree.nodes().find(|node| node.id == id)
-            });
-            let row = match badge {
-                None => row.content(entry.label.clone()),
+            let label = TextBlock::new()
+                .text(entry.label.clone())
+                .vertical_alignment(VerticalAlignment::Center)
+                .text_trimming(TextTrimming::CharacterEllipsis)
+                .tooltip(&entry.label);
+            let row = match sidebar::badge(&tree, entry) {
+                None => row.content(label),
                 // The badge stands at the right end of the row (`margin-left: auto`).
                 Some(badge) => row.content(
                     Grid::new()
                         .columns([GridLength::STAR, GridLength::Auto])
-                        .column_spacing(8.0)
+                        .column_spacing(f64::from(sidebar::BADGE_GAP))
                         .horizontal_alignment(HorizontalAlignment::Stretch)
                         .keyed_children([
-                            KeyedView::new(
-                                "label",
-                                TextBlock::new()
-                                    .text(entry.label.clone())
-                                    .vertical_alignment(VerticalAlignment::Center),
-                            ),
+                            KeyedView::new("label", label),
                             KeyedView::new(
                                 "badge",
                                 Border::new()
@@ -183,22 +183,22 @@ impl PreferencesWindow {
         };
         let dark = WindowsEnvironmentAppearance::default().color_scheme() == ColorScheme::Dark;
         let caption = |group: NavGroup| {
+            let title = group.title(&localizer);
             let ink = crate::peers::tree::ink(
                 ColorSpec::role(tessera_ui::toolkit::names::Color::SecondaryText),
                 dark,
             );
             KeyedView::new(
                 format!("group-{}", group.message_id().map_or("", |id| id.as_str())),
-                {
-                    let title = group.title(&localizer);
-                    TextBlock::new()
-                        .text(title.as_str())
-                        .automation_name(title.as_str())
-                }
-                .font_size(11.0)
-                .font_weight(FontWeight::SEMI_BOLD)
-                .padding(Thickness::new(10.0, 4.0, 10.0, 4.0))
-                .foreground(ink),
+                TextBlock::new()
+                    .text(title.as_str())
+                    .automation_name(title.as_str())
+                    .text_trimming(TextTrimming::CharacterEllipsis)
+                    .font_size(f64::from(sidebar::CAPTION_SIZE))
+                    .font_weight(FontWeight::SEMI_BOLD)
+                    .padding(Thickness::new(10.0, 4.0, 10.0, 4.0))
+                    .foreground(ink)
+                    .tooltip(title),
             )
         };
         let (menu_slots, footer_entries) = pages::navigation_panes(&sections);
@@ -235,7 +235,7 @@ impl PreferencesWindow {
                     Message::ReclaimNav
                 }
             }))
-            .content(self.page(context, page.as_ref(), &localizer, compact));
+            .content(self.page(context, page.as_ref(), &localizer, pane));
 
         // The bar names the application, as the prototype's does; the window keeps its own title
         // for the taskbar and assistive technology. The `Title` of the control would replace that
@@ -299,7 +299,7 @@ impl PreferencesWindow {
             ));
         } else {
             let navigation = NavigationView::new()
-                .open_pane_length(f64::from(Win32Translation.metric(Measure::SidebarWidth)))
+                .open_pane_length(f64::from(pane.unwrap_or_default()))
                 .pane_display_mode(NavigationViewPaneDisplayMode::Left)
                 .is_settings_visible(false)
                 .is_pane_toggle_button_visible(false)
@@ -479,28 +479,28 @@ impl PreferencesWindow {
         context: &mut ViewContext<Self>,
         tree: Option<&TreeNode>,
         localizer: &Localizer,
-        compact: bool,
+        pane: Option<u32>,
     ) -> View {
+        let compact = pane.is_none();
         let Some(tree) = tree else {
             return StackPanel::new().into();
         };
         let drawn = DrawnValues::for_design(Design::Windows);
         let foot = f64::from(page_foot(tree));
-        let room = crate::preferences::paint::page_room(self.width, compact, &drawn);
+        let room = crate::preferences::paint::page_room(self.width, pane, &drawn);
         let host = self.app.host();
-        let focus_button = if let Some(target) = host.focused()
-            && contains_node(tree, target)
-        {
-            let seq = host.focus_seq();
-            let effect_ref = self.page_item.clone();
-            context.use_effect("dialog-focus-return", seq, move || {
-                let _ = effect_ref.request_focus();
+        let focus_button =
+            if let Some(target) = crate::peers::tree::focus_in_tree(tree, host.focused()) {
+                let seq = host.focus_seq();
+                let effect_ref = self.page_item.clone();
+                context.use_effect("dialog-focus-return", seq, move || {
+                    let _ = effect_ref.request_focus();
+                    None
+                });
+                Some((target, &self.page_item))
+            } else {
                 None
-            });
-            Some((target.clone(), &self.page_item))
-        } else {
-            None
-        };
+            };
         drop(host);
         // The page tree heads itself with its title; the window adds none.
         let children = vec![KeyedView::new(

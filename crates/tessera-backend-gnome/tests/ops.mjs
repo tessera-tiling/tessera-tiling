@@ -10,7 +10,7 @@ import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { FakeConnection, installShell, nextSessionEpoch, tick } from './js/fake_gi.mjs';
 
-const { policy, commands } = JSON.parse(process.env.TESSERA_EXTENSION_CONTRACT);
+const { policy, commands, resizeEvent } = JSON.parse(process.env.TESSERA_EXTENSION_CONTRACT);
 const [, , extensionFile, metadataFile] = process.argv;
 const { reasons, operations, limits, hotkeys, indicator } = policy;
 // The extension's own copy of the policy (`policy.js`): its lists must equal Rust's, entry for entry.
@@ -139,6 +139,10 @@ const answer = async (conn, request) => {
     const ack = ackOf(h.conn);
     assert.equal(ack.protocol_version, policy.protocol_version);
     assert.equal(ack.extension_uuid, policy.extension_uuid);
+    assert.ok(operations.announced.includes(resizeEvent));
+    assert.ok(!commands.some(command => command.op === resizeEvent));
+    const eventRequest = { op: resizeEvent, token: ack.session_token, payload: { epoch: ack.session_epoch } };
+    assert.equal(refusal(await answer(h.conn, eventRequest)), `Unsupported operation: ${resizeEvent}`);
     assert.deepEqual(sorted(ack.supported_operations),
         sorted([...operations.announced, ...operations.with_hotkeys, ...operations.with_indicator]));
     assert.ok(log.includes(`bind /run/user/fake/${policy.socket_name}.tmp`), `the socket is ${policy.socket_name}`);

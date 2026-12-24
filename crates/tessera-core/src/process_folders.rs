@@ -175,10 +175,57 @@ mod tests {
     }
 
     #[test]
+    fn a_missing_parent_is_not_a_name_collision() {
+        let root = tempfile::tempdir().unwrap();
+        let prefix = root.path().join("missing/child-");
+        let error = create(prefix.to_str().unwrap()).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::NotFound);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn stale_folders_are_cleaned_only_for_their_owner() {
+        use std::os::unix::fs::MetadataExt as _;
+        let root = tempfile::tempdir().unwrap();
+        let left = root.path().join("tessera-test-left");
+        fs::create_dir(&left).unwrap();
+        fs::write(left.join(LOCK), "").unwrap();
+        let owner = fs::metadata(root.path()).unwrap();
+        // Model the other caller with filesystem metadata, without changing user IDs.
+        let other = fs::metadata("/").unwrap();
+        if owner.uid() != other.uid() {
+            remove_left(root.path(), PREFIX, &other);
+            assert!(left.exists());
+        }
+        remove_left(root.path(), PREFIX, &owner);
+        assert!(!left.exists());
+    }
+
+    #[test]
     fn the_process_removes_its_folder_as_it_ends() {
         let path = create(PREFIX).expect("a folder");
+        assert!(path.is_dir());
         fs::write(path.join("a.ico"), "a").expect("a file in it");
         remove_own();
         assert!(!path.exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_interrupted_cleanup_leaves_the_lock_for_the_next_process() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let root = tempfile::tempdir().unwrap();
+        let folder = create_in(root.path(), PREFIX).unwrap();
+        drop(folder.lock);
+        let blocked = folder.path.join("icons");
+        fs::create_dir(&blocked).unwrap();
+        fs::write(blocked.join("item"), "icon").unwrap();
+        fs::set_permissions(&blocked, fs::Permissions::from_mode(0o500)).unwrap();
+        if remove(&folder.path).is_err() {
+            fs::set_permissions(&blocked, fs::Permissions::from_mode(0o700)).unwrap();
+            assert!(folder.path.join(LOCK).exists());
+            let _next = create_in(root.path(), PREFIX).unwrap();
+            assert!(!folder.path.exists());
+        }
     }
 }

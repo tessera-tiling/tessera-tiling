@@ -189,6 +189,10 @@ impl KWinIpcClient {
         self.live().session.is_some()
     }
 
+    pub(crate) fn reports_mouse_resize(&self) -> bool {
+        self.live().reports_mouse_resize
+    }
+
     /// Begin a new handshake after a confirmed repair.
     pub fn reset_refusal(&self) {
         self.shared.state().last_refused_hello = None;

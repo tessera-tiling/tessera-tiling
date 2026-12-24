@@ -166,11 +166,7 @@ impl Semantics {
             // A separator is decorative: no assistive technology lists it.
             role: (node.kind != tessera_ui::toolkit::component::NodeKind::Separator)
                 .then_some(node.role),
-            name: node
-                .accessible_name
-                .clone()
-                .or_else(|| node.text.clone())
-                .unwrap_or_default(),
+            name: plan::accessible_name(node),
             description: node.description.clone(),
             live: node.live,
         }
