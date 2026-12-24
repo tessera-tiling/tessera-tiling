@@ -112,6 +112,8 @@ pub struct TreeNode {
     /// Whether the node, a shortcut recorder, listens for a combination now: a fact the core
     /// holds. A library shows the prompt while it is set and keeps no copy of it.
     pub recording: bool,
+    /// The recorder's text is an action when idle. Ordinary command rows use it as a prompt.
+    pub shortcut_action: bool,
     /// Whether a [`NodeKind::Number`] shows its box alone, with no knob beside it: the plain
     /// number field drawn where the value has no travel to slide along. `false`
     /// for every number that has a knob and for every node that is no number.
@@ -186,6 +188,7 @@ impl TreeNode {
             decorative: false,
             frame: GroupFrame::Bare,
             recording: false,
+            shortcut_action: false,
             box_only: false,
             reorderable: false,
             read_only: false,
@@ -385,6 +388,35 @@ impl TreeNode {
     pub fn with_summary(mut self, summary: TextRef) -> Self {
         self.summary = Some(summary);
         self
+    }
+
+    /// Give the idle recorder an action of its own, keeping the standard capture prompt.
+    #[must_use]
+    pub fn with_shortcut_action(mut self, action: TextRef) -> Self {
+        self.shortcut_action = true;
+        self.with_text(action)
+    }
+
+    /// Caption for a resting recorder without a key.
+    #[must_use]
+    pub fn shortcut_empty_text(&self, localizer: &Localizer) -> String {
+        match &self.text {
+            Some(action) if self.shortcut_action => action.resolve(localizer),
+            _ => localizer.text("ui-shortcut-disabled"),
+        }
+    }
+
+    /// Caption while listening, including any prompt supplied by the command page.
+    #[must_use]
+    pub fn shortcut_prompt(&self, localizer: &Localizer) -> String {
+        if self.shortcut_action {
+            localizer.text(tessera_i18n::ids::UI_SHORTCUTS_RECORDING_PROMPT)
+        } else {
+            self.text
+                .as_ref()
+                .map(|text| text.resolve(localizer))
+                .unwrap_or_default()
+        }
     }
 
     /// Whether this recorder listens for a combination now.

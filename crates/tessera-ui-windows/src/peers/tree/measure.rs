@@ -16,15 +16,9 @@ pub(super) fn recorder_keys(node: &TreeNode, localizer: &Localizer) -> Vec<Strin
 
 /// What a recorder shows when it has no keys: the prompt while it listens, else the off text.
 pub(super) fn recorder_caption(node: &TreeNode, localizer: &Localizer) -> String {
-    let prompt = || {
-        node.text
-            .as_ref()
-            .map(|text| text.resolve(localizer))
-            .unwrap_or_default()
-    };
     match &node.state {
-        NodeState::Text(_) if !node.recording => localizer.text("ui-shortcut-disabled"),
-        _ => prompt(),
+        NodeState::Text(_) if !node.recording => node.shortcut_empty_text(localizer),
+        _ => node.shortcut_prompt(localizer),
     }
 }
 

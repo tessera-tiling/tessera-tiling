@@ -173,6 +173,7 @@ pub fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Val
         "lead": child.lead.map(|lead| word(&lead)),
         // The note a fold shows beside its title.
         "summary": record.summary,
+        "flushButton": node.kind == Kind::Button && node.look == Look::Borderless && container.flush,
         "pad": container.pad_name.map(|pad| word(&pad)),
         // The measure the node names for its extent, and for the least height of a dialog
         // ([`LayoutSpec::size`], [`LayoutSpec::min_height`]): the name, so the QML maps it to
