@@ -27,7 +27,10 @@ use tessera_i18n::Localizer;
 
 mod notice;
 pub(crate) use notice::message_text;
-pub use notice::{notification, notification_actions, notification_of, notification_text};
+pub use notice::{
+    notification, notification_actions, notification_of, notification_text,
+    notification_text_without_buttons,
+};
 
 /// A menu entry with its catalog text.
 fn entry(id: NodeId, text: TextRef) -> TreeNode {
@@ -256,6 +259,15 @@ pub fn tray_menu(model: &TrayMenuModel) -> Tree {
         .with_miniature(thumbnail.clone())
         .with_child(entry(id.child("state"), status_line(model)).with_enabled(false))
         .with_child(organize)
+        .with_child(hinted(
+            acting(
+                id.child("restore"),
+                TextRef::new(tessera_i18n::ids::UI_COMMAND_RESTORE_WINDOW_POSITIONS),
+                TrayAction::RestoreWindowPositions,
+            )
+            .with_enabled(!model.permission_missing && !model.nothing_to_put_back),
+            model.restore_shortcut.as_ref(),
+        ))
         .with_child(layout_menu(&id, model, &thumbnail))
         .with_children(
             model
@@ -264,15 +276,6 @@ pub fn tray_menu(model: &TrayMenuModel) -> Tree {
                 .map(|profiles| profile_menu(&id, profiles)),
         )
         .with_child(reevaluate)
-        .with_child(hinted(
-            acting(
-                id.child("restore"),
-                TextRef::new(tessera_i18n::ids::UI_COMMAND_RESTORE_WINDOW_POSITIONS),
-                TrayAction::RestoreWindowPositions,
-            )
-            .with_enabled(!model.permission_missing),
-            model.restore_shortcut.as_ref(),
-        ))
         .with_children(model.entries.clone())
         .with_child(separator(id.child("separator-windows")))
         .with_child(hinted(
@@ -333,6 +336,18 @@ pub fn tray_menu(model: &TrayMenuModel) -> Tree {
                     id.child("file"),
                     TextRef::new(tessera_i18n::ids::UI_CONFIG_OPEN),
                     TrayAction::OpenConfigFile,
+                ),
+            );
+        }
+        // The only way back stands right under the state, before the file: a corrected file
+        // arranges nothing while Tessera is stopped. "Help" keeps its own entry.
+        if model.stopped {
+            menu.children.insert(
+                1,
+                acting(
+                    id.child("relaunch"),
+                    TextRef::new(tessera_i18n::ids::UI_TRAY_RELAUNCH),
+                    TrayAction::Relaunch,
                 ),
             );
         }

@@ -101,11 +101,12 @@ pub fn assert_spacing_after_resize(open: &super::OpenPreferences) {
         let below = heading.compute_bounds(window).unwrap();
         let hidden = below.y() + below.height() - window.height() as f32;
         if hidden > 0.0 {
-            let page = heading
-                .ancestor(gtk4::ScrolledWindow::static_type())
-                .and_downcast::<gtk4::ScrolledWindow>()
+            // A scrolled window that is as tall as its content moves nothing: take the one around it.
+            let offset = std::iter::successors(heading.parent(), |widget| widget.parent())
+                .filter_map(|widget| widget.downcast::<gtk4::ScrolledWindow>().ok())
+                .map(|scroller| scroller.vadjustment())
+                .find(|offset| offset.upper() > offset.page_size())
                 .expect("the page scrolls");
-            let offset = page.vadjustment();
             offset.set_value(offset.value() + f64::from(hidden.ceil()));
             spin(Duration::from_millis(200));
         }

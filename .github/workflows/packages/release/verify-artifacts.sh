@@ -29,14 +29,11 @@ if [ "${#rpm_packages[@]}" -eq 0 ]; then
   exit 1
 fi
 echo "Verified packages: ${deb_packages[*]} ${rpm_packages[*]}"
-# The desktop installers: macOS .dmg/.zip and Windows .zip/.msi.
-macos_dmg=(artifacts/**/*macos*.dmg)
-macos_zip=(artifacts/**/*macos*.zip)
+# The macOS files are not here: they join the release later (macos/publish-files.sh).
 windows_zip=(artifacts/**/*windows*.zip)
 windows_msi=(artifacts/**/*windows*.msi)
-if [ "${#macos_dmg[@]}" -eq 0 ] || [ "${#macos_zip[@]}" -eq 0 ] ||
-  [ "${#windows_zip[@]}" -eq 0 ] || [ "${#windows_msi[@]}" -eq 0 ]; then
-  echo "missing a macOS .dmg/.zip or Windows .zip/.msi in build artifacts" >&2
+if [ "${#windows_zip[@]}" -eq 0 ] || [ "${#windows_msi[@]}" -eq 0 ]; then
+  echo "missing a Windows .zip/.msi in build artifacts" >&2
   exit 1
 fi
 # Every leg publishes, the arm64 ones too; losing one fails the release. Debian and RPM name a
@@ -47,7 +44,6 @@ native=${RELEASE_VERSION//-/$tilde}
 patterns=(
   "tessera_${native}-*_amd64.deb" "tessera_${native}-*_arm64.deb"
   "tessera-${native}-*.x86_64.rpm" "tessera-${native}-*.aarch64.rpm"
-  "tessera-${RELEASE_VERSION}-macos-universal.dmg" "tessera-${RELEASE_VERSION}-macos-universal.zip"
   "tessera-${RELEASE_VERSION}-windows-x86_64.zip" "tessera-${RELEASE_VERSION}-windows-x86_64.msi"
   "tessera-${RELEASE_VERSION}-windows-aarch64.zip" "tessera-${RELEASE_VERSION}-windows-aarch64.msi"
 )
@@ -71,8 +67,7 @@ for arch in x86_64 aarch64; do
   done
 done
 
-# The app archive by its exact name: the archive of the debug symbols lies beside it and holds no notices.
-for archive in artifacts/**/tessera-"$RELEASE_VERSION"-macos-universal.zip "${windows_zip[@]}" artifacts/**/tessera-"$RELEASE_VERSION"-linux-*.tar.gz; do
+for archive in "${windows_zip[@]}" artifacts/**/tessera-"$RELEASE_VERSION"-linux-*.tar.gz; do
   bash "$(dirname "$0")/check-notices.sh" "$archive"
   bash "$(dirname "$0")/check-test-doubles.sh" "$archive"
 done

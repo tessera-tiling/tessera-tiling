@@ -37,7 +37,10 @@ pub struct Panel {
     pub close: String,
     pub change: String,
     pub bands: Vec<Band>,
+    /// The lines, the marks and the main windows of the pictures.
     pub accent: [u8; 3],
+    /// The keys to hold: their fill and the ink that is read on it.
+    pub fill: [u8; 3],
     pub ink: [u8; 3],
 }
 
@@ -84,11 +87,11 @@ pub trait PanelSurface {
 }
 
 impl Panel {
-    /// Takes `accent` in a tone that is visible on the panel, and the ink that is read on it.
+    /// Takes `accent` in a tone that is visible on the panel, and the pair of the keys from it.
     pub fn paint_with(&mut self, accent: [u8; 3]) {
         self.accent =
             accent::legible_accent(accent, &[scene::GROUND, scene::CARD], ColorScheme::Dark);
-        self.ink = accent::on_accent(self.accent);
+        (self.fill, self.ink) = accent::accent_fill(self.accent);
     }
 
     pub fn build(
@@ -125,6 +128,7 @@ impl Panel {
             change: l.text("ui-panel-change"),
             bands: vec![],
             accent,
+            fill: accent,
             ink: accent,
         };
         panel.paint_with(accent);

@@ -58,6 +58,48 @@ QtObject {
         draw();
     }
 
+    // Draws on the canvas context `ctx` the calls the core made to its painter
+    // (`src/preferences/pictures/diagram.rs`), in their order; a line has round joins.
+    function replay(ctx, ops) {
+        ctx.lineJoin = "round";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        for (const op of ops) {
+            if (op.o === "text") {
+                ctx.font = (op.bold ? "bold " : "") + op.size + 'px "' + Qt.application.font.family + '"';
+                ctx.fillStyle = op.c;
+                ctx.fillText(op.text, op.x, op.y);
+                continue;
+            }
+            ctx.beginPath();
+            if (op.o === "fill" || op.o === "stroke") {
+                const right = op.x + op.w, bottom = op.y + op.h;
+                ctx.moveTo(op.x + op.r, op.y);
+                ctx.arcTo(right, op.y, right, bottom, op.r);
+                ctx.arcTo(right, bottom, op.x, bottom, op.r);
+                ctx.arcTo(op.x, bottom, op.x, op.y, op.r);
+                ctx.arcTo(op.x, op.y, right, op.y, op.r);
+                ctx.closePath();
+            } else {
+                op.p.forEach((point, index) =>
+                    index === 0 ? ctx.moveTo(point[0], point[1]) : ctx.lineTo(point[0], point[1]));
+                if (op.o === "poly") {
+                    ctx.closePath();
+                }
+            }
+            if (op.o === "fill" || op.o === "poly") {
+                ctx.fillStyle = op.c;
+                ctx.fill();
+            } else {
+                ctx.strokeStyle = op.c;
+                ctx.lineWidth = op.lw;
+                ctx.lineCap = op.o === "line" && !op.round ? "butt" : "round";
+                ctx.setLineDash(op.dash ? op.dash : []);
+                ctx.stroke();
+            }
+        }
+    }
+
     // KDE palette: every colour below is the live Plasma theme's own role, read through
     // `Translation` — no pinned light/dark literal anywhere. The two names only say which
     // role a surface follows, so both resolve to the same theme value.

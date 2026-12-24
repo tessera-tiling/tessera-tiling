@@ -64,7 +64,9 @@ impl McpListenerPort for NoMcpListener {
         session.borrow_mut().set_mcp_listener(state, None);
         if !presentation_mode {
             feedback.extend(
-                unsupported_feedback(self.unsupported, state, localizer).map(HudNotice::from),
+                unsupported_feedback(self.unsupported, state, localizer).map(|text| {
+                    HudNotice::from(text).with_level(tessera_ui::toolkit::component::Level::Warning)
+                }),
             );
         }
         self.unsupported = unsupported;

@@ -77,6 +77,7 @@ pub fn tray_model(session: &App) -> TrayMenuModel {
         .flat_map(|item| item.entries(&menu, session))
         .collect();
     model.waiting_for_answer = session.first_question;
+    model.nothing_to_put_back = !state.has_moved_windows();
     if session.backend.capabilities().operations().is_empty() {
         model.integration = session
             .ui

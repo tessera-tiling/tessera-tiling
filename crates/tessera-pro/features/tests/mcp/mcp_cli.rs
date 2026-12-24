@@ -152,6 +152,59 @@ fn the_bridge_reloads_the_licence_and_waits_for_the_socket_that_follows() {
     );
 }
 
+/// An agent application keeps only the command `tessera mcp`. The command finds the socket itself,
+/// whatever the application gives it as `TMPDIR` and whatever an older Tessera left there.
+#[test]
+#[cfg(target_os = "macos")]
+fn an_agent_connected_before_the_socket_moved_needs_no_new_setting() {
+    use tessera_app_test_support::test_env::{is_rerun, rerun_with_env};
+    if !is_rerun() {
+        // Not the temporary folder of the user: its path can be too long for a socket.
+        let home = tempfile::tempdir_in("/tmp").unwrap();
+        let old = home.path().join("old");
+        drop(tessera_mcp::ipc::bind(&crate::mcp_wire::endpoint(&old)).unwrap());
+        let status = rerun_with_env(
+            &[
+                "--exact",
+                "mcp_cli::an_agent_connected_before_the_socket_moved_needs_no_new_setting",
+                "--nocapture",
+            ],
+            &[
+                ("HOME", home.path().as_os_str()),
+                ("TMPDIR", old.as_os_str()),
+            ],
+            &[],
+        );
+        return assert!(status.success(), "{status}");
+    }
+    let home = std::path::PathBuf::from(std::env::var_os("HOME").unwrap());
+    tessera_pro::mcp::install_runtime_dir();
+    let socket = tessera_mcp::ipc::endpoint().unwrap();
+    let run = home.join("Library/Application Support/Tessera/Run");
+    assert_eq!(socket, run.join("tessera/mcp.sock"));
+    println!("socket: {}", socket.display());
+
+    let listener = tessera_mcp::ipc::bind(&socket).unwrap();
+    let daemon = std::thread::spawn(move || {
+        let (stream, _) = listener.accept().unwrap();
+        let mut line = String::new();
+        BufReader::new(&stream).read_line(&mut line).unwrap();
+        writeln!(&stream, "{{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{{}}}}").unwrap();
+    });
+    let output = Captured::default();
+    let result = bridge(
+        &enabled_config(&home),
+        &run,
+        &licensed(),
+        || {},
+        output.clone(),
+    );
+
+    assert_eq!(result, Ok(()));
+    assert!(!output.0.lock().unwrap().is_empty(), "no answer");
+    daemon.join().unwrap();
+}
+
 /// The user turned MCP off while the agent idled: the call says so, and the same bridge works
 /// again once MCP is on.
 #[test]

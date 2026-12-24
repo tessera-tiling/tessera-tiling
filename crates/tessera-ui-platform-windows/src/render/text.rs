@@ -67,11 +67,21 @@ fn measure(dc: HDC, font: &Owned, text: &[u16], max_width: i32) -> (i32, i32) {
 
 /// Width in logical pixels of `text` on one line in the body face at `size` pixels: what the
 /// WinUI reactor, which has no text measure of its own, asks GDI to lay chips out in lines.
-/// A device context GDI refuses measures nothing (0), the same as `measure`.
 pub fn text_width(text: &str, size: u32, weight: u32) -> u32 {
+    text_size(text, size, weight, u32::MAX).0
+}
+
+/// Width and height in logical pixels of `text`, one paragraph that wraps at `max_width`.
+/// A device context GDI refuses measures nothing (0), the same as `measure`.
+pub fn text_size(text: &str, size: u32, weight: u32, max_width: u32) -> (u32, u32) {
     let font = font(size, weight, BASE_DPI);
     let text: Vec<u16> = text.encode_utf16().collect();
     // SAFETY: a memory DC compatible with the screen needs no input.
     let scratch = Dc(unsafe { CreateCompatibleDC(None) });
-    u32::try_from(measure(scratch.0, &font, &text, i32::MAX).0).unwrap_or_default()
+    let max_width = i32::try_from(max_width).unwrap_or(i32::MAX);
+    let (width, height) = measure(scratch.0, &font, &text, max_width);
+    (
+        u32::try_from(width).unwrap_or_default(),
+        u32::try_from(height).unwrap_or_default(),
+    )
 }

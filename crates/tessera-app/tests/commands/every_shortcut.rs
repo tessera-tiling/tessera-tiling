@@ -271,7 +271,10 @@ fn first_arrangement_with_a_removed_binding_keeps_the_way_back() {
             .iter()
             .filter(|n| n.text.contains("Your windows are arranged"))
         {
-            assert!(notice.actions.is_some() || notice.text.contains("Put my windows back"));
+            assert!(
+                notice.actions.is_some()
+                    || notice.text.contains("Stop arranging and put windows back")
+            );
             assert!(!notice.text.contains("All shortcuts"));
             count += 1;
         }
@@ -306,11 +309,11 @@ fn shortcuts_panel_transient_focus_loss_keeps_the_former_client() {
 }
 
 #[test]
-fn put_windows_back_has_one_shortcut_notice_unless_presenting() {
+fn put_windows_back_has_one_shortcut_notice_also_when_presenting() {
     let mut fx = scene("restore-window-positions");
     assert_eq!(press(&mut fx, "restore-window-positions").len(), 1);
     press(&mut fx, "toggle-presentation-mode");
-    assert!(press(&mut fx, "restore-window-positions").is_empty());
+    assert_eq!(press(&mut fx, "restore-window-positions").len(), 1);
 }
 
 use tessera_app_test_support::control_walk::actions as routes;

@@ -42,7 +42,7 @@ Tests check Tessera's own behaviour only; do not read source files as text, dupl
 `tessera-ui-adwaita` (`test-support` feature), `tessera-ui-test-support`, `tessera-ui`, `tessera-core`, `tessera-settings`, `tessera-i18n`.
 
 ### External
-`gtk4`, `gdk4-x11`, `x11rb`, `zbus`, `tempfile`.
+`gtk4`, `gdk4-x11`, `x11rb`, `tempfile`.
 
 ## Manual Notes
 

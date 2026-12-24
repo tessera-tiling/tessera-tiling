@@ -170,14 +170,11 @@ pub fn is_preference_key(key: &str) -> bool {
 
 /// Keys Tessera once declared and no longer reads.
 ///
-/// A file written by an earlier build may still hold one. The loader keeps it
-/// verbatim in [`AppConfig::extra`](crate::AppConfig::extra), so every save
-/// writes it back, but does not report it as unsupported and nothing reads
-/// it. A key never declared is still reported. No retired key may be declared
-/// in [`CONFIG_KEYS`] again.
-///
-/// None today. `ui-style` was retired for a while and is a preference again.
-pub const RETIRED_KEYS: &[&str] = &[];
+/// A file written by an earlier build may still hold one. The loader drops it
+/// without a diagnostic, so the next save takes it out of the file. A key never
+/// declared is reported and kept. No retired key may be declared in
+/// [`CONFIG_KEYS`] again.
+pub const RETIRED_KEYS: &[&str] = &["show-support-requests"];
 
 /// Returns whether `key` is in [`RETIRED_KEYS`].
 pub fn is_retired_key(key: &str) -> bool {

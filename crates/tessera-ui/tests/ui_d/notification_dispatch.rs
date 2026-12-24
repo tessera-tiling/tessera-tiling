@@ -16,7 +16,7 @@ use tessera_ui::notification::{
     NotificationAvailability,
 };
 use tessera_ui::toolkit::component::Tree;
-use tessera_ui::tray::TrayActionCallback;
+use tessera_ui::tray::{TrayAction, TrayActionCallback};
 use tessera_ui::{NotificationError, NotificationStrategy, Notifier};
 
 /// A strategy with a fixed outcome that counts every attempt it receives.
@@ -398,6 +398,37 @@ fn problem_notice_does_not_prompt() {
     assert_eq!(&*hud.0.borrow(), &["problem"]);
 }
 
+/// The answer to the put-back command: the system can hide a notice, the card cannot.
+#[test]
+fn the_put_back_notice_is_the_card_and_the_system_only_without_one() {
+    use tessera_ui::hud::RestoreOutcome;
+    let en = Localizer::with_locale("en");
+    let mut notice = HudNotice::restored(Some(RestoreOutcome::Moved), &en);
+    notice.always = true;
+    let text = "Windows are back in place\nTessera stopped arranging windows.";
+    let (system, hud) = (
+        Rc::new(SummaryRecorder::default()),
+        Rc::new(SummaryRecorder::default()),
+    );
+    Notifier::with_strategies(NotificationStyle::System, system.clone(), hud.clone())
+        .try_notify_content("", &notice, &en)
+        .unwrap();
+    assert_eq!(
+        (system.0.borrow().len(), &hud.0.borrow()[..]),
+        (0, &[text.to_owned()][..])
+    );
+    struct NoCard;
+    impl NotificationStrategy for NoCard {
+        fn try_deliver(&self, _: &str, _: &HudNotice) -> Result<(), NotificationError> {
+            Err(NotificationError::HudUnavailable)
+        }
+    }
+    Notifier::with_strategies(NotificationStyle::Hud, system.clone(), Rc::new(NoCard))
+        .try_notify_content("", &notice, &en)
+        .unwrap();
+    assert_eq!(&system.0.borrow()[..], &[text.to_owned()][..]);
+}
+
 /// Only a notice that nobody asked for stays off the system channel, and only while the system
 /// would answer it with the question about the permission.
 #[rstest::rstest]
@@ -444,4 +475,29 @@ fn the_system_takes_a_problem_notice_only_once_it_may_show_it(
     assert_eq!(posted.load(std::sync::atomic::Ordering::SeqCst), posts);
     let shown: &[&str] = if posts == 0 { &["words"] } else { &[] };
     assert_eq!(*card.0.borrow(), shown);
+}
+
+#[test]
+fn a_notice_names_the_way_to_each_command_that_a_host_cannot_draw() {
+    use tessera_ui::preferences::navigation::SectionId;
+    use tessera_ui::toolkit::component::TextRef;
+    use tessera_ui::toolkit::tray::{notification_of, notification_text_without_buttons};
+    let body = |action: TrayAction| {
+        let button = tessera_ui::hud::NoticeAction {
+            label: TextRef::verbatim("button"),
+            action,
+        };
+        let notice = HudNotice::from("words").with_actions(button, None, &en());
+        let tree = notification_of("App", notice);
+        notification_text_without_buttons(&tree, &en()).unwrap().1
+    };
+    assert_eq!(
+        body(TrayAction::ArrangeAgain),
+        "words\nIn the tray, choose “Arrange windows”."
+    );
+    assert_eq!(
+        body(TrayAction::OpenPage(SectionId::About)).lines().count(),
+        2
+    );
+    assert_eq!(body(TrayAction::Quit), "words");
 }

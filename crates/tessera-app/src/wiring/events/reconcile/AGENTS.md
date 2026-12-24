@@ -10,6 +10,7 @@ Unit tests for `../reconcile.rs`.
 | File | Description |
 |---|---|
 | `tests.rs` | Unit tests included by `reconcile.rs`. |
+| `validity.rs` | Reads from the event stream whether the session may still act on its last snapshot. |
 | `resize.rs` | Pointer resizes in the event stream: the ratio they leave and the size-limit clamp. |
 
 ## For AI Agents

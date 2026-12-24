@@ -21,7 +21,7 @@ Paths are relative to `crates/tessera-app/`.
 | `src/lib.rs` | Crate root: module wiring, `init_logging`, `start_gui`, `start_process`, `run_gui` and the configuration path rules. |
 | `src/cli.rs`, `src/cli/args.rs` | The parsed command line (`parse_args`, `Cli`) and the CLI grammar (`clap`, also compiled by `build.rs`). |
 | `src/cli/debug_cli/`, `src/cli/service_cli.rs`, `src/cli/gnome_extension.rs` | Handlers of the `debug`, service and `gnome-extension` commands. |
-| `build.rs`, `build/cli_assets.rs` | Build-time shell completions, manpage and Windows resources. |
+| `build.rs` | Build-time shell completions, manpage and Windows resources, from `tessera-app-build-support`. |
 | `src/error/` | `AppError` (`app_error.rs`), the `message_ids` constants (`ids.rs`), fatal messages (`src/error.rs`) and localized refusal text (`reason_text.rs`). |
 | `src/locale.rs`, `src/paths.rs` | Locale choice from the environment and the `language` preference. Lookup of configuration and shipped data files. |
 | `src/platform.rs`, `src/platform/` | The place for platform `cfg`, environment reads and OS seams: the compiled-in backend set (`NativePlatform::compiled_backends` in each OS file, used by `src/platform.rs` and `entry.rs`), `env.rs`, `dirs/` (base directories), `sync_folder.rs` (machine id bits and the check of the chosen sync folder), `ui.rs` and `ui_plugin.rs` (UI provider choice and plugin loading), `trust.rs`, `service_manager.rs`, `single_instance.rs`, `signals.rs`, `wake.rs`, and one file per OS (`linux.rs`, `macos.rs`, `windows.rs`, `other.rs`). |
@@ -40,7 +40,6 @@ Paths are relative to `crates/tessera-app/`.
 
 | Directory | Purpose |
 |---|---|
-| `build/` | Build-script helpers: CLI asset generation and Windows App Runtime staging (see `build/AGENTS.md`) |
 | `data/` | Shipped desktop, service, manifest, manpage and completion files (see `data/AGENTS.md`) |
 | `examples/` | The `generate_cli_assets` example (see `examples/AGENTS.md`) |
 | `src/` | Library and binary sources (see `src/AGENTS.md`) |

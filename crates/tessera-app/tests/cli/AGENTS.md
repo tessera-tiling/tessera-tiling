@@ -9,10 +9,11 @@ The `cli` test target: argument grammar, rendering and the built `tessera` binar
 ## Key Files
 | File | Description |
 |---|---|
-| `main.rs` | Declares the modules `behavior_cli`, `cli` and `cli_debug`. |
+| `main.rs` | Declares the modules `behavior_cli`, `cli`, `cli_debug` and `wiki_reference`. |
 | `behavior_cli.rs` | End-to-end headless checks of the real binary with `assert_cmd` and `predicates`; includes `behavior_cli/sync.rs` (sync is unavailable in the core build). |
 | `cli.rs` | Declares the argument and help modules in `cli/`. |
 | `cli_debug.rs` | Grammar, rendering and binary runs of the diagnostics commands. |
+| `wiki_reference.rs` | Compares the wiki reference pages in `data/wiki-reference/` with the code, and checks that each command and option has a description. |
 
 ## Subdirectories
 | Directory | Purpose |

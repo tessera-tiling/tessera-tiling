@@ -177,9 +177,9 @@ pub use pane_general::{
     overflow_policy_option_id,
 };
 pub use panes::{
-    AboutPaneModel, CustomLayoutRow, CustomLayoutStatus, DebugPaneModel, FloatingPaneModel,
-    LayoutsPaneModel, MousePaneModel, ShortcutCollisionRow, ShortcutRegistration,
-    ShortcutsPaneModel,
+    AboutPaneModel, CustomLayoutRow, CustomLayoutStatus, DebugPaneModel, FileWarning,
+    FloatingPaneModel, LayoutsPaneModel, MousePaneModel, ShortcutCollisionRow,
+    ShortcutRegistration, ShortcutsPaneModel, UnusedReason,
 };
 pub use parse::{
     FieldError, NumericField, comma_separated, escape_field, floating_rule_fields, key_bounds,

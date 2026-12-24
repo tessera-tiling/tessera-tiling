@@ -367,6 +367,28 @@ impl Default for MousePaneModel {
     }
 }
 
+/// Why a setting of the configuration file was not used.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+pub enum UnusedReason {
+    /// Tessera has no setting of this name.
+    Unknown,
+    /// The setting exists; its value is not valid.
+    Value,
+    /// The reason names no setting.
+    #[default]
+    Unnamed,
+}
+
+/// A setting of the configuration file that was not used.
+#[derive(Clone, Debug, Default, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct FileWarning {
+    /// The line, the name and the reason, as the page and the report list them.
+    pub row: String,
+    /// The setting, or the id of the reason when it names none.
+    pub name: String,
+    pub kind: UnusedReason,
+}
+
 /// Structured model for the Debug preferences pane.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct DebugPaneModel {
@@ -385,7 +407,7 @@ pub struct DebugPaneModel {
     /// feedback line: only the diagnostic report may carry it.
     pub last_write_failure: Option<String>,
     pub window_sizes_unsaved: bool,
-    pub file_warnings: Vec<String>,
+    pub file_warnings: Vec<FileWarning>,
     pub first_arrangement_failure: Option<String>,
     pub log_folder: Option<String>,
     /// The opt-in window-manager integration this session offers (for example a shell
@@ -401,6 +423,10 @@ pub struct DebugPaneModel {
 }
 
 impl DebugPaneModel {
+    /// The rows of the settings that were not used.
+    pub fn file_warning_rows(&self) -> Vec<String> {
+        self.file_warnings.iter().map(|w| w.row.clone()).collect()
+    }
     /// Whether the session reaches a window manager at all: false only when a backend is
     /// reported and claims no operation (the extension is absent), so the controls that act
     /// through it are shown disabled. A session that reports no backend is not judged.

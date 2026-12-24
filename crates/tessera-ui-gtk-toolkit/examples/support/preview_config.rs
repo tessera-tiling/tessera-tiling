@@ -5,9 +5,7 @@
 //!
 //! Example-only, included by the `tessera-ui-gtk` and `tessera-ui-adwaita`
 //! previews through `#[path]` next to `preferences_state_driver.rs` (no new
-//! crate): `from_env()` owns every `std::env` read, and `from_map()` is the
-//! test seam (inject values without touching the process environment). Env
-//! keys and defaults are unchanged; each preview keeps its own defaults.
+//! crate). `from_env()` reads the environment. Each preview supplies its own defaults.
 
 #![allow(dead_code)]
 
@@ -65,31 +63,7 @@ impl PreviewConfig {
         cfg
     }
 
-    /// Builds the same config from injected values (no process environment).
-    pub fn from_map(values: &HashMap<String, String>) -> Self {
-        let mut cfg = Self::default();
-        for (key, value) in values {
-            match key.as_str() {
-                "TESSERA_PREVIEW_WID" | "TESSERA_PREVIEW_DONE" | "TESSERA_PREVIEW_MEASURE" => {
-                    cfg.paths.insert(key.clone(), PathBuf::from(value));
-                }
-                "WAYLAND_DISPLAY" => {
-                    cfg.strings.insert(key.clone(), value.clone());
-                    cfg.wayland = true;
-                }
-                "TESSERA_PREVIEW_EDITOR" => {
-                    cfg.strings.insert(key.clone(), value.clone());
-                    cfg.editor = true;
-                }
-                _ => {
-                    cfg.strings.insert(key.clone(), value.clone());
-                }
-            }
-        }
-        cfg
-    }
-
-    /// Raw string knob, if the environment (or map) sets it.
+    /// Raw string knob, if the environment sets it.
     pub fn get(&self, key: &str) -> Option<&str> {
         self.strings.get(key).map(String::as_str)
     }

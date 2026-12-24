@@ -58,7 +58,7 @@ ui-workspace-name = 작업 공간 { $number }
 
 error-config-parse = 설정 파일이 올바른 YAML이 아님
 error-config-unknown-layout = 설정에 이 빌드에서 제공하지 않는 레이아웃이 지정되어 있음
-error-config-unsupported-key = 설정에 이 빌드가 아직 처리하지 못하는 키가 사용됨
+error-config-unsupported-key = Tessera에 없는 설정입니다
 error-config-missing-file = 예상 위치에서 설정 파일을 찾지 못함
 error-config-read-failed = 설정 파일을 읽을 수 없음
 error-config-save-failed = 설정 파일을 저장할 수 없음
@@ -778,8 +778,8 @@ ui-layout-two-pane-right-description = 메인 창은 오른쪽, 나머지 모두
 ui-layout-three-column-left-description = 메인 창은 왼쪽 열, 나머지는 두 열로 나눕니다.
 ui-layout-middle-wide-description = 메인 창은 가운데에, 나머지는 양쪽 열에 배치합니다.
 ui-layout-three-column-right-description = 메인 창은 오른쪽 열, 나머지는 두 열로 나눕니다.
-ui-layout-four-column-left-description = 4열이며 메인 창은 왼쪽입니다.
-ui-layout-four-column-right-description = 4열이며 메인 창은 오른쪽입니다.
+ui-layout-four-column-left-description = 4열이며 메인 창은 왼쪽에서 두 번째 열입니다.
+ui-layout-four-column-right-description = 4열이며 메인 창은 왼쪽에서 세 번째 열입니다.
 ui-layout-maximized-description = 한 번에 창 하나가 화면 전체를 차지합니다.
 ui-layout-column-description = 창을 나란히 놓습니다. 주 영역이 앞쪽 창의 너비를 정합니다.
 ui-layout-row-description = 창을 위아래로 쌓습니다. 주 영역이 앞쪽 창의 높이를 정합니다.
@@ -1848,11 +1848,19 @@ ui-setting-cycle-added = 순환 목록에 ‘{ $name }’을 추가했습니다.
 ui-setting-cycle-moved = 순환 목록에서 ‘{ $name }’을 { $position }번째로 옮겼습니다.
 
 
-ui-command-restore-window-positions = 창을 원래 위치로 되돌리기
-hud-windows-restored = 창을 원래 위치로 되돌렸습니다. 창 정리가 꺼져 있습니다.
-hud-windows-already = 창이 이미 원래 위치에 있습니다. 창 정리가 꺼져 있습니다.
-hud-windows-empty = 되돌릴 창이 없습니다. 창 정리가 꺼져 있습니다.
-hud-windows-unavailable = Tessera가 창을 읽을 수 없어 되돌리지 못했습니다. 창 정리가 꺼져 있습니다. 잠시 후 다시 시도하세요.
+ui-command-restore-window-positions = 정리를 중지하고 창을 원래 위치로 되돌리기
+hud-windows-restored =
+    창을 원래 위치로 되돌렸습니다
+    Tessera가 창 정리를 중지했습니다.
+hud-windows-already =
+    창이 이미 원래 위치에 있습니다
+    Tessera가 창 정리를 중지했습니다.
+hud-windows-empty =
+    되돌릴 창이 없습니다
+    Tessera가 창 정리를 중지했습니다.
+hud-windows-unavailable =
+    창이 아직 원래 위치로 돌아가지 않았습니다
+    Tessera가 창 정리를 중지했지만 지금 창을 읽을 수 없습니다. 잠시 후 다시 시도하세요.
 ui-arrange-again = 다시 정렬
 hud-arrange-tray = 트레이에서 ‘{ $entry }’을 선택하세요.
 
@@ -1925,13 +1933,22 @@ hud-problem-sizes = 창 크기를 저장할 수 없습니다.
 hud-problem-disk = 디스크가 가득 찼거나 폴더에 쓸 수 없습니다.
 hud-problem-keys = 시스템이 단축키 { $count }개를 거부했습니다.
 hud-problem-held = 다른 프로그램에서 같은 키를 사용 중일 수 있습니다.
-hud-problem-settings = 파일의 설정 { $count }개를 무시했습니다.
+hud-spoken = Tessera: { $text }
+hud-spoken-warning = Tessera, 경고: { $text }
+hud-spoken-error = Tessera, 오류: { $text }
+hud-notified-error = 오류: { $text }
+hud-problem-settings = 설정 파일의 설정 { $count }개를 사용하지 않았습니다
 hud-problem-first = 첫 창 배치에 실패했습니다.
 hud-problem-start = 시작 시 알림 { $count }개
 hud-problem-held-count = 발표 중 알림 { $count }개
 hud-problem-count = 알림 { $count }개
 hud-problem-see = 정보 및 진단을 확인하세요.
 ui-problem-view = 문제 보기
+ui-problem-unknown = “{ $setting }”은(는) Tessera에 없는 설정입니다.
+ui-problem-unknown-title = 설정 파일에 알 수 없는 설정이 있습니다
+ui-problem-value = “{ $setting }” 값을 사용할 수 없습니다.
+ui-problem-value-title = 설정 파일에 잘못된 값이 있습니다
+ui-problem-rest = { $text } 다른 설정은 적용됩니다.
 ui-problem-retry = 다시 시도
 ui-problem-file = 파일에서 보기
 ui-problem-arrange = 다시 배치

@@ -371,22 +371,28 @@ fn yaml_1_1_boolean_words_still_set_boolean_preferences() {
 }
 
 #[test]
-fn the_removed_support_requests_key_is_unsupported_and_kept() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("config.yml");
-    fs::write(&path, "show-support-requests: false\n").unwrap();
-    let (config, diagnostics) = load_config(&path).unwrap();
-    assert!(!is_known_key("show-support-requests"));
-    assert!(diagnostics.iter().any(|diagnostic| {
-        diagnostic.code == "error-config-unsupported-key"
-            && diagnostic.field.as_deref() == Some("show-support-requests")
-    }));
-    save_config(&path, &config).unwrap();
-    assert!(
-        fs::read_to_string(&path)
-            .unwrap()
-            .contains("show-support-requests: false")
-    );
+fn a_retired_key_is_not_reported_and_leaves_the_file_with_the_next_save() {
+    for key in tessera_config::RETIRED_KEYS {
+        assert!(!is_known_key(key));
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.yml");
+        let text = format!("# mine\n{key}: false\nwindow-margin-size: 7\nmy-own-key: 1\n");
+        fs::write(&path, &text).unwrap();
+        let (mut config, diagnostics) = load_config(&path).unwrap();
+        let reported: Vec<_> = diagnostics.iter().map(|d| d.field.as_deref()).collect();
+        assert_eq!(reported, [Some("my-own-key")]);
+        assert_eq!(
+            fs::read_to_string(&path).unwrap(),
+            text,
+            "a start writes nothing"
+        );
+        config.window_margin_size = 9;
+        save_config(&path, &config).unwrap();
+        assert_eq!(
+            fs::read_to_string(&path).unwrap(),
+            "# mine\nwindow-margin-size: 9\nmy-own-key: 1\n"
+        );
+    }
 }
 
 #[test]

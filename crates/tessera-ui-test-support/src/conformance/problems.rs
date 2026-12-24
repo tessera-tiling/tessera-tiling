@@ -3,7 +3,7 @@
 use std::rc::Rc;
 use tessera_ui::{
     preferences::{
-        AboutState, PreferencesModel, ShortcutAction, ShortcutCollisionRow,
+        AboutState, FileWarning, PreferencesModel, ShortcutAction, ShortcutCollisionRow,
         pages::{about, dialogs},
         problems::present_problems,
     },
@@ -13,11 +13,12 @@ use tessera_ui::{
 pub fn problem_trees() -> [Tree; 2] {
     let l = Rc::new(tessera_i18n::Localizer::with_locale("en"));
     let mut model = PreferencesModel::new(&l);
-    model.debug.file_warnings = vec![
-        "1  not-a-setting".to_owned(),
-        "3  padding".to_owned(),
-        "layouts".to_owned(),
-    ];
+    model.debug.file_warnings = ["1  not-a-setting", "3  padding", "layouts"]
+        .map(|row| FileWarning {
+            row: row.to_owned(),
+            ..Default::default()
+        })
+        .into();
     model.debug.first_arrangement_failure = Some("timeout".to_owned());
     model.debug.last_write_failure = Some("disk full".to_owned());
     model.debug.window_sizes_unsaved = true;
@@ -31,7 +32,7 @@ pub fn problem_trees() -> [Tree; 2] {
     let window = dialogs::window_id();
     let content = window.child("content");
     let page = about::page(&content, &AboutState::new(model.clone(), l), &model);
-    let sheet = dialogs::file_warnings(&window, &model.debug.file_warnings);
+    let sheet = dialogs::file_warnings(&window, &model.debug.file_warning_rows());
     [
         Tree::new(
             TreeNode::new(window.clone(), NodeKind::Window)

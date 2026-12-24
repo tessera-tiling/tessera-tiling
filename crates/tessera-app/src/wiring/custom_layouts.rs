@@ -41,7 +41,10 @@ impl App {
             return;
         };
         if let Some(feedback) = self.layouts.discover(&directory, &self.localizer) {
-            self.push_feedback(feedback);
+            self.push_feedback(
+                tessera_ui::hud::HudNotice::from(feedback)
+                    .with_level(tessera_ui::toolkit::component::Level::Failure),
+            );
         }
         self.check_custom_layouts();
     }
@@ -196,7 +199,10 @@ impl App {
             let notice = self
                 .localizer
                 .text_with_pairs(message, &[("names", names.join(", "))]);
-            self.push_feedback(notice);
+            self.push_feedback(
+                tessera_ui::hud::HudNotice::from(notice)
+                    .with_level(tessera_ui::toolkit::component::Level::Warning),
+            );
         }
     }
 
@@ -433,7 +439,10 @@ impl App {
             LayoutResult::Failed { feedback } if still_chosen && last_try => {
                 self.failed_layouts.insert(output, feedback.clone());
                 self.mark_script(&layout.key, Some(feedback.clone()));
-                self.push_feedback(feedback);
+                self.push_feedback(
+                    tessera_ui::hud::HudNotice::from(feedback)
+                        .with_level(tessera_ui::toolkit::component::Level::Failure),
+                );
             }
             LayoutResult::Failed { .. } => {}
             LayoutResult::Done(done) => {

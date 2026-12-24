@@ -112,10 +112,7 @@ fn macos_keeps_everything_under_application_support() {
         dirs.log_file("tessera"),
         Some(home.join("Library/Logs/Tessera/tessera.log"))
     );
-    assert_eq!(
-        dirs.runtime_dir(),
-        Err(PlatformDirError::Unsupported("runtime"))
-    );
+    assert_eq!(dirs.runtime_dir(), Ok(folder.join("Run").as_path()));
     assert!(dirs.system_config_dirs.is_empty());
 }
 

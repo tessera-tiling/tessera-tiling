@@ -60,7 +60,7 @@ ui-workspace-name = Workspace { $number }
 
 error-config-parse = the configuration file is not valid YAML
 error-config-unknown-layout = the configuration lists a layout this build does not provide
-error-config-unsupported-key = the configuration uses a key this build does not handle yet
+error-config-unsupported-key = Tessera does not know this setting
 error-config-missing-file = no configuration file was found at the expected location
 error-config-read-failed = the configuration file could not be read
 error-config-save-failed = the configuration file could not be saved
@@ -789,8 +789,8 @@ ui-layout-two-pane-right-description = Main window on the right, all the others 
 ui-layout-three-column-left-description = Main window in the left column, the others split between two columns.
 ui-layout-middle-wide-description = The main window in the middle and the others in columns on both sides.
 ui-layout-three-column-right-description = Main window in the right column, the others split between two columns.
-ui-layout-four-column-left-description = Four columns, with the main window on the left.
-ui-layout-four-column-right-description = Four columns, with the main window on the right.
+ui-layout-four-column-left-description = Four columns, with the main window in the second one.
+ui-layout-four-column-right-description = Four columns, with the main window in the third one.
 ui-layout-maximized-description = One window at a time covers the whole screen.
 ui-layout-column-description = Windows side by side; the main pane sets the width of the first ones.
 ui-layout-row-description = Windows stacked; the main pane sets the height of the first ones.
@@ -1899,11 +1899,19 @@ ui-setting-cycle-added = “{ $name }” was added to the cycle.
 ui-setting-cycle-moved = “{ $name }” moved to position { $position } in the cycle.
 
 
-ui-command-restore-window-positions = Put my windows back
-hud-windows-restored = Windows are back in place. Tiling is off.
-hud-windows-already = Your windows are already in place. Tiling is off.
-hud-windows-empty = There is no window to put back. Tiling is off.
-hud-windows-unavailable = Tessera cannot read the windows now, so they were not put back. Tiling is off. Try again in a moment.
+ui-command-restore-window-positions = Stop arranging and put windows back
+hud-windows-restored =
+    Windows are back in place
+    Tessera stopped arranging windows.
+hud-windows-already =
+    Your windows are already in place
+    Tessera stopped arranging windows.
+hud-windows-empty =
+    There is no window to put back
+    Tessera stopped arranging windows.
+hud-windows-unavailable =
+    Windows are not back in place yet
+    Tessera stopped arranging windows but cannot read them now. Try again in a moment.
 ui-arrange-again = Arrange again
 hud-arrange-tray = In the tray, choose “{ $entry }”.
 
@@ -1979,9 +1987,13 @@ hud-problem-keys = { $count ->
    *[other] The system refused { $count } shortcuts.
     }
 hud-problem-held = Another program may already use the same keys.
+hud-spoken = Tessera: { $text }
+hud-spoken-warning = Tessera, warning: { $text }
+hud-spoken-error = Tessera, error: { $text }
+hud-notified-error = Error: { $text }
 hud-problem-settings = { $count ->
-    [one] One setting in the file was ignored.
-   *[other] { $count } settings in the file were ignored.
+    [one] One setting in the file was not used
+   *[other] { $count } settings in the file were not used
     }
 hud-problem-first = The first window arrangement failed.
 hud-problem-start = { $count } notices at start
@@ -1989,6 +2001,11 @@ hud-problem-held-count = { $count } notices during the presentation
 hud-problem-count = { $count } notices
 hud-problem-see = See About & Diagnostics.
 ui-problem-view = View issues
+ui-problem-unknown = Tessera does not know “{ $setting }”.
+ui-problem-unknown-title = Unknown setting in the settings file
+ui-problem-value = Tessera cannot use the value of “{ $setting }”.
+ui-problem-value-title = Value that is not valid in the settings file
+ui-problem-rest = { $text } The other settings are in use.
 ui-problem-retry = Try again
 ui-problem-file = View in the file
 ui-problem-arrange = Arrange again

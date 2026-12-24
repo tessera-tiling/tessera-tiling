@@ -49,7 +49,8 @@ pub struct HudFit {
 /// with `content` `None` to learn the [`HudFit::text_room`] to measure the text against, then
 /// with `content` the measured `(width, height)` of the text block (the widest line; the title
 /// and detail stacked) for the card's rectangle. The card is as wide as the text plus its
-/// padding, thumbnail and spacing, and as high as the taller of the text and the thumbnail plus
+/// padding, spacing and what stands at its left: the thumbnail, or the mark of Tessera when it has
+/// none. It is as high as the taller of the text and that picture plus
 /// its padding.
 pub fn fit_card(
     card: &HudCard,
@@ -57,21 +58,17 @@ pub fn fit_card(
     thumbnail: bool,
     content: Option<(u32, u32)>,
 ) -> HudFit {
-    let beside = if thumbnail {
-        card.thumbnail_width + card.spacing
+    let (beside_width, beside_height) = if thumbnail {
+        (card.thumbnail_width, card.thumbnail_height())
     } else {
-        0
+        (card.mark, card.mark)
     };
+    let beside = beside_width + card.spacing;
     let width_aside = card.padding_left + card.padding_right + beside;
     let fitted = content.and_then(|(text_width, text_height)| {
         let width = text_width.saturating_add(width_aside);
-        let thumbnail_height = if thumbnail {
-            card.thumbnail_height()
-        } else {
-            0
-        };
         let height = text_height
-            .max(thumbnail_height)
+            .max(beside_height)
             .saturating_add(card.padding_top + card.padding_bottom);
         let origin = origin_in(work, width, height, card.vertical_center_percent)?;
         Rect::new(origin.x, origin.y, width, height)

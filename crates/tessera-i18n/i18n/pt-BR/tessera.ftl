@@ -53,7 +53,7 @@ ui-workspace-name = Área de trabalho { $number }
 # traduzido, então estas frases não têm argumentos.
 error-config-parse = o arquivo de configuração não é YAML válido
 error-config-unknown-layout = a configuração cita um layout que esta versão não oferece
-error-config-unsupported-key = a configuração usa uma chave que esta versão ainda não entende
+error-config-unsupported-key = o Tessera não conhece este ajuste
 error-config-missing-file = não há arquivo de configuração no local esperado
 error-config-read-failed = não foi possível ler o arquivo de configuração
 error-config-save-failed = não foi possível salvar o arquivo de configuração
@@ -789,8 +789,8 @@ ui-layout-two-pane-right-description = Janela principal à direita e todas as de
 ui-layout-three-column-left-description = Janela principal na coluna da esquerda e as demais divididas em duas colunas.
 ui-layout-middle-wide-description = A principal no meio e as demais em colunas dos dois lados.
 ui-layout-three-column-right-description = Janela principal na coluna da direita e as demais divididas em duas colunas.
-ui-layout-four-column-left-description = Quatro colunas, com a janela principal à esquerda.
-ui-layout-four-column-right-description = Quatro colunas, com a janela principal à direita.
+ui-layout-four-column-left-description = Quatro colunas, com a janela principal na segunda.
+ui-layout-four-column-right-description = Quatro colunas, com a janela principal na terceira.
 ui-layout-maximized-description = Uma janela por vez ocupa a tela inteira.
 ui-layout-column-description = Janelas lado a lado. A área principal define a largura das primeiras.
 ui-layout-row-description = Janelas empilhadas. A área principal define a altura das primeiras.
@@ -1906,11 +1906,19 @@ ui-setting-cycle-added = “{ $name }” entrou no ciclo.
 ui-setting-cycle-moved = “{ $name }” foi para a posição { $position } do ciclo.
 
 
-ui-command-restore-window-positions = Devolver as janelas ao lugar
-hud-windows-restored = Janelas devolvidas ao lugar. A organização está desativada.
-hud-windows-already = As janelas já estão no lugar. A organização está desativada.
-hud-windows-empty = Não há janela para devolver. A organização está desativada.
-hud-windows-unavailable = O Tessera não consegue ler as janelas agora e não as devolveu ao lugar. A organização está desativada. Tente de novo em instantes.
+ui-command-restore-window-positions = Parar de organizar e devolver as janelas
+hud-windows-restored =
+    Janelas devolvidas ao lugar
+    O Tessera parou de organizar as janelas.
+hud-windows-already =
+    As janelas já estão no lugar
+    O Tessera parou de organizar as janelas.
+hud-windows-empty =
+    Não há janela para devolver
+    O Tessera parou de organizar as janelas.
+hud-windows-unavailable =
+    As janelas ainda não voltaram ao lugar
+    O Tessera parou de organizar as janelas, mas não consegue lê-las agora. Tente de novo em instantes.
 ui-arrange-again = Organizar de novo
 hud-arrange-tray = Na bandeja, escolha “{ $entry }”.
 
@@ -1986,9 +1994,13 @@ hud-problem-keys = { $count ->
    *[other] O sistema recusou { $count } atalhos.
     }
 hud-problem-held = Outro programa pode já usar as mesmas teclas.
+hud-spoken = Tessera: { $text }
+hud-spoken-warning = Tessera, aviso: { $text }
+hud-spoken-error = Tessera, erro: { $text }
+hud-notified-error = Erro: { $text }
 hud-problem-settings = { $count ->
-    [one] Um ajuste do arquivo foi ignorado.
-   *[other] { $count } ajustes do arquivo foram ignorados.
+    [one] Um ajuste do arquivo não foi usado
+   *[other] { $count } ajustes do arquivo não foram usados
     }
 hud-problem-first = A primeira organização das janelas falhou.
 hud-problem-start = { $count } avisos ao iniciar
@@ -1996,6 +2008,11 @@ hud-problem-held-count = { $count } avisos durante a apresentação
 hud-problem-count = { $count } avisos
 hud-problem-see = Veja em Sobre e diagnóstico.
 ui-problem-view = Ver problemas
+ui-problem-unknown = O Tessera não conhece “{ $setting }”.
+ui-problem-unknown-title = Ajuste desconhecido no arquivo de configuração
+ui-problem-value = O Tessera não consegue usar o valor de “{ $setting }”.
+ui-problem-value-title = Valor inválido no arquivo de configuração
+ui-problem-rest = { $text } Os outros ajustes valem.
 ui-problem-retry = Tentar de novo
 ui-problem-file = Ver no arquivo
 ui-problem-arrange = Organizar de novo

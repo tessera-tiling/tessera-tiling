@@ -109,9 +109,12 @@ tar -C stage -czf "$1/$stem.tar.gz" "$stem"
                       (p for p in assets if isinstance(p, list)) if name == "@semantic-release/github"))
         self.assertIn(pattern, (HERE / "write-checksums.sh").read_text())
 
-    def test_the_release_page_says_how_the_macos_files_are_signed(self):
+    def test_the_release_page_gets_the_macos_files_and_their_signature(self):
         import tempfile
 
+        plugins = json.loads((ROOT / ".releaserc.json").read_text())["plugins"]
+        body = next(p[1] for p in plugins if p[0] == "@semantic-release/github")["releaseBodyTemplate"]
+        self.assertIn("The files follow", body)
         for signing, notarized, wanted in (
             ("developer-id", "true", "is notarized by Apple"),
             ("developer-id", "false", "but it is not notarized by Apple"),
@@ -119,14 +122,21 @@ tar -C stage -czf "$1/$stem.tar.gz" "$stem"
             ("adhoc", "true", None),
         ):
             with self.subTest(signing=signing, notarized=notarized), tempfile.TemporaryDirectory() as folder:
-                config, record = Path(folder, ".releaserc.json"), Path(folder, "BUILD-INFO.txt")
-                shutil.copy(ROOT / ".releaserc.json", config)
+                page, record = Path(folder, "page.md"), Path(folder, "BUILD-INFO.txt")
+                page.write_text(body)
                 record.write_text(f"version=1\nsigning={signing}\nnotarized={notarized}\n")
-                run = subprocess.run([sys.executable, HERE / "macos-text.py", record, config], capture_output=True, text=True)
+                command = [sys.executable, HERE / "macos-text.py", "9.9.9", record, page]
+                run = subprocess.run(command, capture_output=True, text=True)
                 self.assertEqual(run.returncode == 0, wanted is not None, run.stderr)
-                body = next(p[1] for p in json.loads(config.read_text())["plugins"] if p[0] == "@semantic-release/github")["releaseBodyTemplate"]
-                self.assertEqual("@MACOS_SIGNATURE@" in body, wanted is None)
-                self.assertIn(wanted or "", body)
+                once = page.read_text()
+                if wanted is None:
+                    self.assertEqual(once, body)
+                    continue
+                self.assertIn(wanted, once)
+                self.assertIn("/9.9.9/tessera-9.9.9-macos-universal.dmg", once)
+                self.assertNotIn("The files follow", once)
+                subprocess.run(command, check=True)
+                self.assertEqual(page.read_text(), once)
 
     @unittest.skipUnless(ARCHIVE, "pass the generated archive to inspect it")
     def test_core_files(self):
@@ -213,7 +223,7 @@ class PackageNotices(unittest.TestCase):
                     worker = ["tessera-layout-worker"] if edition == "official" else []
                     self.assertEqual(signed.read_text().split(), [*worker, "tessera", "Tessera.app"])
 
-    def test_the_publish_check_reads_the_app_and_not_its_debug_symbols(self):
+    def test_the_publish_check_reads_the_notices_of_each_archive(self):
         import os
         import subprocess
         import tempfile
@@ -226,7 +236,7 @@ class PackageNotices(unittest.TestCase):
             dist.mkdir(parents=True)
             (dist / "BUILD-INFO.txt").write_text(f"version={version}\n")
             for name in (f"tessera_{native}-1_amd64.deb", f"tessera_{native}-1_arm64.deb", f"tessera-{native}-1.x86_64.rpm",
-                         f"tessera-{native}-1.aarch64.rpm", f"tessera-{version}-macos-universal.dmg"):
+                         f"tessera-{native}-1.aarch64.rpm"):
                 (dist / name).touch()
 
             def zipped(stem, prefix, names):
@@ -245,14 +255,13 @@ class PackageNotices(unittest.TestCase):
                         output.add(ROOT / name, f"{stem}/usr/share/licenses/tessera/{name}")
                 for kind in ("AppImage", "flatpak"):
                     (dist / f"{stem}.{kind}").touch()
-            app = f"tessera-{version}-macos-universal"
-            zipped(f"{app}-dSYM", "", ())
+            stem = f"tessera-{version}-windows-x86_64"
             for names in (notices, notices[:1]):
-                zipped(app, "Tessera.app/Contents/Resources", names)
+                zipped(stem, stem, names)
                 run = subprocess.run(["bash", HERE / "verify-artifacts.sh"], cwd=folder, capture_output=True, text=True,
                                      env=os.environ | {"RELEASE_VERSION": version})
                 self.assertEqual(run.returncode == 0, names == notices, run.stderr)
-            self.assertIn(f"{app}.zip: missing or changed LICENSE-EXCEPTION.md", run.stderr)
+            self.assertIn(f"{stem}.zip: missing or changed LICENSE-EXCEPTION.md", run.stderr)
 
     def check_archive(self, archive, folder, prefix):
         import zipfile

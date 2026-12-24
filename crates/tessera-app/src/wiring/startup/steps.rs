@@ -46,6 +46,7 @@ fn startup_env(ui: UiChoice, extensions: crate::Extensions) -> Result<StartupEnv
             std::sync::Arc::new(crate::platform::releases::read) as super::super::ReleaseReader
         }),
         update_state: crate::platform::dirs()?.update_state(),
+        told_settings: crate::platform::dirs()?.told_settings(),
         first_question: false,
         autostart,
         host: HostServices {

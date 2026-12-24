@@ -233,7 +233,6 @@ class WingetManifests(unittest.TestCase):
             text.replace("@VERSION@", self.VERSION)
             .replace("@MSI_X64_SHA256@", self.SHA)
             .replace("@MSI_ARM64_SHA256@", self.SHA)
-            .replace("@DMG_SHA256@", self.SHA)
         )
 
     def test_templates_fill_without_markers_and_keep_required_keys(self):

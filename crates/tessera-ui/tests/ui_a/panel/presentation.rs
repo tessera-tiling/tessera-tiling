@@ -31,8 +31,8 @@ fn modifiers_start_accented_and_only_the_other_band_dims() {
         .filter(|(c, _)| c.x == 24 && c.radius == 8)
         .collect();
     let (first, down) = modifiers[0];
-    assert_eq!((first.fill, first.ink), (Some(guide.accent), guide.ink));
-    assert_eq!((down.fill, down.ink), (Some(guide.ink), guide.accent));
+    assert_eq!((first.fill, first.ink), (Some(guide.fill), guide.ink));
+    assert_eq!((down.fill, down.ink), (Some(guide.ink), guide.fill));
     let second = guide.bands[1].columns.iter().flatten().next().unwrap();
     let index = idle
         .cells
@@ -128,18 +128,28 @@ fn the_tessera_icon_stands_before_the_title_without_a_name() {
 #[case::white([255; 3])]
 #[case::dark([40, 0, 60])]
 #[case::black([0; 3])]
+#[case::mid_blue([53, 132, 228])]
 fn every_accent_is_seen_and_read_on_the_panel(#[case] accent: [u8; 3]) {
     let ratio = |a: [u8; 3], b: [u8; 3]| {
         tessera_ui::wcag::contrast_ratio(a.map(f64::from), b.map(f64::from))
     };
     let mut guide = panel("en");
     guide.paint_with(accent);
+    let keys = tessera_ui::accent::accent_fill(guide.accent);
+    assert_eq!((guide.fill, guide.ink), keys, "one pair for the keys");
     for held in [Default::default(), guide.bands[0].chord] {
         let lit = held != Default::default();
         guide.held = held;
         let scene = guide.scene(&[]);
         let ground = scene.cells[0].fill.unwrap();
         assert!(ratio(guide.accent, ground) >= 3.);
+        assert!(ratio(guide.fill, ground) >= 3.);
+        let frame = scene.cells.iter().find(|c| c.radius == 14).unwrap();
+        assert_eq!(
+            frame.fill,
+            Some(guide.accent),
+            "the outline keeps the accent"
+        );
         let cards: Vec<_> = scene.cells.iter().filter(|c| c.radius == 12).collect();
         let used = cards.iter().find(|c| c.fill != cards[1].fill).unwrap();
         for picture in scene.cells.iter().filter_map(|c| c.picture.as_deref()) {

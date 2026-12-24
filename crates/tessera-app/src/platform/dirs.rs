@@ -107,6 +107,9 @@ impl PlatformDirs {
                     legacy_config: Some(xdg_config.join(CONFIG_DIRECTORY)),
                     state: Some(folder.clone()),
                     logs: Some(native.home.join("Library/Logs").join(NATIVE_FOLDER)),
+                    // Not `TMPDIR`: a shell can change it, and macOS removes old files there. Here
+                    // the instance lock and the sockets it guards are always in one folder.
+                    runtime: Some(folder.join("Run")),
                     ..plain(folder)
                 }
             }
@@ -215,6 +218,13 @@ impl PlatformDirs {
     /// Local release check history and the last announced version.
     pub fn update_state(&self) -> Option<PathBuf> {
         self.state.as_ref().map(|dir| dir.join("update-check.json"))
+    }
+
+    /// The settings of the file that were not used and that the user was told of.
+    pub fn told_settings(&self) -> Option<PathBuf> {
+        self.state
+            .as_ref()
+            .map(|dir| dir.join("told-settings.json"))
     }
 
     /// The folder of saved window sessions, one file per session, beside the state file.

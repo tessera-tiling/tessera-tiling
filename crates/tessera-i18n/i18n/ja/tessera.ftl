@@ -58,7 +58,7 @@ ui-workspace-name = ワークスペース { $number }
 
 error-config-parse = 設定ファイルが有効な YAML ではありません
 error-config-unknown-layout = このビルドが提供していないレイアウトが設定に含まれています
-error-config-unsupported-key = このビルドがまだ処理できないキーが設定で使用されています
+error-config-unsupported-key = Tessera にない設定です
 error-config-missing-file = 想定された場所に設定ファイルが見つかりませんでした
 error-config-read-failed = 設定ファイルを読み込めませんでした
 error-config-save-failed = 設定ファイルを保存できませんでした
@@ -778,8 +778,8 @@ ui-layout-two-pane-right-description = メインウィンドウを右に、残�
 ui-layout-three-column-left-description = メインウィンドウを左の列に、残りを 2 列に分けます。
 ui-layout-middle-wide-description = メインウィンドウを中央に、残りを両側の列に配置します。
 ui-layout-three-column-right-description = メインウィンドウを右の列に、残りを 2 列に分けます。
-ui-layout-four-column-left-description = 4 列で、メインウィンドウは左です。
-ui-layout-four-column-right-description = 4 列で、メインウィンドウは右です。
+ui-layout-four-column-left-description = 4 列で、メインウィンドウは左から 2 列目です。
+ui-layout-four-column-right-description = 4 列で、メインウィンドウは左から 3 列目です。
 ui-layout-maximized-description = 一度に 1 つのウィンドウが画面全体を占めます。
 ui-layout-column-description = ウィンドウを横に並べます。先頭側の幅はメインペインで決まります。
 ui-layout-row-description = ウィンドウを縦に積み重ねます。先頭側の高さはメインペインで決まります。
@@ -1848,11 +1848,19 @@ ui-setting-cycle-added = 「{ $name }」をサイクルに追加しました。
 ui-setting-cycle-moved = 「{ $name }」をサイクルの { $position } 番目に移動しました。
 
 
-ui-command-restore-window-positions = ウィンドウを元の位置に戻す
-hud-windows-restored = ウィンドウを元の位置に戻しました。 ウィンドウの整理はオフです。
-hud-windows-already = ウィンドウはすでに元の位置にあります。 ウィンドウの整理はオフです。
-hud-windows-empty = 戻すウィンドウがありません。 ウィンドウの整理はオフです。
-hud-windows-unavailable = Tessera はウィンドウを読み取れず、元の位置に戻せませんでした。 ウィンドウの整理はオフです。 しばらくしてから再試行してください。
+ui-command-restore-window-positions = 整理を停止してウィンドウを元の位置に戻す
+hud-windows-restored =
+    ウィンドウを元の位置に戻しました
+    Tessera はウィンドウの整理を停止しました。
+hud-windows-already =
+    ウィンドウはすでに元の位置にあります
+    Tessera はウィンドウの整理を停止しました。
+hud-windows-empty =
+    戻すウィンドウがありません
+    Tessera はウィンドウの整理を停止しました。
+hud-windows-unavailable =
+    ウィンドウはまだ元の位置に戻っていません
+    Tessera は整理を停止しましたが、ウィンドウを読み取れません。しばらくしてから再試行してください。
 ui-arrange-again = もう一度整列
 hud-arrange-tray = トレイで「{ $entry }」を選択してください。
 
@@ -1925,13 +1933,22 @@ hud-problem-sizes = ウィンドウサイズを保存できませんでした。
 hud-problem-disk = ディスクがいっぱいか、フォルダーに書き込めません。
 hud-problem-keys = システムが { $count } 件のショートカットを拒否しました。
 hud-problem-held = 別のアプリが同じキーを使っている可能性があります。
-hud-problem-settings = ファイル内の { $count } 件の設定を無視しました。
+hud-spoken = Tessera: { $text }
+hud-spoken-warning = Tessera、警告: { $text }
+hud-spoken-error = Tessera、エラー: { $text }
+hud-notified-error = エラー: { $text }
+hud-problem-settings = 設定ファイルの { $count } 件の設定を使用しませんでした
 hud-problem-first = 最初のウィンドウ配置に失敗しました。
 hud-problem-start = 起動時の通知 { $count } 件
 hud-problem-held-count = プレゼンテーション中の通知 { $count } 件
 hud-problem-count = 通知 { $count } 件
 hud-problem-see = 「情報と診断」をご覧ください。
 ui-problem-view = 問題を表示
+ui-problem-unknown = 「{ $setting }」は Tessera にない設定です。
+ui-problem-unknown-title = 設定ファイルに不明な設定があります
+ui-problem-value = 「{ $setting }」の値は使用できません。
+ui-problem-value-title = 設定ファイルに無効な値があります
+ui-problem-rest = { $text }ほかの設定は有効です。
 ui-problem-retry = 再試行
 ui-problem-file = ファイルで表示
 ui-problem-arrange = 再配置

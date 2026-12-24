@@ -10,7 +10,15 @@ pub const BORROWED_TEXT_KEYS: &[(&str, &[&str])] = &[
         "de",
         &["ui-label-about-version", "ui-nav-result-in-section"],
     ),
-    ("es", &["ui-key-insert", "ui-preferences-mcp-mode-control"]),
+    (
+        "es",
+        &[
+            "hud-notified-error",
+            "hud-spoken-error",
+            "ui-key-insert",
+            "ui-preferences-mcp-mode-control",
+        ],
+    ),
     (
         "fr",
         &[
