@@ -86,9 +86,15 @@ mod tests {
         ))
         .expect("tiny-skia lays out without a display");
         let work = Rect::new(0, 0, 800, 600).expect("rect");
-        for detail in [None, Some("Opening Mail")] {
+        for (detail, picture) in [
+            (None, None),
+            (Some("Opening Mail"), None),
+            (None, Some(super::super::tests::picture())),
+            (Some("Opening Mail"), Some(super::super::tests::picture())),
+        ] {
             let mut view = super::super::tests::view("Test notice", detail);
             view.labels = vec!["Open".into(), "Copy".into()];
+            view.thumbnail = picture;
             let card = card_geometry(&view, work).expect("the card fits");
             let mut drawn: iced::Element<'_, ()> =
                 card_element(&view, work, std::time::Duration::from_secs(1), |_| ());
@@ -99,8 +105,12 @@ mod tests {
                 &renderer,
                 &layout::Limits::new(iced::Size::ZERO, size),
             );
-            let row = Layout::new(&node).children().next().expect("the row");
-            let lines = row.children().nth(1).expect("the lines beside the mark");
+            let mut body = Layout::new(&node);
+            if view.thumbnail.is_some() {
+                // The mark lies over the picture, as a second layer of the card.
+                body = body.child(0);
+            }
+            let lines = body.child(0).child(1);
             let buttons: Vec<_> = lines.children().skip(1).map(|b| b.bounds()).collect();
             let tree = view.accessibility(Some(card));
             assert_eq!(buttons.len(), 2);
