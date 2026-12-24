@@ -115,7 +115,7 @@ pub fn assert_spacing_after_resize(open: &super::OpenPreferences) {
         assert!(picture.width() > 16 && picture.height() > 0);
         let gap = capture(left + 8, top + 1, picture.width() as u32 - 16, 8);
         let background = &gap[gap.len() - 3..];
-        for (index, pixel) in gap.chunks_exact(3).enumerate() {
+        for (index, pixel) in gap.as_chunks::<3>().0.iter().enumerate() {
             assert_eq!(pixel, background, "{width}px: ink at gap pixel {index}");
         }
         // Even a full repaint must not mask a constant height request.
