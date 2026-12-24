@@ -37,6 +37,7 @@ impl PanelSurface for Guide {
             .map(|f| serde_json::json!({"x":f.x(),"y":f.y(),"w":f.width(),"h":f.height()}));
         let cells:Vec<_>=scene.cells.into_iter().map(|c|serde_json::json!({
  "x":c.x,"y":c.y,"w":c.width,"h":c.height,"radius":c.radius,"text":c.text,"name":c.name,"size":c.size,"edit":c.edit,"centers":c.centers(),"icon":c.icon,
+ "picture":c.picture.as_deref().map(crate::preferences::pictures::diagram::card_ops),
  "ink":tessera_ui::accent::to_hex(c.ink),"fill":c.fill.map(tessera_ui::accent::to_hex),
  "line":c.line.map(|(width,color)|serde_json::json!({"w":width,"color":tessera_ui::accent::to_hex(color)}))
  })).collect();

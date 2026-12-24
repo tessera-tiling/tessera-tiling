@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Logical pixels from the shared guide. The native viewport clips and scrolls this canvas.
 use super::Panel;
+use super::picture::{self, Picture};
 use crate::accent::legible_text;
 use crate::hud::HudColor;
+use crate::preview::{PicturePlan, PreviewPalette};
 use crate::toolkit::appearance::EnvironmentAppearance;
-use crate::toolkit::drawn::{DrawnValues, PREVIEW_AREA};
+use crate::toolkit::drawn::DrawnValues;
 use crate::toolkit::names::ColorScheme;
+use tessera_core::actions::layout_selection_layout;
 use tessera_core::geometry::Rect;
-use tessera_core::layout::LayoutId;
 
 #[derive(Default, Clone, Debug, PartialEq)]
 pub struct Scene {
@@ -32,6 +34,8 @@ pub struct Cell {
     pub edit: bool,
     /// The Tessera icon fills the cell, which has no text. It is decoration for a screen reader.
     pub icon: bool,
+    /// The picture of a layout fills the cell, which has no text. It is decoration too.
+    pub picture: Option<Box<Picture>>,
 }
 const WHITE: [u8; 3] = [250, 250, 252];
 const SOFT: [u8; 3] = [193, 193, 200];
@@ -99,7 +103,7 @@ struct Colors {
     soft: [u8; 3],
     key: [u8; 3],
     card: [u8; 3],
-    tile: [u8; 3],
+    picture: PreviewPalette,
     /// Accent text on the panel, or the requested high-contrast text.
     mark: [u8; 3],
     accent: [u8; 3],
@@ -111,14 +115,15 @@ impl Colors {
     fn of(panel: &Panel, contrast: Option<Contrast>) -> Self {
         let Some(asked) = contrast else {
             let used = blend(panel.accent, 10, CARD);
+            let mark = legible_text(panel.accent, &[GROUND, used], ColorScheme::Dark);
             return Self {
                 ground: GROUND,
                 text: WHITE,
                 soft: SOFT,
                 key: [66, 66, 72],
                 card: CARD,
-                tile: blend(panel.accent, 24, CARD),
-                mark: legible_text(panel.accent, &[GROUND, used], ColorScheme::Dark),
+                picture: picture::palette(panel.accent, mark),
+                mark,
                 accent: panel.accent,
                 ink: panel.ink,
                 line: None,
@@ -131,7 +136,7 @@ impl Colors {
             soft: asked.soft,
             key: asked.ground,
             card: asked.ground,
-            tile: asked.ground,
+            picture: picture::strong(asked.ground, asked.text, accent),
             mark: asked.text,
             accent,
             ink,
@@ -160,6 +165,8 @@ const SUBJECT: i32 = 310;
 const RIGHT: i32 = 24;
 /// The side of the Tessera icon before the title.
 const ICON: i32 = 28;
+/// The height of the picture on a layout card.
+const PICTURE: i32 = 52;
 /// The space at each side of the text of the link.
 const PAD: i32 = 10;
 
@@ -167,6 +174,12 @@ impl Cell {
     /// How many lines of text the cell has room for.
     pub fn lines(&self) -> i32 {
         (self.height / 18).max(1)
+    }
+
+    /// The shapes of the picture, without its colours.
+    #[must_use]
+    pub fn plan(&self) -> Option<&PicturePlan> {
+        self.picture.as_deref().map(|picture| &picture.plan)
     }
 
     /// Whether the text stands in the middle of the width, as in a key and in the link. Every
@@ -218,10 +231,12 @@ impl Scene {
             && self.cells.iter().zip(&earlier.cells).all(|(new, old)| {
                 new.fill.is_some() == old.fill.is_some()
                     && new.line.is_some() == old.line.is_some()
+                    && new.plan() == old.plan()
                     && Cell {
                         fill: old.fill,
                         line: old.line,
                         ink: old.ink,
+                        picture: old.picture.clone(),
                         ..new.clone()
                     } == *old
             })
@@ -244,6 +259,7 @@ impl Canvas {
             name: text.into(),
             edit: false,
             icon: false,
+            picture: None,
         });
         self.scene.cells.last_mut().expect("just inserted")
     }
@@ -395,23 +411,12 @@ impl Panel {
                     frame.fill = Some(colors.accent);
                     s.scene.cells.insert(card_index, frame);
                 }
-                if let Some(layout) = LayoutId::ALL
-                    .into_iter()
-                    .find(|l| card.commands[0] == format!("select-{}-layout", l.key()))
+                if let Some((wide, picture)) = layout_selection_layout(&card.commands[0])
+                    .and_then(|layout| Picture::of(layout, PICTURE, colors.picture))
                 {
-                    for (r, main) in crate::preview::tiles::hud_tiles_for(layout, 4) {
-                        let sx = f64::from(width - 12) / f64::from(PREVIEW_AREA.width());
-                        let sy = 52. / f64::from(PREVIEW_AREA.height());
-                        let tile = s.label(
-                            x + 6 + (r.x * sx) as i32,
-                            y + 5 + (r.y * sy) as i32,
-                            (r.width * sx) as i32,
-                            "",
-                        );
-                        tile.height = (r.height * sy) as i32;
-                        tile.radius = 4;
-                        tile.fill = Some(if main { colors.accent } else { colors.tile });
-                    }
+                    let cell = s.label(x + (width - wide) / 2, y + 5, wide, "");
+                    cell.height = PICTURE;
+                    cell.picture = Some(Box::new(picture));
                 }
                 let key = &card.keys[0];
                 s.cap(
@@ -468,6 +473,9 @@ impl Panel {
                 for cell in &mut s.scene.cells[start..] {
                     cell.ink = dim(cell.ink);
                     cell.fill = cell.fill.map(dim);
+                    if let Some(picture) = &mut cell.picture {
+                        picture.palette = picture::toned(picture.palette, dim);
+                    }
                 }
             }
             y = y.max(least);

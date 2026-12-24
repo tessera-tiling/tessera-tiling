@@ -7,7 +7,8 @@ use std::sync::{
 };
 use std::time::Duration;
 use tessera_core::geometry::Rect;
-use tessera_ui::panel::{Contrast, Panel, PanelEvent, PanelSurface, Scene};
+use tessera_ui::panel::{Contrast, Panel, PanelEvent, PanelSurface, Picture, Scene};
+use tessera_ui_platform_windows::render::{SvgPainter, document};
 use tessera_ui_tables::windows::ContrastTheme;
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::{
@@ -23,6 +24,9 @@ use windows_reactor::{
     ScreenPoint, ScrollBarVisibility, ScrollViewer, Stretch, TextAlignment, TextBlock,
     TextWrapping, Thickness, VerticalAlignment, View, ViewContext, WindowVisuals,
 };
+
+use crate::peers::tree::badged;
+use crate::preferences::svg::plan_badge;
 
 #[cfg(test)]
 mod observation;
@@ -168,6 +172,18 @@ fn contrast(theme: ContrastTheme) -> Contrast {
         accent: Some((rgb(theme.highlight), rgb(theme.highlight_text))),
     }
 }
+/// The picture of a layout as an image of `width` by `height`.
+fn drawing(picture: &Picture, width: f64, height: f64) -> View {
+    let mut painter = SvgPainter::default();
+    picture.paint(&mut painter);
+    let svg = document(width, height, painter.body());
+    let image = Image::new()
+        .source_svg(EncodedImage::new(svg.into_bytes()))
+        .width(width)
+        .height(height)
+        .stretch(Stretch::Uniform);
+    badged(image, plan_badge(&picture.plan, &picture.palette))
+}
 fn color([r, g, b]: [u8; 3]) -> Color {
     Color::argb(255, r, g, b)
 }
@@ -293,6 +309,8 @@ impl Component for Window {
                     Some(frame) => image.source_data(EncodedImage::from_static(frame)),
                     None => image,
                 })
+            } else if let Some(picture) = &c.picture {
+                tile.content(drawing(picture, c.width.into(), c.height.into()))
             } else if c.edit {
                 tile.content(
                     Button::new()
@@ -402,6 +420,9 @@ mod tests {
             .filter(|c| c.fill.is_some() && !c.text.is_empty() && !c.edit)
             .count();
         assert!(caps > 0);
+        let badged =
+            |c: &&tessera_ui::panel::Cell| c.plan().is_some_and(|plan| plan.badge.is_some());
+        let badges = scene.cells.iter().filter(badged).count();
         let input = Input {
             scene,
             card_names: card_names(&panel),
@@ -449,6 +470,6 @@ mod tests {
                     && aligned(id, PropertyId::TextAlignment, "Center")
             })
             .count();
-        assert_eq!(centered, caps + 1);
+        assert_eq!(centered, caps + badges + 1);
     }
 }

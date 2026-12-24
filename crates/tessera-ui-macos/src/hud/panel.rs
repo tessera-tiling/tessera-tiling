@@ -87,10 +87,12 @@ pub struct Guide {
     shown: Option<(Scene, Vec<Drawn>)>,
 }
 
-/// The views of one cell: a tile with its text, the Tessera icon, or the link.
+/// The views of one cell: a tile with its text, the Tessera icon, the picture of a layout, or
+/// the link.
 enum Drawn {
     Tile(Retained<NSView>, Retained<NSTextField>),
     Icon,
+    Picture(Retained<NSImageView>),
     Link(Retained<NSButton>),
 }
 impl Drawn {
@@ -103,6 +105,16 @@ impl Drawn {
                 }
             }
             Self::Icon => {}
+            Self::Picture(view) => {
+                let picture = c.picture.clone();
+                let size = (f64::from(c.width), f64::from(c.height));
+                let image = crate::thumbnail::drawn(size, false, move |_| {
+                    if let Some(picture) = &picture {
+                        picture.paint(&mut crate::hud::AppKitVectorPainter::new());
+                    }
+                });
+                view.setImage(Some(&image));
+            }
             Self::Link(link) => link.setContentTintColor(Some(&color(c.ink))),
         }
     }
@@ -233,13 +245,17 @@ impl PanelSurface for Guide {
                 }
                 doc.addSubview(&b);
                 Drawn::Link(b)
-            } else if c.icon {
+            } else if c.icon || c.picture.is_some() {
                 let image = NSImageView::initWithFrame(NSImageView::alloc(mtm), frame);
-                image.setImage(tessera_icon(mtm).as_deref());
                 image.setImageScaling(NSImageScaling::ScaleProportionallyUpOrDown);
                 decorative(&image);
                 doc.addSubview(&image);
-                Drawn::Icon
+                if c.icon {
+                    image.setImage(tessera_icon(mtm).as_deref());
+                    Drawn::Icon
+                } else {
+                    Drawn::Picture(image)
+                }
             } else {
                 let drawn = tile(c, frame, mtm);
                 if let Drawn::Tile(tile, _) = &drawn {
@@ -348,6 +364,7 @@ mod tests {
             name: text.into(),
             edit: false,
             icon: false,
+            picture: None,
         };
         let original = Scene {
             width: 810,

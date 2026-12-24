@@ -45,6 +45,7 @@ fn cell(canvas: &gtk::Fixed, w: &gtk::Widget) -> Value {
         w.clone()
     };
     let icon = content.downcast_ref::<gtk::Image>();
+    let drawing = icon.is_some() || content.is::<gtk::DrawingArea>();
     let text = if let Some(icon) = icon {
         assert_eq!(
             icon.icon_name().as_deref(),
@@ -53,6 +54,8 @@ fn cell(canvas: &gtk::Fixed, w: &gtk::Widget) -> Value {
         assert!(
             gtk::IconTheme::for_display(&icon.display()).has_icon(tessera_ui::WINDOW_ICON_NAME)
         );
+        String::new()
+    } else if content.is::<gtk::DrawingArea>() {
         String::new()
     } else if !edit && content.is::<gtk::Box>() {
         assert!(content.first_child().is_none(), "a fill has no children");
@@ -81,8 +84,8 @@ fn cell(canvas: &gtk::Fixed, w: &gtk::Widget) -> Value {
         super::accessible_property_text(w, gtk::AccessibleProperty::Label).expect("cell name");
     let mut cell = json!({"x":x.round() as i32,"y":y.round() as i32,"width":w.width(),"height":w.height(),
         "text":text,"name":name,"edit":edit,"size":size,"ink":rgb(content.color()),
-        "fill":surface.fill,"radius":surface.radius,"line":surface.line,"icon":icon.is_some()});
-    if icon.is_some() {
+        "fill":surface.fill,"radius":surface.radius,"line":surface.line,"drawing":drawing});
+    if drawing {
         let cell = cell.as_object_mut().unwrap();
         cell.retain(|field, _| field != "size" && field != "ink");
     }

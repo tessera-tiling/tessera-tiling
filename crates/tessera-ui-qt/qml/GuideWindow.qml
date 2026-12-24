@@ -50,14 +50,14 @@ Window {
         for (let i = 0; i < tiles.count; ++i) {
             const tile = tiles.itemAt(i)
             const label = tile.children[0]
-            const icon = tile.children[1].status === Image.Ready
+            const drawing = tile.children[1].status === Image.Ready || tile.children[2].item !== null
             const cell = {
                 text: label.text, name: tile.Accessible.name, edit: tile.Accessible.role === Accessible.Button,
                 x: tile.x, y: tile.y, width: tile.width, height: tile.height,
                 size: label.font.pixelSize, ink: rgb(label.color), fill: rgb(tile.color),
-                radius: tile.radius, line: tile.border.width ? [tile.border.width, rgb(tile.border.color)] : null, icon
+                radius: tile.radius, line: tile.border.width ? [tile.border.width, rgb(tile.border.color)] : null, drawing
             }
-            if (icon) { delete cell.size; delete cell.ink }
+            if (drawing) { delete cell.size; delete cell.ink }
             cells.push(cell)
         }
         observation = JSON.stringify({
@@ -115,7 +115,7 @@ Window {
                 radius: modelData.radius || 0
                 color: modelData.fill || "transparent"
                 Accessible.name: modelData.name || ""
-                Accessible.ignored: modelData.icon || false
+                Accessible.ignored: !!(modelData.icon || modelData.picture)
                 Accessible.focusable: activeFocusOnTab
                 Accessible.role: modelData.edit ? Accessible.Button : Accessible.StaticText
                 Accessible.onPressAction: if (modelData.edit) guide.finish("change")
@@ -135,6 +135,11 @@ Window {
                     sourceSize: Qt.size(width * Screen.devicePixelRatio, height * Screen.devicePixelRatio)
                     source: cell.modelData.icon
                             ? "qrc:/icons/hicolor/scalable/apps/app.tesseratiling.Tessera.svg" : ""
+                }
+                Loader {
+                    anchors.fill: parent
+                    active: !!cell.modelData.picture
+                    sourceComponent: PaintedPicture { ops: cell.modelData.picture || [] }
                 }
                 TapHandler {
                     enabled: cell.modelData.edit || false

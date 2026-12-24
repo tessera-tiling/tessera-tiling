@@ -3,8 +3,9 @@
 use objc2::{MainThreadMarker, rc::Retained};
 use objc2_app_kit::{
     NSAccessibility, NSAppearance, NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSApplication,
-    NSButton, NSColor, NSEvent, NSEventModifierFlags as Flags, NSEventType, NSImageView,
-    NSScrollView, NSTextField, NSView, NSWindow,
+    NSButton, NSColor, NSColorRenderingIntent, NSColorSpace, NSEvent,
+    NSEventModifierFlags as Flags, NSEventType, NSImageView, NSScrollView, NSTextField, NSView,
+    NSWindow,
 };
 use objc2_foundation::{NSPoint, NSString};
 use tessera_ui::panel::{PanelSurface, Scene};
@@ -98,6 +99,41 @@ fn letters_stand_in_the_middle(w: &NSWindow, scene: &Scene) {
     assert!(keys >= 20 && lines >= 10, "{keys} keys, {lines} lines");
 }
 
+/// Each picture of a layout shows its main window in the colour the scene gives it.
+fn pictures_show_their_main_window(w: &NSWindow, scene: &Scene) {
+    let scroll = w.contentView().unwrap().downcast::<NSScrollView>().unwrap();
+    let tiles = scroll.documentView().unwrap().subviews();
+    let mut found = 0;
+    for (i, cell) in scene.cells.iter().enumerate() {
+        let Some(picture) = &cell.picture else {
+            continue;
+        };
+        found += 1;
+        let view = tiles.objectAtIndex(i);
+        let bounds = view.bounds();
+        let bitmap = view.bitmapImageRepForCachingDisplayInRect(bounds).unwrap();
+        view.cacheDisplayInRect_toBitmapImageRep(bounds, &bitmap);
+        // The bitmap has the colours of the display.
+        let bitmap = bitmap
+            .bitmapImageRepByConvertingToColorSpace_renderingIntent(
+                &NSColorSpace::sRGBColorSpace(),
+                NSColorRenderingIntent::Default,
+            )
+            .unwrap();
+        let main = picture.palette.accent.fill;
+        let near = |c: [u8; 3]| {
+            let wanted = [main.0, main.1, main.2];
+            c.iter().zip(wanted).all(|(a, b)| a.abs_diff(b) <= 12)
+        };
+        let painted = (0..bitmap.pixelsWide())
+            .flat_map(|x| (0..bitmap.pixelsHigh()).map(move |y| (x, y)))
+            .filter_map(|(x, y)| bitmap.colorAtX_y(x, y))
+            .any(|c| c.alphaComponent() > 0.99 && near(rgb(&c)));
+        assert!(painted, "cell {i} does not show {main:?}");
+    }
+    assert!(found > 0, "the panel has no picture");
+}
+
 fn observe(w: &NSWindow) -> (Value, Retained<NSButton>) {
     assert!(!w.isVisible() && !w.isKeyWindow());
     let scroll = w.contentView().unwrap().downcast::<NSScrollView>().unwrap();
@@ -110,10 +146,10 @@ fn observe(w: &NSWindow) -> (Value, Retained<NSButton>) {
         let mut cell = json!({"x":f.origin.x as i32,"y":(size.height-f.origin.y-f.size.height) as i32,
             "width":f.size.width as i32,"height":f.size.height as i32,
             "name":v.accessibilityLabel().map(|s|s.to_string()),"edit":v.downcast_ref::<NSButton>().is_some(),
-            "icon":v.downcast_ref::<NSImageView>().is_some()});
+            "drawing":v.downcast_ref::<NSImageView>().is_some()});
         if let Some(icon) = v.downcast_ref::<NSImageView>() {
             assert!(icon.image().is_some_and(|image| image.size().width > 0.));
-            assert!(!icon.isAccessibilityElement(), "the icon is decoration");
+            assert!(!icon.isAccessibilityElement(), "a drawing is decoration");
             for (field, value) in [
                 ("name", json!("")),
                 ("text", json!("")),
@@ -190,6 +226,11 @@ pub fn run() {
         guide.show(&panel);
         let (idle, _) = observe(&w);
         letters_stand_in_the_middle(&w, &panel.scene_in(&[], contrast));
+        for held in [Default::default(), panel.bands[1].chord, Default::default()] {
+            panel.held = held;
+            guide.show(&panel);
+            pictures_show_their_main_window(&w, &panel.scene_in(&[], contrast));
+        }
         let k = panel.bands[0].chord;
         let mut flags = Flags::empty();
         flags.set(Flags::Control, k.ctrl);

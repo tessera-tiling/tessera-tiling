@@ -83,16 +83,25 @@ fn cards_span_the_columns_and_stack_the_mark_under_the_name() {
 }
 
 #[test]
-fn secondary_tiles_take_a_quarter_tint_from_the_accent() {
+fn the_pictures_follow_the_accent_and_dim_with_their_band() {
+    use tessera_ui::preview::PreviewColor;
     let mut guide = panel("en");
+    let palettes = |guide: &Panel| -> Vec<_> {
+        let cells = guide.scene(&[]).cells;
+        let pictures = cells.into_iter().filter_map(|c| c.picture);
+        pictures.map(|picture| picture.palette).collect()
+    };
+    let blue = palettes(&guide);
+    assert!(!blue.is_empty());
     guide.accent = [249, 149, 154];
-    let scene = guide.scene(&[]);
-    assert!(
-        scene
-            .cells
-            .iter()
-            .any(|c| c.radius == 4 && c.fill == Some([97, 73, 78]))
-    );
+    let pink = palettes(&guide);
+    for (pink, blue) in pink.iter().zip(&blue) {
+        assert_eq!(pink.accent.fill, PreviewColor(249, 149, 154));
+        assert_ne!(pink.window, blue.window);
+    }
+    let other = guide.bands.iter().find(|band| band.cards.is_empty());
+    guide.held = other.expect("a band without cards").chord;
+    assert!(palettes(&guide).iter().all(|dim| !pink.contains(dim)));
 }
 
 #[test]
@@ -133,6 +142,18 @@ fn every_accent_is_seen_and_read_on_the_panel(#[case] accent: [u8; 3]) {
         assert!(ratio(guide.accent, ground) >= 3.);
         let cards: Vec<_> = scene.cells.iter().filter(|c| c.radius == 12).collect();
         let used = cards.iter().find(|c| c.fill != cards[1].fill).unwrap();
+        for picture in scene.cells.iter().filter_map(|c| c.picture.as_deref()) {
+            let rgb = |c: tessera_ui::preview::PreviewColor| [c.0, c.1, c.2];
+            let colors = picture.palette;
+            let hidden = ratio(rgb(colors.window.stroke), rgb(colors.canvas));
+            assert!(hidden >= 4.5, "+N has {hidden:.2}");
+            for card in &cards {
+                let card = card.fill.unwrap();
+                let (main, outline) = (rgb(colors.accent.fill), rgb(colors.window.stroke));
+                assert!(ratio(main, card) >= 3. || card == used.fill.unwrap());
+                assert!(ratio(outline, card) >= 3.);
+            }
+        }
         for cell in &scene.cells {
             // The band that is not held is dim on purpose.
             if cell.text.is_empty() || (lit && cell.y > used.y + used.height && !cell.edit) {

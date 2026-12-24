@@ -11,7 +11,7 @@ fn snapshot(title: &str, scene: &Scene) -> Value {
         .iter()
         .map(|c| {
             json!({
-                "text": c.text, "name": c.name, "edit": c.edit, "icon": c.icon,
+                "text": c.text, "name": c.name, "edit": c.edit, "drawing": c.icon || c.picture.is_some(),
                 "x": c.x, "y": c.y, "width": c.width, "height": c.height,
                 "radius": c.radius, "size": c.size, "ink": c.ink, "fill": c.fill, "line": c.line,
             })
@@ -158,15 +158,16 @@ fn native_reference(provider: &str, mode: &str, contrast: Option<Contrast>) -> V
             "winui" => "window",
             _ => "dialog",
         });
+        // iced has no SVG renderer, so the place of the icon, the first drawing, stays empty.
+        let mut empty = provider == "iced";
         for cell in expected[state]["cells"].as_array_mut().unwrap() {
-            if cell["icon"] != true {
+            if cell["drawing"] != true {
                 continue;
             }
-            if provider == "iced" {
-                // iced is built without pictures, so the place of the icon stays empty.
-                cell["icon"] = json!(false);
+            if std::mem::take(&mut empty) {
+                cell["drawing"] = json!(false);
             } else {
-                // A picture has no text size and no text colour.
+                // A drawing has no text size and no text colour.
                 let cell = cell.as_object_mut().unwrap();
                 cell.retain(|field, _| field != "size" && field != "ink");
             }

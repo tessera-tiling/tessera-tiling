@@ -7,7 +7,7 @@
 use std::fmt::Write as _;
 use tessera_ui::preferences::diagram::{DiagramGeometry, LineEnds, Shape};
 use tessera_ui::preferences::pages::previews::{DiagramPlan, diagram_plan, picture_plan_settled};
-use tessera_ui::preview::PicturePlan;
+use tessera_ui::preview::{PicturePlan, PreviewPalette};
 use tessera_ui::toolkit::component::PreviewFrame;
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::layout::Weight;
@@ -75,7 +75,12 @@ pub fn badge_label(
     height: f64,
 ) -> Option<BadgeLabel> {
     let plan = picture_plan_settled(frame, drawn, width, height)?;
-    let badge = plan.badge?;
+    plan_badge(&plan, &palette_of(drawn, scheme))
+}
+
+/// The badge label of `plan` in the colours of `palette`, when the plan has a badge.
+pub fn plan_badge(plan: &PicturePlan, palette: &PreviewPalette) -> Option<BadgeLabel> {
+    let badge = plan.badge.as_ref()?;
     let scale = plan.fit.scale;
     let pill = badge.width();
     Some(BadgeLabel {
@@ -85,8 +90,8 @@ pub fn badge_label(
         height: scale * badge.height,
         size: scale * badge.text_size,
         bold: !matches!(badge.weight, Weight::Regular),
-        ink: Rgba::from_preview(palette_of(drawn, scheme).color(badge.ink), 1.0),
-        text: badge.label,
+        ink: Rgba::from_preview(palette.color(badge.ink), 1.0),
+        text: badge.label.clone(),
     })
 }
 

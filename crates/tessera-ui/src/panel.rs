@@ -309,12 +309,9 @@ impl Band {
             accessible: format!("{label} {full}"),
             active: false,
         };
-        if let Some(name) = id
-            .strip_prefix("select-")
-            .and_then(|s| s.strip_suffix("-layout"))
-        {
+        if let Some(selected) = tessera_core::actions::layout_selection_layout(id) {
             if self.cards.len() < 6 {
-                item.active = name == layout;
+                item.active = selected.key() == layout;
                 self.cards.push(item);
             }
             return;
@@ -357,5 +354,7 @@ impl Band {
         }
     }
 }
+mod picture;
 mod scene;
+pub use picture::Picture;
 pub use scene::{Cell, Contrast, LINE, Scene};
