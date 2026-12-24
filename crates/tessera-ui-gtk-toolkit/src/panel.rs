@@ -150,7 +150,7 @@ impl PanelSurface for Guide {
                 gtk::Box::new(gtk::Orientation::Horizontal, 0).upcast()
             } else {
                 let label = gtk::Label::new(Some(&c.text));
-                label.set_xalign(if c.fill.is_some() { 0.5 } else { 0. });
+                label.set_xalign(if c.centers() { 0.5 } else { 0. });
                 label.set_wrap(true);
                 label.set_lines(c.lines());
                 label.set_ellipsize(gtk::pango::EllipsizeMode::End);

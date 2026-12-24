@@ -190,6 +190,11 @@ fn render<M: Clone + 'static, R: iced::advanced::text::Renderer<Font = iced::Fon
                     .color(color(c.ink)),
                 ..Default::default()
             });
+        let tile = if c.centers() {
+            tile.center_x(c.width as f32)
+        } else {
+            tile
+        };
         let tile: Element<'_, M, iced::Theme, R> = if c.edit {
             mouse_area(tile).on_press(change.clone()).into()
         } else {

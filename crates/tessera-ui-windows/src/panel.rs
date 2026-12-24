@@ -18,8 +18,8 @@ use windows::Win32::UI::{
     WindowsAndMessaging::{GetForegroundWindow, SetForegroundWindow},
 };
 use windows_reactor::{
-    Border, Button, Canvas, Color, Component, ComponentContext, ComponentTimer, ElementRef,
-    FontWeight, HorizontalAlignment, KeyEventInfo, RoutedCallback, ScreenPoint,
+    Border, Button, ButtonStyle, Canvas, Color, Component, ComponentContext, ComponentTimer,
+    ElementRef, FontWeight, HorizontalAlignment, KeyEventInfo, RoutedCallback, ScreenPoint,
     ScrollBarVisibility, ScrollViewer, TextAlignment, TextBlock, TextWrapping, Thickness,
     VerticalAlignment, View, ViewContext, WindowVisuals,
 };
@@ -268,7 +268,7 @@ impl Component for Window {
             let cap = c.fill.is_some() && !c.text.is_empty();
             let mut text = TextBlock::new()
                 .text(c.text.clone())
-                .text_wrapping(if cap || c.edit {
+                .text_wrapping(if c.centers() {
                     TextWrapping::NoWrap
                 } else {
                     TextWrapping::Wrap
@@ -279,12 +279,13 @@ impl Component for Window {
             if cap || c.name == input.title || input.card_names.contains(&c.name) {
                 text = text.font_weight(FontWeight::SEMI_BOLD);
             }
-            if cap || c.edit {
+            if c.centers() {
                 text = text.text_alignment(TextAlignment::Center);
             }
             let tile = if c.edit {
                 tile.content(
                     Button::new()
+                        .style(ButtonStyle::TextLink)
                         .horizontal_alignment(HorizontalAlignment::Stretch)
                         .vertical_alignment(VerticalAlignment::Stretch)
                         .horizontal_content_alignment(HorizontalAlignment::Center)
@@ -381,7 +382,7 @@ mod tests {
                 ComponentHost, ObjectType, PropertyId, PropertyValue, RecordingAdapter, RelationId,
             },
         };
-        let panel = tessera_ui_test_support::conformance::guide::fixture();
+        let panel = tessera_ui_test_support::conformance::guide::fixture("dark");
         let scene = panel.scene(&[]);
         let names = panel.bands.iter().map(|b| b.cards.len()).sum::<usize>();
         let caps = scene

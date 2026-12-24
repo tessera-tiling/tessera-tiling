@@ -8,7 +8,7 @@ use objc2::{
 use objc2_app_kit::NSAccessibility;
 use objc2_app_kit::{
     NSBackingStoreType, NSButton, NSColor, NSFont, NSLineBreakMode, NSPanel, NSScreen,
-    NSScrollView, NSTextField, NSView, NSWindowStyleMask,
+    NSScrollView, NSTextAlignment, NSTextField, NSView, NSWindowStyleMask,
 };
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_foundation::NSString;
@@ -81,14 +81,51 @@ pub struct Guide {
     presentation: Presentation,
     window: Retained<Window>,
     area: Option<Rect>,
-    /// The scene on the panel and the text of each cell; the button of the system has none.
-    shown: Option<(Scene, Vec<Option<Retained<NSTextField>>>)>,
+    /// The scene on the panel and the views of each cell.
+    shown: Option<(Scene, Vec<Drawn>)>,
 }
-fn paint(field: &NSTextField, c: &tessera_ui::panel::Cell) {
-    field.setTextColor(Some(&color(c.ink)));
-    if let (Some(fill), Some(layer)) = (c.fill, field.layer()) {
-        paint_layer(&layer, c, fill);
+
+/// The views of one cell: a tile with its text, or the link.
+enum Drawn {
+    Tile(Retained<NSView>, Retained<NSTextField>),
+    Link(Retained<NSButton>),
+}
+impl Drawn {
+    fn paint(&self, c: &tessera_ui::panel::Cell) {
+        match self {
+            Self::Tile(tile, text) => {
+                text.setTextColor(Some(&color(c.ink)));
+                if let (Some(fill), Some(layer)) = (c.fill, tile.layer()) {
+                    paint_layer(&layer, c, fill);
+                }
+            }
+            Self::Link(link) => link.setContentTintColor(Some(&color(c.ink))),
+        }
     }
+}
+
+/// A tile of the size of the cell. A label draws from its top, so it gets the height of its text
+/// and stands on the middle line of the tile.
+fn tile(c: &tessera_ui::panel::Cell, frame: CGRect, mtm: MainThreadMarker) -> Drawn {
+    let tile = NSView::initWithFrame(NSView::alloc(mtm), frame);
+    tile.setWantsLayer(c.fill.is_some());
+    let text = NSTextField::labelWithString(&NSString::from_str(&c.text), mtm);
+    text.setFont(Some(&NSFont::systemFontOfSize(c.size.into())));
+    text.setLineBreakMode(NSLineBreakMode::ByWordWrapping);
+    text.setMaximumNumberOfLines(c.lines() as isize);
+    if c.centers() {
+        text.setAlignment(NSTextAlignment::Center);
+    }
+    text.setAccessibilityLabel(Some(&NSString::from_str(&c.name)));
+    let CGSize { width, height } = frame.size;
+    let needs = text.sizeThatFits(CGSize::new(width, f64::MAX)).height;
+    let needs = needs.min(height);
+    text.setFrame(CGRect::new(
+        CGPoint::new(0., ((height - needs) / 2.).round()),
+        CGSize::new(width, needs),
+    ));
+    tile.addSubview(&text);
+    Drawn::Tile(tile, text)
 }
 
 fn paint_layer(layer: &objc2_quartz_core::CALayer, c: &tessera_ui::panel::Cell, fill: [u8; 3]) {
@@ -144,9 +181,9 @@ impl PanelSurface for Guide {
         if let Some((earlier, fields)) = &mut self.shown
             && scene.recolors(earlier)
         {
-            for ((cell, old), field) in scene.cells.iter().zip(&earlier.cells).zip(fields) {
-                if let Some(field) = field.as_ref().filter(|_| cell != old) {
-                    paint(field, cell);
+            for ((cell, old), drawn) in scene.cells.iter().zip(&earlier.cells).zip(fields) {
+                if cell != old {
+                    drawn.paint(cell);
                 }
             }
             *earlier = scene;
@@ -179,10 +216,10 @@ impl PanelSurface for Guide {
         let doc = NSView::initWithFrame(NSView::alloc(mtm), rect(0, 0, scene.width, scene.height));
         for c in &scene.cells {
             let frame = rect(c.x, scene.height - c.y - c.height, c.width, c.height);
-            let text = NSString::from_str(&c.text);
-            if c.edit {
+            let drawn = if c.edit {
                 let b = NSButton::initWithFrame(NSButton::alloc(mtm), frame);
-                b.setTitle(&text);
+                b.setBordered(false);
+                b.setTitle(&NSString::from_str(&c.text));
                 b.setFont(Some(&NSFont::systemFontOfSize(c.size.into())));
                 b.setAccessibilityLabel(Some(&NSString::from_str(&c.name)));
                 // SAFETY: the target owns the button and implements this action.
@@ -191,19 +228,16 @@ impl PanelSurface for Guide {
                     b.setAction(Some(objc2::sel!(changeKeys:)));
                 }
                 doc.addSubview(&b);
-                fields.push(None);
-                continue;
-            }
-            let field = NSTextField::labelWithString(&text, mtm);
-            field.setFrame(frame);
-            field.setFont(Some(&NSFont::systemFontOfSize(c.size.into())));
-            field.setLineBreakMode(NSLineBreakMode::ByWordWrapping);
-            field.setMaximumNumberOfLines(c.lines() as isize);
-            field.setAccessibilityLabel(Some(&NSString::from_str(&c.name)));
-            field.setWantsLayer(c.fill.is_some());
-            paint(&field, c);
-            doc.addSubview(&field);
-            fields.push(Some(field));
+                Drawn::Link(b)
+            } else {
+                let drawn = tile(c, frame, mtm);
+                if let Drawn::Tile(tile, _) = &drawn {
+                    doc.addSubview(tile);
+                }
+                drawn
+            };
+            drawn.paint(c);
+            fields.push(drawn);
         }
         scroll.setDocumentView(Some(&doc));
         doc.scrollPoint(CGPoint::new(
@@ -304,18 +338,18 @@ mod tests {
             edit: false,
         };
         let original = Scene {
-            width: 1120,
+            width: 810,
             height: 108,
             cells: vec![
                 Cell {
                     height: 108,
                     radius: 22,
                     fill: Some([28, 28, 31]),
-                    ..label(0, 0, 1120, "")
+                    ..label(0, 0, 810, "")
                 },
                 Cell {
                     size: 20,
-                    ..label(24, 16, 340, &panel.title)
+                    ..label(24, 16, 746, &panel.title)
                 },
                 Cell {
                     radius: 8,
@@ -329,9 +363,9 @@ mod tests {
                 },
                 Cell {
                     height: 36,
-                    ink: panel.accent,
+                    ink: [84, 169, 255],
                     edit: true,
-                    ..label(850, 58, 246, &panel.change)
+                    ..label(643, 58, 153, &panel.change)
                 },
             ],
         };

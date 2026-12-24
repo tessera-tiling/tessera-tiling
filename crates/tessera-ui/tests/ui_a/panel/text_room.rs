@@ -54,10 +54,16 @@ fn compact_card_names_align_and_the_marker_clears_the_edge() {
         })
         .unwrap();
     assert!(marker.y + marker.height < background.y + background.height);
-    let first = cell(&cards[0].label);
+    assert!(marker.y + marker.height >= background.y + background.height - 12);
     for card in cards {
-        let name = cell(&card.label);
-        assert_eq!((name.y, name.height), (first.y, first.height));
-        assert!(name.y + name.height <= marker.y);
+        let at = scene.cells.iter().position(|c| c.text == card.label);
+        let (key, name) = (&scene.cells[at.unwrap() - 1], &scene.cells[at.unwrap()]);
+        let below = if card.active { marker.height } else { 0 };
+        assert_eq!(
+            2 * name.y + name.height + below,
+            2 * key.y + key.height,
+            "{}",
+            card.label
+        );
     }
 }

@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Logical pixels from the shared guide. The native viewport clips and scrolls this canvas.
 use super::Panel;
+use crate::accent::legible_text;
 use crate::hud::HudColor;
 use crate::toolkit::appearance::EnvironmentAppearance;
 use crate::toolkit::drawn::{DrawnValues, PREVIEW_AREA};
+use crate::toolkit::names::ColorScheme;
 use tessera_core::geometry::Rect;
 use tessera_core::layout::LayoutId;
 
@@ -31,7 +33,8 @@ pub struct Cell {
 }
 const WHITE: [u8; 3] = [250, 250, 252];
 const SOFT: [u8; 3] = [193, 193, 200];
-const GROUND: [u8; 3] = [28, 28, 31];
+pub(super) const GROUND: [u8; 3] = [28, 28, 31];
+pub(super) const CARD: [u8; 3] = [49, 49, 54];
 
 /// The colours of the panel while the system asks for more contrast.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -105,15 +108,15 @@ struct Colors {
 impl Colors {
     fn of(panel: &Panel, contrast: Option<Contrast>) -> Self {
         let Some(asked) = contrast else {
-            let card = [49, 49, 54];
+            let used = blend(panel.accent, 10, CARD);
             return Self {
                 ground: GROUND,
                 text: WHITE,
                 soft: SOFT,
                 key: [66, 66, 72],
-                card,
-                tile: blend(panel.accent, 24, card),
-                mark: panel.accent,
+                card: CARD,
+                tile: blend(panel.accent, 24, CARD),
+                mark: legible_text(panel.accent, &[GROUND, used], ColorScheme::Dark),
                 accent: panel.accent,
                 ink: panel.ink,
                 line: None,
@@ -147,17 +150,40 @@ const MARGIN: u32 = 16;
 pub const LINE: i32 = 40;
 
 /// The column of the keys to hold: its left side, its right side and the step of its rows.
-const HOLD: (i32, i32, i32) = (18, 164, 33);
+const HOLD: (i32, i32, i32) = (24, 166, 33);
+/// Where the cards and the subjects start, and how far each subject is from the next one.
+const LEFT: i32 = 174;
+const SUBJECT: i32 = 310;
+/// The space at the right side.
+const RIGHT: i32 = 24;
+/// The space at each side of the text of the link.
+const PAD: i32 = 10;
 
 impl Cell {
     /// How many lines of text the cell has room for.
     pub fn lines(&self) -> i32 {
         (self.height / 18).max(1)
     }
+
+    /// Whether the text stands in the middle of the width, as in a key and in the link. Every
+    /// other text starts at the left side. Every text stands on the middle line of its cell.
+    #[must_use]
+    pub fn centers(&self) -> bool {
+        self.edit || (self.fill.is_some() && !self.text.is_empty())
+    }
 }
 
 fn cap_width(key: &str) -> i32 {
     (key.chars().count() as i32 * 9 + 16).max(28)
+}
+
+/// The room a text of `size` needs on one line, with a reserve for the widest system font.
+fn text_width(text: &str, size: i32) -> i32 {
+    let tenths: i32 = text
+        .chars()
+        .map(|c| if c as u32 >= 0x2E80 { 10 } else { 6 })
+        .sum();
+    (tenths * size + 9) / 10
 }
 
 impl Scene {
@@ -236,21 +262,38 @@ impl Panel {
     /// [`Self::scene`].
     pub fn scene_in(&self, held: &[String], contrast: Option<Contrast>) -> Scene {
         let colors = Colors::of(self, contrast);
+        // A subject without a row in any band goes with its heading.
+        let subjects: Vec<usize> = (0..self.heads.len())
+            .filter(|&n| self.bands.iter().any(|band| !band.columns[n].is_empty()))
+            .collect();
+        // More than four cards in a band need the width of three subjects.
+        let least = if self.bands.iter().any(|band| band.cards.len() > 4) {
+            3
+        } else {
+            2
+        };
+        let width = LEFT + 16 + SUBJECT * (subjects.len() as i32).max(least);
+        let right = width - RIGHT;
         let mut s = Canvas {
             scene: Scene {
-                width: 1120,
+                width,
                 ..Scene::default()
             },
             colors,
         };
-        s.label(24, 16, 340, &self.title).size = 20;
+        let caps: i32 = self.toggle.iter().map(|k| cap_width(k) + 5).sum();
+        let mut x = if self.toggle.is_empty() {
+            right
+        } else {
+            (right - text_width(&self.toggle_hint, 13) - caps)
+                .max(24 + text_width(&self.title, 20) + 16)
+        };
+        s.label(24, 16, x - 40, &self.title).size = 20;
         if !self.toggle.is_empty() {
-            let caps: i32 = self.toggle.iter().map(|k| cap_width(k) + 5).sum();
-            let mut x = (896 - caps).max(370);
             for k in &self.toggle {
                 x += s.cap(x, 16, k, colors.key, colors.text);
             }
-            s.label(x, 16, 1096 - x, &self.toggle_hint).ink = colors.soft;
+            s.label(x, 16, right - x, &self.toggle_hint).ink = colors.soft;
         }
         // Keep each description column aligned across bands, including paired keys.
         let key_widths = [0_usize, 1, 2].map(|column| {
@@ -284,27 +327,45 @@ impl Panel {
                 (false, true) => (colors.ink, colors.accent),
                 _ => (colors.accent, colors.ink),
             };
-            let (left, right, step) = HOLD;
+            let (left, end, step) = HOLD;
             let mut x = left;
-            let mut top = y;
+            let rows = b.columns.iter().any(|c| !c.is_empty());
+            // The keys to hold stand on the line of the cards, or else of the first row.
+            let mut top = match (b.cards.is_empty(), heads && rows) {
+                (false, _) => y,
+                (true, false) => y + 4,
+                (true, true) => y + 32 + 4,
+            };
             for key in &b.modifiers {
-                if x > left && x + cap_width(key) > right {
+                if x > left && x + cap_width(key) > end {
                     x = left;
                     top += step;
                 }
                 x += s.cap(x, top, key, fill, ink);
             }
-            let hold = s.label(left, top + step, right - left, &self.hold);
+            let hold = s.label(left, top + step, end - left, &self.hold);
             hold.height = 36;
             let least = top + step + 36 + 8;
             hold.ink = colors.soft;
             hold.name = format!("{} {}", self.hold, b.modifiers.join(" "));
             // Share rounding across the gaps so the last card ends at the right margin.
             let count = b.cards.len() as i32;
-            let span = s.scene.width - 24 - 174 + 8;
-            let edge = |n: i32| 174 + n * span / count;
-            let name_height = if count > 4 { 54 } else { 36 };
-            let card_height = 60 + name_height + 18 + 10;
+            let span = right - LEFT + 8;
+            let edge = |n: i32| LEFT + n * span / count;
+            let place = |card: &super::Item| 7 + cap_width(&card.keys[0]) + 7;
+            // The key and the texts share one line, as high as the longest name of the band.
+            let line = b
+                .cards
+                .iter()
+                .map(|card| {
+                    let room = (span / count - 8 - place(card) - 4).max(1);
+                    let lines = (text_width(&card.label, 13) + room - 1) / room;
+                    18 * (lines.clamp(1, 3) + i32::from(card.active))
+                })
+                .max()
+                .unwrap_or_default()
+                .max(28);
+            let card_height = 60 + line + 10;
             for (n, card) in b.cards.iter().enumerate() {
                 let x = edge(n as i32);
                 let width = edge(n as i32 + 1) - x - 8;
@@ -348,12 +409,13 @@ impl Panel {
                 let key = &card.keys[0];
                 s.cap(
                     x + 7,
-                    y + 60 + (name_height - 28) / 2,
+                    y + 60 + (line - 28) / 2,
                     key,
                     colors.key,
                     colors.text,
                 );
-                let offset = 7 + cap_width(key) + 7;
+                let offset = place(card);
+                let name_height = if card.active { line - 18 } else { line };
                 let room = (width - offset - 4).max(1);
                 let label = s.label(x + offset, y + 60, room, &card.label);
                 label.name = card.accessible.clone();
@@ -367,29 +429,25 @@ impl Panel {
             if !b.cards.is_empty() {
                 y += card_height + 12;
             }
-            if b.columns.iter().any(|c| !c.is_empty()) {
+            if rows {
+                let start = |n: usize| LEFT + n as i32 * SUBJECT;
                 if heads {
-                    for (n, h) in self.heads.iter().enumerate() {
-                        s.label(174 + n as i32 * 310, y, 300, h).ink = colors.soft;
+                    for (n, &subject) in subjects.iter().enumerate() {
+                        s.label(start(n), y, 300, &self.heads[subject]).ink = colors.soft;
                     }
                     heads = false;
                     y += 32;
                 }
                 let mut end = y;
-                for (n, col) in b.columns.iter().enumerate() {
+                for (n, &subject) in subjects.iter().enumerate() {
                     let mut top = y;
-                    for item in col {
-                        let mut x = 174 + n as i32 * 310;
+                    for item in &b.columns[subject] {
+                        let mut x = start(n);
                         for key in &item.keys {
                             x += s.cap(x, top + 4, key, colors.key, colors.text);
                         }
-                        let offset = key_widths[n] + 3;
-                        let label = s.label(
-                            174 + n as i32 * 310 + offset,
-                            top,
-                            300 - offset,
-                            &item.label,
-                        );
+                        let offset = key_widths[subject] + 3;
+                        let label = s.label(start(n) + offset, top, 300 - offset, &item.label);
                         label.name = item.accessible.clone();
                         label.height = 36;
                         top += 40;
@@ -409,11 +467,13 @@ impl Panel {
         }
         let w = s.cap(24, y, "Esc", colors.key, colors.text);
         s.label(24 + w, y, 280, &self.close).ink = colors.soft;
-        let edit = s.label(850, y - 4, 246, &self.change);
+        // The text ends at the right side, so the space around it reaches past that side.
+        let link = text_width(&self.change, 13) + 2 * PAD;
+        let edit = s.label(right + PAD - link, y - 4, link, &self.change);
         edit.height = 36;
         edit.ink = colors.mark;
         edit.edit = true;
-        let bg = s.label(0, 0, 1120, "");
+        let bg = s.label(0, 0, width, "");
         bg.radius = 22;
         bg.height = y + 46;
         bg.fill = Some(colors.ground);

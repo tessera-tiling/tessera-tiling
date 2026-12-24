@@ -49,7 +49,8 @@ impl App {
             self.state.outputs.len(),
             model.workspace_layout_rows.len(),
             tray::displayed_layout(self).key(),
-            tessera_ui::accent::accent_in_force(true).unwrap_or([53, 132, 228]),
+            tessera_ui::accent::accent_in_force(true)
+                .unwrap_or_else(|| tessera_ui::toolkit::names::Color::Accent.srgb(true)),
         )
     }
     pub(super) fn first_arrangement(&mut self) -> Option<HudNotice> {

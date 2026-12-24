@@ -4,15 +4,98 @@ use objc2::{MainThreadMarker, rc::Retained};
 use objc2_app_kit::{
     NSAccessibility, NSAppearance, NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSApplication,
     NSButton, NSColor, NSEvent, NSEventModifierFlags as Flags, NSEventType, NSScrollView,
-    NSTextField, NSWindow,
+    NSTextField, NSView, NSWindow,
 };
 use objc2_foundation::{NSPoint, NSString};
-use tessera_ui::panel::PanelSurface;
+use tessera_ui::panel::{PanelSurface, Scene};
 use tessera_ui_macos::panel_for_test;
 use tessera_ui_test_support::conformance::guide::{Value, fixture, json, strong, verify};
 
 fn rgb(c: &NSColor) -> [u8; 3] {
     [c.redComponent(), c.greenComponent(), c.blueComponent()].map(|v| (v * 255.).round() as u8)
+}
+
+fn text_of(tile: &NSView) -> Retained<NSTextField> {
+    let text = tile.subviews().firstObject().expect("the text of the tile");
+    text.downcast().expect("a label")
+}
+
+/// The first letter that `tile` draws, in points from the left and the top of the document:
+/// left, top, right and bottom side of its ink.
+fn first_letter(tile: &NSView) -> [f64; 4] {
+    let text = text_of(tile);
+    let bounds = text.bounds();
+    let bitmap = text
+        .bitmapImageRepForCachingDisplayInRect(bounds)
+        .expect("a bitmap for the text");
+    text.cacheDisplayInRect_toBitmapImageRep(bounds, &bitmap);
+    let scale = bitmap.pixelsWide() as f64 / bounds.size.width;
+    let ink = |x| {
+        (0..bitmap.pixelsHigh())
+            .filter(|&y| {
+                bitmap
+                    .colorAtX_y(x, y)
+                    .is_some_and(|c| c.alphaComponent() > 0.3)
+            })
+            .collect::<Vec<_>>()
+    };
+    let columns: Vec<_> = (0..bitmap.pixelsWide())
+        .map(|x| (x, ink(x)))
+        .skip_while(|(_, rows)| rows.is_empty())
+        .take_while(|(_, rows)| !rows.is_empty())
+        .collect();
+    let rows = columns.iter().flat_map(|(_, rows)| rows);
+    let (top, bottom) = (rows.clone().min().unwrap(), rows.max().unwrap());
+    let (left, right) = (columns[0].0, columns.last().unwrap().0);
+    // SAFETY: the superview is read on the main thread while the panel keeps it.
+    let document = unsafe { tile.superview() }.unwrap().bounds().size.height;
+    let (cell, field) = (tile.frame(), text.frame());
+    let x = cell.origin.x + field.origin.x;
+    let y = document - cell.origin.y - field.origin.y - field.size.height;
+    [
+        x + left as f64 / scale,
+        y + *top as f64 / scale,
+        x + (right + 1) as f64 / scale,
+        y + (*bottom + 1) as f64 / scale,
+    ]
+}
+
+/// Each letter stands in the middle of its key, and the text beside a key on the line of the key.
+fn letters_stand_in_the_middle(w: &NSWindow, scene: &Scene) {
+    let scroll = w.contentView().unwrap().downcast::<NSScrollView>().unwrap();
+    let tiles = scroll.documentView().unwrap().subviews();
+    let middle = |[left, top, right, bottom]: [f64; 4]| ((left + right) / 2., (top + bottom) / 2.);
+    let (mut keys, mut lines) = (0, 0);
+    for (i, key) in scene.cells.iter().enumerate() {
+        // A comma or a full stop stands low in its key, and a word has more than one letter.
+        let letter = key.text.chars().all(|c| c.is_ascii_alphanumeric()) && key.text.len() == 1;
+        if key.radius != 8 || !letter {
+            continue;
+        }
+        keys += 1;
+        let (x, y) = middle(first_letter(&tiles.objectAtIndex(i)));
+        let wanted = (
+            f64::from(key.x) + f64::from(key.width) / 2.,
+            f64::from(key.y) + f64::from(key.height) / 2.,
+        );
+        assert!(
+            (x - wanted.0).abs() <= 1. && (y - wanted.1).abs() <= 1.,
+            "{:?} stands at {x}, {y}; the middle of its key is {wanted:?}",
+            key.text
+        );
+        let beside = &scene.cells[i + 1];
+        if beside.radius == 0 && 2 * key.y + key.height == 2 * beside.y + beside.height {
+            lines += 1;
+            let text = middle(first_letter(&tiles.objectAtIndex(i + 1))).1;
+            assert!(
+                (text - y).abs() <= 1.,
+                "{:?} stands at {text}, its key {:?} at {y}",
+                beside.text,
+                key.text
+            );
+        }
+    }
+    assert!(keys >= 20 && lines >= 10, "{keys} keys, {lines} lines");
 }
 
 fn observe(w: &NSWindow) -> (Value, Retained<NSButton>) {
@@ -27,11 +110,13 @@ fn observe(w: &NSWindow) -> (Value, Retained<NSButton>) {
         let mut cell = json!({"x":f.origin.x as i32,"y":(size.height-f.origin.y-f.size.height) as i32,
             "width":f.size.width as i32,"height":f.size.height as i32,
             "name":v.accessibilityLabel().map(|s|s.to_string()),"edit":v.downcast_ref::<NSButton>().is_some()});
-        if let Some(field) = v.downcast_ref::<NSTextField>() {
+        if v.downcast_ref::<NSButton>().is_none() {
+            let field = text_of(&v);
+            cell["name"] = json!(field.accessibilityLabel().map(|s| s.to_string()));
             cell["text"] = json!(field.stringValue().to_string());
             cell["size"] = json!(field.font().unwrap().pointSize() as i32);
             cell["ink"] = json!(rgb(&field.textColor().unwrap()));
-            let layer = field.layer();
+            let layer = v.layer();
             cell["radius"] = json!(layer.as_ref().map_or(0, |l| l.cornerRadius() as i32));
             cell["fill"] = json!(
                 layer
@@ -48,6 +133,15 @@ fn observe(w: &NSWindow) -> (Value, Retained<NSButton>) {
             let b = v.downcast::<NSButton>().unwrap();
             cell["text"] = json!(b.title().to_string());
             cell["size"] = json!(b.font().unwrap().pointSize() as i32);
+            cell["ink"] = json!(rgb(&b.contentTintColor().unwrap()));
+            assert!(!b.isBordered(), "the link has no surface");
+            for (field, none) in [
+                ("fill", json!(null)),
+                ("line", json!(null)),
+                ("radius", json!(0)),
+            ] {
+                cell[field] = none;
+            }
             button = Some(b);
         }
         cells.push(cell);
@@ -76,9 +170,10 @@ pub fn run() {
         let contrast = (mode == "contrast").then(strong);
         app.setAppearance(NSAppearance::appearanceNamed(name).as_deref());
         let (mut guide, w) = panel_for_test(contrast);
-        let mut panel = fixture();
+        let mut panel = fixture(mode);
         guide.show(&panel);
         let (idle, _) = observe(&w);
+        letters_stand_in_the_middle(&w, &panel.scene_in(&[], contrast));
         let k = panel.bands[0].chord;
         let mut flags = Flags::empty();
         flags.set(Flags::Control, k.ctrl);

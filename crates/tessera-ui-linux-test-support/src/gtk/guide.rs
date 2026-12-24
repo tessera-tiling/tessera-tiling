@@ -132,7 +132,7 @@ pub fn check(runtime: GtkRuntimeAdapter, provider: &str) {
         let high = mode == "contrast";
         set_provider_high_contrast(high);
         let mut guide = runtime.create_panel().unwrap();
-        let mut panel = fixture();
+        let mut panel = fixture(mode);
         guide.show(&panel);
         let first = window();
         let (idle, _) = observe(&first);

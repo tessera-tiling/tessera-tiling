@@ -138,7 +138,7 @@ fn shortcuts_panel_reads_draw_calls() {
     for (mode, theme) in [("light", Theme::Light), ("dark", Theme::Dark)] {
         let shared = Shared::new();
         let mut state = State::default();
-        let mut panel = fixture();
+        let mut panel = fixture(mode);
         let show = |state: &mut State, p: &Panel| {
             let _ = apply_guide(state, Some((p.clone(), None)), &shared);
             observe(state.guide.as_ref().unwrap(), &theme)

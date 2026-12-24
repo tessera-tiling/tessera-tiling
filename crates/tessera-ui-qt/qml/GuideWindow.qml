@@ -121,7 +121,7 @@ Window {
                     textFormat: Text.PlainText
                     color: cell.modelData.ink || "transparent"
                     font.pixelSize: cell.modelData.size || 1
-                    horizontalAlignment: cell.modelData.fill ? Text.AlignHCenter : Text.AlignLeft
+                    horizontalAlignment: cell.modelData.centers ? Text.AlignHCenter : Text.AlignLeft
                     verticalAlignment: Text.AlignVCenter
                     wrapMode: Text.Wrap
                     elide: Text.ElideRight

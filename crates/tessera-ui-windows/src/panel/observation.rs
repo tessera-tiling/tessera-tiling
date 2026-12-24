@@ -129,7 +129,7 @@ fn shortcuts_panel_reads_winui_elements() {
     } else {
         "light"
     };
-    let mut panel = fixture();
+    let mut panel = fixture(mode);
     let mut guide = Guide::new();
     guide.show(&panel);
     let idle = observe();
@@ -197,7 +197,7 @@ fn shortcuts_panel_reads_winui_elements() {
 #[test]
 #[ignore = "requires an isolated Windows VM desktop"]
 fn each_opening_takes_the_keyboard_once() {
-    let mut panel = fixture();
+    let mut panel = fixture("dark");
     for opening in 1..=2 {
         let mut guide = Guide::new();
         guide.show(&panel);
