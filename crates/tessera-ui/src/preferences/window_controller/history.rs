@@ -44,6 +44,8 @@ pub(super) struct History {
     pub(super) preview_area: Option<u32>,
     pub(super) preview: Vec<Delta>,
     button: Option<NodeId>,
+    /// The last undo came from the undo key, not from the button of a message.
+    by_key: bool,
 }
 
 /// When a change of a batch is sent. The size of the margins also writes their switch, and the
@@ -314,7 +316,7 @@ impl WindowController {
                 .toast()
                 .is_some_and(|t| t.children.iter().any(|b| b.id == *node))
             {
-                self.undo(host);
+                self.undo(false, host);
             }
             return true;
         }
@@ -330,10 +332,11 @@ impl WindowController {
         }
         true
     }
-    pub(super) fn undo(&mut self, host: &mut dyn WindowHost) {
+    pub(super) fn undo(&mut self, by_key: bool, host: &mut dyn WindowHost) {
         if !self.available() {
             return;
         }
+        self.history.by_key = by_key;
         self.history.join = None;
         if let Some(node) = self.page_action() {
             self.edit(&node, Edit::Press, host);
@@ -531,13 +534,12 @@ impl WindowController {
                     .page()
                     .and_then(|p| p.tree().get(&focus))
                     .is_some_and(|n| {
-                        matches!(
-                            n.kind,
-                            NodeKind::Switch
-                                | NodeKind::Button
-                                | NodeKind::Choice
-                                | NodeKind::Number
-                        )
+                        match n.kind {
+                            NodeKind::Switch | NodeKind::Button | NodeKind::Choice => true,
+                            // A text field keeps the undo key: the next press would end there.
+                            NodeKind::Number => !self.history.by_key,
+                            _ => false,
+                        }
                     })
             {
                 self.focus = Some(focus.clone());
