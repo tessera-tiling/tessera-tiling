@@ -463,6 +463,8 @@ pub fn xfce_rules() -> String {
 {window} .tessera-sidebar .navigation-sidebar row {{ margin: 0 0 0 0; min-height: {nav_row_inner}; }}
 {window} .tessera-sidebar .navigation-sidebar row > box {{ margin-left: {XFCE_ROW_INSET}; margin-right: {XFCE_ROW_INSET}; }}
 {window}:not(.{SYSTEM_ACCENT_CLASS}) frame.tessera-group-frame {{ background-color: {field}; border-color: {line}; border-radius: {SQUARE_RADIUS}; }}
+{window} .tessera-owner-dialog-backdrop {{ background-color: alpha(black, 0.4); }}
+{window}.{DARK_CLASS} .tessera-drawn-card.tessera-detail {{ background-color: {field}; }}
 {window} {plain_card} {{ background-color: {field}; border: {hairline} solid {line}; border-radius: {SQUARE_RADIUS}; }}
 {window} frame.tessera-group-frame {plain_card} {{ background-color: transparent; border: none; }}
 {window} list.tessera-window-list {{ background-color: {field}; border: {hairline} solid {line}; border-radius: {SQUARE_RADIUS}; }}
@@ -573,6 +575,67 @@ mod xfce_theme_tokens {
             assert!(
                 !lower.contains(hex),
                 "frozen Greybird hex {hex} in generated CSS"
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod xfce_surfaces {
+    use super::xfce_rules;
+
+    fn background(selector: &str) -> Option<String> {
+        xfce_rules().split('}').find_map(|rule| {
+            let (selectors, body) = rule.split_once('{')?;
+            if !selectors.split(',').any(|s| s.trim() == selector) {
+                return None;
+            }
+            body.split(';').find_map(|property| {
+                property
+                    .trim()
+                    .strip_prefix("background-color:")
+                    .map(|value| value.trim().to_owned())
+            })
+        })
+    }
+
+    #[test]
+    fn dark_layout_detail_uses_the_theme_base() {
+        let fill = background(
+            "window.tessera-preferences.tessera-xfce.tessera-dark .tessera-drawn-card.tessera-detail",
+        );
+        let page = [59.0, 62.0, 63.0];
+        let ink = [238.0, 238.0, 236.0];
+        let base = [45.0, 46.0, 48.0];
+        let painted = match fill.as_deref() {
+            Some("@theme_base_color") => base,
+            Some("@theme_bg_color") => page,
+            None => std::array::from_fn(|i| page[i] + 0.06 * (ink[i] - page[i])),
+            other => panic!("unexpected detail fill {other:?}"),
+        };
+        assert_eq!(painted, base);
+        assert!(tessera_ui::wcag::contrast_ratio(ink, painted) >= 4.5);
+    }
+
+    #[test]
+    fn owner_sheet_shades_both_page_colours() {
+        let fill =
+            background("window.tessera-preferences.tessera-xfce .tessera-owner-dialog-backdrop");
+        let alpha = fill.as_deref().map_or(0.0, |css| {
+            css.strip_prefix("alpha(black, ")
+                .unwrap()
+                .strip_suffix(')')
+                .unwrap()
+                .parse::<f64>()
+                .unwrap()
+        });
+        for (page, expected) in [
+            ([206, 206, 206], [124, 124, 124]),
+            ([59, 62, 63], [35, 37, 38]),
+        ] {
+            assert_eq!(
+                page.map(|v| (f64::from(v) * (1.0 - alpha)).round() as u8),
+                expected
             );
         }
     }
