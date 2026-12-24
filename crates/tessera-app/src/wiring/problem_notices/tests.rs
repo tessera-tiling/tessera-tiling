@@ -699,13 +699,35 @@ fn an_unknown_setting_is_told_once_and_not_at_every_start() {
             .collect::<Vec<_>>()
     };
     assert_eq!(start("first: 1\n"), [false]);
-    assert_eq!(start("first: 1\n"), [], "the next start is quiet");
+    assert_eq!(start("first: 1\n"), [false; 0], "the next start is quiet");
     assert_eq!(start("first: 1\nsecond: 1\n"), [true], "only the new one");
-    assert_eq!(start("second: 1\n"), []);
+    assert_eq!(start("second: 1\n"), [false; 0]);
     assert_eq!(start("first: 1\nsecond: 1\n"), [false], "it came back");
     assert_eq!(start("language: xx\n").len(), 1);
-    assert_eq!(start("\nlanguage: xx\n"), [], "the line is not news");
+    assert_eq!(
+        start("\nlanguage: xx\n"),
+        [false; 0],
+        "the line is not news"
+    );
     assert_eq!(start("language: yy\n").len(), 1, "another wrong value");
+}
+
+/// What the file still has from an earlier start is not in use either.
+#[test]
+fn a_notice_beside_a_setting_told_before_does_not_say_that_the_rest_is_in_use() {
+    let state = tempfile::tempdir().unwrap();
+    let file = state.path().join("told-settings.json");
+    for (text, says) in [("first: 1\n", true), ("first: 1\nsecond: 1\n", false)] {
+        let (_home, mut app) = session_with_config(text);
+        app.handle(Input::Language("en".into()));
+        let clock = FakeClock::new();
+        app.set_clock(Box::new(clock.clone()));
+        app.problems = super::ProblemNotices::load(Some(file.clone()));
+        let told = told_at_start(&mut app, &clock, 4);
+        assert_eq!(told.len(), 1);
+        let rest = "The other settings are in use.";
+        assert_eq!(told[0].text.contains(rest), says, "{}", told[0].text);
+    }
 }
 
 /// The first page and the page about the permission stay free: the notice comes when they are gone.

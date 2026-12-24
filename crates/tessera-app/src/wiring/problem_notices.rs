@@ -149,6 +149,7 @@ impl App {
         self.problems.due = None;
         let held = std::mem::take(&mut self.problems.held);
         let mut model = preferences_model(self);
+        let unused = model.debug.file_warnings.len();
         if !self.problems.told.contains(&Problem::Settings) {
             let warnings = &mut model.debug.file_warnings;
             // The model lists the warnings of the file first, then those that name no setting.
@@ -178,6 +179,7 @@ impl App {
             Some(due) == self.problems.start_end,
             held,
             self.store.failed_change_is_open(),
+            model.debug.file_warnings.len() == unused,
             &self.localizer,
         );
         for kind in pending {

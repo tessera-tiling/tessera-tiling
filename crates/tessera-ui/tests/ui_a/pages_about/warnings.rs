@@ -247,7 +247,11 @@ const EVERY_PROBLEM: [Problem; 4] = [
 #[rstest::rstest]
 #[case::save(Problem::Save, "Saving failed", "disk full")]
 #[case::shortcuts(Problem::Shortcuts, "The system refused 2 shortcuts.", "same keys")]
-#[case::settings(Problem::Settings, "2 settings were not used", "second-key")]
+#[case::settings(
+    Problem::Settings,
+    "2 settings in the file were not used",
+    "second-key"
+)]
 #[case::arrangement(
     Problem::Arrangement,
     "The first window arrangement failed.",
@@ -266,7 +270,7 @@ fn a_problem_alone_has_one_row_and_one_notice(
     assert_eq!(card.children.len(), 1);
     let row = card.accessible_name.as_ref().unwrap().resolve(&english);
     assert!(row.contains(title) && row.contains(cause), "{row}");
-    let told = notice(&model, &[problem], false, false, false, &english).text;
+    let told = notice(&model, &[problem], false, false, false, true, &english).text;
     assert!(
         !told.contains("About & Diagnostics"),
         "the button names the page: {told}"
@@ -303,18 +307,62 @@ fn the_notice_of_one_unused_setting_has_a_title_and_one_sentence(
         kind,
     }];
     let english = Localizer::with_locale("en");
-    let told = notice(&model, &[Problem::Settings], true, false, false, &english);
+    let told = notice(
+        &model,
+        &[Problem::Settings],
+        true,
+        false,
+        false,
+        true,
+        &english,
+    );
     let plain =
         |text: &Option<String>| text.as_ref().unwrap().replace(['\u{2068}', '\u{2069}'], "");
     assert_eq!(plain(&told.title), title);
     assert_eq!(plain(&told.detail), sentence);
     assert_eq!(told.level, tessera_ui::toolkit::component::Level::Warning);
     let mixed = [Problem::Settings, Problem::Save];
-    let worst = notice(&model, &mixed, true, false, false, &english);
+    let worst = notice(&model, &mixed, true, false, false, true, &english);
     assert_eq!(
         worst.level,
         tessera_ui::toolkit::component::Level::Failure,
         "a failed save beside it is worse"
+    );
+}
+
+/// The notice says that the other settings are in use only when it names every unused one.
+#[rstest::rstest]
+#[case::all_named(2, true, true)]
+#[case::one_not_named(3, true, false)]
+#[case::one_told_at_an_earlier_start(1, false, false)]
+fn the_other_settings_are_in_use_only_when_all_unused_ones_are_named(
+    #[case] unused: usize,
+    #[case] rest: bool,
+    #[case] says: bool,
+) {
+    let mut model = model();
+    model.debug.file_warnings = (0..unused)
+        .map(|n| FileWarning {
+            row: format!("{n}  key-{n}: unknown"),
+            name: format!("key-{n}"),
+            kind: UnusedReason::Unknown,
+        })
+        .collect();
+    let english = Localizer::with_locale("en");
+    let told = notice(
+        &model,
+        &[Problem::Settings],
+        true,
+        false,
+        false,
+        rest,
+        &english,
+    )
+    .text;
+    assert_eq!(
+        told.contains("The other settings are in use."),
+        says,
+        "{told}"
     );
 }
 

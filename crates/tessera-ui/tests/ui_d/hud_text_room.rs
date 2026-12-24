@@ -129,7 +129,8 @@ fn the_card_and_the_text_room_follow_the_declared_card_values() {
         ..HUD_CARD
     };
     let work = area(0, 0, 1920, 1040);
-    // 11 + 5 padding beside the text, 40 + 13 for the thumbnail and its gap.
+    // 11 + 5 padding beside the text, 40 + 13 for the thumbnail and its gap, 32 + 13 for the
+    // mark of Tessera in its place.
     assert_eq!(
         fit_card(&look, work, true, None).text_room,
         1851,
@@ -137,7 +138,7 @@ fn the_card_and_the_text_room_follow_the_declared_card_values() {
     );
     assert_eq!(
         fit_card(&look, work, false, None).text_room,
-        1904,
+        1859,
         "{look:?}"
     );
     // 100 + 69 wide; the 40-wide thumbnail is 25 high beside a 20-high line; 3 + 7 above and

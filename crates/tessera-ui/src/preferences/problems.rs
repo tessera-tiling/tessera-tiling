@@ -53,7 +53,7 @@ impl Problem {
             Self::Arrangement => message_text(HudMessage::FirstArrangementFailed),
         }
     }
-    fn cause(self, m: &PreferencesModel, open: bool) -> Option<TextRef> {
+    fn cause(self, m: &PreferencesModel, open: bool, rest: bool) -> Option<TextRef> {
         match self {
             Self::Save if m.debug.window_sizes_unsaved => {
                 Some(message_text(HudMessage::WriteRefused))
@@ -66,8 +66,10 @@ impl Problem {
             Self::Shortcuts => Some(message_text(HudMessage::ShortcutKeysHeld)),
             Self::Settings => {
                 let mut told: Vec<_> = m.debug.file_warnings.iter().take(2).map(unused).collect();
-                let last = told.pop()?;
-                told.push(label("ui-problem-rest").arg("text", TextArg::Text(last)));
+                if rest && m.debug.file_warnings.len() == told.len() {
+                    let last = told.pop()?;
+                    told.push(label("ui-problem-rest").arg("text", TextArg::Text(last)));
+                }
                 Some(TextRef::lines(told))
             }
             Self::Arrangement => m
@@ -92,12 +94,14 @@ fn unused(warning: &FileWarning) -> TextRef {
 /// The first line is the title of the card, the others are its text.
 ///
 /// `open`: the change that is not saved is in force, and its save is tried again.
+/// `rest`: the model holds every unused setting of the file, so the others are in use.
 pub fn notice(
     m: &PreferencesModel,
     problems: &[Problem],
     start: bool,
     held: bool,
     open: bool,
+    rest: bool,
     l: &Localizer,
 ) -> HudNotice {
     let mut lines = Vec::new();
@@ -114,7 +118,7 @@ pub fn notice(
     for problem in problems {
         lines.push(problem.title(m));
         if problems.len() == 1 {
-            lines.extend(problem.cause(m, open));
+            lines.extend(problem.cause(m, open, rest));
         }
     }
     // Several problems are as bad as the worst of them.
