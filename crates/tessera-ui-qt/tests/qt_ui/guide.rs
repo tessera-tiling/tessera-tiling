@@ -46,10 +46,15 @@ crate::support::qt_tests! {
         assert_eq!(read("guide-change", "activeFocus"), "true");
         assert_eq!(read("guide-canvas", "contentY"), "700", "the control is in sight");
 
-        show(root, "#0a84ff");
-        support::settle();
-        assert_eq!(read("guide-change", "activeFocus"), "true", "a repaint took the focus");
-        assert_eq!(read("guide-canvas", "contentY"), "700", "a repaint moved the scroll");
+        for (ink, rgb) in [("#0a84ff", [10, 132, 255]), ("#ffffff", [255; 3])] {
+            show(root, ink);
+            support::settle();
+            assert!(root.invoke("observeItems"));
+            let scene: serde_json::Value = serde_json::from_str(&read("guide", "observation")).unwrap();
+            assert_eq!(scene["cells"][0]["ink"], serde_json::json!(rgb));
+            assert_eq!(read("guide-change", "activeFocus"), "true", "a repaint took the focus");
+            assert_eq!(read("guide-canvas", "contentY"), "700", "a repaint moved the scroll");
+        }
 
         root.press_key("", KEY_RETURN, 0, "\r");
         assert_eq!(read("guide", "answer"), "change");

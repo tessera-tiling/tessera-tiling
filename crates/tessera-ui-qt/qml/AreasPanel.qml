@@ -106,7 +106,7 @@ QQC2.ScrollView {
             // expired leaves the window with it.
             const shown = root.model.notice;
             const noticed = next.notice !== null && (shown === null || next.notice.id !== shown.id || next.notice.text !== shown.text);
-            root.model = next;
+            Ui.redraw(column, () => { root.model = next; });
             if (next.dialog && !consentPrompt.opened)
                 consentPrompt.open();
             else if (!next.dialog && consentPrompt.opened)
@@ -220,7 +220,11 @@ QQC2.ScrollView {
                                 checked: controlNode ? controlNode.checked === true : modelData.active
                                 Accessible.name: text
                                 Accessible.checked: checked
-                                onClicked: if (controlNode) root.press(controlNode.id)
+                                onClicked: {
+                                    checked = Qt.binding(() => controlNode ? controlNode.checked === true : modelData.active);
+                                    if (controlNode)
+                                        root.press(controlNode.id);
+                                }
 
                                 contentItem: Item {
                                     ColumnLayout {
@@ -542,7 +546,8 @@ QQC2.ScrollView {
                     displayText: bar.move ? bar.move.text : ""
                     Accessible.name: bar.move ? (bar.move.accessibleName || displayText) : ""
                     model: bar.move ? bar.move.options.map(option => option.text) : []
-                    currentIndex: -1
+                    // The arrow keys of the closed box start at the first option.
+                    selected: 0
                     onActivated: index => root.choose(bar.move.id, index)
                 }
                 QQC2.Button {
@@ -596,10 +601,11 @@ QQC2.ScrollView {
                             description: Ui.text(root.part(modelData, "description"))
                             enabled: control.enabled
                             Accessible.name: label
-                            onToggled: areas.toggle(control.id, checked)
-                            Binding on checked {
-                                value: control.checked === true
-                                restoreMode: Binding.RestoreNone
+                            checked: control.checked === true
+                            onToggled: {
+                                const wanted = checked;
+                                checked = Qt.binding(() => control.checked === true);
+                                areas.toggle(control.id, wanted);
                             }
                         }
                     }

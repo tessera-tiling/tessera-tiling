@@ -19,7 +19,7 @@ use tessera_config::sync::{
 };
 use tessera_config::sync_state::{SyncSettings, SyncState};
 use tessera_config::{AppConfig, ConfigError, RawValue, check_session};
-use tessera_core::sync::folder::{MANIFEST_FILE, SyncFolder, SyncFolderError};
+use tessera_core::sync::folder::{MANIFEST_FILE, SyncFolder, SyncFolderError, file_in, has_place};
 use tessera_core::sync::merge::{Clock, Conflict, Entries, include, includes, merge_with_defaults};
 use tessera_core::sync::snapshot::{
     FILE_CAP, FORMAT, FileDigest, Manifest, SHARED_FILE, SnapshotError, Snapshots, cap_of,
@@ -45,6 +45,7 @@ const SESSIONS: &str = "sessions/";
 mod base;
 mod error;
 mod export;
+mod files;
 mod import;
 mod local;
 mod own;
@@ -52,6 +53,7 @@ mod pane;
 use base::Base;
 pub use error::SyncError;
 use error::file_error;
+use files::{RemoteValue, conflict_name, place, remove_in, write_in};
 use local::LocalFiles;
 
 type Files = BTreeMap<String, String>;
@@ -86,6 +88,11 @@ fn entries(files: &Files, path: &Path) -> Result<BTreeMap<String, RawValue>, Syn
 struct ConflictRecord {
     key: String,
     local: Option<serde_json::Value>,
+    #[serde(
+        default,
+        deserialize_with = "files::present_value",
+        skip_serializing_if = "Option::is_none"
+    )]
     remote: Option<serde_json::Value>,
     /// Id, label and generation of the snapshot the remote value came from.
     machine: String,
@@ -117,8 +124,8 @@ pub(super) struct SyncFollower {
     incomplete: BTreeMap<String, u32>,
     computers: BTreeMap<String, SyncComputer>,
     unreachable: bool,
-    /// The file that this machine left out of the last snapshot imported of each machine: it is
-    /// not a session, or the folder has no place for it.
+    /// The file that this machine left out of the last snapshot of each machine: it is not a
+    /// session, or has no place here.
     invalid: BTreeMap<String, String>,
     /// The value here of each conflict, as the page or the command listed it last.
     listed: RefCell<BTreeMap<String, Option<serde_json::Value>>>,
@@ -175,10 +182,6 @@ fn unix_now() -> u64 {
         .map_or(0, |since| since.as_secs())
 }
 
-fn escape(key: &str) -> String {
-    key.replace('%', "%25").replace('/', "%2F")
-}
-
 fn read_json<T: for<'de> Deserialize<'de>>(file: &Path) -> Option<T> {
     serde_json::from_slice(&std::fs::read(file).ok()?).ok()
 }
@@ -190,17 +193,7 @@ pub(super) fn write_atomic(file: &Path, bytes: &[u8]) -> Result<(), SyncError> {
     let mut temp = tempfile::NamedTempFile::new_in(dir).map_err(file_error(dir))?;
     temp.write_all(bytes).map_err(file_error(file))?;
     temp.as_file().sync_all().map_err(file_error(file))?;
-    temp.persist(file)
-        .map(drop)
-        .map_err(|error| file_error(file)(error.error))
-}
-
-/// Removes `file`; an absent one is removed already.
-fn remove_file(file: &Path) -> Result<(), SyncError> {
-    match std::fs::remove_file(file) {
-        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(file_error(file)(error)),
-        _ => Ok(()),
-    }
+    tessera_config::replace_file(temp, file).map_err(file_error(file))
 }
 
 fn to_json<T: Serialize>(value: &T) -> Option<serde_json::Value> {
@@ -236,7 +229,17 @@ impl SyncLink {
         };
     }
 
-    /// What this machine recorded.
+    /// Whether this machine can hold the entry `name`: a Shared key, or a snapshot file with a
+    /// name that its system takes for a plain file.
+    fn has_place(&self, name: &str) -> bool {
+        let folder = self.folder.as_deref();
+        let here = || folder.map_or_else(|| has_place(name), |folder| folder.has_place(name));
+        place(&self.state.conflicts_dir(), &conflict_name(name)).is_ok()
+            && (!is_synced_file(name) || cap_of(name).is_some() && here())
+    }
+
+    /// What this machine recorded. A file with a name that it cannot hold is not one that the user
+    /// removed, so nothing is known of it.
     fn recorded(&self) -> Base {
         let file: serde_json::Value =
             read_json(&self.state.base_dir().join(BASE_FILE)).unwrap_or_default();
@@ -245,6 +248,10 @@ impl SyncLink {
         if older {
             base.before_update = base.seen.clone();
         }
+        base.files.retain(|name, _| self.has_place(name));
+        base.edits.retain(|name, _| self.has_place(name));
+        base.displaced.retain(|name| self.has_place(name));
+        base.unsure.retain(|name| self.has_place(name));
         base
     }
 
@@ -263,7 +270,7 @@ impl SyncLink {
 
     fn save_base(&self, base: &Base) -> Result<(), SyncError> {
         let bytes = serde_json::to_vec_pretty(base).unwrap_or_default();
-        write_atomic(&self.state.base_dir().join(BASE_FILE), &bytes)
+        write_in(&self.state.base_dir(), BASE_FILE, &bytes)
     }
 
     /// The conflicts, one for each key: a copy of a conflict file under another name is none.
@@ -273,24 +280,32 @@ impl SyncLink {
         };
         let mut records: Vec<ConflictRecord> = entries
             .filter_map(|entry| {
-                let path = entry.ok()?.path();
-                read_json(&path)
-                    .filter(|record: &ConflictRecord| self.conflict_file(&record.key) == path)
+                let entry = entry.ok()?;
+                read_json(&entry.path())
+                    .filter(|record: &ConflictRecord| self.has_place(&record.key))
+                    .filter(|record| entry.file_name() == *conflict_name(&record.key))
             })
             .collect();
         records.sort_by(|a, b| a.key.cmp(&b.key));
         records
     }
 
-    fn conflict_file(&self, key: &str) -> PathBuf {
-        self.state
-            .conflicts_dir()
-            .join(format!("{}.json", escape(key)))
+    /// The recorded conflict of `key`.
+    fn conflict(&self, key: &str) -> Option<ConflictRecord> {
+        read_json(&file_in(&self.state.conflicts_dir(), &conflict_name(key))?)
+    }
+
+    fn forget_conflict(&self, key: &str) -> Result<(), SyncError> {
+        remove_in(&self.state.conflicts_dir(), &conflict_name(key))
     }
 
     fn record(&self, record: &ConflictRecord) -> Result<(), SyncError> {
         let bytes = serde_json::to_vec_pretty(record).unwrap_or_default();
-        write_atomic(&self.conflict_file(&record.key), &bytes)
+        write_in(
+            &self.state.conflicts_dir(),
+            &conflict_name(&record.key),
+            &bytes,
+        )
     }
 }
 
@@ -317,7 +332,7 @@ impl App {
                         "ui-style",
                         "tiling-enabled",
                     ] {
-                        if let Err(error) = remove_file(&link.conflict_file(key)) {
+                        if let Err(error) = link.forget_conflict(key) {
                             tracing::warn!(%error,"could not retire a local conflict");
                         }
                     }
@@ -497,9 +512,13 @@ impl App {
     ) -> Result<(), SyncError> {
         self.store.refuse_while_broken()?;
         let link = self.sync.link.as_ref().ok_or(SyncError::Off)?;
-        let file = link.conflict_file(key);
-        let record: ConflictRecord =
-            read_json(&file).ok_or_else(|| SyncError::NoConflict(key.to_owned()))?;
+        let record = link
+            .conflict(key)
+            .filter(|record| record.key == key && link.has_place(key));
+        let record = record.ok_or_else(|| SyncError::NoConflict(key.to_owned()))?;
+        let remote = take_remote
+            .then(|| record.checked_remote(&link.state.conflicts_dir()))
+            .transpose()?;
         self.restore_lost()?;
         self.sync
             .link
@@ -511,7 +530,7 @@ impl App {
         if let Some(error) = here.refusal(key) {
             return Err(error);
         }
-        if take_remote && is_synced_file(key) {
+        if matches!(remote, Some(RemoteValue::File(_))) {
             let local = here.text(key).map(serde_json::Value::from);
             let listed = self.sync.listed.borrow().get(key).cloned();
             if local != listed.unwrap_or_else(|| record.local.clone()) {
@@ -520,8 +539,8 @@ impl App {
                 return Err(ConfigError::ChangedDuringSave { path }.into());
             }
         }
-        if take_remote {
-            self.take_remote(&record)?;
+        if let Some(value) = remote {
+            self.take_remote(key, value)?;
         }
         let link = self.sync.link.as_ref().ok_or(SyncError::Off)?;
         let mut base = link.base();
@@ -540,31 +559,29 @@ impl App {
         base.unsure.remove(&record.key);
         base.edits.insert(record.key, answer);
         link.save_base(&base)?;
-        std::fs::remove_file(&file).map_err(file_error(&file))?;
+        link.forget_conflict(key)?;
         if self.sync.active() {
             self.sync_export()?;
         }
         Ok(())
     }
 
-    fn take_remote(&mut self, record: &ConflictRecord) -> Result<(), SyncError> {
-        if is_synced_file(&record.key) {
-            let text = record.remote.as_ref().and_then(serde_json::Value::as_str);
-            if let Some(path) = self.put_synced_file(&record.key, text)? {
-                return Err(SyncError::NameTaken(path));
+    fn take_remote(&mut self, key: &str, remote: RemoteValue<'_>) -> Result<(), SyncError> {
+        match remote {
+            RemoteValue::File(text) => {
+                if let Some(path) = self.put_synced_file(key, text)? {
+                    return Err(SyncError::NameTaken(path));
+                }
             }
-        } else {
-            let value = record
-                .remote
-                .clone()
-                .and_then(|value| serde_json::from_value::<RawValue>(value).ok());
-            let path = self.store.path().to_path_buf();
-            if self.take_outside_edit()? {
-                // The value in the file now was not listed when the user answered.
-                return Err(ConfigError::ChangedDuringSave { path }.into());
+            RemoteValue::Setting(value) => {
+                let path = self.store.path().to_path_buf();
+                if self.take_outside_edit()? {
+                    // The value in the file now was not listed when the user answered.
+                    return Err(ConfigError::ChangedDuringSave { path }.into());
+                }
+                self.store
+                    .import_shared(&BTreeMap::from([(key.to_owned(), value)]))?;
             }
-            self.store
-                .import_shared(&BTreeMap::from([(record.key.clone(), value)]))?;
         }
         self.reload_config()?;
         Ok(())

@@ -19,7 +19,7 @@ use tessera_ui::preferences::{
     GeneralPaneModel, McpListenerState, McpToolRow, McpToolSelection, PreferencesModel,
 };
 use tessera_ui::toolkit::component::{
-    HeadingLevel, Level, Live, Look, NodeKind, NodeState, Role, TextRef, TreeNode,
+    HeadingLevel, Live, Look, NodeKind, NodeState, TextRef, TreeNode,
 };
 use tessera_ui::toolkit::fold::FoldState;
 use tessera_ui::toolkit::id::NodeId;
@@ -91,18 +91,6 @@ fn controls(model: &PreferencesModel, localizer: &Localizer) -> Vec<SectionContr
         title: id.text(localizer),
     };
     let on = general.mcp_switch_on();
-    // The strip names what the listener does: the mode while it accepts
-    // connections, and that nothing is opened otherwise. A switch left on
-    // behind a listener that could not start says so in its own words.
-    let strip = McpSectionState::of(general);
-    let status = SectionControlDescriptor::catalog(
-        localizer,
-        "application.mcp-status",
-        ControlKind::Note,
-        true,
-        (strip.title, strip.detail),
-        on.to_string(),
-    );
     // A failed start still allows the user to turn off the stored permission.
     let switch_value = if general.mcp_listener == McpListenerState::Failed {
         general.mcp_enabled
@@ -114,12 +102,30 @@ fn controls(model: &PreferencesModel, localizer: &Localizer) -> Vec<SectionContr
         ControlId::McpEnabled.id(),
         (
             ids::UI_PREFERENCES_MCP_ENABLED,
-            pro_ids::UI_PREFERENCES_MCP_ENABLED_HELP,
+            if switch_value {
+                pro_ids::UI_PREFERENCES_MCP_ENABLED_HELP
+            } else {
+                tessera_i18n::Message::from_bundle("ui-mcp-enabled-off")
+            },
         ),
         switch_value,
     );
     let group = group(pro_ids::UI_MCP_PERMISSION_TITLE);
-    vec![status, permission.in_group(&group)]
+    let mut controls = Vec::new();
+    if general.mcp_listener == McpListenerState::Failed {
+        let strip = McpSectionState::of(general);
+        let status = SectionControlDescriptor::catalog(
+            localizer,
+            "application.mcp-status",
+            ControlKind::Note,
+            true,
+            (strip.title, strip.detail),
+            on.to_string(),
+        );
+        controls.push(status);
+    }
+    controls.push(permission.in_group(&group));
+    controls
 }
 
 /// The id of the page under `content`; every node of the page hangs from it.
@@ -151,6 +157,10 @@ pub(super) fn page(
 ) -> Result<TreeNode, RowsError> {
     let id = page_id(content);
     let mut nodes = rows_within(&id, page, Measure::FEW_OPTIONS)?;
+    if let Some(group) = find_mut(&mut nodes, &id.keyed("group", "ui-mcp-permission-title")) {
+        group.text = None;
+        group.heading = None;
+    }
     strip_of_listener(&id, &mut nodes, &McpSectionState::of(&model.general));
     if model.general.mcp_listener == McpListenerState::Failed
         && let Some(strip) = find_mut(&mut nodes, &id.keyed("note", "application.mcp-status"))
@@ -197,9 +207,7 @@ fn find_mut<'a>(nodes: &'a mut [TreeNode], id: &NodeId) -> Option<&'a mut TreeNo
     None
 }
 
-/// The strip that reports the listener (`.banner`): its icon in the colour of its level, with the
-/// title and the line under it. Only a failure or a warning is a box. The page's note of the status
-/// becomes it; a listener that failed to start is reported as a failure.
+/// Only a failed start needs a notice above the switch.
 fn strip_of_listener(page: &NodeId, nodes: &mut [TreeNode], state: &McpSectionState) {
     let id = page.keyed("note", "application.mcp-status");
     let Some(at) = nodes.iter().position(|node| node.id == id) else {
@@ -210,19 +218,14 @@ fn strip_of_listener(page: &NodeId, nodes: &mut [TreeNode], state: &McpSectionSt
         next.layout.lead = Some(Spacing::Banner);
     }
     let note = &mut nodes[at];
-    let asks = matches!(state.level, Level::Failure | Level::Warning);
     let mut strip = TreeNode::new(id, NodeKind::Banner)
         .with_level(state.level)
-        .with_look(if asks {
-            Look::StatusBanner
-        } else {
-            Look::StatusLine
-        })
+        .with_look(Look::StatusBanner)
         .with_symbol(state.symbol)
         .with_layout(LayoutSpec {
             align: Align::Stretch,
             gap: Some(Spacing::Tight),
-            pad: asks.then_some(Spacing::Related),
+            pad: Some(Spacing::Related),
             text: None,
             // `.banner strong`: the title of the banner is semibold.
             weight: Weight::Semibold,
@@ -231,14 +234,8 @@ fn strip_of_listener(page: &NodeId, nodes: &mut [TreeNode], state: &McpSectionSt
         .with_children(std::mem::take(&mut note.children));
     strip.text = note.text.take();
     // The caption under the title stands the help gap under it (Spacing::Help).
-    if !asks {
-        strip.children.clear();
-    } else if let Some(caption) = strip.children.first_mut() {
+    if let Some(caption) = strip.children.first_mut() {
         caption.layout.lead = Some(Spacing::Help);
-    }
-    // A strip that is always on the page reports; only a failure interrupts.
-    if state.level != Level::Failure {
-        strip.role = Role::Status;
     }
     *note = strip;
 }

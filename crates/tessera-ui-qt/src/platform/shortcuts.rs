@@ -12,10 +12,10 @@ use serde_json::json;
 use tessera_ui::SectionId;
 use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::window_controller::WindowInput;
-use tessera_ui::toolkit::recorder::{CaptureTransition, ShortcutCaptureMachine};
+use tessera_ui::toolkit::recorder::ShortcutCaptureMachine;
 
 use crate::peers::json::{drawn_of, node_json};
-use crate::peers::recorder::{QtKeyEvent, capture_qt_key};
+use crate::peers::recorder::{QtKeyEvent, record_key};
 use crate::platform::bridge;
 
 #[derive(Default)]
@@ -162,29 +162,10 @@ impl qobject::ShortcutsController {
             modifiers,
             pressed,
         };
-        let transition = {
-            let mut rust = self.as_mut().rust_mut();
-            if !rust.capture.is_active() {
-                rust.capture.begin();
-            }
-            capture_qt_key(&mut rust.capture, event)
-        };
-        let next = match transition {
-            CaptureTransition::Committed(accelerator) => {
-                self.act(id, Edit::Text(accelerator));
-                "stop"
-            }
-            // The empty text is the recorder's clear: the shortcut is off.
-            CaptureTransition::Cleared => {
-                self.act(id, Edit::Text(String::new()));
-                "stop"
-            }
-            CaptureTransition::Cancelled => "stop",
-            CaptureTransition::Left => "leave",
-            CaptureTransition::PreviewModifiers(_)
-            | CaptureTransition::RejectedNeedsModifier
-            | CaptureTransition::Ignored => "listen",
-        };
+        let (next, text) = record_key(&mut self.as_mut().rust_mut().capture, event);
+        if let Some(text) = text {
+            self.act(id, Edit::Text(text));
+        }
         QString::from(next)
     }
 

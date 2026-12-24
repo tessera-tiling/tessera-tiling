@@ -153,8 +153,6 @@ impl SyncState {
         let mut temp = tempfile::NamedTempFile::new_in(&self.dir).map_err(io_error(&self.dir))?;
         temp.write_all(bytes).map_err(io_error(file))?;
         temp.as_file().sync_all().map_err(io_error(file))?;
-        temp.persist(file)
-            .map(drop)
-            .map_err(|error| io_error(file)(error.error))
+        crate::replace_file(temp, file).map_err(io_error(file))
     }
 }

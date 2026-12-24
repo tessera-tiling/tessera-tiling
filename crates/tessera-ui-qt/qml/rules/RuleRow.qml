@@ -24,6 +24,8 @@ Item {
     required property bool compact
     // The controller that changes the rule.
     required property var controller
+    // The reader asked for the editor of the rule.
+    signal editAsked()
 
     readonly property var controlsNode: Ui.part(modelData, "controls")
     readonly property var earlier: Ui.part(controlsNode, "move-earlier") ?? Ui.part(modelData, "move-earlier")
@@ -45,6 +47,8 @@ Item {
     readonly property var tagNode: Ui.part(wordsGroup, "tag")
     readonly property var iconNode: Ui.part(copyGroup, "icon")
     readonly property var gripNode: Ui.part(copyGroup, "grip")
+    // Why the rule never applies; `null` while it does.
+    readonly property var shadowedNode: Ui.part(modelData, "shadowed")
     readonly property var chips: tagNode ? [tagNode] : Ui.parts(modelData, "chip")
     readonly property string ruleText: {
         if (appNode) {
@@ -86,7 +90,7 @@ Item {
             if (!dragged || dragged === line || dragged.group !== line.group
                 || !dragged.earlier || !dragged.later)
                 return;
-            line.controller.moveOrderTo(dragged.index, line.index);
+            line.controller.dropOnto(dragged.nodeId, line.nodeId);
         }
     }
 
@@ -114,7 +118,7 @@ Item {
         property string glyph: ""
         readonly property var chip: line.drawn ? line.drawn.chip : null
         radius: height / 2
-        color: tinted ? Qt.alpha(tone, Translation.opacityPillOutline) : "transparent"
+        color: tinted ? Qt.alpha(tone, Translation.values.opacityPillOutline) : "transparent"
             border.width: tinted || glyph !== "" ? 0 : (chip ? chip.borderWidth : 0)
         border.color: Qt.alpha(tone, Translation.opacityDescription)
             implicitWidth: glyph !== "" ? Translation.iconSmall : pillLabel.implicitWidth + 2 * (chip ? chip.paddingInline : 0)
@@ -187,6 +191,7 @@ Item {
             }
             opacity: ((line.copyGroup && line.copyGroup.dimmed) || line.modelData.dimmed) && line.drawn ? line.drawn.dimmedOpacity : 1.0
             Accessible.name: line.modelData.accessibleName || Ui.text(line.modelData) || line.ruleText
+            Accessible.description: Ui.text(line.shadowedNode)
             readonly property string accessibleLabel: Accessible.name
             contentItem: RowLayout {
                 spacing: Translation.values.spacingRowPadH
@@ -249,7 +254,7 @@ Item {
                     Layout.preferredHeight: Translation.iconLarge + 2 * Translation.values.spacingTight
                     Layout.alignment: Qt.AlignVCenter
                     radius: Translation.measureControlRadius
-                    color: Qt.alpha(Kirigami.Theme.positiveTextColor, Translation.opacityPillOutline)
+                    color: Qt.alpha(Kirigami.Theme.positiveTextColor, Translation.values.opacityPillOutline)
                     Accessible.ignored: true
 
                     Kirigami.Icon {
@@ -296,7 +301,7 @@ Item {
                         visible: line.patternNode !== null
                         width: Math.min(implicitWidth, parent.width)
                         wrapMode: Text.WrapAnywhere
-                        font: Kirigami.Theme.fixedWidthFont
+                        font: Translation.fontFixedWidth
                         text: Ui.text(line.patternNode)
                         Accessible.ignored: true
                     }
@@ -342,6 +347,27 @@ Item {
                             wrapMode: Text.Wrap
                             color: Ui.mutedText
                             text: Ui.text(Ui.part(line.wordsGroup, modelData))
+                            Accessible.ignored: true
+                        }
+                    }
+                    // The rule never applies: its warning takes a line of its own under the words.
+                    Row {
+                        visible: line.shadowedNode !== null
+                        width: parent.width
+                        spacing: Translation.values.spacingTight
+                        Kirigami.Icon {
+                            width: Translation.iconSmall
+                            height: Translation.iconSmall
+                            source: Ui.symbol(line.shadowedNode ? line.shadowedNode.symbol : "")
+                            isMask: true
+                            color: Kirigami.Theme.neutralTextColor
+                            Accessible.ignored: true
+                        }
+                        QQC2.Label {
+                            objectName: line.base + "shadowed-" + line.index
+                            width: parent.width - Translation.iconSmall - parent.spacing
+                            wrapMode: Text.Wrap
+                            text: Ui.text(line.shadowedNode)
                             Accessible.ignored: true
                         }
                     }
@@ -435,7 +461,10 @@ Item {
                 Accessible.name: readerName
                 QQC2.ToolTip.text: readerName
                 QQC2.ToolTip.visible: hovered
-                onClicked: line.controller.press(line.editButton.id)
+                onClicked: {
+                    line.controller.press(line.editButton.id);
+                    line.editAsked();
+                }
             }
             QQC2.ToolButton {
                 objectName: line.base + "remove-" + line.index

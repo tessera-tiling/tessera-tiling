@@ -66,8 +66,8 @@ gh attestation verify SHA256SUMS -R tessera-tiling/tessera-tiling
 
 The attestation proves that `SHA256SUMS` was produced by this repository's release workflow.
 
-Run-time minimums: GTK 4.18 and libadwaita 1.5 for the GTK interface; Qt 6.11.2,
-KDE Frameworks 6.29 and Kirigami 6.29 for the Qt interface. The packages are tested
+Run-time minimums: GTK 4.18 and libadwaita 1.5 for the GTK interface; Qt 6.8,
+KDE Frameworks 6.13 and Kirigami 6.13 for the Qt interface. The packages are tested
 on Ubuntu 26.10. Ubuntu 24.04 ships GTK 4.14 and is not supported.
 
 Try it in a disposable session first, not over unsaved work. See the

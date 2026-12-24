@@ -152,6 +152,9 @@ pub(super) fn set_workspace_layout(
     if workspace == state.workspace {
         let scope = state.slot_scope(None);
         state.slot_mut(scope.slot.output).pick(layout);
+        for output in state.tiled_outputs() {
+            state.uncover(Some(output));
+        }
         Ok(state
             .tiled_outputs()
             .into_iter()

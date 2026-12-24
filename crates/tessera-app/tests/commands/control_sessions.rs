@@ -9,11 +9,11 @@ use std::time::Instant;
 use serde_json::{Value, json};
 use tessera_app::control::ControlJob;
 use tessera_app::control::PendingOps;
-use tessera_app::wiring::{App, StartupEnv, SystemClock};
+use tessera_app::wiring::{App, Input, StartupEnv, SystemClock};
 use tessera_app_test_support::assert_eq;
 use tessera_app_test_support::harness::Factory;
 use tessera_app_test_support::launcher::FakeLauncher;
-use tessera_backend::BackendRegistry;
+use tessera_backend::{BackendEvent, BackendRegistry, ShortcutAction};
 use tessera_control::{CONFIRM_DEADLINE, Request, Response};
 
 use tessera_core::model::{IdentityField, OutputKey};
@@ -84,6 +84,72 @@ fn names(read: &Value) -> Vec<String> {
         .iter()
         .map(|entry| entry["name"].as_str().unwrap().to_owned())
         .collect()
+}
+
+/// A second keyboard or another layout makes the backend take the keys again: the key of a saved
+/// session is one of them.
+#[test]
+fn a_keyboard_change_keeps_the_key_of_a_saved_session() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("tessera.yml");
+    std::fs::write(&config, "session-shortcuts: {work: '<Control><Shift>F7'}\n").unwrap();
+    let sessions = dir.path().join("sessions");
+    tessera_config::write_session(
+        &sessions,
+        &SavedSession {
+            version: SESSION_FORMAT_VERSION,
+            name: SessionName::new("work").unwrap(),
+            saved_at_unix: 1,
+            entries: Vec::new(),
+        },
+    )
+    .unwrap();
+    let desktop = Factory::without_windows();
+    let mut session = App::load_with_registry_and_env(
+        config,
+        "en",
+        &BackendRegistry::new().register(desktop),
+        Box::new(SystemClock),
+        StartupEnv {
+            sessions_dir: Some(sessions),
+            ..StartupEnv::hermetic()
+        },
+    )
+    .expect("session loads")
+    .0;
+    session.handle(Input::Start).result.unwrap();
+    let keys = &desktop.0.shortcut_registrations;
+    let started = keys.lock().unwrap().last().cloned().unwrap();
+    assert!(
+        started
+            .iter()
+            .any(|key| key.action == ShortcutAction::OpenSession(0))
+    );
+
+    desktop
+        .0
+        .events
+        .lock()
+        .unwrap()
+        .push(BackendEvent::KeyboardLayoutChanged);
+    session.handle(Input::Tick).result.unwrap();
+
+    {
+        let keys = keys.lock().unwrap();
+        assert_eq!(keys.len(), 2);
+        assert_eq!(keys[1], started);
+    }
+    pro(&mut session);
+    desktop
+        .0
+        .events
+        .lock()
+        .unwrap()
+        .push(BackendEvent::ShortcutTriggered(
+            ShortcutAction::OpenSession(0),
+        ));
+    session.handle(Input::Tick).result.unwrap();
+    assert!(session.restore_in_progress() || session.last_restore_report().is_some());
 }
 
 #[test]

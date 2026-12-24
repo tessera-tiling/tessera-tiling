@@ -9,56 +9,7 @@ use x11rb::connection::Connection;
 
 use crate::common;
 use crate::live_harness::relayouts_while_held;
-/// The VM's installed KWin script predates this build; installs the shipped one and reloads it.
-pub(crate) fn reload_kwin_script() {
-    load_kwin_script(None);
-}
-
-/// Installs the shipped script, with the code of another release when `code` holds one, and loads it.
-pub(crate) fn load_kwin_script(code: Option<&[u8]>) {
-    use tessera_backend::package::CompositorPackage;
-    let home = std::env::var("HOME").unwrap();
-    let data = std::path::PathBuf::from(
-        std::env::var("XDG_DATA_HOME").unwrap_or_else(|_| format!("{home}/.local/share")),
-    );
-    tessera_backend_kwin::contracts::KwinCompositorPackage
-        .install(&data)
-        .unwrap();
-    let gdbus = |path: &str, method: &str, args: &[&str]| {
-        let out = Command::new("gdbus")
-            .args([
-                "call",
-                "--session",
-                "--dest",
-                "org.kde.KWin",
-                "--object-path",
-                path,
-                "--method",
-                method,
-            ])
-            .args(args)
-            .output()
-            .unwrap();
-        String::from_utf8_lossy(&out.stdout).into_owned()
-    };
-    gdbus(
-        "/Scripting",
-        "org.kde.kwin.Scripting.unloadScript",
-        &["tessera-kwin-wayland"],
-    );
-    let main = data.join("kwin/scripts/tessera-kwin-wayland/contents/code/main.js");
-    if let Some(code) = code {
-        std::fs::write(&main, code).unwrap();
-    }
-    gdbus(
-        "/Scripting",
-        "org.kde.kwin.Scripting.loadScript",
-        &[main.to_str().unwrap(), "tessera-kwin-wayland"],
-    );
-    // Not `Script<id>.run`: KWin numbers a new script by its script count, so after an unload the
-    // id can name another loaded script's D-Bus object. `start` runs every loaded script not yet running.
-    gdbus("/Scripting", "org.kde.kwin.Scripting.start", &[]);
-}
+pub(crate) use common::kwin_live::{load_kwin_script, reload_kwin_script};
 
 struct Daemon(Child);
 impl Drop for Daemon {
@@ -208,7 +159,12 @@ fn drag_returns_to_cell_and_drop_over_window_swaps_cells() {
         || !near(read()[0], a),
     );
     let relayouts = relayouts_while_held(&log_path, mark);
-    assert_eq!(relayouts, 0, "relayouts while the window was held");
+    assert_eq!(
+        relayouts,
+        0,
+        "relayouts while the window was held; log {}",
+        std::fs::read_to_string(&log_path).unwrap()
+    );
     let until = Instant::now() + Duration::from_secs(5);
     loop {
         let frames = read();
@@ -232,7 +188,12 @@ fn drag_returns_to_cell_and_drop_over_window_swaps_cells() {
         !near(read()[0], cells[0])
     });
     let relayouts = relayouts_while_held(&log_path, mark);
-    assert_eq!(relayouts, 0, "relayouts while the window was held");
+    assert_eq!(
+        relayouts,
+        0,
+        "relayouts while the window was held; log {}",
+        std::fs::read_to_string(&log_path).unwrap()
+    );
     let until = Instant::now() + Duration::from_secs(5);
     loop {
         let frames = read();

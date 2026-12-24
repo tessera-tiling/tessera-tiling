@@ -7,6 +7,8 @@ pub mod clock;
 pub mod contract;
 pub mod fake_backend;
 pub mod inspection;
+#[cfg(target_os = "linux")]
+pub mod kwin_settings;
 pub mod live_session;
 pub mod own_windows;
 pub mod pick;

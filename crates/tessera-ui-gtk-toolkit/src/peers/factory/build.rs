@@ -72,21 +72,6 @@ pub(super) fn feedback_line() -> Built {
 pub(super) fn banner_strip(node: &ResolvedNode) -> Built {
     let root = gtk4::Box::new(gtk4::Orientation::Horizontal, row_gap());
     root.add_css_class("tessera-banner");
-    if node.look == tessera_ui::toolkit::component::Look::StatusLine {
-        root.add_css_class("tessera-status-line");
-    }
-    if node.level == Level::Failure {
-        root.set_accessible_role(gtk4::AccessibleRole::Alert);
-        root.add_css_class(FAILURE_CLASS);
-    } else {
-        root.set_accessible_role(gtk4::AccessibleRole::Status);
-        root.add_css_class(match node.level {
-            Level::Info => "tessera-banner-info",
-            Level::Success => "tessera-banner-success",
-            Level::Warning => "tessera-banner-warning",
-            Level::Failure => unreachable!(),
-        });
-    }
     if let Some(glyph) = banner_glyph(node.symbol) {
         glyph.set_valign(if container(node).axis == Axis::Horizontal {
             gtk4::Align::Center
@@ -105,6 +90,42 @@ pub(super) fn banner_strip(node: &ResolvedNode) -> Built {
     content.add_css_class(super::super::BANNER_BODY_CLASS);
     root.append(&body);
     Built::new(&root, TextSink::Label(label)).hosting(Slots::Flow(content), None)
+}
+
+/// The factory calls update on creation too. Keep the label, image and body in place.
+pub(in crate::peers) fn update_banner(root: &gtk4::Widget, node: &ResolvedNode) {
+    let role = if node.level == Level::Failure {
+        gtk4::AccessibleRole::Alert
+    } else {
+        gtk4::AccessibleRole::Status
+    };
+    if root.accessible_role() != role {
+        root.set_accessible_role(role);
+    }
+    if let Some(name) = node.accessible_name.as_deref() {
+        root.update_property(&[gtk4::accessible::Property::Label(name)]);
+    } else {
+        root.reset_property(gtk4::AccessibleProperty::Label);
+    }
+    for (class, active) in [
+        ("tessera-status-line", node.look == Look::StatusLine),
+        ("tessera-banner-info", node.level == Level::Info),
+        ("tessera-banner-success", node.level == Level::Success),
+        ("tessera-banner-warning", node.level == Level::Warning),
+        (FAILURE_CLASS, node.level == Level::Failure),
+    ] {
+        if active {
+            root.add_css_class(class);
+        } else {
+            root.remove_css_class(class);
+        }
+    }
+    if let Some(name) = banner_icon_name(node.symbol)
+        && let Some(image) = root.first_child().and_downcast::<gtk4::Image>()
+        && image.icon_name().as_deref() != Some(name)
+    {
+        image.set_icon_name(Some(name));
+    }
 }
 
 /// A window the system keeps over its owner; the owner is the surface that holds the node.
@@ -341,6 +362,16 @@ pub(super) const WINDOW_ICON_ARTWORK_PERMILLE: i32 = 875;
 pub(crate) fn icon_pixels_for_artwork(box_side: i32) -> i32 {
     let wanted = box_side * Measure::BRAND_MARK_ARTWORK_PERMILLE as i32;
     (wanted + WINDOW_ICON_ARTWORK_PERMILLE / 2) / WINDOW_ICON_ARTWORK_PERMILLE
+}
+
+/// The role of the picture of `node`. A decorative one is `Presentation`, which GTK never shows
+/// to assistive technology; the `Hidden` state is no substitute, since GTK clears it on each map.
+pub(super) fn picture_role(node: &ResolvedNode) -> gtk4::AccessibleRole {
+    if node.decorative {
+        gtk4::AccessibleRole::Presentation
+    } else {
+        gtk4::AccessibleRole::Img
+    }
 }
 
 pub(super) fn brand_mark_size(_drawn: &DrawnValues) -> (i32, i32) {

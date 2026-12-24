@@ -351,6 +351,7 @@ error-ui-main-pane-ratio-invalid = 主窗格比例只接受 { $min } 到 { $max 
 error-ui-small-window-threshold-invalid = 小窗口阈值只接受 { $min } 到 { $max } 之间的整数。
 error-ui-shortcut-accelerator-invalid = 快捷键需要一个修饰键和一个按键，例如 <Alt>space。
 error-ui-window-rule-invalid = 窗口规则是以逗号分隔的非空模式。
+error-ui-accent-color-invalid = 颜色由 # 和六位十六进制数字组成，例如 #336699。
 
 ui-layout-tall = 主区在左
 ui-layout-tall-right = 主区在右
@@ -1195,7 +1196,7 @@ ui-report-capability-tray = 托盘图标
 ui-report-capability-agents = AI 代理桥接
 ui-report-privacy = 不含窗口标题和路径。
 error-mcp-listen-failed = 无法启动 MCP 监听器
-ui-preferences-mcp-enabled = 允许 AI 代理连接
+ui-preferences-mcp-enabled = 允许代理连接
 ui-preferences-mcp-off-hint = Tessera 不会为代理打开任何连接。
 ui-preferences-mcp-mode = 代理可以做什么
 ui-preferences-mcp-mode-read-only = 只读
@@ -1797,6 +1798,7 @@ error-sync-session-invalid = 同步文件夹中的一个会话文件不是有效
 error-sync-snapshot-invalid = 同步文件夹中有一台电脑的设置无法读取，因此不会同步那台电脑
 error-sync-file-unread = 此文件或文件夹无法读取、过大或不是文本，因此不会同步，其他电脑保留各自的版本
 error-sync-file-name-taken = 此处已有另一个文件使用此名称，仅大小写不同，因此此文件只保留在其他电脑上
+error-sync-file-name-refused = Windows 不允许使用此文件名，因此在其他电脑上改名之前，此文件只保留在其他电脑上
 error-sync-conflict-not-found = 该键没有记录冲突
 
 ui-folder-chooser-title = 选择文件夹…

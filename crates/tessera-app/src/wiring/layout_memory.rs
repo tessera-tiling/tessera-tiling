@@ -71,15 +71,20 @@ impl App {
     }
 
     /// Shows the layouts that the active profile gives to monitors, on every workspace, over what
-    /// the user has there. It runs after the entries of the user are restored.
+    /// the user has there. It runs after the entries of the user are restored. One layout for
+    /// all monitors stays the setting, and the monitors that the profile does not name show it.
     pub(super) fn show_profile_layouts(&mut self) -> Result<(), AppError> {
-        if self.state.policy.arrangement == ArrangementMode::Shared {
-            return Ok(());
-        }
+        let shared = self.state.policy.arrangement == ArrangementMode::Shared;
         for (key, layout) in self.store.profile_layouts() {
             let Some(output) = self.output_of_key(&key) else {
                 continue;
             };
+            if shared {
+                if self.state.cover_with_profile_layout(output, layout) {
+                    self.effects.push(Effect::Retile { output });
+                }
+                continue;
+            }
             self.state.slot_mut(Some(output));
             let entries = self.state.layouts().iter();
             let shown: Vec<_> = entries

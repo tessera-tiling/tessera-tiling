@@ -288,7 +288,7 @@ QQC2.ScrollView {
 
     function scrollToReveal() {
         const anchor = root.revealAnchor;
-        const row = anchor !== "" ? (root.findAnchor(body, anchor) ?? root.find(body, "settings-row-" + anchor)) : null;
+        const row = anchor !== "" ? (root.findAnchor(body, anchor) ?? Ui.named(body, "settings-row-" + anchor)) : null;
         if (!row)
             return;
         root.following = true;
@@ -325,8 +325,10 @@ QQC2.ScrollView {
         objectName: "settings-controller"
         onDataChanged: {
             const next = data === "" ? root.model : JSON.parse(data);
-            root.model = next;
-            root.show(root.flatten(next.tree));
+            Ui.redraw(body, () => {
+                root.model = next;
+                root.show(root.flatten(next.tree));
+            });
             consent.visible = next.dialog !== null;
             if (next.editor && !next.dialog) {
                 if (!editor.visible)

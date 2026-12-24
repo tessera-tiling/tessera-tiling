@@ -350,8 +350,9 @@ impl Toast {
         notices
     }
 
+    /// The view of the action `id`; `None` also while the toast changes, when AppKit can ask for it.
     pub(crate) fn action(&self, id: &NodeId) -> Option<Retained<NSView>> {
-        view_of(&self.toast, id)
+        self.toast.try_borrow().ok()?.factory().view_of(id)
     }
 
     /// Whether a toast is on screen.

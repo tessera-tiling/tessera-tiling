@@ -63,6 +63,7 @@ pub fn state(model: &PreferencesModel) -> WindowSessionsPaneModel {
 /// What the page keeps beside the model.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct SessionsDraft {
+    pub recording: Option<String>,
     pub picks: Option<Vec<(u64, String)>>,
     /// The name typed in the save field.
     pub name: String,
@@ -381,6 +382,7 @@ fn row(
         controls.push(
             TreeNode::new(key_id(page, name), NodeKind::ShortcutRecorder)
                 .with_text(label.clone())
+                .with_recording(draft.recording.as_deref() == Some(name))
                 .with_subject(TextRef::verbatim(name))
                 .with_accessible_name(label)
                 .with_state(NodeState::Text(keys.cloned().unwrap_or_default())),

@@ -189,22 +189,7 @@ fn working_set_binding_save_failure_preserves_the_session() {
     }
 }
 
-#[test]
-fn working_set_reads_each_windows_identity_once_per_restore() {
-    #[derive(Default)]
-    struct Counter(std::cell::Cell<usize>);
-    impl Launcher for Counter {
-        fn application_id(&self, _: Option<u32>, _: &str) -> Option<String> {
-            self.0.set(self.0.get() + 1);
-            None
-        }
-        fn resolve(&self, _: &AppKey) -> Resolution {
-            Resolution::Launchable(LaunchHandle::Activate("absent".into()))
-        }
-        fn launch(&self, _: &LaunchHandle) -> Result<(), LaunchError> {
-            Ok(())
-        }
-    }
+fn scripted_windows_session() -> (tempfile::TempDir, App) {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("tessera.yml");
     std::fs::write(&path, "tiling-enabled: false\n").unwrap();
@@ -221,8 +206,77 @@ fn working_set_reads_each_windows_identity_once_per_restore() {
     let mut app = crate::wiring::session_helpers::scripted_session(path, factory);
     app.with_feature_access(crate::extensions::uniform_state(FeatureGate::Available));
     app.handle(crate::wiring::Input::Start).result.unwrap();
-    let counter = Rc::new(Counter::default());
     app.platform = Some(tessera_ui::Platform::Windows);
+    (dir, app)
+}
+
+#[test]
+fn session_save_during_capture() {
+    struct OtherWriter(PathBuf);
+
+    impl Launcher for OtherWriter {
+        fn application_id(&self, _: Option<u32>, _: &str) -> Option<String> {
+            let name = SessionName::new("desk").unwrap();
+            if !session_files::session_path(&self.0, &name).exists() {
+                session_files::write_session(
+                    &self.0,
+                    &SavedSession {
+                        version: SESSION_FORMAT_VERSION,
+                        name,
+                        saved_at_unix: 1,
+                        entries: vec![],
+                    },
+                )
+                .unwrap();
+            }
+            None
+        }
+
+        fn resolve(&self, _: &AppKey) -> Resolution {
+            unreachable!()
+        }
+
+        fn launch(&self, _: &LaunchHandle) -> Result<(), LaunchError> {
+            unreachable!()
+        }
+    }
+
+    for replace in [true, false] {
+        let (dir, mut app) = scripted_windows_session();
+        let name = SessionName::new("desk").unwrap();
+        let writer = Rc::new(OtherWriter(dir.path().into()));
+        app.window_sessions = WindowSessions::new(Some(dir.path().into()), writer);
+        let result = app.save_window_session(dir.path(), name.clone(), replace, 2);
+        let saved = session_files::read_session(dir.path(), &name).unwrap();
+        if replace {
+            result.unwrap();
+            assert_eq!(saved.saved_at_unix, 2);
+        } else {
+            let error = result.unwrap_err();
+            assert_eq!(error.message_id().as_str(), "error-session-exists");
+            assert_eq!(saved.saved_at_unix, 1);
+        }
+    }
+}
+
+#[test]
+fn working_set_reads_each_windows_identity_once_per_restore() {
+    #[derive(Default)]
+    struct Counter(std::cell::Cell<usize>);
+    impl Launcher for Counter {
+        fn application_id(&self, _: Option<u32>, _: &str) -> Option<String> {
+            self.0.set(self.0.get() + 1);
+            None
+        }
+        fn resolve(&self, _: &AppKey) -> Resolution {
+            Resolution::Launchable(LaunchHandle::Activate("absent".into()))
+        }
+        fn launch(&self, _: &LaunchHandle) -> Result<(), LaunchError> {
+            Ok(())
+        }
+    }
+    let (dir, mut app) = scripted_windows_session();
+    let counter = Rc::new(Counter::default());
     app.window_sessions = WindowSessions::new(Some(dir.path().into()), counter.clone());
     let saved = SavedSession {
         name: SessionName::new("desk").unwrap(),

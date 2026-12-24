@@ -2,6 +2,7 @@
 //! Coalesce changes to connected displays. Layout settings and profiles take
 //! effect under the hold, before window intents and the single final layout.
 use super::*;
+use config_store::save_due::SAVE_RETRY_DELAY;
 use frame_conciliation::trace::RelayoutCause;
 use observe::MonitorChange;
 use tessera_config::monitor_arrangements::{self, Archive};
@@ -46,6 +47,7 @@ pub(super) struct MonitorReturn {
     refused: BTreeMap<WindowId, Position>,
     excluded: BTreeSet<WindowId>,
     dirty: bool,
+    save_failed: bool,
     disabled: bool,
 }
 
@@ -122,7 +124,7 @@ impl MonitorReturn {
                     continue;
                 };
                 let slot = WindowId::new(slot);
-                self.slots.insert(id, slot);
+                self.bind_slot(id, slot);
                 slot
             };
             let class: &str = w.observed.identity.class.as_ref();
@@ -137,6 +139,12 @@ impl MonitorReturn {
         }
         self.applications
             .retain(|id, _| self.slots.contains_key(id));
+    }
+    /// The store has no place under a new slot, also when the arrangement is the recorded one.
+    fn bind_slot(&mut self, id: WindowId, slot: WindowId) {
+        self.slots.insert(id, slot);
+        self.recorded = None;
+        self.candidate = None;
     }
     /// Forgets every entry that belongs to no window and waits for none.
     fn drop_unused_entries(&mut self) {
@@ -322,12 +330,19 @@ impl MonitorReturn {
                         self.owners.insert(id, w.output());
                     }
                 }
-                self.recorded = Some(a.clone());
-                self.data.store.record_mapped(m.key.clone(), a, &self.slots);
+                // Without a change only the file is behind.
+                if self.recorded.as_ref() != Some(&a) {
+                    self.recorded = Some(a.clone());
+                    self.data.store.record_mapped(m.key.clone(), a, &self.slots);
+                }
                 self.dirty = true;
                 self.save();
             }
-            _ => self.candidate = Some((now + QUIET, a)),
+            _ => {
+                let retry = self.save_failed && self.recorded.as_ref() == Some(&a);
+                let wait = if retry { SAVE_RETRY_DELAY } else { QUIET };
+                self.candidate = Some((now + wait, a));
+            }
         }
     }
 }
@@ -426,7 +441,7 @@ impl App {
                 r.pending.clear();
                 // A late identity must not overwrite an existing desk with fallback positions.
                 r.recorded = Some(self.state.capture_arrangement(&m));
-                r.dirty = false;
+                r.save();
             }
         }
         r.monitors = Some(m);

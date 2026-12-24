@@ -33,8 +33,9 @@ tessera-backend-x11 = { workspace = true, features = ["test-doubles"] }
 # The guard of the live tests (Tier 4).
 tessera-backend-test-support.workspace = true
 # The X-Resource extension, which the live pick test reads to count the
-# cursors a refused pick leaves on the server.
-x11rb = { workspace = true, features = ["res"] }
+# cursors a refused pick leaves on the server, and the Damage extension, which
+# tells the live HUD background test that the screen was drawn.
+x11rb = { workspace = true, features = ["damage", "res"] }
 # `wake_fd_live` proves that handing the wake descriptor to `gio::Socket` leaves the file
 # status flags alone.
 gio = "0.22.10"

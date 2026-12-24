@@ -445,15 +445,24 @@ mod native {
             at = next;
         }
         assert!(reached, "Tab does not reach Undo");
-        spin_for(TOAST_ACTION_LIFETIME.as_secs_f64() + 0.5);
+        let offered = || {
+            let name = Localizer::with_locale("en").text("ui-areas-undo");
+            button(&content, &name).is_some()
+        };
+        // The step of Tab, without a key or mouse event, as a reader moves the focus.
+        window.selectKeyViewFollowingView(&at);
         assert!(
-            button(
-                &content,
-                &Localizer::with_locale("en").text("ui-areas-undo")
-            )
-            .is_none(),
-            "the undo toast is gone when its lifetime ends"
+            window
+                .firstResponder()
+                .and_then(|responder| responder.downcast::<NSView>().ok())
+                .is_some_and(|view| view == undo),
+            "the step of Tab does not give Undo the focus"
         );
+        spin_for(TOAST_ACTION_LIFETIME.as_secs_f64() + 0.5);
+        assert!(offered(), "the toast went while Undo had the focus");
+        assert!(window.makeFirstResponder(None));
+        spin_for(TOAST_ACTION_LIFETIME.as_secs_f64() + 0.5);
+        assert!(!offered(), "the undo toast is gone when its lifetime ends");
         window.close();
     }
 

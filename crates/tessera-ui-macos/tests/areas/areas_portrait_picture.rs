@@ -80,9 +80,95 @@ mod native {
         cards
     }
 
+    // The first common ancestor of the two pictures is their board. Its direct
+    // children are the cards, independent of the stack inside each card.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    fn check_tracks(when: &str, window: &NSWindow, pictures: &[Retained<NSImageView>]) {
+        use tessera_ui::toolkit::component::{Look, NodeKind};
+        use tessera_ui::toolkit::layout::{
+            Align, Axis, FlowCard, FlowCards, LayoutSpec, Size, SizeRule, container_form,
+            flow_frames,
+        };
+        use tessera_ui::toolkit::names::{Measure, Spacing};
+        let mut board = window.contentView().expect("content");
+        while let Some(child) = board
+            .subviews()
+            .iter()
+            .find(|child| pictures.iter().all(|pic| pic.isDescendantOf(child)))
+        {
+            board = child;
+        }
+        let split = window
+            .contentViewController()
+            .unwrap()
+            .downcast::<objc2_app_kit::NSSplitViewController>()
+            .expect("split");
+        let sidebar = if split.splitViewItems().len() > 1 {
+            split
+                .splitViewItems()
+                .objectAtIndex(0)
+                .viewController(MainThreadMarker::new().expect("main thread"))
+                .view()
+                .bounds()
+                .size
+                .width
+        } else {
+            0.0
+        };
+        let width = board.bounds().size.width as u32;
+        let drawn = DrawnValues::DEFAULT;
+        let layout = LayoutSpec {
+            axis: Axis::Horizontal,
+            align: Align::Stretch,
+            gap: Some(Spacing::Related),
+            wrap: true,
+            grid: Some((Measure::AreaCardMinWidth, u32::MAX)),
+            ..LayoutSpec::of(NodeKind::AreaBoard)
+        };
+        let hint = container_form(&layout, Look::Plain, false, &drawn);
+        let cards = [FlowCard {
+            kind: NodeKind::Card,
+            layout: LayoutSpec {
+                size: SizeRule::AtLeast(Measure::AreaCardMinWidth),
+                ..LayoutSpec::of(NodeKind::Card)
+            },
+        }; 2];
+        let tracks = flow_frames(
+            FlowCards {
+                hint,
+                cards: &cards,
+                margin: drawn.card.margin,
+                grid: layout.grid,
+            },
+            &tessera_ui_tables::macos::AppKitTable,
+            &drawn,
+            width,
+            |_, width| Size { width, height: 1 },
+        );
+        println!("{when}: sidebar {sidebar}, board {width}, solved {tracks:?}");
+        for (picture, track) in pictures.iter().zip(tracks) {
+            let card = board
+                .subviews()
+                .iter()
+                .find(|child| picture.isDescendantOf(child))
+                .expect("card");
+            let expected = f64::from(track.width);
+            assert!(
+                (card.frame().size.width - expected).abs() <= 1.0,
+                "{when}: card must follow its track"
+            );
+            let inner = expected - 2.0 * f64::from(drawn.card.padding_inline);
+            assert!(
+                (picture.frame().size.width - inner).abs() <= 1.0,
+                "{when}: picture must fill card"
+            );
+        }
+    }
+
     fn assert_centred(when: &str, window: &NSWindow) -> f64 {
         let cards = thumbnails(window);
         assert_eq!(cards.len(), 2, "{when}: one picture per card");
+        check_tracks(when, window, &cards);
         let aspect = DrawnValues::DEFAULT.areas.thumbnail_aspect;
         let size = |view: &NSImageView| {
             let (frame, image) = (view.frame().size, view.image().expect("a picture").size());
@@ -148,12 +234,17 @@ mod native {
             .contentView()
             .expect("the window has content")
             .frame();
-        window.setContentSize(NSSize::new(f64::from(NARROW) + 240.0, content.size.height));
-        crate::common::settle(&window);
-        let wider = assert_centred("in a wider window", &window);
+        // A sidebar can absorb the whole increase. Check that transition too,
+        // then exercise both ends of the range to force a change of track.
+        let mut widths = vec![opened];
+        for width in [1000.0, 1120.0, 430.0] {
+            window.setContentSize(NSSize::new(width, content.size.height));
+            crate::common::settle(&window);
+            widths.push(assert_centred(&format!("at {width}"), &window));
+        }
         assert!(
-            (wider - opened).abs() > 1.0,
-            "the wider window, which shows the sidebar, gives the card another width:              {opened}, {wider}"
+            widths.iter().any(|width| (width - opened).abs() > 1.0),
+            "the resize must exercise different solved tracks: {widths:?}"
         );
 
         adapter.activate_action(SESSION_CHANGED_ACTION);

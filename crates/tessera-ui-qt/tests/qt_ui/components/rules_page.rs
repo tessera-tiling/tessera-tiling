@@ -336,6 +336,44 @@ crate::support::qt_tests! {
         );
     }
 
+    /// A rule with two titles has two rows, so the place of a row is not the place of its rule.
+    fn a_rule_dragged_above_a_rule_with_two_titles_moves_itself() {
+        let probe = QmlProbe::write_file(
+            "RulesDrag.qml",
+            include_str!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/tests/qml/RulesDrag.qml"
+            )),
+        );
+        let page = Session::with(&[])
+            .assigned(&[("a", 0), ("b", 1), ("c", 2)])
+            .first_area_titles(&["Docs", "Mail"])
+            .open_at(&probe.url);
+        assert_eq!(page.rules().area_rows().len(), 4, "one row for each title");
+        assert!(
+            page.root.invoke_text("dragRow", "2", 0),
+            "the grip of the second rule or the first row is not found"
+        );
+        support::settle();
+        let moves: Vec<_> = page
+            .sent()
+            .iter()
+            .filter_map(|change| match change {
+                PreferencesChange::MoveWorkspaceAssignment { index, to } => Some((*index, *to)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(moves, [(1, 0)], "only the second rule moves, to the top");
+        let saved: Vec<_> = page
+            .held
+            .borrow()
+            .workspace_assignment_rows
+            .iter()
+            .map(|rule| rule.id.clone())
+            .collect();
+        assert_eq!(saved, ["b", "a", "c"]);
+    }
+
     /// The rows and the tester are built before the core has realized its drawn values, while
     /// `drawn` is still null: creating the panel and holding its rows through that logs no
     /// binding warning for the values the page has nothing of yet. (The Kirigami theme of the

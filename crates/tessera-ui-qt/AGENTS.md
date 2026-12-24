@@ -38,7 +38,7 @@ Obeys `tessera-ui` (`AGENTS.md`, *UI rules for `tessera-ui` and `tessera-ui-*`*)
 
 ## Minimum Qt
 
-- The minimum is Qt 6.11.2 with Kirigami 6.29 (Ubuntu 26.10). Use no Qt or Kirigami API newer than that.
+- The minimum is Qt 6.8 with Kirigami 6.13 (Debian 13). Use a newer Qt or Kirigami name only behind a check of the version or of the name, with a fallback that works on Qt 6.8.
 - A newer API is bound by name, only where it exists, with the older state as fallback: the accessible expanded state exists from Qt 6.12 (`FormDelegateCollapsible.qml` checks `"expanded" in control.Accessible`; `shim_probe.cpp` falls back to "checked"). A feature that needs a newer Qt gets a `shortcut:` note for the day the floor rises (`IdentityCard.qml`: the heading level needs Qt 6.13).
 
 ## Where new code goes
@@ -50,14 +50,14 @@ Obeys `tessera-ui` (`AGENTS.md`, *UI rules for `tessera-ui` and `tessera-ui-*`*)
 
 - Target Linux (`cfg(target_os = "linux")`): `cxx`, `cxx-qt`, `cxx-qt-lib`, `percent-encoding`, `serde_json`, `tessera-core`, `tessera-i18n`, `tessera-settings`, `tessera-ui`, `tessera-ui-platform-freedesktop` (tray and notifications through the UI runtime adapter), `thiserror`, `zbus`.
 - Target Linux build-dependencies: `cxx-qt-build`.
-- Target Linux dev-dependencies: `tempfile`, `x11rb`, `tessera-ui` (`test-support` feature).
+- Target Linux dev-dependencies: `tempfile`, `x11rb`, `tessera-app-test-support` (the live Undo scenario), `tessera-ui` (`test-support` feature).
 
 ## Testing & Focal Command
 
 - Focal command (X11 harness): the `x11` live session runs `env QT_QPA_PLATFORM=xcb cargo test -p tessera-ui-qt --test x11` (the `x11` target has `test = false`, so a plain `cargo nextest run --locked -p tessera-ui-qt` skips it; it runs in the `qt-x11` gate stage)
 - Focal command (Qt offscreen native gate): the private `x11-bare` session runs `env QT_QPA_PLATFORM=offscreen cargo test -p tessera-ui-qt --test qt_ui --test runtime --test provider_core_values`. These targets are opt-in. The default test command runs only the libtest suites that do not start a Qt application.
 - Conformance and component command: the `x11-bare` live session runs `env QT_QPA_PLATFORM=offscreen cargo test -p tessera-ui-qt --test qt_ui -- qt_ui::components::rows_conform qt_ui::components::rules_editor` (the filters match by substring on the module path)
-- Note: tests that start Qt set `harness = false` in `Cargo.toml` because Qt must own the main thread and runs once per process, so there is one binary per kind of environment: `qt_ui` (offscreen; components, window, pages, provider, HUD, save_toast), `x11` (xcb on the `x11` live session) and `runtime` (through `QtRuntime`). New tests go in a module of one of them, never in a new file at `tests/`.
+- Note: tests that start Qt set `harness = false` in `Cargo.toml` because Qt must own the main thread and runs once per process, so there is one binary per kind of environment: `qt_ui` (offscreen; components, window, pages, provider, HUD, save_toast), `x11` (xcb on the `x11` live session) and `runtime` (through `QtRuntime`; in the `kwin-wayland` live session it runs only `undo`, over the real session of KDE Plasma). New tests go in a module of one of them, never in a new file at `tests/`.
 - Never write tests that scan `.qml` or `.rs` files as text (`RowDiagram.qml` line checks), test the test harness (`unrun.rs`), or inspect host KDE packages.
 
 ## Main files
@@ -66,7 +66,7 @@ Obeys `tessera-ui` (`AGENTS.md`, *UI rules for `tessera-ui` and `tessera-ui-*`*)
 |---|---|
 |`src/lib.rs`|Crate gate, module list, QML module initialization.|
 |`build.rs`|Builds the QML module and the cxx-qt bridge on Linux; does nothing on other targets.|
-|`icons.qrc`|Qt resource list of the icons taken from `tessera-ui/assets/icons/`.|
+|`icons.qrc`|Qt resource list of the icons taken from `tessera-ui/assets/icons/`, and of the icons of messages in `assets/icons/` for a host whose icon theme has none.|
 |`src/provider.rs`|`QtProvider`: registry entry and the `TESSERA_UI=qt` or `ui-style: qt` choice.|
 |`src/platform.rs`|`QtEnvironmentAppearance`; module list of `src/platform/`; `platform/appearance.rs` is `QtSystemAppearance`, the platform accent the runtime follows through `tessera_ui::system_appearance`.|
 |`src/profile.rs`|`QtRole`, `QtProfile`: the QML component and accessible role of each node kind.|
@@ -88,7 +88,7 @@ Obeys `tessera-ui` (`AGENTS.md`, *UI rules for `tessera-ui` and `tessera-ui-*`*)
 |`qml/PreferencesWindow.qml`|The Preferences window view.|
 |`qml/Translation.qml`|The one QML place with native design values.|
 |`tests/qt_ui/`|Offscreen tests: components, window, pages, provider, HUD.|
-|`tests/runtime/`, `tests/x11/`|Tests through `QtRuntime` and on the xcb platform.|
+|`tests/runtime/`, `tests/x11/`|Tests through `QtRuntime` (`undo.rs` over the session of KDE Plasma) and on the xcb platform.|
 
 ## Subdirectories
 | Directory | Purpose |

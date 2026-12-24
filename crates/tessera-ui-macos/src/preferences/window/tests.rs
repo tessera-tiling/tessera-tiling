@@ -345,6 +345,20 @@ fn the_section_table_has_no_permissions_page() {
 #[test]
 fn pro_pages_follow_the_license_in_an_open_window() {
     use tessera_ui_test_support::test_support::extension::navigation_fixture::{register, update};
+    use tessera_ui_test_support::test_support::test_env::{is_rerun, rerun_with_env};
+    // The registry of the sections serves a whole process, and `cargo test` runs this library in one.
+    if !is_rerun() {
+        let (_, module) = module_path!()
+            .split_once("::")
+            .expect("a module of the crate");
+        let name = format!("{module}::pro_pages_follow_the_license_in_an_open_window");
+        let status = rerun_with_env(&["--exact", &name], &[], &[]);
+        assert!(
+            status.success(),
+            "{name} failed in its own process: {status}"
+        );
+        return;
+    }
     let _pages = register();
     let words = tessera_i18n::Localizer::with_locale("en");
     let mut model = tessera_ui::PreferencesModel::new(&words);

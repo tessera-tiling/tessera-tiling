@@ -291,7 +291,7 @@ impl Painter<'_, '_> {
             };
         }
         let button = Button::new()
-            .style(button_style(node.prominent, icon.is_some()))
+            .style(button_style(node.prominent, icon.is_some(), node.look))
             .is_enabled(node.enabled)
             .on_click(self.unit(&node.id, Edit::Press))
             .automation_name(self.spoken(node))

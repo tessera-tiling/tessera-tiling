@@ -10,6 +10,7 @@ Unix and live-session helpers of the harness, declared in `../unix.rs`. `macos_a
 | File | Description |
 |---|---|
 | `gnome_live.rs` | Starts the real `tessera` binary on a headless GNOME Shell and reads what it did |
+| `kwin_live.rs` | Installs and loads the KWin script of this build in the live KDE Plasma session |
 | `macos_ax.rs` | Windows, display and waits for macOS tests over the mock Accessibility client |
 | `preferences_control.rs` | A preferences window as a raw client of the control socket |
 | `shell_control.rs` | `RecordingShell`: a `ShellControl` that records steps and fails those it is told to |

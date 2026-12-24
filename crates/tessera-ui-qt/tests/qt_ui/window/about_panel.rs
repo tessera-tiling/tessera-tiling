@@ -50,7 +50,12 @@ fn open_sized(width: u32, edit: impl FnOnce(&mut PreferencesModel) + 'static) ->
              QQC2.ApplicationWindow {{\n objectName: \"wrapper\"\n width: {width}\n height: 480\n \
              visible: true\n property bool dark: Kirigami.Theme.backgroundColor.hslLightness < 0.5\n \
              property bool compact: {compact}\n AboutPanel {{ id: shown; anchors.fill: parent }}\n \
-             PanelLayout {{ panel: shown; compact: {compact} }}\n}}\n"
+             PanelLayout {{ panel: shown; compact: {compact} }}\n \
+             property string blocks: \"\"\n \
+             function readBlocks() {{\n const found = [];\n const walk = item => {{\n \
+             if (item.groupId !== undefined)\n for (let i = 0; i < item.parts.count; ++i) found.push(item.parts.get(i).key);\n \
+             for (const child of item.children) walk(child);\n }};\n \
+             walk(shown);\n blocks = found.join(\" \");\n return true;\n }}\n}}\n"
         ),
     );
     let window = OpenWindow::builder()
@@ -92,6 +97,12 @@ impl Panel {
                 .find_map(|child| walk(child, suffix))
         }
         walk(&self.data()["tree"], suffix).unwrap_or_else(|| panic!("the tree has no {suffix}"))
+    }
+
+    /// The keys of the blocks the page draws, in their order.
+    fn blocks(&self) -> String {
+        assert!(self.root.invoke("readBlocks"));
+        self.text("wrapper", "blocks")
     }
 
     /// What the node ending `suffix` says: its text, in the window's language.
@@ -409,6 +420,26 @@ crate::support::qt_tests! {
             panel.text("about-integration-install", "text"),
             panel.said("integration/action:install")
         );
+    }
+
+    /// The window manager goes and comes back while the page is open: the integration group moves
+    /// over the Session group and under it again, and no block is drawn twice.
+    fn the_integration_moves_when_the_window_manager_comes_or_goes() {
+        let reached = open_compact_with(offer).blocks();
+        let without = open_compact_with(|model| {
+            offer(model);
+            model.debug.backend = Some(unreached());
+        })
+        .blocks();
+        assert_ne!(reached, without, "the group has two places");
+
+        let panel = open_compact_with(offer);
+        for (backend, expected) in [(Some(unreached()), &without), (None, &reached)] {
+            panel.snapshot.borrow_mut().debug.backend = backend;
+            bridge::announce(bridge::Announcement::Refresh);
+            support::settle();
+            assert_eq!(&panel.blocks(), expected);
+        }
     }
 
     /// The integration group is a heading over a ruled card drawn as the Session card is: the

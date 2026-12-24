@@ -56,7 +56,7 @@ impl MonitorReturn {
                     == 1;
             if unique {
                 self.waiting.remove(&slot);
-                self.slots.insert(id, slot);
+                self.bind_slot(id, slot);
                 self.dirty |= self.data.last_shown.remove(&slot).is_some();
             }
         }
@@ -79,12 +79,16 @@ impl MonitorReturn {
         };
     }
     pub(super) fn save(&mut self) {
-        if self.dirty
-            && let Some(path) = &self.path
-            && monitor_arrangements::save(path, &self.data).is_err()
-        {
+        if !self.dirty {
+            return;
+        }
+        let path = self.path.as_deref();
+        let failed = path.is_some_and(|path| monitor_arrangements::save(path, &self.data).is_err());
+        if failed && !self.save_failed {
             tracing::warn!("Cannot save monitor-arrangements.json");
         }
-        self.dirty = false;
+        self.save_failed = failed;
+        // Still dirty: the next record tries again, also when no window moved.
+        self.dirty = failed;
     }
 }

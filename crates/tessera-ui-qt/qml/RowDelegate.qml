@@ -8,8 +8,9 @@
 // Mouse page) draws its switches and buttons as cards instead.
 //
 // An edit goes to `rowsModel`, which hands it to the shared row the factory built; what the
-// row then shows (the value it kept, the refusal under it) comes back through the model, and a
-// `Binding` puts it into the control again, so a refused edit reverts on screen. The roles
+// row then shows (the value it kept, the refusal under it) comes back through the model. After
+// each input a control is bound to the value of the row again, so a refused edit reverts on
+// screen. The roles
 // carry the prefix `row` because a delegate's own properties (`enabled`, `description`,
 // `model`) would otherwise be shadowed by them.
 import QtQuick
@@ -184,14 +185,12 @@ DelegateChooser {
                 description: control.rowDiagramName
             }
 
-            Binding {
-                target: control
-                property: "checked"
-                value: control.rowValue === "true"
-                restoreMode: Binding.RestoreNone
+            checked: rowValue === "true"
+            onToggled: {
+                const wanted = checked;
+                checked = Qt.binding(() => control.rowValue === "true");
+                chooser.rowsModel.toggle(control.index, wanted);
             }
-
-            onToggled: chooser.rowsModel.toggle(control.index, control.checked)
         }
     }
 
@@ -235,13 +234,7 @@ DelegateChooser {
             Accessible.name: rowTitle
             Accessible.description: rowActive || rowDisabledReason === "" ? rowDescription : rowDisabledReason
 
-            Binding {
-                target: control
-                property: "currentIndex"
-                value: control.rowSelected
-                restoreMode: Binding.RestoreNone
-            }
-
+            selected: rowSelected
             onActivated: position => chooser.rowsModel.select(control.index, position)
         }
     }
@@ -361,6 +354,7 @@ DelegateChooser {
             required property string rowTitle
             required property string rowDescription
             required property string rowValue
+            required property string rowError
             required property bool rowActive
             required property string rowDisabledReason
             required property bool rowInFold
@@ -377,8 +371,11 @@ DelegateChooser {
             leftPadding: rightPadding + (rowInFold && !formRow ? Translation.values.spacingSection : 0)
             implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, formRow ? 0 : Translation.rowFloor(rowDescription !== "", rowInFold))
             Accessible.name: rowTitle
-            Accessible.description: rowActive || rowDisabledReason === "" ? rowDescription : rowDisabledReason
+            Accessible.description: rowError !== "" ? rowError : rowActive || rowDisabledReason === "" ? rowDescription : rowDisabledReason
+            status: rowError !== "" ? Kirigami.MessageType.Error : Kirigami.MessageType.Information
+            statusMessage: rowError
             value: rowValue
+            onEscaped: chooser.sendEscape(control)
 
             // The pick reaches the core as the text `#rrggbb`, like any edit of a text.
             onPicked: hex => chooser.rowsModel.text(control.index, hex)
