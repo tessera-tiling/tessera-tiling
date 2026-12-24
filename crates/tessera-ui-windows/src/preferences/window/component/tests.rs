@@ -69,7 +69,7 @@ fn refusal(section: SectionId, control: impl Fn(&TreeNode) -> bool, input: &str,
             .nodes()
             .find(|node| node.id.name() == Some(line) && node.id.key("row") == target.key("row"))
             .expect("the refusal appears under the edited row");
-        let words = reason.text.as_ref().unwrap().resolve(&localizer);
+        let words = crate::peers::tree::text_on_windows(reason.text.as_ref().unwrap(), &localizer);
         events.wait_for_announcement(Some(&words));
         // Reading the page sends a component message and runs the view again.
         let _ = page();

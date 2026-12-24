@@ -287,17 +287,7 @@ impl Painter<'_, '_> {
     }
 
     fn resolve(&self, text: &tessera_ui::toolkit::component::TextRef) -> String {
-        use tessera_core::actions::keys::BaseModifier;
-        use tessera_ui::preferences::modifier_label;
-
-        let line = text.resolve(self.localizer);
-        // Both recorder pages use this catalog sentence with the generic key embedded.
-        if text.id == tessera_i18n::ids::UI_SHORTCUT_NEEDS_MODIFIER.as_str() {
-            let name = |names| modifier_label(BaseModifier::Super.name(), names, self.localizer);
-            line.replacen(&name(ModifierNames::Super), &name(ModifierNames::Win), 1)
-        } else {
-            line
-        }
+        text_on_windows(text, self.localizer)
     }
 
     fn send(&self, id: &NodeId, edit: Edit) -> Message {
@@ -523,6 +513,25 @@ impl Painter<'_, '_> {
         } else {
             self.node(child)
         }
+    }
+}
+
+/// The words of `text` with the name that Windows has for the Super key. What the window shows and
+/// what a screen reader says both come from here.
+pub(crate) fn text_on_windows(
+    text: &tessera_ui::toolkit::component::TextRef,
+    localizer: &Localizer,
+) -> String {
+    use tessera_core::actions::keys::BaseModifier;
+    use tessera_ui::preferences::modifier_label;
+
+    let line = text.resolve(localizer);
+    // Both recorder pages use this catalog sentence with the generic key embedded.
+    if text.id == tessera_i18n::ids::UI_SHORTCUT_NEEDS_MODIFIER.as_str() {
+        let name = |names| modifier_label(BaseModifier::Super.name(), names, localizer);
+        line.replacen(&name(ModifierNames::Super), &name(ModifierNames::Win), 1)
+    } else {
+        line
     }
 }
 

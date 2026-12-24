@@ -75,7 +75,7 @@ impl Speech {
         let announced = host
             .announced()
             .filter(|_| host.announce_seq() != self.host_seq)
-            .map(|text| text.resolve(localizer));
+            .map(|text| crate::peers::tree::text_on_windows(text, localizer));
         self.host_seq = host.announce_seq();
         // A successful retry already has a spoken answer, even when the undo toast
         // describes the saved value in different words.
@@ -100,7 +100,7 @@ impl Speech {
                 } else {
                     None
                 },
-                words: text.resolve(localizer),
+                words: crate::peers::tree::text_on_windows(text, localizer),
                 live,
             };
             let already_spoken = announced.as_ref() == Some(&line.words)
@@ -125,6 +125,35 @@ impl Speech {
             self.urgent.view(Live::Assertive, &self.visible, &fresh),
             self.polite.view(Live::Polite, &self.visible, &fresh),
         ]
+    }
+}
+
+impl PreferencesWindow {
+    /// The live regions of the window, and the toasts that it draws.
+    pub(super) fn live_regions(
+        &self,
+        mut page: Option<&mut TreeNode>,
+        localizer: &Localizer,
+    ) -> (Vec<KeyedView>, Vec<TreeNode>) {
+        let floating = page.as_deref_mut().map(take_toasts).unwrap_or_default();
+        let voice = self.app.notices().voice();
+        let mut toasts: Vec<_> = self
+            .app
+            .notices()
+            .toast()
+            .into_iter()
+            .chain(floating)
+            .collect();
+        let speech = self.speech.borrow_mut().regions(
+            &self.app,
+            page.as_deref_mut(),
+            &mut toasts,
+            voice.as_ref(),
+            localizer,
+        );
+        let mut regions = alerts::regions(page, voice, localizer);
+        regions.extend(speech);
+        (regions, toasts)
     }
 }
 

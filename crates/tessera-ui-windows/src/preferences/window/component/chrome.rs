@@ -70,24 +70,7 @@ impl PreferencesWindow {
         let tree = self.app.shell_tree();
         let shown = self.app.shown();
         let mut page = self.app.page_tree();
-        let floating = page.as_mut().map(take_toasts).unwrap_or_default();
-        let voice = self.app.notices().voice();
-        let mut notice: Vec<_> = self
-            .app
-            .notices()
-            .toast()
-            .into_iter()
-            .chain(floating)
-            .collect();
-        let speech = self.speech.borrow_mut().regions(
-            &self.app,
-            page.as_mut(),
-            &mut notice,
-            voice.as_ref(),
-            &localizer,
-        );
-        let mut children = alerts::regions(page.as_mut(), voice, &localizer);
-        children.extend(speech);
+        let (mut children, notice) = self.live_regions(page.as_mut(), &localizer);
         let sections = pages::navigation_entries(&localizer, &model);
         // The core puts the focus on a sidebar row (opening the window, or giving it back after a
         // question): the row of that node takes the keyboard focus once it is realized.
@@ -131,8 +114,12 @@ impl PreferencesWindow {
         }
         let announced = {
             let host = self.app.host();
-            host.announced()
-                .map(|text| (text.resolve(&localizer), host.announce_seq()))
+            host.announced().map(|text| {
+                (
+                    crate::peers::tree::text_on_windows(text, &localizer),
+                    host.announce_seq(),
+                )
+            })
         };
         if let Some((text, seq)) = announced {
             let target = announcer.clone();
