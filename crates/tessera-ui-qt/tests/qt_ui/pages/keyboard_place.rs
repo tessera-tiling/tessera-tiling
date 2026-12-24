@@ -7,7 +7,7 @@ use crate::support::fixtures::{
     KEY_BACKTAB, KEY_DOWN, KEY_RETURN, KEY_SPACE, KEY_TAB, OpenWindow, Probe, QmlProbe, SHIFT,
 };
 use tessera_ui::SectionId;
-use tessera_ui::preferences::PreferencesChange;
+use tessera_ui::preferences::{PreferencesChange, PreferencesModel};
 use tessera_ui::view_model::UiModel;
 
 /// Gives `control` the focus and presses it.
@@ -40,25 +40,34 @@ fn walk_page(open: &OpenWindow, section: SectionId, key: i32, modifiers: i32) {
 }
 
 crate::support::qt_tests! {
-    fn tab_keeps_each_page_control_in_view() {
+    /// Every page differs from its defaults, so its last control, the restore, is on.
+    fn tab_reaches_each_control_of_each_page_in_view() {
         let probe = QmlProbe::write_file(
             "PageFocus.qml",
             include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/qml/PageFocus.qml")),
         );
-        for section in [SectionId::Rules, SectionId::About, SectionId::Spacing] {
-            let open = OpenWindow::builder().open_at(&probe.url);
-            assert!(open.root.invoke("present"));
-            support::settle();
+        let changed = |model: &mut PreferencesModel| {
+            model.general.window_margins = true;
+            model.general.window_margin_size += 1;
+            model.general.screen_padding.top += 4;
+            model.mouse.mouse_follows_focus = !model.mouse.mouse_follows_focus;
+        };
+        let open = OpenWindow::builder().edit(changed).open_at(&probe.url);
+        assert!(open.root.invoke("present"));
+        support::settle();
+        assert_eq!(open.text("preferences", "height"), "780");
+        for section in open.state.pages().into_iter().map(|page| page.section) {
             open.show(section);
-            assert_eq!(open.text("preferences", "height"), "780");
-            assert!(open.root.emit("search", "forceActiveFocus"));
-            support::settle();
             for (key, modifiers) in [(KEY_TAB, 0), (KEY_BACKTAB, SHIFT)] {
-                assert!(open.root.set_text("preferences", "reachedSwitch", "false"));
+                assert!(open.root.emit("search", "forceActiveFocus"));
+                support::settle();
+                assert!(open.root.invoke("startWalk"));
                 walk_page(&open, section, key, modifiers);
-                if section == SectionId::Rules {
-                    assert_eq!(open.text("preferences", "reachedSwitch"), "true");
-                }
+                assert!(open.root.invoke("listMissed"));
+                assert_eq!(open.text("preferences", "missed"), "", "{section:?} key {key}");
+            }
+            if [SectionId::Spacing, SectionId::Mouse].contains(&section) {
+                assert_eq!(open.text("restore-page", "enabled"), "true", "{section:?}");
             }
         }
     }
