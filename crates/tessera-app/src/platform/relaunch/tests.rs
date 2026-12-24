@@ -168,3 +168,110 @@ fn a_gui_name_in_capitals_is_the_gui() {
     let current = Path::new("build/TESSERA-GUI.EXE");
     assert_eq!(gui_executable_beside(current), current);
 }
+
+#[test]
+fn restart_refuses_to_start_while_another_installation_still_runs() {
+    let mut started = false;
+    let mut attempts = 0;
+    let result = super::finish_restart(
+        Some((true, Some(42))),
+        |pid| pid == 42,
+        || {},
+        |pid| {
+            assert_eq!(pid, 42);
+            attempts += 1;
+            false
+        },
+        || {
+            started = true;
+            Ok(43)
+        },
+        || true,
+        || None,
+    );
+
+    assert_eq!(attempts, 1);
+    assert!(!started);
+    assert!(result.is_err());
+}
+
+#[test]
+fn restart_starts_a_controller_when_none_is_running() {
+    let mut started = false;
+    let result = finish_restart(
+        None,
+        |pid| pid == 43,
+        || {},
+        |_| panic!("no predecessor"),
+        || {
+            started = true;
+            Ok(43)
+        },
+        || false,
+        || Some(43),
+    );
+    assert!(started && result.is_ok());
+}
+
+#[test]
+fn restart_rejects_a_silent_controller_that_keeps_the_mutex() {
+    let result = finish_restart(
+        None,
+        |pid| pid == 42,
+        || {},
+        |_| panic!("unknown pid"),
+        || Ok(43),
+        || true,
+        || None,
+    );
+    let error = result.expect_err("the old Tessera still runs");
+    assert_eq!(
+        error.message_id(),
+        crate::message_ids::SERVICE_COMMAND_ERROR
+    );
+    assert_eq!(error.detail(), Some("the running Tessera does not end"));
+}
+
+#[test]
+fn restart_rejects_a_child_that_exits_immediately() {
+    let result = finish_restart(
+        None,
+        |_| false,
+        || {},
+        |_| panic!("no predecessor"),
+        || Ok(43),
+        || false,
+        || None,
+    );
+    assert!(result.is_err(), "spawn alone cannot prove a restart");
+}
+
+#[test]
+fn restart_checks_the_identity_of_the_controller_that_answers() {
+    let result = finish_restart(
+        None,
+        |_| true,
+        || {},
+        |_| panic!("no predecessor"),
+        || Ok(43),
+        || false,
+        || Some(42),
+    );
+    assert!(result.is_err(), "another controller answered");
+}
+
+#[test]
+fn restart_requires_a_replacement_after_a_graceful_exit() {
+    for next in [None, Some(42), Some(43)] {
+        let result = finish_restart(
+            Some((true, Some(42))),
+            |pid| pid == 43,
+            || {},
+            |_| panic!("already exited"),
+            || panic!("self relaunch"),
+            || false,
+            || next,
+        );
+        assert_eq!(result.is_ok(), next == Some(43));
+    }
+}
