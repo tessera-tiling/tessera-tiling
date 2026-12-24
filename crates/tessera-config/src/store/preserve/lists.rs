@@ -48,7 +48,12 @@ pub(super) fn with_list_of(text: &str, source: &str, key: &str) -> Option<String
     let ((old, _), (new, last)) = (lines(text)?, lines(source)?);
     // The comments of a last rule that was removed stand below the list: they come back with it.
     let below = &text[old.end..];
-    let below = below.strip_prefix(&source[last]).unwrap_or(below);
+    // A separator above a surviving last rule can look just like the blank line below it.
+    let below = if text[old.clone()] == source[new.start..last.start] {
+        below.strip_prefix(&source[last]).unwrap_or(below)
+    } else {
+        below
+    };
     Some([&text[..old.start], &source[new], below].concat())
 }
 
