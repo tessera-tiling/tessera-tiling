@@ -244,6 +244,9 @@ class PackageNotices(unittest.TestCase):
                         run = checked(artifact)
                         self.assertEqual(run.returncode == 0, not text, run.stderr)
                         self.assertIn(text, run.stderr)
+            for artifact in (portable, archive):
+                artifact.write_bytes(artifact.read_bytes()[:100])
+                self.assertNotEqual(checked(artifact).returncode, 0, f"{artifact.name}, cut short")
 
     def test_windows_archive_check(self):
         import tempfile

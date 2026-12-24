@@ -45,7 +45,7 @@ for artifact in artifacts/**/*-windows-"$RPM_ARCH".msi; do
   program=$(find "$work" -name tessera.exe -print -quit)
   test -n "$program"
   bash "$here/check-notices.sh" "${program%/*}"
-  bash "$here/check-test-doubles.sh" "${program%/*}"
+  bash "$here/check-test-doubles.sh" "$work"
 done
 for artifact in artifacts/**/*-linux-"$RPM_ARCH".AppImage; do
   image=$PWD/$artifact
