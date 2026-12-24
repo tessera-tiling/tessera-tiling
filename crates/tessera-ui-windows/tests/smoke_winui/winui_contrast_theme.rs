@@ -87,9 +87,9 @@ fn title_colors(window: HWND, title: &str) -> Option<HashMap<u32, usize>> {
     .map(colors_in)
 }
 
-/// The colours of a notice card, and those of the left end of its middle row, where only its
+/// The colours of the first 200 columns of a notice card, and those of the left end of its middle row, where only its
 /// outline and its ground stand.
-fn card_colors(name: &str) -> Option<(HashMap<u32, usize>, HashMap<u32, usize>)> {
+pub(super) fn card_colors(name: &str) -> Option<(HashMap<u32, usize>, HashMap<u32, usize>)> {
     let title: Vec<u16> = name.encode_utf16().chain([0]).collect();
     let mut area = RECT::default();
     // SAFETY: the title is a live string that ends in zero and `area` a live out-pointer.

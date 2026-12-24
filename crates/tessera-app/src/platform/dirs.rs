@@ -217,6 +217,13 @@ impl PlatformDirs {
         self.state.as_ref().map(|dir| dir.join("update-check.json"))
     }
 
+    /// The settings of the file that were not used and that the user was told of.
+    pub fn told_settings(&self) -> Option<PathBuf> {
+        self.state
+            .as_ref()
+            .map(|dir| dir.join("told-settings.json"))
+    }
+
     /// The folder of saved window sessions, one file per session, beside the state file.
     pub fn sessions_dir(&self) -> Result<PathBuf, PlatformDirError> {
         self.state

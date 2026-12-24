@@ -98,8 +98,8 @@ pub enum Role {
 
 /// What a node reports. A provider reads it to draw a failure apart from information, and a
 /// success or a warning apart from both; it is not an accessibility [`Role`], which says what
-/// the node is, not how it looks.
-#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
+/// the node is, not how it looks. The order is from good news to bad.
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum Level {
     #[default]
     Info,

@@ -283,6 +283,7 @@ fn hud_model_and_hud_messages_localize_without_raw_key_leaks_in_en_and_pt_br() {
         args.set("reason", "too small");
         args.set("entry", "Arrange my windows");
         args.set("key", "Ctrl+/");
+        args.set("text", "Saved");
 
         let en_text = if hud_id == "hud-window-title" {
             en.text(hud_id)

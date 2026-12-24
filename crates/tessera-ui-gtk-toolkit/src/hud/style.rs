@@ -113,6 +113,9 @@ pub fn hud_stylesheet(card: HudCard, composited: bool) -> String {
         padding: {top}px {right}px {bottom}px {left}px;
         margin: {card_margin}px;
     }}
+    .tessera-hud-thumbnail-mark {{
+        transform: translate(-{out}px, -{out}px);
+    }}
     .tessera-hud-title {{
         color: {text};
         font-size: {title_size};
@@ -128,6 +131,7 @@ pub fn hud_stylesheet(card: HudCard, composited: bool) -> String {
         padding: 0;
     }}
     {entrance}",
+        out = card.thumbnail_mark_offset,
         top = card.padding_top,
         right = card.padding_right,
         bottom = card.padding_bottom,

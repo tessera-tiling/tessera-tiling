@@ -11,7 +11,7 @@ use tessera_core::geometry::Rect;
 use tessera_core::layout::LayoutId;
 use tessera_i18n::Localizer;
 use tessera_ui::hud::{Hud, HudColor, HudMessage, HudNotice, HudSurface, fit_card};
-use tessera_ui::toolkit::component::NodeKind;
+use tessera_ui::toolkit::component::{Level, NodeKind};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::hud::hud;
 use tessera_ui::toolkit::realize::{Placement, Realizer};
@@ -70,6 +70,7 @@ fn content_json(message: &str, detail: &str, summary: &str, frames: &str) -> Str
         detail: detail.to_owned(),
         summary: summary.to_owned(),
         frames: frames.to_owned(),
+        ..CardContent::default()
     }
     .json()
 }
@@ -514,6 +515,7 @@ crate::support::qt_tests! {
             detail: "Work · 5 windows".to_owned(),
             summary: String::new(),
             frames: layout_frames_json(&DrawnValues::DEFAULT, LayoutId::Tall),
+            ..CardContent::default()
         };
         show_card(root, &content, &DrawnValues::DEFAULT, Some(area), 5000);
         support::settle();
@@ -525,6 +527,56 @@ crate::support::qt_tests! {
         let room = root.number("hud", "shadowRoom");
         assert_eq!(root.number("hud", "placeLeft"), f64::from(card.x()) - room);
         assert_eq!(root.number("hud", "placeTop"), f64::from(card.y()) - room);
+    }
+
+    /// The card of a failure: the mark of Tessera at its left, at the top of a text that is taller,
+    /// and the sign in the middle of the first line, before its first word. The next card, news
+    /// that is good and short, has the mark beside its middle and no sign.
+    fn a_failure_shows_the_mark_and_a_sign_before_its_first_word() {
+        let card = DrawnValues::DEFAULT.hud;
+        let hud = QtHud::detached(
+            std::time::Duration::from_secs(5),
+            std::sync::Arc::new(Localizer::with_locale("en")),
+            DrawnValues::DEFAULT,
+        );
+        hud.place_within(work_area());
+        let show = |text: &str, level| {
+            hud.show(&Hud::tree(&HudNotice::from(text.to_owned()).with_level(level)));
+            support::settle();
+        };
+        show("Tall", Level::Info);
+        let root = support::track(shim::top_window("hud")).expect("the HUD window is loaded");
+        // The first frame of a card without motion is whole, so its colours are its own.
+        assert!(root.set_text("hud", "lessMotion", "true"));
+
+        show(&"word ".repeat(20), Level::Failure);
+        assert!(root.number("message", "lineCount") > 1.0, "the title wraps");
+        assert_eq!(root.number("mark", "y"), 0.0, "the text is taller than the mark");
+        let line = root.number("message", "firstLineHeight");
+        assert!(line > 0.0, "the first line has a height");
+        assert_eq!(root.number("card", "signTop"), card.sign_top(line));
+        assert!((root.number("sign", "y") - card.sign_top(line)).abs() <= 0.5);
+        let room = f64::from(card.sign + card.sign_gap);
+        assert!(root.number("message", "firstLineEnd") > room, "the first line holds a word");
+        assert!(root.number("message", "firstLineEnd") <= root.number("message", "width"));
+        let red = palette::resolve(card.failure, true);
+        assert_eq!(
+            root.items_painting("sign", [red.red, red.green, red.blue]),
+            Some(1)
+        );
+        if let Some(dir) = support::fixtures::kept_screenshot_dir() {
+            let path = dir.join("hud-qt-failure.png");
+            assert!(root.grab_png(&path), "the card renders to {path:?}");
+        }
+
+        show("Tall", Level::Info);
+        assert_eq!(root.text("sign", "visible"), "false");
+        let middle = |item: &str| root.number(item, "y") + root.number(item, "height") / 2.0;
+        assert!(
+            (middle("mark") - middle("lines")).abs() <= 1.0,
+            "the mark stands beside the middle of a short text"
+        );
+        hud.destroy();
     }
 
     /// The composition root names the area before every show: a card handed no area is not

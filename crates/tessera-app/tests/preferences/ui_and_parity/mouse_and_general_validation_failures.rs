@@ -83,7 +83,7 @@ fn a_failed_tiling_save_is_reported_localized_and_keeps_the_toggle() {
             handled
                 .feedback
                 .iter()
-                .any(|line| line.text.starts_with(&prefix)),
+                .any(|line| line.text.ends_with(&prefix)),
             "{locale}: no localized save failure in {:?}",
             handled.feedback
         );

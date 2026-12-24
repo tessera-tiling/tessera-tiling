@@ -22,6 +22,7 @@ pub(super) fn apply(
         PreferencesChange::PressWelcome(press) => {
             use tessera_ui::preferences::WelcomePress;
             let Some(welcome) = session.welcome() else {
+                session.welcome_visible = false;
                 return Ok(None);
             };
             let arrange = press == WelcomePress::Arrange;
@@ -52,7 +53,8 @@ pub(super) fn apply(
                 session.welcome_failures.clear();
                 let mut notice = session.welcome_notice(false);
                 for failure in session.feedback.drain(before..) {
-                    notice = notice.with_line(&failure.text);
+                    let level = notice.level.max(failure.level);
+                    notice = notice.with_line(&failure.text).with_level(level);
                 }
                 session.push_feedback(notice);
             }
@@ -166,8 +168,8 @@ impl App {
             && let Err(error) = apply(self, PreferencesChange::SetAutostart(value))
         {
             let reason = error.render(&self.localizer);
-            self.welcome_failures.push(reason.clone());
-            self.push_feedback(reason);
+            self.welcome_failures.push(reason);
+            self.push_feedback(error.notice(&self.localizer));
         }
     }
 }

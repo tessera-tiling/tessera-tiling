@@ -9,6 +9,8 @@ The HUD overlay: pure staging of the card on the root-chosen monitor, and the Wi
 ## Key Files
 | File | Description |
 |---|---|
+| `colors.rs` | The colours of the card: of the roles the core names, or of the contrast theme in use. |
+| `overlay.rs` | The native window of the card: how it is found, its opacity and which clicks it takes. |
 | `stage.rs` | HUD card without Win32: the monitor holds the work area the root hands over (`HudSurface::place_within`), the monitor scale and the core `fit_card` result; lengths in device pixels unless logical. |
 | `window.rs` | The HUD card window on the WinUI shell: borderless, click-through overlay shown without activation and closed when its time is up; it draws the core metrics and decides nothing. |
 
@@ -16,7 +18,7 @@ The HUD overlay: pure staging of the card on the root-chosen monitor, and the Wi
 
 ### Working In This Directory
 - The HUD picks no screen of its own: placement and size come from the core (`place_within`, `fit_card`). Convert logical to device pixels with `util::to_logical` helpers, not ad hoc math.
-- `window.rs` is Windows-only FFI: `SAFETY` comments and no leaked GDI objects.
+- `overlay.rs` and `window.rs` are Windows-only FFI: `SAFETY` comments and no leaked GDI objects.
 
 ### Testing Requirements
 `cargo nextest run --locked -p tessera-ui-platform-windows`. The live HUD tests are in `crates/tessera-ui-windows/tests/` (`surface_hud_stacking`, `hud_card_core`) and need a Windows desktop.

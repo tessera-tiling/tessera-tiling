@@ -15,7 +15,11 @@ fn model() -> PreferencesModel {
     model.outputs = vec!["DP-1".to_owned(), "HDMI-1".to_owned()];
     model.debug.last_write_failure = Some("disk full".to_owned());
     model.debug.window_sizes_unsaved = true;
-    model.debug.file_warnings = vec!["2  key: unknown".to_owned()];
+    model.debug.file_warnings = vec![tessera_ui::preferences::FileWarning {
+        row: "2  key: unknown".to_owned(),
+        name: "key".to_owned(),
+        kind: tessera_ui::preferences::UnusedReason::Unknown,
+    }];
     model.debug.first_arrangement_failure = Some("no answer".to_owned());
     model.debug.log_folder = Some("logs".to_owned());
     model

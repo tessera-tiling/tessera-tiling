@@ -16,7 +16,9 @@
 use crate::hud::{HudMessage, HudNotice};
 use crate::preferences::{layout_entry, layout_message};
 use crate::preview::tiles::{HUD_SAMPLE_WINDOWS, thumbnail_miniature};
-use crate::toolkit::component::{Miniature, NodeKind, TextRef, Tree, TreeNode};
+use crate::toolkit::component::{
+    Level, Miniature, NodeKind, Symbol, TextArg, TextRef, Tree, TreeNode,
+};
 use crate::toolkit::id::{NodeId, Surface};
 use crate::toolkit::layout::{Align, Axis, LayoutSpec};
 use crate::toolkit::names::{DrawnText, Spacing};
@@ -40,6 +42,7 @@ fn line(lines: &NodeId, name: &'static str, text: TextRef, style: DrawnText) -> 
 }
 
 /// The ids of the card's lines under the `lines` group, shared by the tree and [`HudParts`].
+const MARK: &str = "mark";
 const LINES: &str = "lines";
 const TITLE: &str = "title";
 const DETAIL: &str = "detail";
@@ -51,11 +54,30 @@ pub fn hud(notice: &HudNotice) -> Tree {
     build(notice, true, None)
 }
 
+/// What a screen reader hears: who speaks, how bad it is, then the announcement. The answer to a
+/// shortcut comes with every press, so it is the announcement alone.
+fn spoken(notice: &HudNotice) -> TextRef {
+    let id = match notice.level {
+        Level::Warning => "hud-spoken-warning",
+        Level::Failure => "hud-spoken-error",
+        Level::Info | Level::Success
+            if (notice.unasked || notice.actions.is_some())
+                && !notice.text.contains(crate::APP_NAME) =>
+        {
+            "hud-spoken"
+        }
+        Level::Info | Level::Success => return notice.refs.summary.clone(),
+    };
+    TextRef::new(tessera_i18n::Message::from_bundle(id))
+        .arg("text", TextArg::Text(notice.refs.summary.clone()))
+}
+
 pub(crate) fn build(notice: &HudNotice, speak: bool, progress: Option<Miniature>) -> Tree {
     let root = NodeId::root(Surface::Hud).child("hud");
     let lines_id = root.child(LINES);
     let refs = &notice.refs;
 
+    let working = progress.is_some();
     let thumbnail = progress
         .map(|bar| TreeNode::new(root.child("progress"), NodeKind::Preview).with_miniature(bar))
         .or_else(|| {
@@ -67,8 +89,20 @@ pub(crate) fn build(notice: &HudNotice, speak: bool, progress: Option<Miniature>
                 .with_text(TextRef::new(layout_message(layout)))
                 .with_miniature(miniature(layout))
             })
-        });
-    let title = refs.title.clone().unwrap_or_else(|| refs.summary.clone());
+        })
+        .map(|thumbnail| thumbnail.with_symbol(Symbol::BrandMark));
+    let mark = thumbnail
+        .is_none()
+        .then(|| TreeNode::new(root.child(MARK), NodeKind::Diagram).with_symbol(Symbol::BrandMark));
+    let mut title = line(
+        &lines_id,
+        TITLE,
+        refs.title.clone().unwrap_or_else(|| refs.summary.clone()),
+        DrawnText::HudTitle,
+    );
+    if matches!(notice.level, Level::Warning | Level::Failure) {
+        title = title.with_symbol(Symbol::Level(notice.level));
+    }
     // A card under its layout's name always has a second line: without a place or a count it
     // is the word "layout". The announcement stays as is.
     let detail = match (&refs.detail, &refs.title) {
@@ -96,18 +130,24 @@ pub(crate) fn build(notice: &HudNotice, speak: bool, progress: Option<Miniature>
             gap: Some(Spacing::Tight),
             ..LayoutSpec::of(NodeKind::Group)
         })
-        .with_child(line(&lines_id, TITLE, title, DrawnText::HudTitle))
+        .with_child(title)
         .with_children(detail.map(|detail| line(&lines_id, DETAIL, detail, DrawnText::HudDetail)))
         .with_children(buttons);
 
     let card = TreeNode::new(root, NodeKind::Hud)
-        .with_text(refs.summary.clone())
+        // The card of a run answers a command, as the card of a shortcut does.
+        .with_text(if working {
+            refs.summary.clone()
+        } else {
+            spoken(notice)
+        })
         .with_layout(LayoutSpec {
             axis: Axis::Horizontal,
             align: Align::Center,
             text: None,
             ..LayoutSpec::of(NodeKind::Hud)
         })
+        .with_children(mark)
         .with_children(thumbnail)
         .with_child(lines);
     let mut card = card;
@@ -115,8 +155,13 @@ pub(crate) fn build(notice: &HudNotice, speak: bool, progress: Option<Miniature>
     Tree::of(card)
 }
 
-/// The three nodes of a HUD tree a surface paints: the title, the detail line when the card
-/// has one, and the thumbnail when the notice names a layout. A surface that draws the card
+/// The nodes of a HUD tree a surface paints: the title, the detail line when the card has one,
+/// and at its left the thumbnail when the notice names a layout, else the mark of Tessera. A
+/// thumbnail has the mark on its top left corner ([`HudCard::thumbnail_mark`]); a title with a
+/// symbol shows it before its first word.
+///
+/// [`HudCard::thumbnail_mark`]: crate::hud::HudCard::thumbnail_mark
+/// A surface that draws the card
 /// itself in pixels (a layered window) paints exactly these, in this order, from the
 /// geometry [`DrawnValues::hud`] gives; the title and the detail name their type in
 /// [`TreeNode::drawn_text`], and the thumbnail carries its [`Miniature`] in
@@ -129,6 +174,17 @@ pub struct HudParts<'a> {
     pub title: &'a TreeNode,
     pub detail: Option<&'a TreeNode>,
     pub thumbnail: Option<&'a TreeNode>,
+    pub mark: Option<&'a TreeNode>,
+}
+
+impl HudParts<'_> {
+    /// The level whose sign stands before the title: a warning or a failure.
+    pub fn sign(&self) -> Option<Level> {
+        match self.title.symbol {
+            Some(Symbol::Level(level)) => Some(level),
+            _ => None,
+        }
+    }
 }
 
 impl<'a> HudParts<'a> {
@@ -136,6 +192,7 @@ impl<'a> HudParts<'a> {
     pub fn of(tree: &'a Tree) -> Option<Self> {
         let lines = NodeId::root(Surface::Hud).child("hud").child(LINES);
         Some(Self {
+            mark: tree.get(&NodeId::root(Surface::Hud).child("hud").child(MARK)),
             title: tree.get(&lines.child(TITLE))?,
             detail: tree.get(&lines.child(DETAIL)),
             thumbnail: tree

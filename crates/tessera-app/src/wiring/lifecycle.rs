@@ -59,6 +59,8 @@ impl HostServices {
 pub struct StartupEnv {
     pub releases: Option<super::ReleaseReader>,
     pub update_state: Option<PathBuf>,
+    /// Where the settings that were not used are remembered; `None` remembers them in the session.
+    pub told_settings: Option<PathBuf>,
     pub first_question: bool,
     /// The login autostart state; `Unavailable` when the platform cannot say.
     pub autostart: AutostartState,
@@ -97,6 +99,7 @@ impl StartupEnv {
             platform: tessera_ui::Platform::from_os(std::env::consts::OS),
             releases: None,
             update_state: None,
+            told_settings: None,
             sync_state: None,
             first_frames: None,
             monitor_arrangements: None,
@@ -233,7 +236,7 @@ impl App {
             state: Session::default(),
             effects: Vec::new(),
             feedback: Vec::new(),
-            problems: Default::default(),
+            problems: super::problem_notices::ProblemNotices::load(env.told_settings),
             clock,
             frames: FrameConciliation::default(),
             recovery: recovery::Recovery::load(env.first_frames),

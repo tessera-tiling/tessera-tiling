@@ -5,7 +5,7 @@ use tessera_core::layout::{
     compute_layout_with_margins,
 };
 use tessera_ui::preferences::layout_preview_slug;
-use tessera_ui::preview::build_scene;
+use tessera_ui::preview::{build_scene, build_scene_with};
 use tessera_ui::toolkit::drawn::DrawnValues;
 
 const PREVIEW_AREA: Rect = DrawnValues::DEFAULT.preview.area;
@@ -279,4 +279,51 @@ fn windows_stacked_on_one_frame_count_as_hidden() {
             .hidden_windows(),
         0
     );
+}
+
+/// A sample picture stands for a desktop monitor: the engine places the same number of windows on
+/// one ten times as large as the picture, and each window has the same place on both.
+#[test]
+fn every_picture_shows_what_the_engine_does_with_as_many_windows() {
+    let options = LayoutOptions::default();
+    let monitor = Rect::new(0, 0, 1600, 1000).expect("a monitor");
+    for layout in LayoutId::ALL {
+        for count in 1..=6 {
+            let scene = build_scene_with(layout, &options, count).expect("a scene");
+            let windows: Vec<WindowTile> = (1..=count)
+                .map(|id| WindowTile {
+                    window: WindowId::new(id),
+                })
+                .collect();
+            let mut request = LayoutRequest::new(layout, monitor, &windows, &options);
+            request.width = OutputWidth::Measured { mm: 697 };
+            let placed = compute_layout_with_margins(request).expect("the engine places them");
+            if layout == LayoutId::Floating {
+                assert!(
+                    placed.is_empty(),
+                    "the engine leaves floating windows alone"
+                );
+                continue;
+            }
+            assert_eq!(scene.windows.len(), placed.len(), "{layout:?}, {count}");
+            for (tile, drawn) in windows.iter().zip(&scene.windows) {
+                let real = placed
+                    .iter()
+                    .find(|placement| placement.window == tile.window)
+                    .expect("a place for each window")
+                    .frame;
+                let edges = |frame: Rect| {
+                    let (x, y) = (f64::from(frame.x()), f64::from(frame.y()));
+                    let (width, height) = (f64::from(frame.width()), f64::from(frame.height()));
+                    [x, y, x + width, y + height]
+                };
+                for (drawn, real) in edges(drawn.frame).into_iter().zip(edges(real)) {
+                    assert!(
+                        (drawn - real / 10.0).abs() <= 1.0,
+                        "{layout:?}, {count} windows: the picture has {drawn}, the engine {real}"
+                    );
+                }
+            }
+        }
+    }
 }

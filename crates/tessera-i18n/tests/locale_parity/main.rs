@@ -23,6 +23,8 @@ mod script;
 /// parentheses, the rest keep the ASCII pair). `ui-caption-with-unit` is the same pair around a unit
 /// (Japanese, Korean and Chinese full-width without a space).
 const SHARED_TEXT_KEYS: &[&str] = &[
+    // Only puts the product name before an already localized announcement.
+    "hud-spoken",
     // Only join two already localized parts with a middle dot.
     "ui-tray-state-line",
     // Joins an entry's already localized label and reason with a full stop (full-width in CJK).

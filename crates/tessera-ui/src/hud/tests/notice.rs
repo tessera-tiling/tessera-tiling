@@ -3,7 +3,7 @@ use tessera_core::layout::LayoutId;
 use tessera_i18n::{Localizer, shipped_locales};
 
 use super::super::*;
-use crate::toolkit::component::{NodeKind, Tree};
+use crate::toolkit::component::{Level, NodeKind, Symbol, Tree};
 
 /// A notice keeps the layout its message names, so the card thumbnail draws that layout.
 #[test]
@@ -48,6 +48,16 @@ fn read(tree: &Tree, localizer: &Localizer) -> std::collections::BTreeMap<String
         .collect()
 }
 
+/// What a reader hears of `notice`: who speaks, how bad it is, then the whole announcement.
+fn said(notice: &HudNotice, localizer: &Localizer) -> String {
+    let id = match notice.level {
+        Level::Warning => "hud-spoken-warning",
+        Level::Failure => "hud-spoken-error",
+        _ => return notice.text.clone(),
+    };
+    localizer.text_with_pairs(id, &[("text", notice.text.clone())])
+}
+
 /// The core builds the tree a HUD surface receives from the notice alone: the card, the
 /// thumbnail of its layout and the lines under it, in that order.
 #[test]
@@ -69,10 +79,10 @@ fn the_core_builds_the_card_tree_from_the_notice() {
     );
 }
 
-/// The root of the tree carries the line a screen reader speaks, and it reads as the summary
-/// of the notice in each language the notice is built in.
+/// The root of the tree carries the line a screen reader speaks, in each language the notice
+/// is built in.
 #[test]
-fn the_root_text_is_the_summary_of_the_notice_in_both_languages() {
+fn the_root_text_is_what_the_notice_says_in_both_languages() {
     for locale in ["en", "pt-BR"] {
         let localizer = Localizer::with_locale(locale);
         let notices = [
@@ -85,14 +95,8 @@ fn the_root_text_is_the_summary_of_the_notice_in_both_languages() {
             HudNotice::from("Could not save the rule".to_owned()),
         ];
         for notice in notices {
-            let tree = Hud::tree(&notice);
-            assert_eq!(
-                texts(&tree, &localizer)
-                    .next()
-                    .map(|(node, text)| (node.id.to_string(), text)),
-                Some(("hud/hud".to_owned(), notice.text.clone())),
-                "{locale}: {notice:?}"
-            );
+            let shown = read(&Hud::tree(&notice), &localizer);
+            assert_eq!(shown["hud/hud"], said(&notice, &localizer), "{locale}");
         }
     }
 }
@@ -111,14 +115,16 @@ fn a_plain_notice_builds_a_tree_with_its_text_and_no_preview() {
         shown,
         [
             ("hud/hud".to_owned(), NodeKind::Hud),
+            ("hud/hud/mark".to_owned(), NodeKind::Diagram),
             ("hud/hud/lines".to_owned(), NodeKind::Group),
             ("hud/hud/lines/title".to_owned(), NodeKind::Info),
         ]
     );
     assert!(tree.nodes().all(|node| node.miniature.is_none()));
     for locale in shipped_locales() {
-        let shown = read(&tree, &Localizer::with_locale(locale));
-        assert_eq!(shown["hud/hud"], notice.text, "{locale}");
+        let localizer = Localizer::with_locale(locale);
+        let shown = read(&tree, &localizer);
+        assert_eq!(shown["hud/hud"], said(&notice, &localizer), "{locale}");
         assert_eq!(shown["hud/hud/lines/title"], notice.text, "{locale}");
     }
 }
@@ -146,7 +152,7 @@ fn the_same_tree_reads_in_the_language_of_the_moment() {
     );
 
     let native = card(&portuguese);
-    assert_eq!(in_portuguese["hud/hud"], native.text);
+    assert_eq!(in_portuguese["hud/hud"], said(&native, &portuguese));
     assert_eq!(
         in_portuguese["hud/hud/lines/title"],
         native.title.as_deref().unwrap()
@@ -196,7 +202,7 @@ fn the_lines_of_the_tree_read_as_what_the_notice_draws() {
             notice.detail.as_deref(),
             "{locale}"
         );
-        assert_eq!(shown["hud/hud"], notice.text, "{locale}");
+        assert_eq!(shown["hud/hud"], said(&notice, &localizer), "{locale}");
     }
 }
 
@@ -221,4 +227,81 @@ fn new_version_notice_offers_only_the_advertised_release() {
         button.action,
         crate::tray::TrayAction::NewVersionNotes("2.0.0-alpha.10".into())
     );
+}
+
+/// A warning and a failure lead with a sign of their own shape, and a reader hears who speaks
+/// and how bad it is before the announcement, in every language. Good news has no sign.
+#[test]
+fn a_card_shows_and_says_how_bad_its_news_is() {
+    let sign = |notice: &HudNotice| {
+        let tree = Hud::tree(notice);
+        crate::toolkit::hud::HudParts::of(&tree)
+            .expect("the tree of a notice")
+            .sign()
+    };
+    for locale in shipped_locales() {
+        let localizer = Localizer::with_locale(locale);
+        let mut good = HudNotice::from("saved".to_owned());
+        good.unasked = true;
+        let bad = HudNotice::new(HudMessage::IgnoredSettings(2), &localizer);
+        let worse = HudNotice::new(HudMessage::SizesUnsaved, &localizer);
+        assert_eq!(sign(&good), None);
+        assert_eq!(sign(&bad), Some(Level::Warning));
+        assert_eq!(sign(&worse), Some(Level::Failure));
+        let plain = |text: &str| text.replace(['\u{2068}', '\u{2069}'], "");
+        let lead = |notice: &HudNotice| {
+            let spoken = plain(&spoken_text(&Hud::tree(notice), &localizer));
+            let lead = spoken
+                .strip_suffix(plain(&notice.text).as_str())
+                .unwrap_or_else(|| panic!("{locale}: {spoken}"));
+            assert!(lead.starts_with("Tessera"), "{locale}: {spoken}");
+            lead.to_owned()
+        };
+        assert!(
+            lead(&good) != lead(&bad) && lead(&bad) != lead(&worse),
+            "{locale}"
+        );
+    }
+}
+
+/// The answer to a shortcut comes with every press, and a text that names Tessera needs no name.
+#[test]
+fn an_answer_and_news_that_names_tessera_are_said_as_they_stand() {
+    let localizer = Localizer::with_locale("en");
+    let mut named = HudNotice::from("Tessera is up to date".to_owned());
+    named.unasked = true;
+    for notice in [card(&localizer), named] {
+        assert_eq!(spoken_text(&Hud::tree(&notice), &localizer), notice.text);
+    }
+}
+
+/// The system draws its notification without the sign: an error says so with its first word.
+#[test]
+fn a_system_notification_names_an_error() {
+    let localizer = Localizer::with_locale("en");
+    let body = |notice: &HudNotice| {
+        let tree = crate::toolkit::tray::notification_of("Tessera", notice);
+        let (_, body) = crate::toolkit::tray::notification_text(&tree, &localizer).unwrap();
+        body.replace(['\u{2068}', '\u{2069}'], "")
+    };
+    let failed = HudNotice::new(HudMessage::SizesUnsaved, &localizer);
+    assert_eq!(body(&failed), format!("Error: {}", failed.text));
+    let warned = HudNotice::new(HudMessage::IgnoredSettings(2), &localizer);
+    assert_eq!(
+        body(&warned),
+        warned.text.replace(['\u{2068}', '\u{2069}'], "")
+    );
+}
+
+/// The card draws who speaks once: on the thumbnail, or beside the text when it has none.
+#[test]
+fn every_card_has_the_mark_of_tessera_once() {
+    let localizer = Localizer::with_locale("en");
+    for notice in [card(&localizer), HudNotice::from("saved".to_owned())] {
+        let marks = Hud::tree(&notice)
+            .nodes()
+            .filter(|node| node.symbol == Some(Symbol::BrandMark))
+            .count();
+        assert_eq!(marks, 1, "{notice:?}");
+    }
 }
