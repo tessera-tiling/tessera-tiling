@@ -304,7 +304,7 @@ impl Painter<'_, '_> {
             node.look == Look::Borderless && container_hints(node, self.compact, &drawn).flush;
         let button = if accented || radius.is_some() || flush {
             let (button, resources) = if accented {
-                (button.background(brand_color(accent())), accent_fill())
+                (button.background(primary_colours().0), accent_fill())
             } else {
                 (button, ResourceOverrides::new())
             };
@@ -335,7 +335,7 @@ impl Painter<'_, '_> {
             None => {
                 let text = labels::row_text(self.text(node));
                 let text = if node.prominent {
-                    text.foreground(brand_color(on_accent()))
+                    text.foreground(primary_colours().1)
                 } else {
                     text
                 };
