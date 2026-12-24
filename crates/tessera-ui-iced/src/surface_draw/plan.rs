@@ -138,6 +138,19 @@ fn tab_icon(symbol: Option<Symbol>) -> Option<TabIcon> {
     Some(TabIcon::Svg(icon.svg))
 }
 
+pub(super) fn accessible_name(node: &ResolvedNode) -> String {
+    let action = node.accessible_name.as_ref().or(node.text.as_ref());
+    if !node.keycaps.is_empty()
+        && let Some(spoken) = &node.spoken_label
+    {
+        return match action {
+            Some(name) => format!("{name}, {spoken}"),
+            None => spoken.clone(),
+        };
+    }
+    action.cloned().unwrap_or_default()
+}
+
 fn widget_of(node: &ResolvedNode) -> Widget {
     let text = node.text.clone().unwrap_or_default();
     if let NodeState::Number(number) = &node.state {
@@ -216,6 +229,9 @@ fn widget_of(node: &ResolvedNode) -> Widget {
             },
             icon: glyph(node.symbol).map(|glyph| (glyph, node.drawn.sidebar_item.gap)),
         },
+        NodeKind::ShortcutRecorder if !node.recording && !node.keycaps.is_empty() => {
+            Widget::Button(node.keycaps.join("+"))
+        }
         NodeKind::Button
         | NodeKind::FieldButton
         | NodeKind::Link
