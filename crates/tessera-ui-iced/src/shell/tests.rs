@@ -250,6 +250,34 @@ fn the_request_to_quit_waits_for_a_turn_of_its_own() {
         Some(iced_runtime::Action::Exit)
     ));
 }
+/// The dress finds the cards by their title, so it waits for the last one that opens.
+#[test]
+fn two_cards_of_one_turn_show_together() {
+    use tessera_ui::HudHost;
+    use tessera_ui::hud::{Hud, HudNotice};
+    let (runtime, first) = hud_of_the_shell(Duration::from_secs(8));
+    let second = runtime.create_hud(
+        Duration::from_secs(8),
+        Arc::new(tessera_i18n::Localizer::with_locale("en")),
+        tessera_ui::toolkit::drawn::DrawnValues::DEFAULT,
+    );
+    second.place_within(Rect::new(0, 0, 1024, 768).expect("a work area"));
+    for hud in [&first, &second] {
+        hud.show(&Hud::tree(&HudNotice::from("Work".to_owned())));
+    }
+    let mut state = State::default();
+    let _ = update(&mut state, Message::Tick, &runtime.shared);
+    let windows: Vec<_> = state
+        .slots
+        .values()
+        .filter_map(|slot| slot.window)
+        .collect();
+    assert_eq!(windows.len(), 2, "each card opens a window");
+    let _ = update(&mut state, Message::Attached(windows[0]), &runtime.shared);
+    assert!(!state.may_dress(), "the other card is not ready");
+    let _ = update(&mut state, Message::Attached(windows[1]), &runtime.shared);
+    assert!(state.may_dress(), "both cards may show now");
+}
 
 #[test]
 fn undo_is_local_to_any_focused_entry_even_when_empty() {
