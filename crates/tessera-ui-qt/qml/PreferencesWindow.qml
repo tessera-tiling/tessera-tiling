@@ -38,6 +38,9 @@ QQC2.ApplicationWindow {
     // The padding of a page (`Spacing::Page`, the compact inset when the window is compact): the
     // chrome above the rows draws it; a page drawn from its tree (`panel` "settings") pads itself.
     readonly property real compactPageInset: Translation.values.measureCompactInset
+    // A band made by a Repeater would read its own `rows` property under that name.
+    readonly property var pageRows: rows
+    readonly property int leadingBands: JSON.parse(rows.bands || "[]").filter(b => b.beforeDescription).length
     // `.page-head p { margin-top: 4px }`: the gap between the stacked parts of a page head.
     readonly property real pageGap: Translation.spacingBand
     readonly property real pageInset: compact ? compactPageInset : Translation.values.spacingPage
@@ -670,6 +673,18 @@ QQC2.ApplicationWindow {
                     panelOpen: window.panelOpen
                 }
 
+                Repeater {
+                    model: window.leadingBands
+
+                    FailureBand {
+                        required property int index
+                        place: index
+                        rows: window.pageRows
+                        inset: window.pageInset
+                        panelOpen: window.panelOpen
+                    }
+                }
+
                 QQC2.Label {
                     textFormat: Text.PlainText
                     objectName: "page-description"
@@ -685,29 +700,16 @@ QQC2.ApplicationWindow {
                     color: Ui.mutedText
                 }
 
-                // The failures, the widest first: the stop, the broken file, the save.
-                FailureBand {
-                    place: 0
-                    rows: rows
-                    Layout.leftMargin: window.pageInset
-                    Layout.rightMargin: window.pageInset
-                    panelOpen: window.panelOpen
-                }
+                Repeater {
+                    model: 3 - window.leadingBands
 
-                FailureBand {
-                    place: 1
-                    rows: rows
-                    Layout.leftMargin: window.pageInset
-                    Layout.rightMargin: window.pageInset
-                    panelOpen: window.panelOpen
-                }
-
-                FailureBand {
-                    place: 2
-                    rows: rows
-                    Layout.leftMargin: window.pageInset
-                    Layout.rightMargin: window.pageInset
-                    panelOpen: window.panelOpen
+                    FailureBand {
+                        required property int index
+                        place: window.leadingBands + index
+                        rows: window.pageRows
+                        inset: window.pageInset
+                        panelOpen: window.panelOpen
+                    }
                 }
 
                 StyleRestart {
