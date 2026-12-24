@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The first decision is independent of the Preferences page selection.
 use crate::preferences::{
-    ModifierNames, PreferencesModel,
+    PreferencesModel,
     pages::{previews::layout_preview, shortcuts::keycap_titles_on},
+    shortcuts::joined,
 };
 use crate::toolkit::component::{Look, NodeKind as Kind, NodeState, TextRef, Tree, TreeNode};
 use crate::toolkit::id::{NodeId, Surface};
@@ -21,11 +22,7 @@ pub fn key(model: &PreferencesModel, id: &str) -> String {
         return String::new();
     };
     let names = model.general.terms.modifier_names;
-    keycap_titles_on(names, acc, &model.localizer()).join(if names == ModifierNames::Glyphs {
-        ""
-    } else {
-        "+"
-    })
+    joined(names, &keycap_titles_on(names, acc, &model.localizer()))
 }
 
 pub fn id() -> NodeId {

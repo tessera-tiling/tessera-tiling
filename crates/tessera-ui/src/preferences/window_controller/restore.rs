@@ -2,8 +2,12 @@
 //! Use the same read as undo, with the default and live models in reverse.
 use super::values::{Delta, Setting};
 use super::*;
-use crate::preferences::shortcuts::combination_label;
-use crate::preferences::{self as p, PreferencesChange as C, PreferencesModel as Model, edit};
+use crate::preferences::shortcuts::{
+    accelerator_of, canonical_modifiers, combination_label, joined, keycap_titles_on,
+};
+use crate::preferences::{
+    self as p, ModifierNames, PreferencesChange as C, PreferencesModel as Model, edit,
+};
 use crate::toolkit::component::{NodeKind, TextArg};
 use crate::view_model::PreferencesDraft;
 use tessera_i18n::ids::*;
@@ -101,7 +105,7 @@ pub(crate) fn foot(page: &mut TreeNode, section: SectionId, m: &Model) {
     let count = diff
         .iter()
         .map(|d| match (&d.before, &d.after) {
-            (C::SetBindings(a), C::SetBindings(b)) => names(a, b, &m.localizer()).len(),
+            (C::SetBindings(a), C::SetBindings(b)) => names(a, b).len(),
             _ => 1,
         })
         .sum::<usize>();
@@ -143,40 +147,82 @@ pub(crate) fn foot(page: &mut TreeNode, section: SectionId, m: &Model) {
     ));
 }
 
-fn binding(table: &Bindings, name: &str, l: &Localizer) -> String {
-    let keys = match name {
-        "mod1" => Some(table.mod1.join(" + ")),
-        "mod2" => Some(table.mod2.join(" + ")),
-        "mod3" => table.mod3.as_ref().map(|v| v.join(" + ")),
-        "mod4" => table.mod4.as_ref().map(|v| v.join(" + ")),
-        _ => match table.commands.get(name) {
-            Some(CommandBinding::Key(b)) => Some(format!("{} + {}", b.modifier, b.key)),
-            _ => None,
-        },
-    };
-    keys.unwrap_or_else(|| UI_SETTING_UNBOUND.text(l))
+/// The number of the base combination that the settings file calls `mod1` to `mod4`.
+fn base_number(name: &str) -> Option<u8> {
+    let number = name.strip_prefix("mod")?.parse().ok()?;
+    (1..=p::BASE_GROUP_COUNT)
+        .contains(&number)
+        .then_some(number)
 }
-fn names(a: &Bindings, b: &Bindings, l: &Localizer) -> Vec<String> {
+fn base(table: &Bindings, number: u8) -> Option<&[String]> {
+    match number {
+        1 => Some(&table.mod1),
+        2 => Some(&table.mod2),
+        3 => table.mod3.as_deref(),
+        _ => table.mod4.as_deref(),
+    }
+}
+/// The keys of `name` as the settings file holds them, which is what a restore changes.
+fn stored(table: &Bindings, name: &str) -> Option<String> {
+    if let Some(number) = base_number(name) {
+        return base(table, number).map(|keys| keys.join(" + "));
+    }
+    match table.commands.get(name) {
+        Some(CommandBinding::Key(b)) => Some(format!("{} + {}", b.modifier, b.key)),
+        _ => None,
+    }
+}
+/// The keys of `name` as the page Shortcuts shows them.
+fn binding(table: &Bindings, name: &str, l: &Localizer, names: ModifierNames) -> String {
+    let caps = match base_number(name) {
+        Some(number) => {
+            let held = canonical_modifiers(base(table, number).unwrap_or_default());
+            tessera_i18n::BASE_KEYS
+                .iter()
+                .filter(|(key, _)| held.iter().any(|held| held == key))
+                .map(|(key, _)| p::modifier_label(key, names, l))
+                .collect()
+        }
+        None => keycap_titles_on(names, &accelerator_of(table, name), l),
+    };
+    if caps.is_empty() {
+        stored(table, name).unwrap_or_else(|| UI_SETTING_UNBOUND.text(l))
+    } else {
+        joined(names, &caps)
+    }
+}
+/// The name of a shortcut or of a base combination on the page Shortcuts.
+fn shortcut_name(name: &str, l: &Localizer) -> String {
+    base_number(name).map_or_else(
+        || p::command_label(name, l),
+        |number| {
+            TextRef::new(UI_SHORTCUTS_BASE)
+                .arg("number", TextArg::Count(i64::from(number)))
+                .resolve(l)
+        },
+    )
+}
+fn names(a: &Bindings, b: &Bindings) -> Vec<String> {
     let mut keys: std::collections::BTreeSet<_> = a
         .commands
         .keys()
         .chain(b.commands.keys())
         .cloned()
         .collect();
-    keys.extend((1..=4).map(|n| format!("mod{n}")));
+    keys.extend((1..=p::BASE_GROUP_COUNT).map(|n| format!("mod{n}")));
     keys.into_iter()
-        .filter(|n| binding(a, n, l) != binding(b, n, l))
+        .filter(|n| stored(a, n) != stored(b, n))
         .collect()
 }
 fn lines(diff: &[Delta], l: &Localizer, m: &Model) -> Vec<TextRef> {
     let mut lines = vec![];
     for d in diff {
         if let (C::SetBindings(a), C::SetBindings(b)) = (&d.before, &d.after) {
-            for name in names(a, b, l) {
+            for name in names(a, b) {
                 lines.push(changed(
-                    p::command_label(&name, l),
-                    binding(b, &name, l),
-                    binding(a, &name, l),
+                    shortcut_name(&name, l),
+                    binding(b, &name, l, m.general.terms.modifier_names),
+                    binding(a, &name, l, m.general.terms.modifier_names),
                 ));
             }
         } else {
@@ -224,7 +270,7 @@ fn label(d: &Delta, l: &Localizer) -> String {
         Setting::Cycle => UI_SETTING_CYCLE.text(l),
         Setting::Floating(r) => r.bundle_id.clone(),
         Setting::Assignment(r) => r.id.clone(),
-        Setting::Keys(Some(name)) => p::command_label(name, l),
+        Setting::Keys(Some(name)) => shortcut_name(name, l),
         Setting::Area(w, o) => format!(
             "{} {} {}",
             UI_LABEL_INITIAL_LAYOUT.text(l),
@@ -285,7 +331,7 @@ fn shown(key: &Setting, c: &C, l: &Localizer, m: &Model) -> String {
             .join(", "),
         C::SetBindings(b) => {
             if let Setting::Keys(Some(n)) = key {
-                binding(b, n, l)
+                binding(b, n, l, m.general.terms.modifier_names)
             } else {
                 UI_TAB_SHORTCUTS.text(l)
             }

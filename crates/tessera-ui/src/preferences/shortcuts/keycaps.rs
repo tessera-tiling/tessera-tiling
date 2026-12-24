@@ -42,6 +42,15 @@ pub fn modifier_label(key: &str, names: ModifierNames, localizer: &Localizer) ->
     )
 }
 
+/// The keys of a combination as one text: glyphs stand side by side, names are joined with `+`.
+pub(crate) fn joined(names: ModifierNames, keys: &[String]) -> String {
+    keys.join(if names == ModifierNames::Glyphs {
+        ""
+    } else {
+        super::KEY_JOIN
+    })
+}
+
 /// The sole glyph table for modifiers and special keys, keyed by its name in [`BASE_KEYS`] or
 /// the shortcut syntax.
 fn modifier_glyph(key: &str) -> Option<&'static str> {
