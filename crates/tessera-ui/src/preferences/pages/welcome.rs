@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The first decision is independent of the Preferences page selection.
+use crate::preferences::shortcuts::KEY_JOIN;
 use crate::preferences::{
     ModifierNames, PreferencesModel,
-    pages::{previews::layout_preview, shortcuts::keycap_titles_on},
+    pages::{
+        previews::layout_preview,
+        rows::{KEY_CAPS, form_row, group_card, key_caps},
+        shortcuts::keycap_titles_on,
+    },
 };
 use crate::toolkit::component::{Look, NodeKind as Kind, NodeState, TextRef, Tree, TreeNode};
 use crate::toolkit::id::{NodeId, Surface};
@@ -11,21 +16,19 @@ use crate::toolkit::names::Spacing;
 use tessera_core::{actions::ids as command, layout::LayoutId};
 use tessera_i18n::ids::*;
 
-pub fn key(model: &PreferencesModel, id: &str) -> String {
-    let Some(acc) = model
-        .shortcuts
-        .command_accelerators
-        .get(id)
-        .filter(|a| !a.is_empty())
-    else {
-        return String::new();
-    };
+/// The keys of the command `id`, one title per key; empty when it has none.
+fn keys(model: &PreferencesModel, id: &str) -> Vec<String> {
     let names = model.general.terms.modifier_names;
-    keycap_titles_on(names, acc, &model.localizer()).join(if names == ModifierNames::Glyphs {
-        ""
-    } else {
-        "+"
+    let accelerators = &model.shortcuts.command_accelerators;
+    accelerators.get(id).map_or_else(Vec::new, |keys| {
+        keycap_titles_on(names, keys, &model.localizer())
     })
+}
+
+/// The keys of the command `id` in one word, as a menu writes them.
+pub fn key(model: &PreferencesModel, id: &str) -> String {
+    let glyphs = model.general.terms.modifier_names == ModifierNames::Glyphs;
+    keys(model, id).join(if glyphs { "" } else { KEY_JOIN })
 }
 
 pub fn id() -> NodeId {
@@ -52,8 +55,10 @@ fn build(model: &PreferencesModel) -> Option<TreeNode> {
             layout_preview(&picture, "before", LayoutId::Floating, &model.drawn),
             layout_preview(&picture, "after", model.selected_layout, &model.drawn),
         ]);
-    let keys = root.child("keys");
-    let rows = [
+    let group = root.child("keys");
+    let spoken = |label: &str, cmd| TextRef::verbatim(format!("{label}   {}", key(model, cmd)));
+    let caps = |id: &NodeId, cmd| key_caps(id, keys(model, cmd).into_iter().map(TextRef::verbatim));
+    let rows: Vec<_> = [
         command::CYCLE_LAYOUT,
         command::FOCUS_CW,
         command::SWAP_MAIN,
@@ -61,24 +66,26 @@ fn build(model: &PreferencesModel) -> Option<TreeNode> {
         command::TOGGLE_TILING,
     ]
     .into_iter()
-    .filter_map(|cmd| {
+    .filter(|cmd| !keys(model, cmd).is_empty())
+    .map(|cmd| {
         let label = crate::preferences::commands::command_label(cmd, &l);
-        let chord = key(model, cmd);
-        if chord.is_empty() {
-            return None;
-        }
-        let text = TextRef::verbatim(format!("{label}   {chord}"));
-        let mut row = TreeNode::new(keys.child(cmd), Kind::Info).with_text(text.clone());
-        row.accessible_name = Some(text);
-        Some(row)
-    });
-    let shortcuts = TreeNode::new(keys.clone(), Kind::Group).with_children(rows);
-    let heading = if shortcuts.children.len() == 5 {
+        let row = group.child("card").child(cmd);
+        let name = TreeNode::new(row.child("copy").child("label"), Kind::Info)
+            .with_text(TextRef::verbatim(label.clone()));
+        let line = row.child("keys");
+        let line = TreeNode::new(line.clone(), Kind::Group)
+            .with_layout(KEY_CAPS)
+            .with_children(caps(&line, cmd));
+        form_row(row, [name], [line]).with_accessible_name(spoken(&label, cmd))
+    })
+    .collect();
+    let heading = if rows.len() == 5 {
         UI_WELCOME_FIVE
     } else {
         UI_SECTION_SHORTCUTS
     };
-    let all = key(model, command::SHOW_SHORTCUTS);
+    let shortcuts =
+        (!rows.is_empty()).then(|| group_card(group, Some(TextRef::new(heading)), rows));
     let mut body = TreeNode::new(root.clone(), Kind::SecondarySurface)
         .with_text(TextRef::new(UI_WELCOME_TITLE))
         .with_layout(LayoutSpec {
@@ -88,12 +95,25 @@ fn build(model: &PreferencesModel) -> Option<TreeNode> {
         })
         .with_child(local("intro").with_text(TextRef::new(UI_WELCOME_INTRO)))
         .with_child(pictures)
-        .with_child(shortcuts.with_text(TextRef::new(heading)));
-    if !all.is_empty() {
-        body = body.with_child(local("all").with_text(TextRef::verbatim(format!(
-            "{}   {all}",
-            l.text(UI_WELCOME_ALL)
-        ))));
+        .with_children(shortcuts);
+    if !keys(model, command::SHOW_SHORTCUTS).is_empty() {
+        let line = root.child("all");
+        let mut caps = caps(&line, command::SHOW_SHORTCUTS);
+        caps[0].layout.lead = Some(Spacing::Tight);
+        body = body.with_child(
+            TreeNode::new(line.clone(), Kind::Group)
+                .with_layout(LayoutSpec {
+                    line_gap: Some(Spacing::Stacked),
+                    wrap: true,
+                    ..KEY_CAPS
+                })
+                .with_accessible_name(spoken(&l.text(UI_WELCOME_ALL), command::SHOW_SHORTCUTS))
+                .with_child(
+                    TreeNode::new(line.child("label"), Kind::Note)
+                        .with_text(TextRef::new(UI_WELCOME_ALL)),
+                )
+                .with_children(caps),
+        );
     }
     if welcome.needs_permission {
         body = body.with_child(local("missing").with_text(TextRef::new(UI_WELCOME_MISSING)));
@@ -110,6 +130,11 @@ fn build(model: &PreferencesModel) -> Option<TreeNode> {
         )
         .with_text(TextRef::new(UI_WELCOME_LOGIN));
     let footer = root.child("footer");
+    // The two answers stand as far apart as the parts of the page.
+    let answers = TreeNode::new(footer.clone(), Kind::Footer).with_layout(LayoutSpec {
+        gap: body.layout.gap,
+        ..LayoutSpec::of(Kind::Footer)
+    });
     let later = TreeNode::new(footer.child("later"), Kind::Button)
         .with_text(TextRef::new(UI_WELCOME_LATER));
     let main = TreeNode::new(footer.child("main"), Kind::Button)
@@ -126,17 +151,16 @@ fn build(model: &PreferencesModel) -> Option<TreeNode> {
         }));
     Some(
         body.with_child(login)
-            .with_child(TreeNode::new(footer, Kind::Footer).with_children([later, main])),
+            .with_child(answers.with_children([later, main])),
     )
 }
 
 /// The page in two parts, for a window that scrolls the content and keeps the answers in place:
-/// the content, the answers, and the margin that belongs around both. The buttons of the answers
-/// stand as far apart as the parts of the content, and so do the content and the answers.
+/// the content, the answers, and the margin that belongs around both. The content and the answers
+/// stand as far apart as the parts of the content.
 pub fn split(mut page: TreeNode) -> Option<(TreeNode, TreeNode, Option<Spacing>)> {
     let mut answers = page.children.pop()?;
     let margin = page.layout.pad.take();
-    answers.layout.gap = page.layout.gap;
     page.kind = Kind::Group;
     answers.kind = Kind::Group;
     Some((page, answers, margin))

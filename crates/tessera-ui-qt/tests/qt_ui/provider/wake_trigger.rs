@@ -4,7 +4,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
 use tessera_ui::color_scheme::SchemeChoice;
-use tessera_ui::toolkit::{design_values::DesignValues, names::Spacing};
+use tessera_ui::toolkit::{design_values::DesignValues, drawn::DrawnValues, names::Spacing};
 use tessera_ui::{AppLifecycle, Timers};
 use tessera_ui_qt::QtRuntime;
 use tessera_ui_qt::platform::shim;
@@ -79,10 +79,12 @@ crate::support::qt_tests! {
         };
         let page = shim::load("qrc:/qt/qml/app/tesseratiling/tessera/qml/WelcomeWindow.qml")
             .expect("the first page loads");
+        let drawn = tessera_ui_qt::peers::json::drawn_json(&DrawnValues::DEFAULT);
+        let line = |label: &str| serde_json::json!({"label": label, "keys": ["Alt", "Shift", "K"], "spoken": label});
         let payload = serde_json::json!({
-            "margin": "page", "gap": "related", "rowGap": null, "buttonGap": "related",
-            "title": "Welcome", "intro": "Intro", "five": "Five", "rows": ["One", "Two"],
-            "notes": ["All"], "later": "Later", "main": "Main", "enabled": true,
+            "margin": "page", "gap": "related", "buttonGap": "related",
+            "title": "Welcome", "intro": "Intro", "five": "Five", "rows": [line("One"), line("Two")],
+            "all": line("All"), "cap": drawn["keycap"], "card": drawn["card"], "later": "Later", "main": "Main", "enabled": true,
         });
         assert!(page.set_text("welcome", "payload", &payload.to_string()));
         assert!(page.invoke("present"));
@@ -93,7 +95,7 @@ crate::support::qt_tests! {
         };
         let [margin, gap] = [DesignValues::PAGE_TOP, DesignValues::spacing(Spacing::Related)].map(f64::from);
         let [intro, rows, note, later, main] =
-            ["welcome-intro", "welcome-shortcuts", "welcome-note-0", "welcome-later", "welcome-main"].map(rect);
+            ["welcome-intro", "welcome-shortcuts", "welcome-all", "welcome-later", "welcome-main"].map(rect);
         let found = [
             intro[0],
             note[1] - rows[1] - rows[3],
@@ -104,6 +106,12 @@ crate::support::qt_tests! {
         ];
         for (found, wanted) in found.into_iter().zip([margin, gap, margin, gap, margin, margin]) {
             assert!((found - wanted).abs() < 1.0, "{found} in place of {wanted}: {intro:?} {rows:?} {note:?} {later:?} {main:?}");
+        }
+        for (place, key) in ["Alt", "Shift", "K"].into_iter().enumerate() {
+            for keys in ["welcome-shortcut-0", "welcome-shortcut-1", "welcome-all"] {
+                let cap = format!("{keys}-key-{place}");
+                assert_eq!(page.text_of(&cap, "text").as_deref(), Some(key), "{cap}");
+            }
         }
         page.invoke("deleteLater");
         shim::flush_deferred_deletes();

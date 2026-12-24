@@ -23,10 +23,8 @@ ApplicationWindow {
     readonly property real gap: Ui.space(dataModel.gap)
 
     component Line: Label {
-        required property string modelData
-        text: modelData
-        Accessible.name: text
         textFormat: Text.PlainText
+        Accessible.name: text
         Layout.fillWidth: true
         wrapMode: Text.Wrap
     }
@@ -75,16 +73,62 @@ ApplicationWindow {
                     }
                 }
             }
-            Label { text: welcome.dataModel.five || ""; font.bold: true }
+            GroupHeading {
+                objectName: "welcome-shortcuts-heading"
+                visible: title !== ""
+                title: welcome.dataModel.five || ""
+                Layout.fillWidth: true
+            }
             ColumnLayout {
                 objectName: "welcome-shortcuts"
+                visible: shortcuts.count > 0
                 Layout.fillWidth: true
-                spacing: Ui.space(welcome.dataModel.rowGap)
-                Repeater { model: welcome.dataModel.rows || []; Line {} }
+                spacing: 0
+                Repeater {
+                    id: shortcuts
+                    model: welcome.dataModel.rows || []
+                    Item {
+                        id: shortcut
+                        required property int index
+                        required property var modelData
+                        readonly property bool first: index === 0
+                        readonly property bool last: index === shortcuts.count - 1
+                        objectName: "welcome-shortcut-" + index
+                        Layout.fillWidth: true
+                        implicitHeight: shortcutLine.implicitHeight + 2 * Translation.values.spacingRowPadV
+                        Accessible.role: Accessible.StaticText
+                        Accessible.name: modelData.spoken || ""
+                        CardSegment {
+                            card: welcome.dataModel.card || null
+                            position: shortcut.first ? (shortcut.last ? "only" : "first") : shortcut.last ? "last" : "middle"
+                        }
+                        RowLayout {
+                            id: shortcutLine
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.leftMargin: Translation.values.spacingRowPadH
+                            anchors.rightMargin: Translation.values.spacingRowPadH
+                            spacing: welcome.gap
+                            Line { text: shortcut.modelData.label || ""; Accessible.ignored: true }
+                            KeycapRow { keys: shortcut.modelData.keys; cap: welcome.dataModel.cap; namePrefix: shortcut.objectName + "-key-" }
+                        }
+                    }
+                }
+            }
+            Flow {
+                objectName: "welcome-all"
+                visible: !!welcome.dataModel.all
+                Layout.fillWidth: true
+                spacing: Translation.values.spacingTight
+                Accessible.role: Accessible.StaticText
+                Accessible.name: welcome.dataModel.all?.spoken ?? ""
+                Label { textFormat: Text.PlainText; text: welcome.dataModel.all?.label ?? ""; height: allKeys.implicitHeight; verticalAlignment: Text.AlignVCenter; color: Qt.alpha(Ui.textColor, Translation.opacityDescription); Accessible.ignored: true }
+                KeycapRow { id: allKeys; keys: welcome.dataModel.all?.keys ?? []; cap: welcome.dataModel.cap ?? null; namePrefix: "welcome-all-key-" }
             }
             Repeater {
                 model: welcome.dataModel.notes || []
-                Line { required property int index; objectName: "welcome-note-" + index }
+                Line { required property string modelData; text: modelData }
             }
             CheckBox {
                 text: welcome.dataModel.login || ""

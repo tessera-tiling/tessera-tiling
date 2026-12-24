@@ -2,7 +2,7 @@
 use super::*;
 use serde_json::{Value, json};
 use tessera_ui::preferences::{WelcomePress, edit::Edit, welcome};
-use tessera_ui::toolkit::component::{NodeKind, TreeNode};
+use tessera_ui::toolkit::component::{Look, NodeKind, TreeNode};
 use tessera_ui::toolkit::names::Spacing;
 
 #[test]
@@ -25,13 +25,34 @@ fn welcome_window_draws_the_shared_commands_and_both_previews() {
         (&value["margin"], &value["gap"]),
         (&json!("page"), &json!("related"))
     );
-    assert_eq!(value["notes"].as_array().unwrap().len(), 1);
+    assert_eq!(value["notes"], json!([]));
+    for line in value["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .chain([&value["all"]])
+    {
+        assert!(
+            line["label"].is_string() && line["keys"].as_array().unwrap().len() > 1,
+            "{line}"
+        );
+    }
     model.welcome.as_mut().unwrap().can_arrange = false;
     let waiting = payload(&model, &welcome::Install::default()).unwrap();
     assert_eq!(waiting["defaultAction"], "later");
     assert!(waiting["waiting"].as_str().is_some_and(|s| !s.is_empty()));
     model.welcome = None;
     assert!(payload(&model, &welcome::Install::default()).is_none());
+}
+
+/// The nodes under `node` that hold no other node.
+fn leaves<'a>(node: &'a TreeNode, found: &mut Vec<&'a TreeNode>) {
+    if node.children.is_empty() {
+        found.push(node);
+    }
+    for child in &node.children {
+        leaves(child, found);
+    }
 }
 
 fn payload(model: &PreferencesModel, install: &welcome::Install) -> Option<Value> {
@@ -41,13 +62,32 @@ fn payload(model: &PreferencesModel, install: &welcome::Install) -> Option<Value
     let (content, answers, margin) = welcome::split(root.clone())?;
     let space = |name: Option<Spacing>| name.map(|name| format!("{name:?}").to_lowercase());
     let children = &root.children;
-    let rows: Vec<_> = children[2].children.iter().map(label).collect();
+    let part = |key| children.iter().find(|n| n.id == welcome::id().child(key));
+    // A line of shortcuts: its words and its keys, each one a key cap.
+    let line = |node: &TreeNode| {
+        let mut texts = Vec::new();
+        leaves(node, &mut texts);
+        let of = |cap| {
+            texts
+                .iter()
+                .filter(move |n| (n.look == Look::Keycap) == cap)
+        };
+        json!({"label":of(false).next().map(|n| label(n)),"keys":of(true).map(|n| label(n)).collect::<Vec<_>>(),
+        "spoken":node.accessible_name.as_ref().map(|t| t.resolve(&l))})
+    };
+    let shortcuts = part("keys");
+    let rows: Vec<_> = shortcuts
+        .iter()
+        .flat_map(|n| &n.children[0].children)
+        .map(line)
+        .collect();
     let notes: Vec<_> = children
         .iter()
-        .skip(3)
+        .skip(1)
         .filter(|n| n.kind == NodeKind::Note)
         .map(label)
         .collect();
+    let drawn = crate::peers::json::drawn_json(&model.drawn);
     let login = children.iter().find(|n| n.kind == NodeKind::Switch)?;
     let actions = children.last()?;
     let default_action = welcome::initial_focus(actions).name()?;
@@ -62,7 +102,7 @@ fn payload(model: &PreferencesModel, install: &welcome::Install) -> Option<Value
         })
         .collect();
     Some(
-        json!({"margin":space(margin),"gap":space(content.layout.gap),"rowGap":space(content.children[2].layout.gap),"buttonGap":space(answers.layout.gap),"defaultAction":default_action,"title":label(&root),"intro":label(&children[0]),"pictures":pictures,"five":label(&children[2]),"rows":rows,
+        json!({"margin":space(margin),"gap":space(content.layout.gap),"buttonGap":space(answers.layout.gap),"defaultAction":default_action,"title":label(&root),"intro":label(&children[0]),"pictures":pictures,"five":shortcuts.map(label),"rows":rows,"all":part("all").map(line),"cap":drawn["keycap"],"card":drawn["card"],
     "notes":notes,"login":label(login),"checked":model.welcome?.start_at_login.unwrap_or(false),"available":login.enabled,
     "reason":login.disabled_reason.as_ref().map(|t|t.resolve(&l)), "later":label(&footer[0]),"main":label(&footer[1]),"enabled":footer[1].enabled,"waiting":footer[1].disabled_reason.as_ref().map(|t|t.resolve(&l))}),
     )

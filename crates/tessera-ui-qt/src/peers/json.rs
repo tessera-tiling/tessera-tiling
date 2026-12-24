@@ -331,7 +331,7 @@ pub fn drawn_of(factory: &QtFactory) -> serde_json::Value {
 }
 
 /// The drawn values of the realization QML needs: the card and the chip.
-pub(crate) fn drawn_json(drawn: &DrawnValues) -> serde_json::Value {
+pub fn drawn_json(drawn: &DrawnValues) -> serde_json::Value {
     use serde_json::json;
 
     let (card, chip) = (drawn.card, drawn.chip);
