@@ -33,16 +33,12 @@ pub struct MonitorPaint {
     pub nodes: Vec<PlacedMonitor>,
 }
 
-/// The width a page `window` wide gives its content, in logical pixels: what the sidebar and the
-/// side padding leave, never over the page column.
-pub fn page_room(window: u32, compact: bool, drawn: &DrawnValues) -> u32 {
-    let (sidebar, side) = if compact {
-        (0, drawn.page_padding_compact)
-    } else {
-        (
-            Win32Translation.metric(Measure::SidebarWidth),
-            drawn.page_padding,
-        )
+/// The width a page `window` wide gives its content, in logical pixels: what a sidebar of the width
+/// `sidebar` and the side padding leave, never over the page column. The narrow page has no sidebar.
+pub fn page_room(window: u32, sidebar: Option<u32>, drawn: &DrawnValues) -> u32 {
+    let (sidebar, side) = match sidebar {
+        Some(sidebar) => (sidebar, drawn.page_padding),
+        None => (0, drawn.page_padding_compact),
     };
     window
         .saturating_sub(sidebar + 2 * side)
@@ -56,6 +52,11 @@ pub fn star_room(room: u32, gap: u32, asked: &[Option<u32>]) -> u32 {
     let gaps = gap * u32::try_from(asked.len().saturating_sub(1)).unwrap_or(0);
     let stars = asked.iter().filter(|part| part.is_none()).count();
     room.saturating_sub(fixed + gaps) / u32::try_from(stars.max(1)).unwrap_or(1)
+}
+
+/// A star column must still hold readable copy after the fixed controls are measured.
+pub fn needs_stack(room: u32, fixed: u32, gap: u32) -> bool {
+    room.saturating_sub(fixed).saturating_sub(gap) < Win32Translation.metric(Measure::MinTextWidth)
 }
 
 /// The finished string a verbatim text carries, when it has one.

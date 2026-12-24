@@ -124,14 +124,15 @@ pub fn stylesheet(drawn: &DrawnValues) -> String {
         + &system_accent_rings()
 }
 
-/// The chosen fill and its ink of the permission levels. They sit in a segmented container, so each
-/// stylesheet that styles its buttons adds this rule too. The class repeats to win over those rules.
+/// The subject button overrides the flat button padding, including the XFCE rule.
+/// The repeated level class gives the chosen fill precedence over the segmented container.
 /// An unchosen level keeps the fill of its parent so its text reads on the same ground.
 pub fn level_rules(drawn: &DrawnValues) -> String {
     let (_, chosen, ink) = drawn.levels();
     let level = format!("button{}", ".permission-level".repeat(8));
     format!(
-        "{level}:checked {{ background-image: none; background-color: {}; color: {}; }}\n",
+        "button.tessera-flush-button, window.{WINDOW_CLASS}.{XFCE_CLASS} button.tessera-plain-button.flat.tessera-flush-button {{ padding: 0; border-width: 0; min-width: 0; }}\n\
+         {level}:checked {{ background-image: none; background-color: {}; color: {}; }}\n",
         GnomeHig.color(chosen),
         GnomeHig.color(ink)
     )
@@ -143,6 +144,9 @@ pub fn disabled_ink_rules() -> String {
     let window = format!("window.{WINDOW_CLASS}");
     format!(
         "\
+{window}:not(.{SYSTEM_ACCENT_CLASS}) button:disabled,
+{window}:not(.{SYSTEM_ACCENT_CLASS}) button:disabled label,
+{window}:not(.{SYSTEM_ACCENT_CLASS}) button:disabled image {{ opacity: 1; color: alpha(@theme_fg_color, 0.6); }}
 {window} row:disabled label, {window} label:disabled {{ opacity: 1; color: alpha(@theme_fg_color, {TINT_DISABLED_INK}); }}
 "
     )

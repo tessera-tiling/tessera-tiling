@@ -35,6 +35,10 @@ impl CompositorPlatform for GnomePlatform {
         Arc::new(crate::client::GnomeTraceClock)
     }
 
+    fn reports_mouse_resize(&self) -> bool {
+        lock_client(&self.client).reports_mouse_resize()
+    }
+
     fn held_windows(&self) -> HashSet<WindowId> {
         self.held().windows()
     }

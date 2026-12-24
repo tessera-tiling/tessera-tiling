@@ -971,6 +971,37 @@ mod with_pages {
     }
 
     #[test]
+    fn a_question_opens_again_after_each_way_to_close() {
+        use crate::preferences::pages::dialogs::{CANCEL_KEY, confirm_button_id};
+        let (mut window, mut host) = opened_on(SectionId::About);
+        let press = |node| WindowInput::Edit(node, Edit::Press);
+        let ways: [&dyn Fn(&NodeId) -> WindowInput; 5] = [
+            &|_| WindowInput::QuestionClosed,
+            &|_| WindowInput::Escape,
+            &|question| press(question.child(CANCEL_KEY)),
+            &|question| press(confirm_button_id(question)),
+            &|_| WindowInput::QuestionClosed,
+        ];
+        for (at, way) in ways.iter().enumerate() {
+            host.clear();
+            window.handle(
+                WindowInput::Ask {
+                    request: DialogRequest::ResetLayouts,
+                    focus_return: None,
+                },
+                &mut host,
+            );
+            assert!(
+                host.contains(&WindowCommand::OpenQuestion(DialogRequest::ResetLayouts)),
+                "question {at}: {host:?}"
+            );
+            let question = window.question().expect("the question").root().id.clone();
+            window.handle(way(&question), &mut host);
+            assert!(window.question().is_none(), "way {at} left the question");
+        }
+    }
+
+    #[test]
     fn only_confirming_the_question_sends_one_usable_integration_consent() {
         use crate::preferences::pages::dialogs::confirm_button_id;
         use crate::{IntegrationAction, IntegrationKind, IntegrationState, IntegrationStatus};

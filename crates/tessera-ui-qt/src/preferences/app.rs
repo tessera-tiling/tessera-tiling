@@ -22,6 +22,7 @@ use tessera_ui::preferences::pages::driver::Follow;
 use tessera_ui::preferences::pages::driver::PageRenderer;
 use tessera_ui::preferences::pages::notices::state::NoticesState;
 use tessera_ui::preferences::pages::shell::nav_item_id;
+use tessera_ui::preferences::sections::{page_description_id, section_header_title};
 use tessera_ui::preferences::window_controller::PageToastId;
 use tessera_ui::preferences::window_controller::{
     FolderChoice, FolderChoiceId, PageOpener, WindowCommand, WindowController, WindowHost,

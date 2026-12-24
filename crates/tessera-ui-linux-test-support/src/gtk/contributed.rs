@@ -129,6 +129,15 @@ pub fn anchors_mount(look: Rc<dyn GtkLook>, id: &str) {
         // Greybird has no dark variant: only the name gives the plain window its light text.
         settings.set_gtk_theme_name(Some(if dark { "Greybird-dark" } else { "Greybird" }));
         pump_for(Duration::from_millis(500));
+        let title = button(&open, FAKE_ANCHOR);
+        let caption = find_widget(title.upcast_ref(), &|w| w.is::<gtk4::Label>()).unwrap();
+        let column = title.parent().unwrap();
+        let left = title.compute_bounds(&column).unwrap().x();
+        let text_left = caption.compute_bounds(&column).unwrap().x();
+        assert!(
+            (left - text_left).abs() < 0.5,
+            "button {left}, label {text_left}"
+        );
         let selected = find_widget(&root(&open), &|w| {
             w.is_mapped()
                 && w.has_css_class("permission-level")
@@ -149,6 +158,14 @@ pub fn anchors_mount(look: Rc<dyn GtkLook>, id: &str) {
             let label = find_widget(&level, &|w| w.is::<gtk4::Label>())
                 .and_downcast::<gtk4::Label>()
                 .expect("the level has its name");
+            let (_, natural, _, _) = label.measure(gtk4::Orientation::Vertical, label.width());
+            assert!(
+                label.height() >= natural,
+                "{:?} allocated {}, natural {natural}, button {}, dark={dark}",
+                label.text(),
+                label.height(),
+                level.height()
+            );
             // The accent pair belongs to the desktop, whose stock blue holds 3.8:1.
             let chosen = level.state_flags().contains(gtk4::StateFlags::CHECKED);
             if chosen {

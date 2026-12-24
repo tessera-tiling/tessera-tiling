@@ -29,7 +29,19 @@ pub enum GnomeEvent {
         window_id: u64,
         state: WindowStateDto,
     },
-    /// The user began moving a window with the pointer or keyboard (a resize is not reported).
+    WindowResizeStarted {
+        seq: u64,
+        epoch: u64,
+        window_id: u64,
+        frame: WireRect,
+    },
+    WindowResizeFinished {
+        seq: u64,
+        epoch: u64,
+        window_id: u64,
+        frame: WireRect,
+    },
+    /// The user began moving a window with the pointer or keyboard.
     WindowDragBegan {
         seq: u64,
         epoch: u64,
@@ -93,6 +105,8 @@ impl GnomeEvent {
             | Self::WindowDisappeared { seq, .. }
             | Self::WindowFrameChanged { seq, .. }
             | Self::WindowStateChanged { seq, .. }
+            | Self::WindowResizeStarted { seq, .. }
+            | Self::WindowResizeFinished { seq, .. }
             | Self::WindowDragBegan { seq, .. }
             | Self::WindowDragEnded { seq, .. }
             | Self::ActiveWindowChanged { seq, .. }
@@ -111,6 +125,8 @@ impl GnomeEvent {
             | Self::WindowDisappeared { epoch, .. }
             | Self::WindowFrameChanged { epoch, .. }
             | Self::WindowStateChanged { epoch, .. }
+            | Self::WindowResizeStarted { epoch, .. }
+            | Self::WindowResizeFinished { epoch, .. }
             | Self::WindowDragBegan { epoch, .. }
             | Self::WindowDragEnded { epoch, .. }
             | Self::ActiveWindowChanged { epoch, .. }

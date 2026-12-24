@@ -36,7 +36,7 @@ use tessera_ui::preferences::{
     AboutState, ClickPickOutcome, OpenWindows, PickStartError, PreferencesChange, PreferencesModel,
     WindowPicker, WindowSession,
 };
-use tessera_ui::toolkit::component::{Tree, TreeNode};
+use tessera_ui::toolkit::component::{NodeKind, Tree, TreeNode};
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::realize::RealizeError;
 use tessera_ui::tray::TrayShortcut;
@@ -204,7 +204,14 @@ impl WinUiApp {
 
     /// Hands `input` to the controller now, or queues it when called reentrantly from a command.
     pub fn post(&self, input: WindowInput) {
-        self.queue.borrow_mut().push_back(input);
+        recorder::enqueue(&mut self.queue.borrow_mut(), input, || {
+            let renderer = self.renderer.borrow();
+            renderer
+                .tree()?
+                .nodes()
+                .find(|node| node.kind == NodeKind::ShortcutRecorder && node.recording)
+                .map(|node| node.id.clone())
+        });
         if self.busy.replace(true) {
             return;
         }

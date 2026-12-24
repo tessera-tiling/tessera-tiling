@@ -97,6 +97,10 @@ impl<P: CompositorPlatform> SessionDriver for BridgeSessionDriver<P> {
         ScreenSpace::Root
     }
 
+    fn reports_mouse_resize(&self) -> bool {
+        self.platform.reports_mouse_resize()
+    }
+
     fn held_windows(&self) -> HashSet<WindowId> {
         self.platform.held_windows()
     }

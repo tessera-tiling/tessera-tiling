@@ -109,6 +109,12 @@ impl GnomeBridgeClient {
                         sink(publish_seq, id);
                     }
                 }
+                GnomeEvent::WindowResizeStarted {
+                    window_id, frame, ..
+                } => out.extend(held.resize_began(WindowId::new(window_id), frame.to_rect())),
+                GnomeEvent::WindowResizeFinished {
+                    window_id, frame, ..
+                } => out.extend(held.resize_ended(WindowId::new(window_id), frame.to_rect())),
                 GnomeEvent::WindowDragBegan {
                     window_id, frame, ..
                 } => out.extend(held.began(WindowId::new(window_id), frame.to_rect())),

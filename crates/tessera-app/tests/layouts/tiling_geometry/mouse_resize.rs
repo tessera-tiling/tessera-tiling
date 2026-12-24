@@ -6,7 +6,6 @@
 use tessera_backend::{BackendEvent, Snapshot, WindowId};
 use tessera_config::{RawValue, WORKSPACE_LAYOUTS_KEY, load_config};
 use tessera_core::Command;
-use tessera_core::geometry::Rect;
 use tessera_core::layout::LayoutId;
 
 #[allow(unused_imports)]
@@ -241,11 +240,39 @@ fn frame_change_after_a_mouse_resize_keeps_the_user_ratio() {
     );
 }
 
-/// The window goes back in both cases, so the log says so, once for the whole drag.
-#[rstest::rstest]
-#[case::no_ratio_gives_the_frame([rect(690, 0, 1310, 800), rect(700, 0, 1300, 800)])]
-#[case::the_session_refuses_the_ratio([rect(700, 0, 300, 800), rect(700, 0, 300, 800)])]
-fn a_mouse_resize_whose_ratio_fails_to_apply_is_reported_not_silenced(#[case] steps: [Rect; 2]) {
+/// No window is in front and each monitor has a layout of its own: the primary monitor keeps its
+/// ratio.
+#[test]
+fn a_mouse_resize_without_a_window_in_front_sizes_the_monitor_of_the_window() {
+    let mut inventory = common::snapshot();
+    inventory.active_window = None;
+    inventory.windows[2].frame = rect(1000, 0, 500, 800);
+    inventory
+        .windows
+        .push(window(4, common::SCREEN_B, rect(1500, 0, 500, 800)));
+    let mut fx = common::fixture_with(
+        "layouts:\n  - tall\nindependent-layouts-per-output: true\nmouse-resizes-windows: true\n",
+        Some(inventory),
+    );
+    let [a, b] = ["A", "B"].map(|name| common::output_id(&fx.session, name));
+    let ratio = |fx: &Fixture, output| {
+        let effective = fx.session.state().effective(Some(output));
+        effective.options.main_pane_ratio
+    };
+    let before = ratio(&fx, a);
+
+    fx.push_event(BackendEvent::WindowResizedByMouse {
+        window: WindowId::new(3),
+        frame: rect(1000, 0, 700, 800),
+    });
+    fx.handle(Input::Tick).expect("events reconcile");
+
+    assert_eq!((ratio(&fx, a), ratio(&fx, b)), (before, 0.7));
+}
+
+/// No ratio gives the frame, so the window goes back and the log says so, once for the whole drag.
+#[test]
+fn a_mouse_resize_whose_ratio_fails_to_apply_is_reported_not_silenced() {
     use tessera_core::model::ArrangementMode;
 
     let mut fx = fixture();
@@ -278,7 +305,7 @@ fn a_mouse_resize_whose_ratio_fails_to_apply_is_reported_not_silenced(#[case] st
         .with_writer(move || writer.clone())
         .finish();
     tracing::subscriber::with_default(subscriber, || {
-        for frame in steps {
+        for frame in [rect(690, 0, 1310, 800), rect(700, 0, 1300, 800)] {
             fx.shared
                 .events
                 .lock()

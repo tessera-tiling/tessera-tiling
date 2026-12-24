@@ -22,6 +22,7 @@ tracing = { workspace = true }
 # WinUI 3 preferences window (`src/platform/winui/`).
 [target.'cfg(windows)'.dependencies]
 windows = { workspace = true, features = [
+  "UI_ViewManagement",
   "Win32_Foundation",
   "Win32_Graphics_Dwm",
   "Win32_Graphics_Gdi",
@@ -41,6 +42,7 @@ windows-reactor = { package = "windows-reactor-pre", version = "=0.108.0" }
 [dev-dependencies]
 tracing-subscriber.workspace = true
 # The provider conformance checks (`tessera_ui_test_support::conformance`).
+tessera-app-test-support.workspace = true
 tessera-ui-test-support.workspace = true
 
 [target.'cfg(windows)'.dev-dependencies]

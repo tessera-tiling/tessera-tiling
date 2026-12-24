@@ -43,6 +43,7 @@ pub struct FakeWin32Client {
     /// When set, the next `set_window_pos` lands with invisible margins this much larger, as a
     /// window whose DPI changed with the move.
     pub margin_shift: std::sync::Arc<std::sync::Mutex<Option<i32>>>,
+    button_down: std::sync::Arc<std::sync::atomic::AtomicBool>,
     pub events: std::sync::Arc<std::sync::Mutex<Vec<WinEvent>>>,
     /// When set, `set_window_pos` applies this rectangle instead of the requested one.
     pub clamp: std::sync::Arc<std::sync::Mutex<Option<RawRect>>>,
@@ -107,6 +108,15 @@ impl FakeWin32Client {
 
     /// Queues `event` and signals the installed waker, as the hook thread does for a real one.
     pub fn push_event(&self, event: WinEvent) {
+        match event {
+            WinEvent::DragStarted(_) | WinEvent::DragStartedAt(..) => self
+                .button_down
+                .store(true, std::sync::atomic::Ordering::SeqCst),
+            WinEvent::DragEnded(_) => self
+                .button_down
+                .store(false, std::sync::atomic::Ordering::SeqCst),
+            _ => {}
+        }
         self.events.lock().unwrap().push(event);
         let waker = self.waker.lock().unwrap().clone();
         if let Some(FakeWaker(wake)) = waker {
@@ -252,6 +262,10 @@ impl Win32Client for FakeWin32Client {
         let windows = self.windows.lock().unwrap();
         let win = windows.get(&hwnd).ok_or(Win32CallError::WindowGone(hwnd))?;
         Ok(win.window_rect)
+    }
+
+    fn mouse_button_down(&self) -> bool {
+        self.button_down.load(std::sync::atomic::Ordering::SeqCst)
     }
 
     fn get_dwm_extended_frame_bounds(&self, hwnd: Hwnd) -> Result<RawRect, Win32CallError> {

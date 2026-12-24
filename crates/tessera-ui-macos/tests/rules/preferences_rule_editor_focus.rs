@@ -227,6 +227,65 @@ mod native {
         spin_pooled();
     }
 
+    /// The focus never lands on "Remove" of the rule that takes the place: a second press would
+    /// remove that rule too.
+    fn a_removed_rule_never_hands_the_focus_to_the_next_remove(mtm: MainThreadMarker) {
+        let apps = ["com.example.alpha", "com.example.beta", "com.example.gamma"];
+        let mut model = rules_model();
+        let rule = model.floating.applications[0].clone();
+        model.floating.applications = apps
+            .map(|app| tessera_settings::FloatingBundle {
+                bundle_id: app.to_owned(),
+                ..rule.clone()
+            })
+            .into();
+        let held = Rc::new(std::cell::RefCell::new(model.clone()));
+        let (read, write) = (Rc::clone(&held), Rc::clone(&held));
+        let adapter = AppKitRuntimeAdapter::new();
+        crate::common::grant(&adapter);
+        adapter.configure_preferences(
+            model,
+            Rc::new(move || read.borrow().clone()),
+            Rc::new(|| OpenWindows::Listed(Vec::new())),
+            None,
+            Rc::new(move |change: PreferencesChange| {
+                tessera_ui::preferences::capture::keep(&mut write.borrow_mut(), &change);
+                Ok(())
+            }),
+        );
+        let localizer = Localizer::with_locale("en");
+        let window = present(&adapter, mtm, SectionId::Rules);
+        let content = window.contentView().expect("content");
+        let removes = apps.map(|app| {
+            localizer.text_with_pairs("ui-rules-remove-for", &[("app", app.to_owned())])
+        });
+        // The first rule, the last one, then the only one that is left.
+        for at in [0, 2, 1] {
+            let button = labelled(&content, &removes[at]).expect("the rule offers Remove");
+            assert!(
+                window.makeFirstResponder(Some(&button)),
+                "Remove takes the focus"
+            );
+            // SAFETY: a button of the page, on the main thread; its action is the page's own.
+            autoreleasepool(|_| unsafe { button.performClick(None) });
+            spin_pooled();
+            assert!(
+                labelled(&content, &removes[at]).is_none(),
+                "the rule leaves the list"
+            );
+            let holder = focused_label(&window);
+            assert!(
+                !removes.contains(&holder),
+                "after {:?} the focus is on {holder:?}",
+                removes[at]
+            );
+        }
+        for window in shown(mtm) {
+            window.close();
+        }
+        spin_pooled();
+    }
+
     fn removed_rule_toast_expires(mtm: MainThreadMarker) {
         let adapter = AppKitRuntimeAdapter::new();
         crate::common::grant(&adapter);
@@ -411,6 +470,10 @@ mod native {
             (
                 "removing_a_rule_says_so",
                 Box::new(move || removing_a_rule_says_so(mtm)),
+            ),
+            (
+                "a_removed_rule_never_hands_the_focus_to_the_next_remove",
+                Box::new(move || a_removed_rule_never_hands_the_focus_to_the_next_remove(mtm)),
             ),
             (
                 "removed_rule_toast_expires",

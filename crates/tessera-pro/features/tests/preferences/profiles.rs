@@ -547,6 +547,63 @@ fn profiles_discard_confirmation_keeps_handwritten_fields_and_unsaved_text() {
 }
 
 #[test]
+fn deleting_a_profile_focuses_its_successor_last_or_new() {
+    use std::cell::RefCell;
+    use tessera_ui_test_support::test_support::extension::check_removal_focus;
+
+    registered();
+    let list = page().child("list");
+    let edit = |i: usize| profiles::actions_id(&page(), i).keyed("edit", i.to_string());
+    check_removal_focus(|removed, remaining, expected| {
+        // Priority reverses file order. The middle display slot need not be the file index.
+        let model =
+            |deleted: bool| {
+                with_profiles(licensed(), |p| {
+                    p.active = None;
+                    let file = (0..=remaining).filter(|&i| !deleted || i != remaining - removed);
+                    p.entries = file.clone().map(|i| {
+                serde_json::json!({
+                    "name": format!("desk{i}"), "priority": i,
+                    "when": {"outputs":{"count-at-least":1}}, "set":{"window-margin-size":7}
+                })
+            }).collect();
+                    p.indices = (0..p.entries.len()).rev().collect();
+                    p.rows = file
+                        .rev()
+                        .map(|i| ProfileRow {
+                            name: format!("desk{i}"),
+                            ..ProfileRow::default()
+                        })
+                        .collect();
+                })
+            };
+        let snapshot = Rc::new(RefCell::new(model(false)));
+        let read = Rc::clone(&snapshot);
+        let mut state = ProfilesPageState::new(content(), Rc::new(move || read.borrow().clone()));
+        state.handle_event(&edit(removed), Edit::Press).unwrap();
+        state
+            .handle_event(&page().keyed("sheet", "edit").child("delete"), Edit::Press)
+            .unwrap();
+        let effects = state
+            .handle_event(
+                &page().keyed("sheet", "delete").child("confirm"),
+                Edit::Press,
+            )
+            .unwrap();
+        let [PageEffect::Submit(change)] = effects.as_slice() else {
+            panic!("delete must submit once")
+        };
+        *snapshot.borrow_mut() = model(true);
+        state.session_changed();
+        state.change_answered(change, &Ok(()));
+        assert!(state.dialog().is_none());
+        let target = expected.map_or_else(|| list.child("new"), edit);
+        assert!(node(state.tree(), &target).enabled);
+        assert_eq!(state.focus_return(), Some(target));
+    });
+}
+
+#[test]
 fn profiles_reorder_refusal_leaves_the_original_order() {
     let mut editor = state(with_profiles(editor_model(), |p| p.rows[1].error = None));
     let changes = editor

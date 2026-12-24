@@ -21,10 +21,6 @@ impl App {
                 }
             }
         }
-        *self.sync.listed.borrow_mut() = records
-            .iter()
-            .map(|record| (record.key.clone(), record.local.clone()))
-            .collect();
         records
     }
 
@@ -68,6 +64,7 @@ impl App {
                 .sync_conflicts()
                 .into_iter()
                 .map(|record| crate::SyncConflict {
+                    answer_key: record.answer_key(),
                     key: record.key,
                     local: record.local,
                     remote: record.remote.filter(|value| !value.is_null()),

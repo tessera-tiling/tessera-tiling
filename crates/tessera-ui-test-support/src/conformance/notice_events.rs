@@ -45,6 +45,7 @@ Atspi.event_main()
             let mut command = Command::new("powershell.exe");
             command.args(["-NoProfile","-NonInteractive","-Command",r#"
 $ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
 Add-Type -ReferencedAssemblies UIAutomationClient,UIAutomationTypes,WindowsBase -TypeDefinition @'
 using System;
@@ -96,7 +97,6 @@ Start-Sleep -Seconds 120
     }
     /// For adapters that deliver events on a background thread, wait for the event
     /// and reject a second announcement or any announcement on an unchanged repaint.
-    #[cfg(target_os = "linux")]
     pub fn wait_for_announcement(&mut self, reason: Option<&str>) {
         if let Some(reason) = reason {
             let heard = self
@@ -110,6 +110,11 @@ Start-Sleep -Seconds 120
             Err(mpsc::RecvTimeoutError::Timeout),
             "unexpected announcement or disconnected listener"
         );
+    }
+
+    /// Drops what is still being said, until nothing comes any more.
+    pub fn wait_for_quiet(&mut self) {
+        while self.events.recv_timeout(Duration::from_millis(700)).is_ok() {}
     }
 
     /// Call after the native loop has drained each update.

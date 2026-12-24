@@ -95,7 +95,8 @@ Rectangle {
                     objectName: "areas-grip-" + line.modelData.key
                     source: "handle-sort-symbolic"
                     isMask: true
-                    color: Ui.mutedText
+                    color: Ui.textColor
+                    opacity: Ui.mutedText.a
                     width: parent.width
                     height: parent.height
                     Accessible.ignored: true

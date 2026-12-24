@@ -152,48 +152,6 @@ pub fn recorded(key_code: i32, modifiers: i32) -> RecordedChord {
     record_chord(stroke.mods, stroke.key)
 }
 
-/// The `Qt::Key` of `name` as `QKeySequence::toString(PortableText)` spells it.
-fn sequence_key(name: &str) -> Option<i32> {
-    if let Some((_, qt, _)) = NAMED.iter().find(|(_, _, text)| *text == name) {
-        return Some(*qt);
-    }
-    match name {
-        "Backtab" => return Some(key::BACKTAB),
-        "Enter" => return Some(key::ENTER),
-        _ => {}
-    }
-    if let Some(number) = name.strip_prefix('F').and_then(|n| n.parse::<i32>().ok()) {
-        return (1..=35).contains(&number).then(|| key::F1 + number - 1);
-    }
-    let mut chars = name.chars();
-    match (chars.next(), chars.next()) {
-        (Some(c), None) if c.is_ascii() => Some(c.to_ascii_uppercase() as i32),
-        _ => None,
-    }
-}
-
-/// The press a Qt key-sequence text (`Ctrl+Alt+K`, one combination) stands for, ruled like
-/// [`recorded`]; [`RecordedChord::Ignore`] for a text that is not one combination of a known
-/// key.
-pub fn from_sequence(text: &str) -> RecordedChord {
-    let (mut held, mut rest) = (0, text.trim());
-    'prefixes: loop {
-        for (prefix, bit) in [
-            ("Ctrl+", modifier::CONTROL),
-            ("Alt+", modifier::ALT),
-            ("Shift+", modifier::SHIFT),
-            ("Meta+", modifier::META),
-        ] {
-            if let Some(after) = rest.strip_prefix(prefix) {
-                (held, rest) = (held | bit, after);
-                continue 'prefixes;
-            }
-        }
-        break;
-    }
-    sequence_key(rest).map_or(RecordedChord::Ignore, |code| recorded(code, held))
-}
-
 /// The key sequence text of the accelerator `accelerator`, as `QKeySequence` reads it; empty
 /// for a disabled shortcut or an accelerator the recorder cannot name.
 pub fn sequence_of(accelerator: &str) -> String {
@@ -230,13 +188,13 @@ pub fn sequence_of(accelerator: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        CaptureTransition, QtKeyEvent, ShortcutCaptureMachine, capture_qt_key, from_sequence, key,
-        modifier, sequence_of,
+        CaptureTransition, QtKeyEvent, ShortcutCaptureMachine, capture_qt_key, key, modifier,
+        sequence_of,
     };
-    use tessera_ui::preferences::chord::{ChordMods, RecordedChord};
+    use tessera_ui::preferences::chord::ChordMods;
 
     #[test]
-    fn the_sequence_text_and_the_accelerator_name_each_other() {
+    fn the_recorder_is_handed_the_sequence_of_the_accelerator() {
         for (sequence, accelerator) in [
             ("Ctrl+Alt+K", "<Control><Alt>k"),
             ("Meta+Shift+F9", "<Shift><Super>F9"),
@@ -246,34 +204,7 @@ mod tests {
             ("Ctrl+Del", "<Control>Delete"),
             ("Ctrl+,", "<Control>comma"),
         ] {
-            let Some((mods, key)) = tessera_ui::preferences::chord::parse_accelerator(accelerator)
-            else {
-                panic!("{accelerator}");
-            };
-            assert_eq!(
-                from_sequence(sequence),
-                RecordedChord::Chord(
-                    tessera_ui::preferences::chord::accelerator_of(mods, key).expect("a name")
-                ),
-                "{sequence}"
-            );
             assert_eq!(sequence_of(accelerator), sequence, "{accelerator}");
-        }
-        // A text the recorder's rules refuse to record: `NeedsModifier` is a refusal too, and
-        // the bridge sends no accelerator for it, as it does for `Ignore`.
-        for refused in [
-            "K",
-            "Shift+K",
-            "Ctrl+Unknown",
-            "Ctrl+K, Ctrl+C",
-            "Ctrl+",
-            "",
-        ] {
-            let chord = from_sequence(refused);
-            assert!(
-                matches!(chord, RecordedChord::Ignore | RecordedChord::NeedsModifier),
-                "{refused:?} is recorded as {chord:?}"
-            );
         }
     }
 

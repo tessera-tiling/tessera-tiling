@@ -31,6 +31,7 @@ pub static DESCRIPTOR: SectionDescriptor = SectionDescriptor {
     id: SectionId::Contributed(ContributedSection::of(&DESCRIPTOR)),
     slug: "sync",
     title_id: pro_ids::UI_TAB_SYNC,
+    heading_id: Some(pro_ids::UI_SYNC_HEADING),
     header_description_id: pro_ids::UI_SYNC_DESCRIPTION,
     icon_name: "app.tesseratiling.Tessera-sync-symbolic",
     glyph: Some("⇅"),
@@ -48,7 +49,10 @@ const ANCHORS: &[SearchAnchor] = &[
     SearchAnchor::control("sync.folder", crate::i18n::ids::UI_SYNC_FOLDER, &[]).when_offered(),
     SearchAnchor::control("sync.now", crate::i18n::ids::UI_SYNC_NOW, &[])
         .when_offered()
-        .shown_when(|model| state(model).folder.is_some()),
+        .shown_when(|model| {
+            let sync = state(model);
+            sync.enabled && sync.folder.is_some()
+        }),
     // The conflicts list is drawn only while there is a conflict.
     SearchAnchor::control("sync.conflicts", crate::i18n::ids::UI_SYNC_CONFLICTS, &[])
         .when_offered()
@@ -132,7 +136,7 @@ pub fn close_restored_id(page: &NodeId) -> NodeId {
     page.keyed("banner", "restored").child("action")
 }
 
-/// The conflict key the button `node` settles and whether it takes the remote value, `None` for
+/// The answer key the button `node` settles and whether it takes the remote value, `None` for
 /// any other node.
 #[must_use]
 pub fn conflict_of(page: &NodeId, sync: &SyncPaneModel, node: &NodeId) -> Option<(String, bool)> {
@@ -141,7 +145,7 @@ pub fn conflict_of(page: &NodeId, sync: &SyncPaneModel, node: &NodeId) -> Option
         [false, true]
             .into_iter()
             .find(|remote| take_id(page, key, *remote) == *node)
-            .map(|remote| (key.clone(), remote))
+            .map(|remote| (conflict.answer_key.clone(), remote))
     })
 }
 
@@ -202,7 +206,7 @@ fn folder(page: &NodeId, sync: &SyncPaneModel) -> TreeNode {
         .with_children(std::iter::once(choose).chain(disable));
     let controls = TreeNode::new(row.child("controls"), NodeKind::Group).with_child(buttons);
     let mut copy = vec![path];
-    if sync.unreachable {
+    if sync.enabled && sync.unreachable {
         copy.push(note(
             row.child("copy").child("missing"),
             TextRef::new(pro_ids::UI_SYNC_OUT_OF_REACH),
@@ -286,19 +290,27 @@ fn status(page: &NodeId, sync: &SyncPaneModel) -> TreeNode {
     let row = status_row(page);
     let copy = row.child("copy");
     let state = if sync.unreachable {
-        TextRef::new(pro_ids::UI_SYNC_WAIT_FOLDER)
+        Some(TextRef::new(pro_ids::UI_SYNC_WAIT_FOLDER))
     } else if sync.machines.iter().any(|m| m.format > FORMAT) {
-        TextRef::new(pro_ids::UI_SYNC_UPDATE_HERE)
+        Some(TextRef::new(pro_ids::UI_SYNC_UPDATE_HERE))
     } else if sync.machines.iter().any(|m| m.format < FORMAT) {
-        TextRef::new(pro_ids::UI_SYNC_WAIT_UPDATE)
+        Some(TextRef::new(pro_ids::UI_SYNC_WAIT_UPDATE))
     } else if !sync.waiting.is_empty() {
-        TextRef::new(pro_ids::UI_SYNC_STATUS_WAITING_CLIENT).arg("machines", names(&sync.waiting))
+        Some(
+            TextRef::new(pro_ids::UI_SYNC_STATUS_WAITING_CLIENT)
+                .arg("machines", names(&sync.waiting)),
+        )
     } else if !sync.conflicts.is_empty() {
-        TextRef::new(pro_ids::UI_SYNC_CHOICE)
+        Some(TextRef::new(pro_ids::UI_SYNC_CHOICE))
+    } else if sync.last_error.is_some() {
+        None
     } else {
-        TextRef::new(pro_ids::UI_SYNC_STATUS_IDLE)
+        Some(TextRef::new(pro_ids::UI_SYNC_STATUS_IDLE))
     };
-    let state = TextRef::new(pro_ids::UI_SYNC_THIS).arg("status", TextArg::Text(state));
+    let state = state.map(|text| {
+        let line = TextRef::new(pro_ids::UI_SYNC_THIS).arg("status", TextArg::Text(text));
+        note(copy.child("state"), line).with_live(Live::Polite)
+    });
     let lines = sync
         .machine
         .as_ref()
@@ -307,7 +319,7 @@ fn status(page: &NodeId, sync: &SyncPaneModel) -> TreeNode {
                 .with_text(TextRef::verbatim(shown_name(label)))
         })
         .into_iter()
-        .chain([note(copy.child("state"), state).with_live(Live::Polite)])
+        .chain(state)
         .chain(sync.last_error.as_ref().map(|error| {
             note(copy.child("error"), TextRef::verbatim(shown_name(error)))
                 .with_level(Level::Failure)
@@ -450,7 +462,7 @@ fn conflicts(page: &NodeId, sync: &SyncPaneModel, model: &PreferencesModel) -> O
 pub fn page(content: &NodeId, model: &PreferencesModel) -> TreeNode {
     let id = page_id(content);
     let sync = &state(model);
-    let missing = sync.unreachable.then(|| {
+    let missing = (sync.enabled && sync.unreachable).then(|| {
         banner(
             &id,
             "missing",
@@ -494,19 +506,8 @@ pub fn page(content: &NodeId, model: &PreferencesModel) -> TreeNode {
         )
         .with_children(conflicts(&id, sync, model))
         .with_child(folder(&id, sync))
-        .with_children(sync.folder.is_some().then(|| status(&id, sync)))
+        .with_children((sync.enabled && sync.folder.is_some()).then(|| status(&id, sync)))
         .with_child(lists::lists(&id, model))
         .with_child(privacy);
-    let mut page = shell::headed(page, SECTION, model, None);
-    // Keep the short navigation label and give the page its full heading.
-    let title = shell::page_head_id(&id).child("title");
-    if let Some(node) = page
-        .children
-        .iter_mut()
-        .flat_map(|head| &mut head.children)
-        .find(|n| n.id == title)
-    {
-        node.text = Some(TextRef::new(pro_ids::UI_SYNC_HEADING));
-    }
-    page
+    shell::headed(page, SECTION, model, None)
 }

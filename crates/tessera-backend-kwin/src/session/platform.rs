@@ -32,6 +32,10 @@ impl CompositorPlatform for KwinPlatform {
         KWIN_WORK_AREA_SOURCE
     }
 
+    fn reports_mouse_resize(&self) -> bool {
+        self.client.reports_mouse_resize()
+    }
+
     fn held_windows(&self) -> HashSet<WindowId> {
         self.held
             .lock()

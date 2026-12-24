@@ -186,6 +186,7 @@ fn sync_conflict_answers_close_the_notice() {
                     label: "other".into(),
                     local: Some(8.into()),
                     remote: Some(12.into()),
+                    answer_key: "8-12".into(),
                 }],
                 ..Default::default()
             };
@@ -199,9 +200,12 @@ fn sync_conflict_answers_close_the_notice() {
             let id = sync::take_id(&page, "gaps.inner", take_remote);
             assert!(state.tree().get(&id).is_some_and(|n| n.enabled));
             let answer = SyncChange::Resolve {
-                key: "gaps.inner".into(),
+                key: pane.conflicts[0].answer_key.clone(),
                 take_remote,
             };
+            pane.conflicts[0].local = Some(9.into());
+            pane.conflicts[0].answer_key = "9-12".into();
+            set_page_state(&mut model.borrow_mut(), sync::SECTION, &pane);
             assert_eq!(
                 state.handle_event(&id, Edit::Press).unwrap(),
                 vec![SyncEffect::Change(contributed_change(

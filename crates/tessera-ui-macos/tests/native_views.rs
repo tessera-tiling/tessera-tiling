@@ -628,6 +628,10 @@ fn main() -> std::process::ExitCode {
                 window_contract::a_question_stays_open_when_the_form_changes,
             ),
             (
+                "a_closed_window_takes_its_search_hits_along",
+                window_contract::a_closed_window_takes_its_search_hits_along,
+            ),
+            (
                 "pro_pages_follow_the_license_in_an_open_window",
                 window_contract::pro_pages_follow_the_license_in_an_open_window,
             ),

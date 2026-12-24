@@ -251,7 +251,7 @@ fn the_shutdown_input_gives_back_the_frames_and_every_decoration() {
         "one batch, the minimized and the fullscreen window included"
     );
     let log = fx.shared.take();
-    assert_eq!(count(&log, "shortcuts:unregister"), 1, "{log:?}");
+    assert_eq!(count(&log, "shortcuts:unregister"), 0, "{log:?}");
     assert!(
         log.iter().any(|entry| entry == "geometry:3:70,70,600x500"),
         "the window goes back to its first frame: {log:?}"

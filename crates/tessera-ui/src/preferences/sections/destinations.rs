@@ -156,10 +156,10 @@ impl SnapshotState {
     }
 }
 
-/// The heading of a page: the name of its tab, the same text the navigation
-/// shows (a page never carries a slogan of its own).
+/// The heading of a page, for every toolkit that draws it outside the page tree: the name of
+/// its tab, or the longer heading the section declares (never a slogan).
 pub fn section_header_title(section: SectionId, localizer: &Localizer) -> String {
-    section.title(localizer)
+    section.heading_id().text(localizer)
 }
 
 /// Catalog id of the supporting explanatory phrase.

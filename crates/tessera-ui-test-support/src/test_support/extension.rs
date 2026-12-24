@@ -22,6 +22,7 @@ pub static FAKE_DESCRIPTOR: SectionDescriptor = SectionDescriptor {
     id: SectionId::Contributed(ContributedSection::of(&FAKE_DESCRIPTOR)),
     slug: "fake-extension",
     title_id: tessera_i18n::ids::UI_TAB_APPLICATION,
+    heading_id: None,
     header_description_id: tessera_i18n::ids::UI_HEADER_DESC_APPLICATION,
     icon_name: FAKE_ICON,
     glyph: None,
@@ -169,11 +170,17 @@ pub fn fake_page(
     text: &str,
     refusal: Option<&str>,
 ) -> TreeNode {
+    use tessera_ui::toolkit::layout::LayoutSpec;
     let id = fake_page_id(content);
     let panel = TreeNode::new(fake_panel_id(&id), NodeKind::Group)
         .with_child(
             TreeNode::new(fake_panel_id(&id).child("levels"), NodeKind::Group)
                 .with_look(tessera_ui::toolkit::component::Look::Levels)
+                .with_layout(LayoutSpec {
+                    axis: tessera_ui::toolkit::layout::Axis::Horizontal,
+                    wrap: true,
+                    ..LayoutSpec::of(NodeKind::Group)
+                })
                 .with_child(
                     TreeNode::new(
                         fake_panel_id(&id)
@@ -201,6 +208,11 @@ pub fn fake_page(
         )
         .with_child(
             TreeNode::new(fake_submit_id(&id), NodeKind::Button)
+                .with_look(tessera_ui::toolkit::component::Look::Borderless)
+                .with_layout(LayoutSpec {
+                    flush: true,
+                    ..LayoutSpec::of(NodeKind::Button)
+                })
                 .with_text(TextRef::verbatim(FAKE_SUBMIT))
                 .with_anchor(FAKE_ANCHOR),
         )
@@ -458,125 +470,6 @@ impl SectionContribution for FakeSection {
 }
 
 pub mod navigation_fixture;
+mod page_checks;
 
-/// Exercise a contributed page through a provider's dialog selection and event lookup.
-/// The page owns the draft even when a session update replaces the tree behind it.
-pub fn assert_page_sheet(mut presented: impl FnMut(&dyn PreferencesPage) -> Option<TreeNode>) {
-    use tessera_ui::preferences::pages::dialogs;
-    struct Page {
-        tree: Tree,
-        dialog: Option<Tree>,
-        opener: Option<NodeId>,
-        draft: String,
-    }
-    impl Page {
-        fn show(&mut self, key: &str) {
-            let page = &self.tree.root().id;
-            let id = dialogs::sheet_id(page, key);
-            self.dialog = Some(
-                Tree::new(dialogs::sheet(
-                    page,
-                    key,
-                    TextRef::verbatim(self.draft.clone()),
-                    [
-                        TreeNode::new(id.child("cancel"), NodeKind::Button),
-                        TreeNode::new(id.child("delete"), NodeKind::Button),
-                    ],
-                ))
-                .unwrap(),
-            );
-        }
-    }
-    impl PreferencesPage for Page {
-        fn section(&self) -> SectionId {
-            FAKE_SECTION
-        }
-        fn tree(&self) -> &Tree {
-            &self.tree
-        }
-        fn dialog(&self) -> Option<&Tree> {
-            self.dialog.as_ref()
-        }
-        fn focus_return(&self) -> Option<NodeId> {
-            self.opener.clone()
-        }
-        fn handle_event(&mut self, node: &NodeId, _: Edit) -> Option<Vec<PageEffect>> {
-            match node.name()? {
-                "new" | "edit" => {
-                    self.opener = Some(node.clone());
-                    self.show("edit");
-                }
-                "cancel" => self.dialog = None,
-                "delete" => self.show("delete"),
-                _ => return None,
-            }
-            Some(vec![PageEffect::Realize])
-        }
-        fn handle_escape(&mut self) -> Vec<PageEffect> {
-            if self.dialog().unwrap().root().id.key("sheet") == Some("delete") {
-                self.show("edit");
-            } else {
-                self.dialog = None;
-            }
-            vec![PageEffect::Realize]
-        }
-        fn session_changed(&mut self) -> Vec<PageEffect> {
-            self.tree = Tree::new(
-                self.tree
-                    .root()
-                    .clone()
-                    .with_text(TextRef::verbatim("updated".to_owned())),
-            )
-            .unwrap();
-            self.show("edit");
-            vec![PageEffect::Realize]
-        }
-    }
-    let id = fake_page_id(&dialogs::window_id().child("content"));
-    let new = id.child("new");
-    let edit = id.child("edit");
-    let mut page = Page {
-        tree: Tree::new(
-            TreeNode::new(id.clone(), NodeKind::Group)
-                .with_child(TreeNode::new(new.clone(), NodeKind::Button))
-                .with_child(TreeNode::new(edit.clone(), NodeKind::Button)),
-        )
-        .unwrap(),
-        dialog: None,
-        opener: None,
-        draft: String::new(),
-    };
-    let mut check = |page: &Page, key: &str| {
-        if key.is_empty() {
-            assert!(presented(page).is_none());
-            return id.clone();
-        }
-        let shown = presented(page).expect("page sheet visible");
-        assert_eq!(shown.id, dialogs::sheet_id(&id, key));
-        assert_eq!(shown.text, page.dialog().unwrap().root().text);
-        assert_eq!(
-            dialogs::behavior(&shown).unwrap().escape,
-            Some(shown.id.child("close"))
-        );
-        shown.id
-    };
-    page.handle_event(&new, Edit::Press).unwrap();
-    let sheet = check(&page, "edit");
-    page.handle_event(&sheet.child("cancel"), Edit::Press)
-        .unwrap();
-    assert_eq!(page.focus_return(), Some(new));
-    check(&page, "");
-    page.handle_event(&edit, Edit::Press).unwrap();
-    check(&page, "edit");
-    page.draft = "pending changes".into();
-    page.session_changed();
-    let sheet = check(&page, "edit");
-    page.handle_event(&sheet.child("delete"), Edit::Press)
-        .unwrap();
-    check(&page, "delete");
-    page.handle_escape();
-    check(&page, "edit");
-    page.handle_escape();
-    assert!(presented(&page).is_none());
-    assert_eq!(page.focus_return(), Some(edit));
-}
+pub use page_checks::{assert_page_sheet, check_removal_focus};

@@ -9,16 +9,19 @@ use std::time::Duration;
 use tessera_core::geometry::Rect;
 use tessera_ui::panel::{Contrast, Panel, PanelEvent, PanelSurface, Scene};
 use tessera_ui_tables::windows::ContrastTheme;
+use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::{
     Input::KeyboardAndMouse::{
-        GetActiveWindow, GetAsyncKeyState, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT,
+        GetActiveWindow, GetAsyncKeyState, INPUT, INPUT_MOUSE, SendInput, VK_CONTROL, VK_LBUTTON,
+        VK_LWIN, VK_MBUTTON, VK_MENU, VK_RBUTTON, VK_RWIN, VK_SHIFT, VK_XBUTTON1, VK_XBUTTON2,
     },
-    WindowsAndMessaging::GetForegroundWindow,
+    WindowsAndMessaging::{GetForegroundWindow, SetForegroundWindow},
 };
 use windows_reactor::{
     Border, Button, Canvas, Color, Component, ComponentContext, ComponentTimer, ElementRef,
-    KeyEventInfo, RoutedCallback, ScreenPoint, ScrollBarVisibility, ScrollViewer, TextBlock,
-    TextWrapping, Thickness, VerticalAlignment, View, ViewContext, WindowVisuals,
+    FontWeight, HorizontalAlignment, KeyEventInfo, RoutedCallback, ScreenPoint,
+    ScrollBarVisibility, ScrollViewer, TextAlignment, TextBlock, TextWrapping, Thickness,
+    VerticalAlignment, View, ViewContext, WindowVisuals,
 };
 
 #[cfg(test)]
@@ -29,21 +32,37 @@ const KEY: &str = "shortcuts";
 struct Input {
     scene: Scene,
     title: String,
+    card_names: Vec<String>,
     result: Arc<AtomicU8>,
     area: Option<Rect>,
+    before: isize,
 }
+fn card_names(panel: &Panel) -> Vec<String> {
+    panel
+        .bands
+        .iter()
+        .flat_map(|band| &band.cards)
+        .map(|card| card.accessible.clone())
+        .collect()
+}
+
 impl PartialEq for Input {
     fn eq(&self, other: &Self) -> bool {
-        self.scene == other.scene && Arc::ptr_eq(&self.result, &other.result)
+        self.scene == other.scene
+            && self.card_names == other.card_names
+            && Arc::ptr_eq(&self.result, &other.result)
     }
 }
 /// What the window takes from a work area for its title bar and its frame.
 const FRAME: u32 = 48;
+/// For how many checks after it opened the panel may ask for the front.
+const ASKS: u8 = 10;
 
-pub struct Guide(Arc<AtomicU8>, Option<Rect>);
+/// The answer of the window, its work area, and the window in front before the panel opened.
+pub struct Guide(Arc<AtomicU8>, Option<Rect>, Option<isize>);
 impl Guide {
     pub fn new() -> Self {
-        Self(Arc::default(), None)
+        Self(Arc::default(), None, None)
     }
 }
 
@@ -52,14 +71,20 @@ impl PanelSurface for Guide {
         self.1 = Some(area);
     }
     fn show(&mut self, panel: &Panel) {
+        // Read once: `show` comes again with each change of the held keys.
+        // SAFETY: a plain query.
+        let front = || unsafe { GetForegroundWindow() }.0 as isize;
+        let before = *self.2.get_or_insert_with(front);
         let input = Input {
             scene: panel.scene_in(
                 &[],
                 tessera_ui_platform_windows::contrast_theme().map(contrast),
             ),
+            card_names: card_names(panel),
             title: panel.title.clone(),
             result: self.0.clone(),
             area: self.1,
+            before,
         };
         if tessera_ui_platform_windows::shell::open_window(
             KEY,
@@ -77,16 +102,12 @@ impl PanelSurface for Guide {
         match self.0.load(Ordering::Acquire) {
             1 => Some(PanelEvent::Closed),
             2 => Some(PanelEvent::Change),
-            _ => {
-                // SAFETY: Each constant is a valid virtual key. Read only the high (down) bit.
-                let down = |key: u16| unsafe { GetAsyncKeyState(i32::from(key)) < 0 };
-                Some(PanelEvent::Held(tessera_ui::panel::Held {
-                    ctrl: down(VK_CONTROL.0),
-                    alt: down(VK_MENU.0),
-                    shift: down(VK_SHIFT.0),
-                    meta: down(VK_LWIN.0) || down(VK_RWIN.0),
-                }))
-            }
+            _ => Some(PanelEvent::Held(tessera_ui::panel::Held {
+                ctrl: down(VK_CONTROL.0),
+                alt: down(VK_MENU.0),
+                shift: down(VK_SHIFT.0),
+                meta: down(VK_LWIN.0) || down(VK_RWIN.0),
+            })),
         }
     }
 }
@@ -94,6 +115,8 @@ struct Window {
     result: Arc<AtomicU8>,
     timer: ComponentTimer,
     active: Option<isize>,
+    before: isize,
+    asks: u8,
 }
 impl Drop for Window {
     fn drop(&mut self) {
@@ -106,6 +129,33 @@ enum Message {
     Check,
     Close,
     Change,
+}
+fn down(key: u16) -> bool {
+    // SAFETY: Each caller names a valid virtual key. Read only the high (down) bit.
+    unsafe { GetAsyncKeyState(i32::from(key)) < 0 }
+}
+/// Whether a panel that is not in front asks for it at this check, which uses up one of `asks`.
+/// It takes the front only from the window it had `before`: the user chose any other one.
+fn asks_for_front(asks: &mut u8, before: isize, front: isize, button_held: bool) -> bool {
+    if front != 0 && front != before {
+        *asks = 0;
+    }
+    let left = *asks > 0;
+    *asks = asks.saturating_sub(1);
+    left && front != 0 && !button_held
+}
+/// Asks Windows to put `window` in front. Windows allows it to the program of the last input, and
+/// the shortcut does not count as one of this program, so this sends an input that does nothing.
+fn take_front(window: HWND) {
+    let nothing = INPUT {
+        r#type: INPUT_MOUSE,
+        ..INPUT::default()
+    };
+    // SAFETY: one initialized `INPUT` of the size given, and the live window of this thread.
+    unsafe {
+        SendInput(&[nothing], size_of::<INPUT>() as i32);
+        let _ = SetForegroundWindow(window);
+    }
 }
 /// The colours of the panel in a contrast theme: all of them are colours of that theme.
 fn contrast(theme: ContrastTheme) -> Contrast {
@@ -128,6 +178,8 @@ impl Component for Window {
         Self {
             result: input.result.clone(),
             active: None,
+            before: input.before,
+            asks: ASKS,
             timer: ctx.set_timeout(Duration::from_millis(32), Message::Check),
         }
     }
@@ -150,12 +202,24 @@ impl Component for Window {
                 // SAFETY: These accessors return borrowed handles. Compare only their identities
                 // on the window thread and never close or dereference them.
                 let (current, foreground) = unsafe { (GetActiveWindow(), GetForegroundWindow()) };
+                let front = foreground.0 as isize;
                 if let Some(active) = self.active {
-                    if active != foreground.0 as isize {
+                    // No window is in front while the front changes hands.
+                    if front != 0 && active != front {
                         answer(1);
                     }
-                } else if !current.0.is_null() && current == foreground {
-                    self.active = Some(current.0 as isize);
+                } else if !current.0.is_null() {
+                    if current == foreground {
+                        tracing::debug!(asks_left = self.asks, "the shortcuts panel is in front");
+                        self.active = Some(front);
+                    } else {
+                        let held = [VK_LBUTTON, VK_RBUTTON, VK_MBUTTON, VK_XBUTTON1, VK_XBUTTON2]
+                            .iter()
+                            .any(|button| down(button.0));
+                        if asks_for_front(&mut self.asks, self.before, front, held) {
+                            take_front(current);
+                        }
+                    }
                 }
             }
         }
@@ -201,15 +265,30 @@ impl Component for Window {
                     .border_thickness(Thickness::uniform(width.into()))
                     .border_brush(color(line));
             }
-            let text = TextBlock::new()
+            let cap = c.fill.is_some() && !c.text.is_empty();
+            let mut text = TextBlock::new()
                 .text(c.text.clone())
-                .text_wrapping(TextWrapping::Wrap)
+                .text_wrapping(if cap || c.edit {
+                    TextWrapping::NoWrap
+                } else {
+                    TextWrapping::Wrap
+                })
                 .vertical_alignment(VerticalAlignment::Center)
                 .foreground(color(c.ink))
                 .font_size(c.size.into());
+            if cap || c.name == input.title || input.card_names.contains(&c.name) {
+                text = text.font_weight(FontWeight::SEMI_BOLD);
+            }
+            if cap || c.edit {
+                text = text.text_alignment(TextAlignment::Center);
+            }
             let tile = if c.edit {
                 tile.content(
                     Button::new()
+                        .horizontal_alignment(HorizontalAlignment::Stretch)
+                        .vertical_alignment(VerticalAlignment::Stretch)
+                        .horizontal_content_alignment(HorizontalAlignment::Center)
+                        .vertical_content_alignment(VerticalAlignment::Center)
                         .content(text)
                         .on_click(ctx.callback(|()| Message::Change)),
                 )
@@ -252,6 +331,28 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_panel_asks_for_the_front_of_the_window_before_it_only() {
+        let (before, other, none) = (7, 8, 0);
+        let mut asks = 2;
+        assert!(asks_for_front(&mut asks, before, before, false));
+        assert!(asks_for_front(&mut asks, before, before, false));
+        assert!(!asks_for_front(&mut asks, before, before, false), "used up");
+
+        let mut asks = ASKS;
+        assert!(!asks_for_front(&mut asks, before, other, false));
+        assert!(
+            !asks_for_front(&mut asks, before, before, false),
+            "for good"
+        );
+
+        let mut asks = 3;
+        assert!(!asks_for_front(&mut asks, before, before, true));
+        assert!(!asks_for_front(&mut asks, before, none, false));
+        assert_eq!(asks, 1, "each check uses one up");
+        assert!(asks_for_front(&mut asks, before, before, false));
+    }
+
+    #[test]
     fn a_contrast_theme_gives_the_panel_its_colours() {
         let night = ContrastTheme {
             window: 0x0000_0000,
@@ -270,5 +371,72 @@ mod tests {
                 accent: Some(([0xd6, 0xb4, 0xfd], [0x2b, 0x1f, 0x52])),
             }
         );
+    }
+
+    #[test]
+    fn panel_centers_caps_and_stretches_the_edit_button() {
+        use windows_reactor::{
+            component,
+            test::{
+                ComponentHost, ObjectType, PropertyId, PropertyValue, RecordingAdapter, RelationId,
+            },
+        };
+        let panel = tessera_ui_test_support::conformance::guide::fixture();
+        let scene = panel.scene(&[]);
+        let names = panel.bands.iter().map(|b| b.cards.len()).sum::<usize>();
+        let caps = scene
+            .cells
+            .iter()
+            .filter(|c| c.fill.is_some() && !c.text.is_empty() && !c.edit)
+            .count();
+        assert!(caps > 0);
+        let input = Input {
+            scene,
+            card_names: card_names(&panel),
+            title: panel.title,
+            result: Arc::default(),
+            area: None,
+            before: 0,
+        };
+        let host = ComponentHost::mount(
+            RecordingAdapter::new(),
+            [component::<Window>("panel", input)],
+        );
+        let graph = host.runtime().graph();
+        let aligned = |id, property, value: &str| {
+            graph.properties(id).unwrap_or_default().iter().any(|p| {
+                p.id == property
+                    && matches!(&p.value, PropertyValue::Enum {variant,..} if *variant == value)
+            })
+        };
+        let button = graph
+            .objects()
+            .find(|&id| graph.kind(id) == Some(ObjectType::Button))
+            .unwrap();
+        assert!(aligned(button, PropertyId::HorizontalAlignment, "Stretch"));
+        assert!(aligned(button, PropertyId::VerticalAlignment, "Stretch"));
+        assert!(aligned(
+            button,
+            PropertyId::VerticalContentAlignment,
+            "Center"
+        ));
+        let semibold = graph.objects().filter(|&id| {
+            graph.kind(id) == Some(ObjectType::TextBlock)
+                && graph.properties(id).unwrap_or_default().iter().any(|p| {
+                    p.id == PropertyId::FontWeight && matches!(&p.value,
+                        PropertyValue::FontWeight(weight) if *weight == windows_reactor::FontWeight::SEMI_BOLD)
+                })
+        }).count();
+        assert_eq!(semibold, caps + names + 1);
+        let label = graph.child(button, RelationId::Content).unwrap();
+        assert!(aligned(label, PropertyId::TextAlignment, "Center"));
+        let centered = graph
+            .objects()
+            .filter(|&id| {
+                graph.kind(id) == Some(ObjectType::TextBlock)
+                    && aligned(id, PropertyId::TextAlignment, "Center")
+            })
+            .count();
+        assert_eq!(centered, caps + 1);
     }
 }

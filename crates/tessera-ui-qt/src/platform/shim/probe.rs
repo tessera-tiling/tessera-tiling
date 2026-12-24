@@ -11,6 +11,15 @@ use tessera_ui::color_scheme::SchemeChoice;
 use super::scheme::Appearance;
 use super::{Root, c_string, copy_text, milliseconds, on_app_thread};
 
+/// The scheme path advertised to the desktop theme.
+pub fn scheme_path() -> std::path::PathBuf {
+    on_app_thread();
+    // SAFETY: the application exists and the buffer holds capacity bytes.
+    copy_text(|out, capacity| unsafe { tessera_qt_scheme_path(out, capacity) })
+        .expect("scheme property")
+        .into()
+}
+
 unsafe extern "C" {
     fn tessera_qt_scheme_on_desktop(
         code: c_int,
@@ -20,6 +29,7 @@ unsafe extern "C" {
         high_contrast: c_int,
         out: *mut c_int,
     );
+    fn tessera_qt_scheme_path(out: *mut c_char, capacity: c_int) -> c_int;
     fn tessera_qt_clipboard_text(out: *mut c_char, capacity: c_int) -> c_int;
     fn tessera_qt_translate_qt(
         context: *const c_char,
@@ -98,6 +108,12 @@ unsafe extern "C" {
     fn tessera_qt_key(
         root: *mut c_void,
         name: *const c_char,
+        key: c_int,
+        modifiers: c_int,
+        text: *const c_char,
+    ) -> c_int;
+    fn tessera_qt_type_key(
+        root: *mut c_void,
         key: c_int,
         modifiers: c_int,
         text: *const c_char,
@@ -344,6 +360,15 @@ impl Root {
         let (name, text) = (c_string(object_name), c_string(text));
         // SAFETY: the strings live through the call.
         unsafe { tessera_qt_key(self.0, name.as_ptr(), key, modifiers, text.as_ptr()) != 0 }
+    }
+
+    /// Types a key into this window as the platform does: a shortcut that takes the press keeps it
+    /// from the focus item, while [`Self::press_key`] gives one press to both. `false` when the
+    /// window is not active.
+    pub fn type_key(self, key: i32, modifiers: i32, text: &str) -> bool {
+        let text = c_string(text);
+        // SAFETY: the string lives through the synchronous delivery to the live root.
+        unsafe { tessera_qt_type_key(self.0, key, modifiers, text.as_ptr()) != 0 }
     }
 
     /// Sends a complete left click to this window alone, at the centre of its named item.

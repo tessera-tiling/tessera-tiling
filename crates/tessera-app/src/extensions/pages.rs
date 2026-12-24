@@ -163,6 +163,10 @@ pub struct SyncConflict {
     pub label: String,
     pub local: Option<serde_json::Value>,
     pub remote: Option<serde_json::Value>,
+    /// The resolve argument for these two values. The session makes it: a number can change in its
+    /// last digit on the way to a window in another process.
+    #[serde(default)]
+    pub answer_key: String,
 }
 
 /// What the session knows about folder sync.

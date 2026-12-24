@@ -81,6 +81,7 @@ impl App {
                 Ok(Some(tessera_backend::OperationResult::Applied { observed, .. })) => {
                     report_shortcut_collisions(&self.localizer, observed.collisions());
                     self.shortcuts.pending = false;
+                    self.shortcuts.release_due = true;
                     self.shortcuts.registration = Some(observed.collisions().to_vec());
                     self.record_preferences_change(tessera_ui::SessionChange::Values);
                 }
@@ -382,11 +383,15 @@ impl App {
             tessera_backend::OperationResult::Applied { observed, .. } => {
                 report_shortcut_collisions(&self.localizer, observed.collisions());
                 self.shortcuts.pending = false;
+                self.shortcuts.release_due = true;
                 self.shortcuts.registration = Some(observed.collisions().to_vec());
                 self.record_preferences_change(tessera_ui::SessionChange::Values);
                 Ok(())
             }
-            tessera_backend::OperationResult::PendingConfirmation { .. } => Ok(()),
+            tessera_backend::OperationResult::PendingConfirmation { .. } => {
+                self.shortcuts.release_due = true;
+                Ok(())
+            }
             non_applied => Err(super::shortcuts::shortcut_operation_error(
                 "register",
                 &non_applied,
@@ -482,6 +487,7 @@ impl App {
                         | SessionInvalidation::IntegrationLost => {
                             self.shortcuts.pending = false;
                             self.shortcuts.registration = None;
+                            self.shortcuts.release_due = false;
                             self.shortcuts.disconnected = true;
                         }
                         SessionInvalidation::EventLoss => {}
@@ -566,7 +572,13 @@ impl App {
             // orders wait for the next observed tick.
             return self.run_effects().map_err(EffectFailure::into_app_error);
         }
-        let arranged = if let Some(cause) = self.frames.take_owed() {
+        // A backend that reads the button can hold a window that is gone; a resize clears the
+        // origin, so its neighbours follow the pointer. A drop that waits is still a move.
+        let moving = self.drag_origin.as_ref().is_some_and(|origin| {
+            self.state.window(origin.window).is_some()
+                && self.held_windows().contains(&origin.window)
+        });
+        let arranged = if let Some(cause) = self.frames.take_owed_after_drop(moving, now) {
             // A failed flush leaves the relayout unpaid.
             let paid = self.retile_all_at(cause, now);
             if paid.is_err() {

@@ -12,13 +12,13 @@ use tessera_ui::color_scheme::SchemeChoice;
 use tessera_ui_qt::QtRuntime;
 
 const SLIDER: &str = "settings-row-tiling.gap-slider";
-const UNDO: &str = "toast-undo";
+pub(super) const UNDO: &str = "toast-undo";
 
 /// The controls of the Qt window, by their object names.
-struct QtPage(Rc<QtRuntime>);
+pub(super) struct QtPage(pub(super) Rc<QtRuntime>);
 
 impl QtPage {
-    fn text(&self, object: &str, property: &str) -> Option<String> {
+    pub(super) fn text(&self, object: &str, property: &str) -> Option<String> {
         self.0.preferences_window()?.text_of(object, property)
     }
 

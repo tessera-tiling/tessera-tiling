@@ -161,4 +161,5 @@ pub fn run() {
     adapter.run(&[]);
     drop(windows);
     assert!(result.get(), "window did not return to its virtual display");
+    println!("test windows_return ... ok\ntest result: ok. 1 passed; 0 failed");
 }

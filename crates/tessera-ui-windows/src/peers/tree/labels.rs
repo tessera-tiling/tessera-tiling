@@ -3,12 +3,17 @@
 
 use super::*;
 
+pub(super) fn row_text(text: String) -> TextBlock {
+    TextBlock::new()
+        .text(text)
+        .text_wrapping(TextWrapping::Wrap)
+        .text_trimming(TextTrimming::CharacterEllipsis)
+}
+
 impl Painter<'_, '_> {
     /// The node's text drawn as the core lays it out: the size, weight and ink of its role.
     pub(super) fn styled_text(&self, node: &TreeNode) -> TextBlock {
-        let mut block = TextBlock::new()
-            .text(self.text(node))
-            .text_wrapping(TextWrapping::Wrap)
+        let mut block = row_text(self.text(node))
             .font_size(text_size(node))
             .foreground(role(self.child_hint(node).ink.unwrap_or(Role::Text)));
         if let Some(weight) = FontWeight::new(self.child_hint(node).weight.css()) {
@@ -171,14 +176,14 @@ impl Painter<'_, '_> {
                 f64::from(values.padding_block),
             ))
             .horizontal_alignment(HorizontalAlignment::Left);
+        let frame = frame.vertical_alignment(VerticalAlignment::Center);
         let frame = match paint.fill {
             Some(fill) => frame.background(fill),
             None => frame,
         };
         frame
             .content(
-                TextBlock::new()
-                    .text(self.text(node))
+                row_text(self.text(node))
                     .font_size(14.0 * f64::from(values.text_percent) / 100.0)
                     .font_weight(weight(values.text_weight))
                     // A tag whose node asks for the text ink (`.pro-status`) reads as text.

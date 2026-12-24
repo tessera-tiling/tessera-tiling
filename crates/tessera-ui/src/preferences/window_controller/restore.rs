@@ -125,14 +125,22 @@ pub(crate) fn foot(page: &mut TreeNode, section: SectionId, m: &Model) {
         help
     };
     let id = page.id.child("restore-help");
-    page.children
-        .push(TreeNode::new(id.clone(), NodeKind::Note).with_text(help));
-    page.children.push(
+    // Areas arranges the board and its rows without a page-wide gap.
+    let footer = |mut node: TreeNode| {
+        if section == SectionId::Session {
+            node.layout.lead = Some(crate::toolkit::names::Spacing::Section);
+        }
+        node
+    };
+    page.children.push(footer(
+        TreeNode::new(id.clone(), NodeKind::Note).with_text(help),
+    ));
+    page.children.push(footer(
         TreeNode::new(page.id.child("restore-page"), NodeKind::Button)
             .with_text(TextRef::new(UI_RESTORE_PAGE))
             .with_described_by([id])
             .with_enabled(count > 0),
-    );
+    ));
 }
 
 fn binding(table: &Bindings, name: &str, l: &Localizer) -> String {
@@ -373,6 +381,24 @@ fn setting_notice_names_the_layout_removed_from_the_cycle() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn compact_session_footer_preserves_section_spacing() {
+        let model = Model::new(&tessera_i18n::Localizer::with_locale("en"));
+        let mut page = TreeNode::new(
+            NodeId::root(crate::toolkit::id::Surface::Preferences),
+            NodeKind::Group,
+        );
+        page.layout.gap = None;
+        foot(&mut page, SectionId::Session, &model);
+        assert_eq!(page.children.len(), 2);
+        for child in page.children {
+            assert_eq!(
+                child.layout.lead.or(page.layout.gap),
+                Some(crate::toolkit::names::Spacing::Section)
+            );
+        }
+    }
 
     #[test]
     fn the_foot_names_the_undo_key_in_the_language_of_the_window() {

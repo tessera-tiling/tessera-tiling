@@ -37,6 +37,10 @@
 
 #include <KLocalizedString>
 
+// Exported by QtGui for QtTest, without a public header: the input path of the platform.
+extern Q_GUI_EXPORT void qt_handleKeyEvent(QWindow *window, QEvent::Type type, int key, Qt::KeyboardModifiers modifiers,
+                                           const QString &text, bool repeated, ushort count);
+
 using tessera_qt::complete_icon_theme;
 using tessera_qt::copy_out;
 using tessera_qt::find;
@@ -99,6 +103,10 @@ int tessera_qt_icon_resolves(const char *name) {
     const bool found = !QIcon::fromTheme(QString::fromUtf8(name)).isNull();
     QIcon::setFallbackSearchPaths(fallback);
     return found ? 1 : 0;
+}
+
+int tessera_qt_scheme_path(char *out, int capacity) {
+    return copy_out(qApp->property("KDE_COLOR_SCHEME_PATH").toString().toUtf8(), out, capacity);
 }
 
 int tessera_qt_clipboard_text(char *out, int capacity) {
@@ -320,6 +328,17 @@ int tessera_qt_key(void *root, const char *object_name, int key, int modifiers, 
     return event.isAccepted() ? 1 : 0;
 }
 
+int tessera_qt_type_key(void *root, int key, int modifiers, const char *text) {
+    auto *window = qobject_cast<QWindow *>(static_cast<QObject *>(root));
+    if (!window || !window->isActive()) {
+        return 0;
+    }
+    for (const auto type : {QEvent::KeyPress, QEvent::KeyRelease}) {
+        qt_handleKeyEvent(window, type, key, Qt::KeyboardModifiers(modifiers), QString::fromUtf8(text), false, 1);
+    }
+    return 1;
+}
+
 int tessera_qt_point_at(void *root, const char *object_name, int down) {
     auto *window = qobject_cast<QQuickWindow *>(static_cast<QObject *>(root));
     auto *item = qobject_cast<QQuickItem *>(find(root, object_name));
@@ -481,7 +500,8 @@ static QString icon_name(QQuickItem *item) {
     return index < 0 ? QString() : gadget->property(index).readOnGadget(icon.constData()).toString();
 }
 
-// Empty sources and URLs outside QML Image are not evidence of a loaded or failed icon.
+// Empty sources and URLs outside QML Image are not evidence of a loaded or failed icon. The icon of
+// an extension is the path of its file.
 static std::optional<bool> icon_loaded(QQuickItem *item, const QByteArray &icon) {
     if (icon.isEmpty()) {
         return std::nullopt;
@@ -501,8 +521,11 @@ static std::optional<bool> icon_loaded(QQuickItem *item, const QByteArray &icon)
         }
         return std::nullopt;
     }
+    if (icon.startsWith('/')) {
+        return !QImage(QString::fromUtf8(icon)).isNull();
+    }
     const QUrl source(QString::fromUtf8(icon));
-    if (!source.scheme().isEmpty() || icon.startsWith('/') || icon.contains('/')) {
+    if (!source.scheme().isEmpty() || icon.contains('/')) {
         return std::nullopt;
     }
     return tessera_qt_icon_resolves(icon.constData()) != 0;

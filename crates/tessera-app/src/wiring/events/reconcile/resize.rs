@@ -98,7 +98,9 @@ impl App {
         );
         if bsp || weights {
             self.persist_workspace_layouts();
-        } else if let Some(ratio) = self.state.recommend_main_pane_ratio(window, frame) {
+        } else if let Some(output) = output
+            && let Some(ratio) = self.state.recommend_main_pane_ratio(window, frame)
+        {
             tracing::debug!(
                 ?window,
                 ?old_ratio,
@@ -107,7 +109,10 @@ impl App {
                 self.localizer.text(LOG_EVENTS_POINTER_RESIZE_RATIO)
             );
             return self
-                .apply(Command::SetMainPaneRatio(ratio))
+                .apply(Command::OnOutput {
+                    output,
+                    command: Box::new(Command::SetMainPaneRatio(ratio)),
+                })
                 .err()
                 .map(|error| error.to_string());
         } else {

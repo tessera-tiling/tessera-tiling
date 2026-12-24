@@ -503,6 +503,70 @@ profiles:
         });
         assert_eq!(saved.text(), THREE.replace("name: train", "name: bus"));
     }
+
+    /// Each edit starts from the bytes saved by the previous one. A removed
+    /// profile leaves its leading note behind, but loses its inline comment.
+    #[test]
+    fn five_profile_edits_keep_the_surviving_lines_across_saves() {
+        let save = |before: &str, edit: ProfileEdit, names: &[&str]| {
+            let file = super::super::saved_by_a_session(before, |config| {
+                config.set_profiles(&edit).unwrap();
+            });
+            let entries = file.reloaded().0.profile_entries();
+            let actual: Vec<_> = entries
+                .iter()
+                .map(|e| e["name"].as_str().unwrap())
+                .collect();
+            assert_eq!(actual, names);
+            let after = file.text();
+            for note in [
+                "# OFFICE: two monitors on the desk",
+                "# TRAIN: laptop only",
+                "# HOME: the big screen",
+            ] {
+                assert_eq!(after.matches(note).count(), 1, "{after}");
+            }
+            for name in ["home", "office"] {
+                assert_eq!(
+                    after.contains(&format!("# {name} tail")),
+                    names.contains(&name),
+                    "{after}"
+                );
+            }
+            after
+        };
+        let moved = save(
+            THREE,
+            ProfileEdit::Move { from: 2, to: 0 },
+            &["home", "office", "train"],
+        );
+        let deleted = save(&moved, ProfileEdit::Delete { index: 1 }, &["home", "train"]);
+        let first = save(&deleted, ProfileEdit::Delete { index: 0 }, &["train"]);
+        let added = save(
+            &first,
+            ProfileEdit::Save {
+                index: None,
+                fields: json!({"name":"cafe","when":{"network":{"ssid":"x"}},"set":{"window-margin-size":7}}),
+            },
+            &["cafe", "train"],
+        );
+        let train = THREE.find("  # TRAIN").unwrap();
+        let home = THREE.find("  # HOME").unwrap();
+        let block = THREE[train..home].replace("priority: 20", "priority: 10");
+        for text in [&moved, &deleted, &first, &added] {
+            assert!(text.contains(&block), "{text}");
+        }
+        let renamed = save(
+            &added,
+            ProfileEdit::Save {
+                index: Some(1),
+                fields: json!({"name":"bus"}),
+            },
+            &["cafe", "bus"],
+        );
+        assert_eq!(renamed, added.replace("name: train", "name: bus"));
+    }
+
     #[test]
     fn an_empty_profiles_key_takes_a_first_profile() {
         for text in ["profiles:\n", "profiles: null\n", "profiles: []\n"] {

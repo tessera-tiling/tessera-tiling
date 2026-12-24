@@ -80,12 +80,7 @@ impl Painter<'_, '_> {
             // text `#rrggbb`. The row shows a swatch of the core's width at its end; pressing it
             // opens the picker in a flyout, so the inline picker never squeezes the row's title.
             NodeKind::Color => {
-                let [red, green, blue] = match &node.state {
-                    NodeState::Text(text) => {
-                        tessera_ui::accent::parse_hex_rgb(text).unwrap_or_default()
-                    }
-                    _ => [0; 3],
-                };
+                let [red, green, blue] = swatch_rgb(&node.state, accent);
                 // The swatch is one text line high, the height of the button's own label.
                 let mut swatch = Border::new()
                     .background(Color::rgb(red, green, blue))
@@ -298,17 +293,25 @@ impl Painter<'_, '_> {
             .automation_help_text(self.help(node));
         // The ink below is chosen against the accent in force, so the fill paints that accent.
         let accented = node.prominent && icon.is_none();
+        let drawn = DrawnValues::for_design(Design::Windows);
         let radius = paint::chip_radius(
             node,
             self.segmented.get(),
-            &DrawnValues::for_design(Design::Windows),
+            &drawn,
             self.table.control_size(ControlSize::Regular),
         );
-        let button = if accented || radius.is_some() {
+        let flush =
+            node.look == Look::Borderless && container_hints(node, self.compact, &drawn).flush;
+        let button = if accented || radius.is_some() || flush {
             let (button, resources) = if accented {
                 (button.background(brand_color(accent())), accent_fill())
             } else {
                 (button, ResourceOverrides::new())
+            };
+            let resources = if flush {
+                resources.set("ButtonPadding", Thickness::uniform(0.0))
+            } else {
+                resources
             };
             let resources = match radius {
                 Some(value) => resources.set("ControlCornerRadius", CornerRadius::from(value)),
@@ -330,7 +333,7 @@ impl Painter<'_, '_> {
             // The ink of the accent fill is chosen against the fill itself, so a call to
             // action like "New rule" keeps its 4.5:1 in any theme and with any accent.
             None => {
-                let text = TextBlock::new().text(self.text(node));
+                let text = labels::row_text(self.text(node));
                 let text = if node.prominent {
                     text.foreground(brand_color(on_accent()))
                 } else {

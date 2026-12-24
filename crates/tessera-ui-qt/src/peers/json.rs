@@ -173,6 +173,7 @@ pub fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Val
         "lead": child.lead.map(|lead| word(&lead)),
         // The note a fold shows beside its title.
         "summary": record.summary,
+        "flushButton": node.kind == Kind::Button && node.look == Look::Borderless && container.flush,
         "pad": container.pad_name.map(|pad| word(&pad)),
         // The measure the node names for its extent, and for the least height of a dialog
         // ([`LayoutSpec::size`], [`LayoutSpec::min_height`]): the name, so the QML maps it to
@@ -230,6 +231,14 @@ pub fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Val
             .iter()
             .filter_map(|child| {
                 let mut json = node_json(factory, child)?;
+                // FormControl renders muted text beside the copy through its Note label.
+                // The Info nodes inside the copy keep their normal text delegates.
+                if node.look == Look::FormRow
+                    && child.kind == Kind::Info
+                    && child.look == Look::Tag(TagTone::Muted)
+                {
+                    json["kind"] = "Note".into();
+                }
                 // Where the child sits in the card or list that holds it: only, first, middle
                 // or last, empty for a child no card holds.
                 json["position"] =

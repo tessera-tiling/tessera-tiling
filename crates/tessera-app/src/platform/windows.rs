@@ -64,9 +64,10 @@ impl NativePlatform for Native {
         session_scope().map_err(|error| {
             AppError::with_detail(crate::message_ids::LIFECYCLE, error.to_string())
         })?;
-        tessera_ui_platform_windows::claim_single_instance(crate::APPLICATION_ID).map_err(|error| {
-            AppError::with_detail(crate::message_ids::LIFECYCLE, error.to_string())
-        })
+        claim_controller(
+            crate::APPLICATION_ID,
+            std::env::current_exe().ok().as_deref(),
+        )
     }
 
     fn autostart(
@@ -101,8 +102,26 @@ impl NativePlatform for Native {
     }
 }
 
-/// Polls of [`RESTART_POLL`] a relaunching instance gets to exit before it is terminated.
-const RESTART_POLLS: u32 = 50;
+fn claim_controller(name: &str, image: Option<&std::path::Path>) -> Result<bool, AppError> {
+    use windows::Win32::System::Recovery::{
+        RESTART_NO_CRASH, RESTART_NO_HANG, RESTART_NO_REBOOT, RegisterApplicationRestart,
+    };
+    use windows::core::w;
+
+    let claimed = tessera_ui_platform_windows::claim_single_instance(name)
+        .map_err(|error| AppError::with_detail(crate::message_ids::LIFECYCLE, error.to_string()))?;
+    // Restart Manager always launches this same image. Never register a console or a duplicate.
+    if claimed && image.is_some_and(|path| super::relaunch_target(path.to_owned()) == path) {
+        let flags = RESTART_NO_CRASH | RESTART_NO_HANG | RESTART_NO_REBOOT;
+        // SAFETY: the argument is a static NUL-terminated wide string without the executable.
+        #[allow(unsafe_code)]
+        if let Err(error) = unsafe { RegisterApplicationRestart(w!("--autostart"), flags) } {
+            tracing::warn!(%error, "could not register for restart after an update");
+        }
+    }
+    Ok(claimed)
+}
+
 const RESTART_POLL: std::time::Duration = std::time::Duration::from_millis(200);
 
 /// Asks the running instance to relaunch itself (the `relaunch-controller` action it already
@@ -116,56 +135,60 @@ fn restart_gui() -> Result<(), AppError> {
     ))
     .ok()
     .map(|reply| (reply.ok, reply.pid));
-    finish_restart(
+    super::relaunch::finish_restart(
         asked,
         process_alive,
         || std::thread::sleep(RESTART_POLL),
         terminate_in_session,
         start_gui,
+        controller_present,
+        responding_controller,
     )
 }
 
-fn finish_restart(
-    asked: Option<(bool, Option<u32>)>,
-    alive: impl Fn(u32) -> bool,
-    pause: impl FnMut(),
-    terminate: impl FnOnce(u32) -> bool,
-    start: impl FnOnce() -> Result<(), AppError>,
-) -> Result<(), AppError> {
-    use super::relaunch::{RestartPlan, await_exit_or_terminate, restart_plan};
-    let mut stays = false;
-    let forced = match restart_plan(asked) {
-        RestartPlan::AwaitExit(pid) => await_exit_or_terminate(
-            RESTART_POLLS,
-            || alive(pid),
-            pause,
-            || {
-                stays = !terminate(pid) && alive(pid);
-            },
-        ),
-        RestartPlan::StartFresh => true,
-    };
-    if !forced {
-        return Ok(());
+/// A silent controller still owns the session mutex. Never try to terminate an unknown PID.
+#[allow(unsafe_code)]
+fn controller_present() -> bool {
+    use windows::Win32::Foundation::{CloseHandle, ERROR_FILE_NOT_FOUND};
+    use windows::Win32::System::Threading::{OpenMutexW, SYNCHRONIZATION_SYNCHRONIZE};
+    use windows::core::HSTRING;
+
+    let name = HSTRING::from(tessera_ui_platform_windows::util::instance_mutex_name(
+        crate::APPLICATION_ID,
+    ));
+    // SAFETY: the name outlives the call. Close the temporary handle before any launch.
+    unsafe {
+        match OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, false, &name) {
+            Ok(handle) => {
+                let _ = CloseHandle(handle);
+                true
+            }
+            Err(error) => error.code() != ERROR_FILE_NOT_FOUND.to_hresult(),
+        }
     }
-    if stays {
-        return Err(AppError::with_detail(
-            crate::message_ids::SERVICE_COMMAND_ERROR,
-            "the running Tessera does not end".to_owned(),
-        ));
-    }
-    start()
 }
 
-fn start_gui() -> Result<(), AppError> {
+fn responding_controller() -> Option<u32> {
+    // Only the holder of the mutex opens the port, so any answer after the start proves that it
+    // runs, also the refusal of one that is paused.
+    super::send_control_request(tessera_control::Request::Read(
+        tessera_control::ReadRequest::ReadReconciliation,
+    ))
+    .ok()
+    .filter(|reply| !reply.is_starting())?
+    .pid
+}
+
+fn start_gui() -> Result<u32, AppError> {
     let failed = |error: std::io::Error| {
         AppError::with_detail(crate::message_ids::SERVICE_COMMAND_ERROR, error.to_string())
     };
     let target = super::relaunch_target(std::env::current_exe().map_err(failed)?);
     std::process::Command::new(target)
+        .arg("--autostart")
         .env(super::relaunch::RELAUNCH_ENV, "1")
         .spawn()
-        .map(|_| ())
+        .map(|child| child.id())
         .map_err(failed)
 }
 
@@ -255,27 +278,31 @@ mod tests {
     use windows::Win32::System::Threading::WaitForSingleObject;
 
     #[test]
-    fn restart_refuses_to_start_while_another_installation_still_runs() {
-        let mut started = false;
-        let mut attempts = 0;
-        let result = super::finish_restart(
-            Some((true, Some(42))),
-            |pid| pid == 42,
-            || {},
-            |pid| {
-                assert_eq!(pid, 42);
-                attempts += 1;
-                false
-            },
-            || {
-                started = true;
-                Ok(())
-            },
-        );
+    fn the_gui_controller_registers_only_for_updates() {
+        use windows::Win32::System::Recovery::GetApplicationRestartSettings;
+        use windows::Win32::System::Threading::GetCurrentProcess;
+        use windows::core::PWSTR;
 
-        assert_eq!(attempts, 1);
-        assert!(!started);
-        assert!(result.is_err());
+        let name = format!("tessera-update-test-{}", std::process::id());
+        let image = std::path::Path::new("tessera-gui.exe");
+        assert!(super::claim_controller(&name, Some(image)).unwrap());
+        let mut command = [0u16; 256];
+        let mut size = 256;
+        let mut flags = 0;
+        // SAFETY: the pseudo-handle names this process and the buffer holds size UTF-16 units.
+        #[allow(unsafe_code)]
+        unsafe {
+            GetApplicationRestartSettings(
+                GetCurrentProcess(),
+                Some(PWSTR(command.as_mut_ptr())),
+                &raw mut size,
+                Some(&raw mut flags),
+            )
+        }
+        .expect("the running controller registered for updates");
+        let end = command.iter().position(|unit| *unit == 0).unwrap();
+        assert_eq!(String::from_utf16_lossy(&command[..end]), "--autostart");
+        assert_eq!(flags, 1 | 2 | 8);
     }
 
     /// The process id comes from an answer on the control port: a restart ends only Tessera.

@@ -350,6 +350,27 @@ scenario('a late answer from a restarted daemon leaves the same-numbered new ses
     assert.equal(s.responses().length, 1, 'the new session still serves commands');
 });
 
+scenario('resize stays a resize even after the grab flags clear', () => {
+    const w = fakeWindow('w');
+    w.interactiveMoveResizeStarted = signal();
+    w.interactiveMoveResizeFinished = signal();
+    const s = boot([w]);
+    s.command('request_snapshot_page', { epoch: 7, page_index: 0 });
+    const before = w.frameGeometry;
+    w.resize = true;
+    w.interactiveMoveResizeStarted.emit();
+    w.setFrame(target);
+    w.frameGeometryChanged.emit();
+    w.resize = false;
+    w.interactiveMoveResizeFinished.emit();
+    assert.deepEqual(s.events('window_resize_started').map(e => e.frame), [before]);
+    assert.deepEqual(s.events('window_frame_changed').map(e => e.frame), [target]);
+    assert.deepEqual(s.events('window_resize_finished').map(e => e.frame), [target]);
+    assert.deepEqual(s.events('window_drag_started'), []);
+    assert.deepEqual(s.events('window_drag_finished'), []);
+    assert.ok(s.calls.find(c => c.method === 'Hello').frame.supported_operations.includes('window_resize_started'));
+});
+
 assert.ok(ran, `no scenario is named ${only}`);
 assert.deepEqual(failed, []);
 console.log('lifecycle: ok');

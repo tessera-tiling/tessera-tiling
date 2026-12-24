@@ -208,3 +208,6 @@ fn stepper_label_shows_the_value_of_the_number() {
         window.close();
     });
 }
+
+mod compact;
+mod search_focus;

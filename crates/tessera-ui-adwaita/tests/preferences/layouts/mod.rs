@@ -10,6 +10,7 @@ use crate::support;
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use tessera_app_test_support::control_walk::layout_card::LayoutCard;
 
 use gtk4::prelude::*;
 use tessera_core::layout::LayoutId;
@@ -161,6 +162,7 @@ fn detail_card(gallery: &gtk4::Widget) -> gtk4::Widget {
 fn open_page(
     look: &dyn tessera_ui_gtk_toolkit::preferences::GtkLook,
     id: &str,
+    card: Option<LayoutCard>,
     edit: impl Fn(&mut PreferencesModel),
 ) -> OpenPreferences {
     let mut model = PreferencesModel::from_config(
@@ -171,6 +173,9 @@ fn open_page(
         .into_iter()
         .collect();
     edit(&mut model);
+    if let Some(card) = &card {
+        model = card.model();
+    }
     let opened_with = model.clone();
     let session = Rc::new(RefCell::new(model));
     let held = Rc::clone(&session);
@@ -183,6 +188,11 @@ fn open_page(
         Rc::new({
             let changes = Rc::clone(&changes);
             move |change| {
+                if let Some(card) = &card {
+                    *session.borrow_mut() = card.apply(&change);
+                    changes.borrow_mut().push(change);
+                    return Ok(());
+                }
                 // With a layout per monitor the page names the monitor it shows.
                 let asked = match &change {
                     PreferencesChange::OnOutput { change, .. } => change,
@@ -236,14 +246,32 @@ fn each_page_with(
     + 'static,
     body: impl Fn(&Page) + Send + std::panic::UnwindSafe + std::panic::RefUnwindSafe + 'static,
 ) {
+    each_session(false, tweak, move |page, _| body(page));
+}
+
+fn each_session(
+    persisted: bool,
+    tweak: impl Fn(&mut PreferencesModel)
+    + Send
+    + std::panic::UnwindSafe
+    + std::panic::RefUnwindSafe
+    + 'static,
+    body: impl Fn(&Page, Option<&LayoutCard>)
+    + Send
+    + std::panic::UnwindSafe
+    + std::panic::RefUnwindSafe
+    + 'static,
+) {
     crate::support::synced(move || {
         gtk4::init().expect("GTK display is available");
         let tweak = Rc::new(tweak);
         for (style, look) in looks() {
             let tweak = Rc::clone(&tweak);
+            let card = persisted.then(|| LayoutCard::open(tessera_ui::Platform::Linux));
             let open = open_page(
                 look.as_ref(),
                 &format!("layouts_page.{style}"),
+                card.clone(),
                 move |model| {
                     model.layouts.active_cycle = crate::common::default_layout_cycle().to_vec();
                     model.selected_layout = LayoutId::Wide;
@@ -260,7 +288,7 @@ fn each_page_with(
                 _open: open,
                 style,
             };
-            body(&page);
+            body(&page, card.as_ref());
             page.window.destroy();
         }
     });

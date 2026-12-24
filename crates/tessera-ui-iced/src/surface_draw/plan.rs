@@ -216,12 +216,19 @@ fn widget_of(node: &ResolvedNode) -> Widget {
             },
             icon: glyph(node.symbol).map(|glyph| (glyph, node.drawn.sidebar_item.gap)),
         },
+        NodeKind::ShortcutRecorder if !node.recording && !node.keycaps.is_empty() => {
+            Widget::Button(node.keycaps.join("+"))
+        }
         NodeKind::Button
         | NodeKind::FieldButton
         | NodeKind::Link
         | NodeKind::Chip
-        | NodeKind::Fold
-        | NodeKind::ShortcutRecorder => Widget::Button(text),
+        | NodeKind::Fold => Widget::Button(text),
+        NodeKind::ShortcutRecorder => Widget::Button(if node.recording {
+            node.shortcut_prompt.clone().unwrap_or(text)
+        } else {
+            node.off_text.clone().unwrap_or(text)
+        }),
         NodeKind::NavItem => Widget::Tab {
             label: text,
             icon: tab_icon(node.symbol),
@@ -422,12 +429,12 @@ fn row_inset(node: &ResolvedNode) -> u32 {
 
 fn notice_icon(symbol: Option<Symbol>) -> (&'static str, Color) {
     match symbol {
-        Some(Symbol::Level(Level::Info)) => ("ⓘ", Color::Accent),
+        Some(Symbol::Level(Level::Info)) => ("ℹ", Color::Accent),
         Some(Symbol::Level(Level::Failure)) => ("!", Color::Danger),
         Some(Symbol::Level(Level::Warning)) => ("⚠", Color::Warning),
         Some(Symbol::Level(Level::Success)) => ("✓", Color::Success),
         Some(Symbol::StatusDenied) => ("⊘", Color::DisabledText),
-        _ => ("ⓘ", Color::Text),
+        _ => ("ℹ", Color::Text),
     }
 }
 

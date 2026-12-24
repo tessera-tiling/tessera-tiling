@@ -111,6 +111,7 @@ fn layout_place(session: &App) -> Option<TrayLayoutPlace> {
     let state = session.state();
     let monitor = state
         .command_output()
+        .or_else(|| state.primary_output())
         .and_then(|output| session.translator.output_names().get(&output));
     tessera_core::geometry::layout_place(
         session

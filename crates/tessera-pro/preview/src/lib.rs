@@ -104,6 +104,7 @@ pub fn reference(model: &mut PreferencesModel) {
                     label: "laptop".into(),
                     local: Some(local),
                     remote: Some(remote),
+                    ..Default::default()
                 },
             )
             .collect(),

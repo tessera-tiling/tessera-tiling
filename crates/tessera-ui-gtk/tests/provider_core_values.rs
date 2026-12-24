@@ -110,6 +110,7 @@ fn the_provider_repeats_no_value_the_core_decides() {
                 // The recorder shows its combination until pressed; press it, then read the
                 // prompt it listens with, as the core names it.
                 if record.kind == NodeKind::ShortcutRecorder
+                    && !node.shortcut_action
                     && let Some(control) = control(&node.id)
                     && let Some(button) = control.downcast_ref::<gtk4::Button>()
                 {

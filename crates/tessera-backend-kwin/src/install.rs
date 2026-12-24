@@ -162,7 +162,15 @@ impl KwinScript {
         rename: impl FnMut(NamedTempFile, &Path) -> io::Result<()>,
     ) -> io::Result<InstallReport> {
         let main_js = installed_main_js(&self.data_home);
-        let metadata = self.dir().join("metadata.json");
+        let dir = self.dir();
+        // Writing through a linked folder would replace the person's own files behind it.
+        if let Some(link) = package_folders(&main_js, &dir).find(|folder| folder.is_symlink()) {
+            return Err(io::Error::other(format!(
+                "{} is a symbolic link",
+                link.display()
+            )));
+        }
+        let metadata = dir.join("metadata.json");
         fs::create_dir_all(
             main_js
                 .parent()
@@ -183,19 +191,55 @@ impl KwinScript {
         })
     }
 
-    /// Removes the whole script package directory; an absent directory is already gone.
+    /// Turns the script off and removes its files.
     fn remove_using(&self, control: &dyn Control) -> std::io::Result<RemoveReport> {
         let cleanup_failures = [control.unload(), control.disable()]
             .into_iter()
             .filter_map(Result::err)
             .collect();
-        match std::fs::remove_dir_all(self.dir()) {
-            Ok(()) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => return Err(error),
-        }
+        remove_files(&self.data_home)?;
         Ok(RemoveReport { cleanup_failures })
     }
+}
+
+/// Deletes the two files Tessera wrote, and each directory of the package when nothing else is in
+/// it; an absent one is already removed. A link in the place of the package or of a directory in it
+/// goes, the files behind it stay.
+pub(crate) fn remove_files(data_home: &Path) -> io::Result<()> {
+    use io::ErrorKind::{DirectoryNotEmpty, NotFound};
+    let dir = script_dir(data_home);
+    if dir.is_symlink() {
+        return fs::remove_file(dir);
+    }
+    let main_js = installed_main_js(data_home);
+    // `ancestors` starts inside, so the last link is the outermost one.
+    let script = package_folders(&main_js, &dir)
+        .filter(|folder| folder.is_symlink())
+        .last()
+        .unwrap_or(&main_js);
+    for file in [dir.join("metadata.json").as_path(), script] {
+        match fs::remove_file(file) {
+            Err(error) if error.kind() != NotFound => return Err(error),
+            _ => {}
+        }
+    }
+    for folder in package_folders(&main_js, &dir) {
+        match fs::remove_dir(folder) {
+            Err(error) if !matches!(error.kind(), NotFound | DirectoryNotEmpty) => {
+                return Err(error);
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// The directories of the package `dir` that hold `main_js`, the innermost first.
+fn package_folders<'a>(main_js: &'a Path, dir: &Path) -> impl Iterator<Item = &'a Path> {
+    main_js
+        .ancestors()
+        .skip(1)
+        .take_while(move |folder| folder.starts_with(dir))
 }
 
 fn stage(path: &Path, source: &mut dyn Read) -> io::Result<NamedTempFile> {
@@ -305,6 +349,67 @@ mod tests {
         script
             .remove_using(&control_tests::Fake::default())
             .expect("an absent script is already removed");
+    }
+
+    #[test]
+    fn removing_the_script_keeps_local_entries() {
+        let home = tempfile::tempdir().unwrap();
+        let script = KwinScript::new(home.path().to_owned());
+        let control = control_tests::Fake::default();
+        script.install_using(&control).expect("installs");
+        let own = ["notes", "contents/code/own.js"].map(|name| script.location().join(name));
+        for path in &own {
+            std::fs::write(path, b"mine").unwrap();
+        }
+        script.remove_using(&control).expect("removes");
+        for path in &own {
+            assert_eq!(std::fs::read(path).unwrap(), b"mine");
+        }
+        assert!(!script.location().join("metadata.json").exists());
+        assert_eq!(script.state(), IntegrationState::Absent);
+    }
+
+    #[test]
+    fn removing_the_script_keeps_the_files_behind_a_linked_folder() {
+        for linked in ["contents", "contents/code"] {
+            let home = tempfile::tempdir().unwrap();
+            let own = tempfile::tempdir().unwrap();
+            let script = KwinScript::new(home.path().to_owned());
+            let control = control_tests::Fake::default();
+            script.install_using(&control).expect("installs");
+            let link = script.location().join(linked);
+            let copy = own.path().join("copy");
+            std::fs::rename(&link, &copy).unwrap();
+            std::os::unix::fs::symlink(&copy, &link).unwrap();
+            let removed = script.remove_using(&control);
+            let kept = installed_main_js(home.path());
+            let kept = copy.join(kept.strip_prefix(&link).unwrap());
+            assert_eq!(std::fs::read(kept).unwrap(), package::main_js(), "{linked}");
+            removed.expect("removes");
+            assert!(!script.location().exists(), "{linked}");
+        }
+    }
+
+    #[test]
+    fn installing_the_script_keeps_the_files_behind_a_linked_folder() {
+        for depth in 1..=3 {
+            let home = tempfile::tempdir().unwrap();
+            let own = tempfile::tempdir().unwrap();
+            let main_js = installed_main_js(home.path());
+            let link = main_js.ancestors().nth(depth).unwrap();
+            let kept = own.path().join(main_js.strip_prefix(link).unwrap());
+            std::fs::create_dir_all(kept.parent().unwrap()).unwrap();
+            std::fs::write(&kept, b"mine").unwrap();
+            std::fs::create_dir_all(link.parent().unwrap()).unwrap();
+            std::os::unix::fs::symlink(own.path(), link).unwrap();
+            let installed = KwinScript::new(home.path().to_owned())
+                .install_using(&control_tests::Fake::default());
+            assert_eq!(std::fs::read(&kept).unwrap(), b"mine", "{link:?}");
+            assert_eq!(std::fs::read_dir(own.path()).unwrap().count(), 1);
+            assert!(link.is_symlink());
+            let error = installed.expect_err("a linked folder is refused");
+            assert!(error.to_string().contains(link.to_str().unwrap()));
+        }
     }
 
     #[test]

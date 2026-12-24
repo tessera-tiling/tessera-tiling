@@ -211,6 +211,15 @@ impl SyncCli<'_> {
                 ("remote", self.value(&conflict["remote"])),
             ];
             writeln!(out, "{}", self.line(ids::CLI_SYNC_CONFLICT, pairs))?;
+            // The name stands in the line above; the digest is the same in every shell.
+            if let Some((digest, _)) = conflict["answer_key"]
+                .as_str()
+                .and_then(|key| key.split_once(':'))
+            {
+                for side in ["local", "remote"] {
+                    writeln!(out, "  tessera sync resolve {digest} --take {side}")?;
+                }
+            }
         }
         let mut restored = report["restored"]
             .as_array()
