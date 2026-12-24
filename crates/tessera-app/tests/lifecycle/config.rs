@@ -29,6 +29,8 @@ mod global_layout_sizes;
 mod layout_detail_controls;
 #[path = "config/layout_under_pointer.rs"]
 mod layout_under_pointer;
+#[path = "config/log_privacy.rs"]
+mod log_privacy;
 #[path = "config/main_pane_preferences_persistence.rs"]
 mod main_pane_preferences_persistence;
 #[path = "config/open_preferences_follow.rs"]

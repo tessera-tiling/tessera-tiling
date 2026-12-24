@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The one rule set that makes text safe to paste into a public report: control characters
-//! neutralized and every path replaced. The plugin refusals and the debug report both apply
-//! it, so a hole closed here is closed for both.
+//! neutralized and every path replaced. The plugin refusals, the debug report and the log all
+//! apply it, so a hole closed here is closed for each.
 
 use percent_encoding::percent_decode_str;
+use tessera_core::actions::CUSTOM_LAYOUT_ACTION_PREFIX;
 
 /// Placeholder that replaces anything a report must not disclose; it matches the
 /// `tessera debug windows --redact-window-titles` marker.
@@ -100,6 +101,11 @@ fn starts_path(head: &str, token_start: bool, previous: Option<char>) -> bool {
 /// Characters that end a redacted path.
 const PATH_END: [char; 4] = [';', '"', '\'', '\n'];
 
+/// Where the path at the start of `rest` ends in a report.
+fn path_end(rest: &str) -> usize {
+    rest.find(PATH_END).unwrap_or(rest.len())
+}
+
 /// A Windows device name such as `\\.\DISPLAY1`: the `\\.\` namespace and one
 /// name with no further separator before the end of the value (`,` ends an
 /// item of a list). Backend output names, not paths; `\\.\C:\x`, `\\?\` and
@@ -108,7 +114,7 @@ fn is_device_name(rest: &str) -> bool {
     if !rest.starts_with(['\\', '%']) {
         return false;
     }
-    let end = rest.find(PATH_END).unwrap_or(rest.len());
+    let end = path_end(rest);
     let decoded = percent_decode_str(&rest[..end]).decode_utf8_lossy();
     decoded.strip_prefix("\\\\.\\").is_some_and(|tail| {
         let name = &tail[..tail.find(',').unwrap_or(tail.len())];
@@ -126,6 +132,58 @@ fn is_device_name(rest: &str) -> bool {
 /// newline: over-redacting is the safe side for a public report.
 #[must_use]
 pub fn redact_paths(text: &str) -> String {
+    redact_paths_until(text, path_end)
+}
+
+/// One line of the log without what is the person's own: every path, the file name in the
+/// command of a custom layout, and the text that a parser quotes from a file or a message (see
+/// [`redact_quoted`]). The log leaves the machine with a bug report.
+#[must_use]
+pub fn log_line(line: &str) -> String {
+    // A failure names its file first (`path: cause`), and the cause stays.
+    // shortcut: a name that holds `: ` shows what follows it; only Linux allows one.
+    let end = |rest: &str| {
+        let end = path_end(rest);
+        rest[..end].find(": ").unwrap_or(end)
+    };
+    let line = redact_paths_until(line, end);
+    let mut commands = line.split(CUSTOM_LAYOUT_ACTION_PREFIX);
+    let mut out = commands.next().unwrap_or_default().to_owned();
+    for command in commands {
+        out.push_str(CUSTOM_LAYOUT_ACTION_PREFIX);
+        out.push_str(REDACTED);
+        out.push_str(&command[end(command)..]);
+    }
+    redact_quoted(&out)
+}
+
+/// `text` without the value a parser says it did not expect (`invalid type: string "…"`): it
+/// can be a window title, or its pattern in a rule. The value ends at the quote as written, with
+/// a backslash before it where the whole message is quoted once more; an unclosed one runs to
+/// the end.
+#[must_use]
+pub fn redact_quoted(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some((at, quote)) = ["string \"", "string \\\""]
+        .into_iter()
+        .filter_map(|open| Some((rest.find(open)? + open.len(), &open["string ".len()..])))
+        .min()
+    {
+        let (head, value) = rest.split_at(at);
+        let end = value
+            .match_indices(quote)
+            .find(|(at, _)| !value[..*at].ends_with('\\'))
+            .map_or(value.len(), |(at, _)| at);
+        out.push_str(head);
+        out.push_str(REDACTED);
+        rest = &value[end..];
+    }
+    out.push_str(rest);
+    out
+}
+
+fn redact_paths_until(text: &str, path_end: impl Fn(&str) -> usize) -> String {
     let mut out = String::with_capacity(text.len());
     let mut previous: Option<char> = None;
     let mut rest = text;
@@ -141,8 +199,7 @@ pub fn redact_paths(text: &str) -> String {
                 || (token_start && starts_environment_variable(raw_head)));
         if is_path {
             out.push_str(REDACTED);
-            let end = rest.find(PATH_END).unwrap_or(rest.len());
-            rest = &rest[end..];
+            rest = &rest[path_end(rest)..];
             previous = Some(';');
         } else {
             out.push(c);
@@ -214,4 +271,37 @@ fn redact_spelling(text: &str, home_str: &str) -> String {
     }
     result.push_str(remainder);
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_log_line_keeps_the_cause_and_loses_the_words_of_the_person() {
+        for (line, kept) in [
+            (
+                "WARN app: cannot read /home/ana/My Bank/a.yaml: disk full",
+                "WARN app: cannot read <redacted>: disk full",
+            ),
+            (
+                r#"ERROR app: C:\Users\Ana\b.js: invalid type: string "My \"Bank\"", expected a map"#,
+                r#"ERROR app: <redacted>: invalid type: string "<redacted>", expected a map"#,
+            ),
+            (
+                r#"WARN app: lost error="invalid type: string \"My Bank\", expected a map""#,
+                r#"WARN app: lost error="invalid type: string \"<redacted>\", expected a map""#,
+            ),
+            (
+                "WARN app: key in use command=select-custom-my bank",
+                "WARN app: key in use command=select-custom-<redacted>",
+            ),
+            (
+                r"INFO app: tiled 1/2 on \\.\DISPLAY1",
+                r"INFO app: tiled 1/2 on \\.\DISPLAY1",
+            ),
+        ] {
+            assert_eq!(log_line(line), kept);
+        }
+    }
 }

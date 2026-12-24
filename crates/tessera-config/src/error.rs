@@ -13,6 +13,13 @@ use crate::{LayoutProblem, RawValue};
 /// read. The value is kept and written back on save.
 pub(crate) const UNSUPPORTED_KEY_ID: &str = "error-config-unsupported-key";
 
+/// The catalog ids whose detail is a title pattern of a rule.
+pub(crate) const GLOB_TITLE_ID: &str = "error-config-legacy-glob-window-title";
+pub(crate) const INVALID_TITLE_ID: &str = "error-config-invalid-regex";
+
+/// The catalog id whose detail is a layout name; a custom layout has the name of its file.
+pub(crate) const UNKNOWN_LAYOUT_ID: &str = "error-config-unknown-layout";
+
 /// Something the loaded document said that Tessera could not honor.
 ///
 /// `code` is a Fluent message id from [`tessera_i18n`]; `detail` is untranslated
@@ -54,6 +61,17 @@ impl ConfigDiagnostic {
     /// Whether the key itself is not known, and not only its value.
     pub fn is_unsupported_key(&self) -> bool {
         self.code == UNSUPPORTED_KEY_ID
+    }
+
+    /// [`detail`](Self::detail) for a log line. A title pattern and the name of a file can hold
+    /// the name of a person or a bank: they stay out, and [`field`](Self::field) names the place.
+    pub fn detail_for_log(&self) -> &str {
+        match self.code.as_str() {
+            GLOB_TITLE_ID | INVALID_TITLE_ID | UNKNOWN_LAYOUT_ID => {
+                tessera_core::text::REDACTED_TITLE
+            }
+            _ => &self.detail,
+        }
     }
 
     /// Renders the diagnostic code, with its arguments, in `localizer`'s locale.
