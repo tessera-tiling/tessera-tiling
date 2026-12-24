@@ -9,13 +9,15 @@ pub mod text;
 
 use std::fmt::Write as _;
 
-use tessera_ui::hud::HudColor;
+use tessera_ui::hud::{HudCard, HudColor};
 use tessera_ui::preview::{PreviewPalette, miniature_cells, thumbnail_plan};
 use tessera_ui::toolkit::component::{Level, Miniature};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::layout::Weight;
-use tessera_ui::toolkit::names::ColorScheme;
-use tessera_ui::toolkit::paint::{PointF, RectF, Rgba, VectorPainter, paint_area_miniature};
+use tessera_ui::toolkit::names::{ColorScheme, ColorSpec};
+use tessera_ui::toolkit::paint::{
+    PointF, RectF, Rgba, VectorPainter, paint_area_miniature, paint_level_sign,
+};
 
 /// A [`VectorPainter`] that writes SVG elements.
 #[derive(Default)]
@@ -159,21 +161,18 @@ pub fn document(width: f64, height: f64, body: &str) -> String {
     )
 }
 
-/// The sign of a warning or a failure: a filled triangle or circle in `color` with a "!" in
-/// `bang`, so that the shape tells them apart without the colour.
-pub fn sign_svg(level: Level, color: HudColor, bang: HudColor) -> String {
-    let [color, bang] =
-        [color, bang].map(|c| format!("stroke=\"rgb({},{},{})\"", c.red, c.green, c.blue));
-    let (shape, stem) = match level {
-        Level::Failure => ("M9.5 2a7.5 7.5 0 1 0 .01 0Z", "M9.5 5.4V10M9.5 13.4h.01"),
-        _ => ("M9.5 2.6L17.2 16H1.8Z", "M9.5 7.2V11M9.5 13.8h.01"),
+/// The sign of `level` as the core paints it on `card`, `card.sign` wide and high.
+pub fn sign_svg(card: &HudCard, level: Level, resolve: &dyn Fn(ColorSpec) -> HudColor) -> String {
+    let side = f64::from(card.sign);
+    let place = RectF {
+        x: 0.0,
+        y: 0.0,
+        width: side,
+        height: side,
     };
-    let body = format!(
-        "<path {} {color} stroke-width=\"2\" stroke-linejoin=\"round\" d=\"{shape}\"/>\
-         <path fill=\"none\" {bang} stroke-width=\"2\" stroke-linecap=\"round\" d=\"{stem}\"/>",
-        color.replace("stroke", "fill")
-    );
-    document(19.0, 19.0, &body)
+    let mut painter = SvgPainter::default();
+    paint_level_sign(&mut painter, card, level, place, resolve);
+    document(side, side, painter.body())
 }
 
 /// Picks the light or dark [`PreviewPalette`] from `drawn`.

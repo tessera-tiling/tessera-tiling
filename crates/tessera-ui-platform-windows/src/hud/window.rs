@@ -35,9 +35,20 @@ use crate::render::text::text_size;
 use crate::render::{miniature_svg, sign_svg};
 use crate::util::{scale_dpi, to_logical};
 
-/// Starts a title that has a sign: an em space and an en space are one and a half times the font
-/// size wide, the room of the sign and its gap. Only the first line of the title moves aside.
-const SIGN_ROOM: &str = "\u{2003}\u{2002}";
+/// The spaces that start a title with a sign, as wide as the sign and its gap: only the first line
+/// of the title moves aside.
+fn sign_room(card: &HudCard) -> String {
+    let mut left = f64::from(card.sign + card.sign_gap) / f64::from(card.title_font_size);
+    let mut room = String::new();
+    // Each space is a fixed part of the font size, whatever the face.
+    for (space, parts) in [('\u{2003}', 1.0), ('\u{2002}', 2.0), ('\u{2006}', 6.0)] {
+        while left * parts >= 0.99 {
+            room.push(space);
+            left -= 1.0 / parts;
+        }
+    }
+    room
+}
 
 /// What one card shows and where it goes, resolved on the owner thread.
 pub(crate) struct HudShow {
@@ -49,8 +60,11 @@ pub(crate) struct HudShow {
     thumbnail: Option<String>,
     /// The icon of Tessera: on the corner of the thumbnail, or beside the text without one.
     mark: Option<&'static [u8]>,
-    /// The sign of a warning or a failure, drawn as an SVG image before the title.
-    sign: Option<String>,
+    /// The sign of a warning or a failure, drawn as an SVG image before the title, and how far it
+    /// stands below the top of the title: in the middle of its first line.
+    sign: Option<(Level, String, f64)>,
+    /// What starts the title: the room of the sign, if there is one.
+    lead: String,
     /// The width the text wraps at, in logical pixels.
     text_width: u32,
     card: HudCard,
@@ -123,7 +137,7 @@ pub(crate) fn plan_show(
         });
     let sign = parts
         .sign()
-        .map(|level| sign_picture(level, &card, contrast));
+        .map(|level| (level, sign_picture(level, &card, contrast)));
     // Lengths of the text are logical, as its font sizes are.
     let device = |logical: u32| scale_dpi(logical, stage.dpi);
     let room = to_logical(
@@ -139,7 +153,12 @@ pub(crate) fn plan_show(
         })
     };
     let title_weight = card.title_font_weight.css();
-    let lead = if sign.is_some() { SIGN_ROOM } else { "" };
+    let lead = sign.as_ref().map_or_else(String::new, |_| sign_room(&card));
+    let sign = sign.map(|(level, picture)| {
+        let line = text_size(&lead, card.title_font_size, title_weight.into(), room).1;
+        let above = (f64::from(line) - f64::from(card.sign)) / 2.0;
+        (level, picture, above.max(0.0))
+    });
     let (title_w, title_h) = block(
         &format!("{lead}{title}"),
         card.title_font_size,
@@ -175,6 +194,7 @@ pub(crate) fn plan_show(
         thumbnail,
         mark: crate::app_icon::frame_for(device(mark).unsigned_abs()),
         sign,
+        lead,
         text_width,
         card,
         contrast,
@@ -377,24 +397,21 @@ fn ground(spec: ColorSpec, contrast: Option<ContrastTheme>) -> HudColor {
     contrast.map_or_else(|| hud_color(spec), |theme| of_bgr(theme.fill(spec), 100))
 }
 
-/// The sign of `level`: its own colour with the card's in the "!", and only the text and window
-/// colours under a contrast theme.
+/// The sign of `level`, in the colours the card has now.
 fn sign_picture(level: Level, card: &HudCard, contrast: Option<ContrastTheme>) -> String {
-    let color = match (contrast, level) {
-        (Some(_), _) => card.text,
-        (None, Level::Failure) => card.failure,
-        (None, _) => card.warning,
-    };
-    sign_svg(
-        level,
-        ink(color, contrast),
-        ground(card.background, contrast).opaque(),
-    )
+    sign_svg(card, level, &|spec| {
+        if spec.role == card.background.role {
+            ground(spec, contrast)
+        } else {
+            ink(spec, contrast)
+        }
+    })
 }
 
 /// The icon of Tessera in a square of `side`.
 fn mark_image(frame: &'static [u8], side: u32) -> Image {
     Image::new()
+        .automation_id("BrandMark")
         .source_data(EncodedImage::from_static(frame))
         .width(f64::from(side))
         .height(f64::from(side))
@@ -534,13 +551,12 @@ impl Component for HudWindow {
         // The outline lies inside the card: the padding gives it its room.
         let border = f64::from(card.border_width);
         let title_size = f64::from(card.title_font_size);
-        let lead = if show.sign.is_some() { SIGN_ROOM } else { "" };
         let mut title = vec![KeyedView::new(
             "words",
             TextBlock::new()
                 // The spaces that make room for the sign are not read.
                 .automation_name(&show.title)
-                .text(format!("{lead}{}", show.title))
+                .text(format!("{}{}", show.lead, show.title))
                 .text_wrapping(TextWrapping::Wrap)
                 .font_size(title_size)
                 .font_weight(
@@ -548,20 +564,19 @@ impl Component for HudWindow {
                 )
                 .foreground(brush(text)),
         )];
-        if let Some(svg) = &show.sign {
+        if let Some((level, svg, above)) = &show.sign {
             let side = f64::from(card.sign);
-            // A line of the body face is a third taller than its font size.
-            let above = ((title_size * 4.0 / 3.0 - side) / 2.0).max(0.0);
             title.push(KeyedView::new(
                 "sign",
                 Image::new()
+                    .automation_id(format!("{level:?}"))
                     .source_svg(EncodedImage::new(svg.clone().into_bytes()))
                     .width(side)
                     .height(side)
                     .stretch(Stretch::Uniform)
                     .horizontal_alignment(HorizontalAlignment::Left)
                     .vertical_alignment(VerticalAlignment::Top)
-                    .margin(Thickness::new(0.0, above, 0.0, 0.0)),
+                    .margin(Thickness::new(0.0, *above, 0.0, 0.0)),
             ));
         }
         // A reader hears who speaks and how bad the news is with the text.
@@ -725,7 +740,7 @@ mod tests {
     fn the_title_starts_where_the_sign_and_its_gap_end() {
         let card = tessera_ui::hud::HUD_CARD;
         let (size, weight) = (card.title_font_size, card.title_font_weight.css().into());
-        let room = crate::render::text::text_width(super::SIGN_ROOM, size, weight);
+        let room = crate::render::text::text_width(&super::sign_room(&card), size, weight);
         assert!(room.abs_diff(card.sign + card.sign_gap) <= 1, "{room}");
     }
 

@@ -15,7 +15,7 @@ use tessera_i18n::Localizer;
 use tessera_ui::preferences::PreferencesModel;
 use tessera_ui::preferences::chord::NamedKey;
 use tessera_ui::preferences::pages::dialogs::DialogRequest;
-use tessera_ui::toolkit::component::{NodeKind, NodeState, Tree, TreeNode};
+use tessera_ui::toolkit::component::{Level, NodeKind, NodeState, Symbol, Tree, TreeNode};
 use tessera_ui::toolkit::id::{NodeId, Surface};
 use tessera_ui::toolkit::reference::reference_trees;
 use tessera_ui_test_support::conformance::{
@@ -1011,6 +1011,41 @@ impl tessera_ui_test_support::conformance::RealizedHud for LiveHud {
         with_uia(window, |_, root| {
             // SAFETY: a plain read of the window element's name.
             unsafe { Ok(root.CurrentName()?.display().to_string()) }
+        })
+        .unwrap_or_default()
+    }
+
+    fn drawn_symbols(&self) -> Vec<(Symbol, u32)> {
+        use windows::Win32::UI::HiDpi::GetDpiForWindow;
+        let Some(window) = self.window else {
+            return Vec::new();
+        };
+        // SAFETY: a plain query of a live window.
+        let dpi = unsafe { GetDpiForWindow(window) };
+        with_uia(window, |automation, root| {
+            // SAFETY: plain queries over the live UI Automation tree.
+            unsafe {
+                let all =
+                    root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
+                let mut symbols = Vec::new();
+                for index in 0..all.Length()? {
+                    let element = all.GetElement(index)?;
+                    let id = String::from_utf16_lossy(&element.CurrentAutomationId()?);
+                    let symbol = match id.as_str() {
+                        "BrandMark" => Symbol::BrandMark,
+                        "Warning" => Symbol::Level(Level::Warning),
+                        "Failure" => Symbol::Level(Level::Failure),
+                        _ => continue,
+                    };
+                    let at = element.CurrentBoundingRectangle()?;
+                    let side = tessera_ui_platform_windows::util::to_logical(
+                        (at.right - at.left).unsigned_abs(),
+                        dpi,
+                    );
+                    symbols.push((symbol, side));
+                }
+                Ok(symbols)
+            }
         })
         .unwrap_or_default()
     }
