@@ -10,7 +10,6 @@ Local composite actions shared by the workflows. Each subdirectory is one action
 | Directory | Purpose |
 |---|---|
 | `install-distro-packages/` | Installs build and test packages per distribution (see `install-distro-packages/AGENTS.md`) |
-| `install-cargo-mutants/` | Installs the `cargo-mutants` version pinned in `mise.toml` (see `install-cargo-mutants/AGENTS.md`) |
 | `install-nextest/` | Installs the `cargo-nextest` version pinned in `mise.toml` (see `install-nextest/AGENTS.md`) |
 | `setup-rust/` | Installs the pinned Rust toolchain and restores the cargo cache (see `setup-rust/AGENTS.md`) |
 

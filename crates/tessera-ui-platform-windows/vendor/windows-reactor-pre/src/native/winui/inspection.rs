@@ -29,6 +29,10 @@ impl Element {
         self.0.cast::<native::Button>().is_ok()
     }
 
+    pub fn is_picture(&self) -> bool {
+        self.0.cast::<native::Image>().is_ok()
+    }
+
     pub fn is_text(&self) -> bool {
         self.0.cast::<native::TextBlock>().is_ok()
     }

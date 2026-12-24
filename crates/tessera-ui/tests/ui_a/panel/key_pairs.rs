@@ -16,6 +16,53 @@ fn line(model: &PreferencesModel, first: &str) -> (Vec<String>, Vec<String>, Str
         .unwrap_or_else(|| panic!("no line has {first}"))
 }
 
+/// Only a run of digits hides the keys between the first and the last one.
+#[rstest::rstest]
+#[case::three_monitors(3, 3, "throw-screen-1", &["W", "E", "Y"])]
+#[case::five_monitors(5, 3, "focus-screen-1", &["W", "E", "R", "Q", "G"])]
+#[case::three_workspaces(3, 3, "throw-space-1", &["1", "2", "3"])]
+#[case::ten_workspaces(3, 10, "throw-space-1", &["1", "…", "0"])]
+fn a_line_shows_each_key_that_a_person_cannot_guess(
+    #[case] monitors: usize,
+    #[case] areas: usize,
+    #[case] first: &str,
+    #[case] wanted: &[&str],
+) {
+    let l = Localizer::with_locale("en");
+    let model = PreferencesModel::new(&l);
+    let panel = Panel::build(&model, &l, monitors, areas, "tall", [10, 132, 255]);
+    let lines = panel
+        .bands
+        .iter()
+        .flat_map(|band| band.columns.iter().flatten());
+    let keys: Vec<_> = lines
+        .filter(|line| line.commands[0] == first)
+        .map(|line| line.keys.clone())
+        .collect();
+    assert_eq!(keys, [wanted]);
+}
+
+/// The panel and the page Shortcuts name a key in the same way, on every system.
+#[rstest::rstest]
+#[case::macos(tessera_ui::Platform::MacOs, &["⌥", "⇧"])]
+#[case::windows(tessera_ui::Platform::Windows, &["Alt", "Shift"])]
+#[case::linux(tessera_ui::Platform::Linux, &["Alt", "Shift"])]
+fn the_keys_have_the_names_of_the_page_shortcuts(
+    #[case] platform: tessera_ui::Platform,
+    #[case] modifiers: &[&str],
+) {
+    let l = Localizer::with_locale("en");
+    let mut model = PreferencesModel::new(&l);
+    model.general.terms = tessera_ui::session_terms(Some(platform));
+    let panel = Panel::build(&model, &l, 1, 1, "tall", [10, 132, 255]);
+    assert_eq!(panel.bands[0].modifiers, modifiers);
+    let swap = panel.bands[0].columns[1]
+        .iter()
+        .find(|line| line.commands[0] == "swap-main")
+        .unwrap();
+    assert_eq!(swap.keys, ["Enter"]);
+}
+
 /// "Focus: previous · next" beside "K J" teaches the wrong key.
 #[rstest::rstest]
 #[case::focus("focus-ccw", "focus-cw", ["J", "K"])]

@@ -395,37 +395,40 @@ pub(super) fn picture(node: &TreeNode, name: &str, expose_ids: bool) -> Option<V
     } else {
         image
     };
+    Some(badged(image, badge))
+}
+
+/// `image` with the label of its badge over it: `SvgImageSource` draws no text.
+pub(crate) fn badged(image: Image, badge: Option<BadgeLabel>) -> View {
     let Some(label) = badge else {
-        return Some(image.into());
+        return image.into();
     };
     let ink = label.ink;
-    Some(
-        Grid::new()
-            .keyed_children([
-                KeyedView::new("picture", image),
-                KeyedView::new(
-                    "badge",
-                    Border::new()
-                        .margin(Thickness::new(label.x, label.y, 0.0, 0.0))
-                        .width(label.width)
-                        .height(label.height)
-                        .horizontal_alignment(HorizontalAlignment::Left)
-                        .vertical_alignment(VerticalAlignment::Top)
-                        .content(
-                            TextBlock::new()
-                                .text(label.text)
-                                .font_size(label.size)
-                                .font_weight(if label.bold {
-                                    FontWeight::BOLD
-                                } else {
-                                    FontWeight::NORMAL
-                                })
-                                .foreground(Color::rgb(ink.red, ink.green, ink.blue))
-                                .text_alignment(TextAlignment::Center)
-                                .vertical_alignment(VerticalAlignment::Center),
-                        ),
-                ),
-            ])
-            .into(),
-    )
+    Grid::new()
+        .keyed_children([
+            KeyedView::new("picture", image),
+            KeyedView::new(
+                "badge",
+                Border::new()
+                    .margin(Thickness::new(label.x, label.y, 0.0, 0.0))
+                    .width(label.width)
+                    .height(label.height)
+                    .horizontal_alignment(HorizontalAlignment::Left)
+                    .vertical_alignment(VerticalAlignment::Top)
+                    .content(
+                        TextBlock::new()
+                            .text(label.text)
+                            .font_size(label.size)
+                            .font_weight(if label.bold {
+                                FontWeight::BOLD
+                            } else {
+                                FontWeight::NORMAL
+                            })
+                            .foreground(Color::rgb(ink.red, ink.green, ink.blue))
+                            .text_alignment(TextAlignment::Center)
+                            .vertical_alignment(VerticalAlignment::Center),
+                    ),
+            ),
+        ])
+        .into()
 }

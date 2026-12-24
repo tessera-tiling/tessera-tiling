@@ -186,6 +186,26 @@ fn paint_plan(painter: &mut FramePainter<'_>, plan: &PicturePlan, drawn: &DrawnV
     }
 }
 
+/// The picture of a layout on its card in the shortcuts panel.
+pub(crate) struct CardPicture(pub(crate) tessera_ui::panel::Picture);
+
+impl<Message> canvas::Program<Message> for CardPicture {
+    type State = ();
+
+    fn draw(
+        &self,
+        _state: &(),
+        renderer: &Renderer,
+        _theme: &Theme,
+        bounds: Rectangle,
+        _cursor: mouse::Cursor,
+    ) -> Vec<canvas::Geometry> {
+        let mut frame = Frame::new(renderer, bounds.size());
+        self.0.paint(&mut FramePainter { frame: &mut frame });
+        vec![frame.into_geometry()]
+    }
+}
+
 impl<Message> canvas::Program<Message> for PictureProgram {
     type State = ();
 

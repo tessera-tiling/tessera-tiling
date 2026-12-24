@@ -202,6 +202,7 @@ fn pick_by_click_fills_the_application_and_returns_focus() {
 /// that rule too.
 #[test]
 fn a_removed_rule_never_hands_the_focus_to_the_next_remove() {
+    let _live = common::uia::live_window();
     let localizer = Localizer::with_locale("en");
     let remove =
         |app: &str| localizer.text_with_pairs("ui-rules-remove-for", &[("app", app.to_owned())]);
@@ -235,6 +236,13 @@ fn a_removed_rule_never_hands_the_focus_to_the_next_remove() {
     adapter.activate_action(&preferences_page_action(SectionId::Rules));
     let timeout = Duration::from_secs(20);
     let window = wait_until(timeout, process_window).expect("the Rules window appears");
+    // Windows may refuse the window's own raise while another program owns the foreground.
+    eprintln!("in front when the window showed: {}", in_front());
+    assert!(
+        common::uia::bring_to_foreground(window),
+        "the Rules window comes to the front, not {}",
+        in_front()
+    );
     // The first rule, the last one, then the only one that is left.
     for (app, next) in [
         ("Alpha", Some("Beta")),
@@ -286,6 +294,30 @@ fn a_removed_rule_never_hands_the_focus_to_the_next_remove() {
     }
 }
 
+/// Class, title, process and handle of the window in front.
+fn in_front() -> String {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetClassNameW, GetForegroundWindow, GetWindowThreadProcessId, InternalGetWindowText,
+    };
+    let (mut class, mut title, mut process) = ([0u16; 64], [0u16; 64], 0u32);
+    // SAFETY: plain queries about the window in front into local buffers.
+    let (front, class_len, title_len) = unsafe {
+        let front = GetForegroundWindow();
+        GetWindowThreadProcessId(front, Some(&raw mut process));
+        (
+            front,
+            GetClassNameW(front, &mut class).max(0) as usize,
+            InternalGetWindowText(front, &mut title).max(0) as usize,
+        )
+    };
+    format!(
+        "{:?} {:?} of process {process} (this one is {}), {front:?}",
+        String::from_utf16_lossy(&class[..class_len]),
+        String::from_utf16_lossy(&title[..title_len]),
+        std::process::id()
+    )
+}
+
 fn press_enter(window: windows::Win32::Foundation::HWND) {
     use windows::Win32::UI::Input::KeyboardAndMouse::{
         INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VK_RETURN,
@@ -303,7 +335,7 @@ fn press_enter(window: windows::Win32::Foundation::HWND) {
     let keys = [event(Default::default()), event(KEYEVENTF_KEYUP)];
     // SAFETY: only read the foreground handle. Never send keys to another window.
     let front = unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow() };
-    assert_eq!(front, window);
+    assert_eq!(front, window, "in front: {}", in_front());
     // SAFETY: both keyboard events are initialized and live through the call.
     let sent = unsafe { SendInput(&keys, size_of::<INPUT>() as i32) };
     assert_eq!(sent, 2);

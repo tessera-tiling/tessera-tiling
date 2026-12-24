@@ -64,6 +64,7 @@ pub(crate) use helpers::{dynamic_spec_color, give_way, system_color};
 pub use native::PeerRecord;
 pub use peer::AppKitPeer;
 /// The icon the factory draws for the application's own mark.
+pub(crate) use picture::tessera_icon;
 pub use picture::tessera_icon_for_native_test;
 /// The focus primitive on the answer path, for tests.
 pub use query::focus_in_for_test;
@@ -71,3 +72,9 @@ pub(crate) use query::{editable_field, focus_in, owner_area, visible_area};
 /// Starts the capture of the recorder inside a view, as the sheet does.
 pub use recorder::{begin_capture, is_capturing};
 pub(crate) use text::tag_ink;
+
+/// Whether `view` is a row a list holds edge to edge: one the reader picks, or the row that adds one.
+pub(crate) fn is_list_row(view: &objc2_app_kit::NSView) -> bool {
+    view.downcast_ref::<board::TurningStack>().is_some()
+        || view.downcast_ref::<add_row::AddRowButton>().is_some()
+}

@@ -291,6 +291,7 @@ fn main() {
             "qml/RadioRow.qml",
             "qml/Toast.qml",
             "qml/OverlaySheet.qml",
+            "qml/PaintedPicture.qml",
             "qml/RowDiagram.qml",
             "qml/HudWindow.qml",
             "qml/GuideWindow.qml",
