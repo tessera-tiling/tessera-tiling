@@ -266,6 +266,11 @@ QtObject {
         return node && node.weight ? node.weight : Font.Normal;
     }
 
+    // The colour of the text of `node`, the role the core declares for it, else the text colour.
+    function ink(node) {
+        return Translation["color" + (node?.ink ?? "Text")];
+    }
+
     // The level a heading draws at on the scale of the QML headings (`Kirigami.Heading`): the
     // level the tree declares one up (the title of a group, `HeadingLevel::Two`, draws at 3; a
     // heading inside a group, `Three`, at 4), and a surface's own title, which declares no

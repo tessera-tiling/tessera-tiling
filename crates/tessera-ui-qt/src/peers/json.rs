@@ -145,6 +145,7 @@ pub fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Val
                 "high": number.high,
                 "step": number.step,
                 "draft": number.draft,
+                "spoken": record.value_text,
             })),
             _ => None,
         },
@@ -168,6 +169,8 @@ pub fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Val
         "gap": container.gap.map(|gap| word(&gap)),
         // The weight of the node's text, as the CSS number the core declares (`Weight::css`).
         "weight": child.weight.css(),
+        // The colour role the core declares for the node's text; null leaves the ink of its kind.
+        "ink": child.ink.map(|ink| format!("{ink:?}")),
         // The box the core draws this node's look in, in logical pixels (`DrawnValues::look_box`).
         "lookBox": record.drawn.look_box(node.look).map(|look| json!({ "gap": look.gap, "minHeight": look.min_height })),
         // The named space before this child, in place of the container gap.

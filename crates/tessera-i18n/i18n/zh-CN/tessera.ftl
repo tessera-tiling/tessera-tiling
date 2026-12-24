@@ -1592,6 +1592,7 @@ ui-layouts-used-notice = { $layout } 已用于 { $place }。循环顺序未变�
 ui-layouts-sample-windows = 示例窗口
 ui-layouts-no-main-pane = 此布局没有主窗格：其数量和大小在这里不起作用。
 ui-layouts-main-pane-not-in-use = 使用此布局后才能更改其主窗格。
+ui-layouts-main-pane-size-value = { $value } %
 ui-layouts-position-changed = { $layout } 已移到第 { $position } 位，共 { $count } 位。
 ui-layouts-change-refused = 更改未应用。{ $reason }
 ui-layouts-add-title = 添加到循环

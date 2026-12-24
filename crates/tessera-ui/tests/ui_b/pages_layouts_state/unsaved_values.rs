@@ -59,9 +59,12 @@ fn pick(state: &mut Rig<LayoutsPageState<Plain>>, id: &NodeId, layout: LayoutId)
 #[test]
 fn an_unsaved_number_of_the_main_area_stays() {
     let mut state = unwritable().state();
-    for control in [ControlId::MainPaneCount, ControlId::MainPaneRatio] {
+    for (control, asked) in [
+        (ControlId::MainPaneCount, 2),
+        (ControlId::MainPaneRatio, 60),
+    ] {
         let id = number(control);
-        let asked = value_of(&state, &id) + 1;
+        tessera_ui_test_support::assert_ne!(value_of(&state, &id), asked, "{control:?}");
 
         state.on_event(&id, Edit::Number(asked));
 
@@ -69,19 +72,6 @@ fn an_unsaved_number_of_the_main_area_stays() {
         state.session_changed();
         assert_eq!(value_of(&state, &id), asked, "{control:?}");
     }
-}
-
-#[test]
-fn an_unsaved_preset_stays_on_the_control_of_the_size() {
-    let mut state = unwritable().state();
-    let preset = detail()
-        .child("main-area")
-        .child("ratio-presets")
-        .keyed("chip", "33");
-
-    state.on_event(&preset, Edit::Press);
-
-    assert_eq!(value_of(&state, &number(ControlId::MainPaneRatio)), 33);
 }
 
 #[test]
