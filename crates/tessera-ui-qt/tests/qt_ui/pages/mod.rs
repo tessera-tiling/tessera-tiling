@@ -17,6 +17,7 @@ mod sample_rows;
 mod save_toast;
 mod session_value;
 mod shortcuts;
+mod small_rows;
 
 /// The tests of this group.
 pub fn tests() -> Vec<(&'static str, fn())> {
@@ -36,6 +37,7 @@ pub fn tests() -> Vec<(&'static str, fn())> {
         recorded_row::TESTS,
         row_texts::TESTS,
         sample_rows::TESTS,
+        small_rows::TESTS,
     ]
     .concat()
 }

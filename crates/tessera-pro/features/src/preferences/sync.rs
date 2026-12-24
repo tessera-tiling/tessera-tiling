@@ -31,6 +31,7 @@ pub static DESCRIPTOR: SectionDescriptor = SectionDescriptor {
     id: SectionId::Contributed(ContributedSection::of(&DESCRIPTOR)),
     slug: "sync",
     title_id: pro_ids::UI_TAB_SYNC,
+    heading_id: Some(pro_ids::UI_SYNC_HEADING),
     header_description_id: pro_ids::UI_SYNC_DESCRIPTION,
     icon_name: "app.tesseratiling.Tessera-sync-symbolic",
     glyph: Some("⇅"),
@@ -508,16 +509,5 @@ pub fn page(content: &NodeId, model: &PreferencesModel) -> TreeNode {
         .with_children((sync.enabled && sync.folder.is_some()).then(|| status(&id, sync)))
         .with_child(lists::lists(&id, model))
         .with_child(privacy);
-    let mut page = shell::headed(page, SECTION, model, None);
-    // Keep the short navigation label and give the page its full heading.
-    let title = shell::page_head_id(&id).child("title");
-    if let Some(node) = page
-        .children
-        .iter_mut()
-        .flat_map(|head| &mut head.children)
-        .find(|n| n.id == title)
-    {
-        node.text = Some(TextRef::new(pro_ids::UI_SYNC_HEADING));
-    }
-    page
+    shell::headed(page, SECTION, model, None)
 }

@@ -88,6 +88,56 @@ fn pro_pages_follow_grants_and_the_sessions_folder(#[case] folder: bool) {
     }
 }
 
+/// The heading a toolkit draws itself is the one of the page tree, and only the page has it: the
+/// navigation keeps the short name.
+#[test]
+fn every_page_is_headed_the_same_by_its_tree_and_for_the_toolkits() {
+    use std::rc::Rc;
+    use tessera_pro::preferences::sync;
+    use tessera_ui::preferences::sections::section_header_title;
+    use tessera_ui::preferences::window_controller::WindowInput;
+    use tessera_ui::toolkit::component::HeadingLevel;
+    use tessera_ui::view_model::{PreferencesDraft, UiModel};
+
+    crate::registered();
+    tessera_pro::i18n::register();
+    for locale in ["en", "de"] {
+        let words = Rc::new(tessera_i18n::Localizer::with_locale(locale));
+        let model = super::window_sessions::pro();
+        let mut ui = UiModel::for_locale(locale);
+        ui.preferences = model.clone();
+        let pages = PreferencesDraft::from_model(ui).pages(&words);
+        let mut window =
+            super::sync_folder::controller(words.clone(), Rc::new(move || model.clone()));
+        for section in pages.iter().map(|page| page.section) {
+            let heading = section_header_title(section, &words);
+            window.handle(
+                WindowInput::Open {
+                    page: Some(section.id().into()),
+                },
+                &mut Vec::new(),
+            );
+            assert_eq!(window.shown(), section);
+            let tree = window.page().unwrap().tree();
+            let title = tree
+                .nodes()
+                .find(|node| node.heading == Some(HeadingLevel::One))
+                .and_then(|node| node.text.as_ref())
+                .map(|text| text.resolve(&words));
+            assert_eq!(title.as_ref(), Some(&heading), "{locale} {section:?}");
+        }
+        for page in &pages {
+            assert_eq!(
+                page.header_title,
+                section_header_title(page.section, &words)
+            );
+            assert_eq!(page.title, page.section.title(&words));
+        }
+        let sync = pages.iter().find(|page| page.section == sync::SECTION);
+        assert!(sync.is_some_and(|page| page.header_title != page.title));
+    }
+}
+
 /// Keep page data in both snapshots so only the grant can hide a result.
 #[test]
 fn every_granted_search_result_focuses_its_control_and_disappears_on_loss() {
