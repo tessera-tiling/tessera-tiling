@@ -288,9 +288,11 @@ impl Libadwaita {
         let toast = &drawn.toast;
         let scheme = |scope: &str, values: &SchemeValues| {
             format!(
-                "{scope} toast {{ color: {}; background-color: {}; }}\n",
+                "{scope} toast {{ color: {}; background-color: {}; }}\n\
+                 {scope} toast.tessera-failure {{ background-color: {}; }}\n",
                 GnomeHig::spec_theme_css(values.toast.text),
                 GnomeHig::spec_theme_css(values.toast_fill(Level::Info)),
+                GnomeHig::spec_theme_css(values.toast_fill(Level::Failure)),
             )
         };
         // The title of an `AdwToast` is a `label.heading`: the ink of the headings must not win here.
@@ -298,6 +300,7 @@ impl Libadwaita {
             "window.tessera-adw toast {{ border-radius: {}px; padding: {}px {}px {}px {}px; \
              margin: 0 0 {}px; min-height: 0; box-shadow: 0 {}px {}px rgba({}, {}, {}, {}); }}\n\
              window.tessera-adw toast label, window.tessera-adw toast label.heading {{ color: inherit; margin: 0; font-size: {}%; min-height: {}em; }}\n\
+             window.tessera-adw toast.tessera-failure button:not(.circular) {{ color: inherit; background: none; }}\n\
              window.tessera-adw toast button.circular {{ min-width: 0; min-height: 0; margin: 0; \
              padding: 0; opacity: 0; -gtk-icon-size: 0; }}\n\
              {}{}",
@@ -406,6 +409,46 @@ mod tests {
         let css =
             Libadwaita.fill_lengths("a { min-height: %NAV_ROW%; padding: %NONE% %CARD_RADIUS%; }");
         assert_eq!(css, "a { min-height: 34px; padding: 0 12px; }");
+    }
+
+    #[test]
+    fn toast_levels_use_the_scheme_fills_and_legible_failure_ink() {
+        use tessera_ui::wcag::{AA_NORMAL_TEXT_RATIO, contrast_ratio};
+
+        let drawn = DrawnValues::for_design(Design::Gnome);
+        let css = Libadwaita.toast_css();
+        for (dark, scope, scheme) in [
+            (false, "window.tessera-adw", &drawn.light),
+            (true, "window.tessera-adw.tessera-dark", &drawn.dark),
+        ] {
+            let ink = scheme.toast.text;
+            let info = scheme.toast_fill(Level::Info);
+            let failure = scheme.toast_fill(Level::Failure);
+            assert_ne!(info, failure);
+            assert!(css.contains(&format!(
+                "{scope} toast {{ color: {}; background-color: {}; }}",
+                GnomeHig::spec_theme_css(ink),
+                GnomeHig::spec_theme_css(info),
+            )));
+            assert!(css.contains(&format!(
+                "{scope} toast.tessera-failure {{ background-color: {}; }}",
+                GnomeHig::spec_theme_css(failure),
+            )));
+            // Both the title and the action inherit the pill's opaque ink.
+            for spec in [ink, failure] {
+                assert_eq!(spec.alpha, 100);
+                assert!(spec.mix.is_none());
+            }
+            let ratio = contrast_ratio(
+                ink.role.srgb(dark).map(f64::from),
+                failure.role.srgb(dark).map(f64::from),
+            );
+            assert!(ratio >= AA_NORMAL_TEXT_RATIO, "{scope}: {ratio}");
+        }
+        assert!(css.contains("toast label.heading { color: inherit;"));
+        assert!(css.contains(
+            "toast.tessera-failure button:not(.circular) { color: inherit; background: none;"
+        ));
     }
 
     #[test]
