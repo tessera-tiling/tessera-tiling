@@ -9,11 +9,13 @@ use std::time::Duration;
 use tessera_core::geometry::Rect;
 use tessera_ui::panel::{Contrast, Panel, PanelEvent, PanelSurface, Scene};
 use tessera_ui_tables::windows::ContrastTheme;
+use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::{
     Input::KeyboardAndMouse::{
-        GetActiveWindow, GetAsyncKeyState, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT,
+        GetActiveWindow, GetAsyncKeyState, INPUT, INPUT_MOUSE, SendInput, VK_CONTROL, VK_LBUTTON,
+        VK_LWIN, VK_MBUTTON, VK_MENU, VK_RBUTTON, VK_RWIN, VK_SHIFT, VK_XBUTTON1, VK_XBUTTON2,
     },
-    WindowsAndMessaging::GetForegroundWindow,
+    WindowsAndMessaging::{GetForegroundWindow, SetForegroundWindow},
 };
 use windows_reactor::{
     Border, Button, Canvas, Color, Component, ComponentContext, ComponentTimer, ElementRef,
@@ -31,6 +33,7 @@ struct Input {
     title: String,
     result: Arc<AtomicU8>,
     area: Option<Rect>,
+    before: isize,
 }
 impl PartialEq for Input {
     fn eq(&self, other: &Self) -> bool {
@@ -39,11 +42,14 @@ impl PartialEq for Input {
 }
 /// What the window takes from a work area for its title bar and its frame.
 const FRAME: u32 = 48;
+/// For how many checks after it opened the panel may ask for the front.
+const ASKS: u8 = 10;
 
-pub struct Guide(Arc<AtomicU8>, Option<Rect>);
+/// The answer of the window, its work area, and the window in front before the panel opened.
+pub struct Guide(Arc<AtomicU8>, Option<Rect>, Option<isize>);
 impl Guide {
     pub fn new() -> Self {
-        Self(Arc::default(), None)
+        Self(Arc::default(), None, None)
     }
 }
 
@@ -52,6 +58,10 @@ impl PanelSurface for Guide {
         self.1 = Some(area);
     }
     fn show(&mut self, panel: &Panel) {
+        // Read once: `show` comes again with each change of the held keys.
+        // SAFETY: a plain query.
+        let front = || unsafe { GetForegroundWindow() }.0 as isize;
+        let before = *self.2.get_or_insert_with(front);
         let input = Input {
             scene: panel.scene_in(
                 &[],
@@ -60,6 +70,7 @@ impl PanelSurface for Guide {
             title: panel.title.clone(),
             result: self.0.clone(),
             area: self.1,
+            before,
         };
         if tessera_ui_platform_windows::shell::open_window(
             KEY,
@@ -77,16 +88,12 @@ impl PanelSurface for Guide {
         match self.0.load(Ordering::Acquire) {
             1 => Some(PanelEvent::Closed),
             2 => Some(PanelEvent::Change),
-            _ => {
-                // SAFETY: Each constant is a valid virtual key. Read only the high (down) bit.
-                let down = |key: u16| unsafe { GetAsyncKeyState(i32::from(key)) < 0 };
-                Some(PanelEvent::Held(tessera_ui::panel::Held {
-                    ctrl: down(VK_CONTROL.0),
-                    alt: down(VK_MENU.0),
-                    shift: down(VK_SHIFT.0),
-                    meta: down(VK_LWIN.0) || down(VK_RWIN.0),
-                }))
-            }
+            _ => Some(PanelEvent::Held(tessera_ui::panel::Held {
+                ctrl: down(VK_CONTROL.0),
+                alt: down(VK_MENU.0),
+                shift: down(VK_SHIFT.0),
+                meta: down(VK_LWIN.0) || down(VK_RWIN.0),
+            })),
         }
     }
 }
@@ -94,6 +101,8 @@ struct Window {
     result: Arc<AtomicU8>,
     timer: ComponentTimer,
     active: Option<isize>,
+    before: isize,
+    asks: u8,
 }
 impl Drop for Window {
     fn drop(&mut self) {
@@ -106,6 +115,33 @@ enum Message {
     Check,
     Close,
     Change,
+}
+fn down(key: u16) -> bool {
+    // SAFETY: Each caller names a valid virtual key. Read only the high (down) bit.
+    unsafe { GetAsyncKeyState(i32::from(key)) < 0 }
+}
+/// Whether a panel that is not in front asks for it at this check, which uses up one of `asks`.
+/// It takes the front only from the window it had `before`: the user chose any other one.
+fn asks_for_front(asks: &mut u8, before: isize, front: isize, button_held: bool) -> bool {
+    if front != 0 && front != before {
+        *asks = 0;
+    }
+    let left = *asks > 0;
+    *asks = asks.saturating_sub(1);
+    left && front != 0 && !button_held
+}
+/// Asks Windows to put `window` in front. Windows allows it to the program of the last input, and
+/// the shortcut does not count as one of this program, so this sends an input that does nothing.
+fn take_front(window: HWND) {
+    let nothing = INPUT {
+        r#type: INPUT_MOUSE,
+        ..INPUT::default()
+    };
+    // SAFETY: one initialized `INPUT` of the size given, and the live window of this thread.
+    unsafe {
+        SendInput(&[nothing], size_of::<INPUT>() as i32);
+        let _ = SetForegroundWindow(window);
+    }
 }
 /// The colours of the panel in a contrast theme: all of them are colours of that theme.
 fn contrast(theme: ContrastTheme) -> Contrast {
@@ -128,6 +164,8 @@ impl Component for Window {
         Self {
             result: input.result.clone(),
             active: None,
+            before: input.before,
+            asks: ASKS,
             timer: ctx.set_timeout(Duration::from_millis(32), Message::Check),
         }
     }
@@ -150,12 +188,24 @@ impl Component for Window {
                 // SAFETY: These accessors return borrowed handles. Compare only their identities
                 // on the window thread and never close or dereference them.
                 let (current, foreground) = unsafe { (GetActiveWindow(), GetForegroundWindow()) };
+                let front = foreground.0 as isize;
                 if let Some(active) = self.active {
-                    if active != foreground.0 as isize {
+                    // No window is in front while the front changes hands.
+                    if front != 0 && active != front {
                         answer(1);
                     }
-                } else if !current.0.is_null() && current == foreground {
-                    self.active = Some(current.0 as isize);
+                } else if !current.0.is_null() {
+                    if current == foreground {
+                        tracing::debug!(asks_left = self.asks, "the shortcuts panel is in front");
+                        self.active = Some(front);
+                    } else {
+                        let held = [VK_LBUTTON, VK_RBUTTON, VK_MBUTTON, VK_XBUTTON1, VK_XBUTTON2]
+                            .iter()
+                            .any(|button| down(button.0));
+                        if asks_for_front(&mut self.asks, self.before, front, held) {
+                            take_front(current);
+                        }
+                    }
                 }
             }
         }
@@ -250,6 +300,28 @@ impl Component for Window {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_panel_asks_for_the_front_of_the_window_before_it_only() {
+        let (before, other, none) = (7, 8, 0);
+        let mut asks = 2;
+        assert!(asks_for_front(&mut asks, before, before, false));
+        assert!(asks_for_front(&mut asks, before, before, false));
+        assert!(!asks_for_front(&mut asks, before, before, false), "used up");
+
+        let mut asks = ASKS;
+        assert!(!asks_for_front(&mut asks, before, other, false));
+        assert!(
+            !asks_for_front(&mut asks, before, before, false),
+            "for good"
+        );
+
+        let mut asks = 3;
+        assert!(!asks_for_front(&mut asks, before, before, true));
+        assert!(!asks_for_front(&mut asks, before, none, false));
+        assert_eq!(asks, 1, "each check uses one up");
+        assert!(asks_for_front(&mut asks, before, before, false));
+    }
 
     #[test]
     fn a_contrast_theme_gives_the_panel_its_colours() {
