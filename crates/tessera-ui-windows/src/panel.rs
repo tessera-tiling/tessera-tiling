@@ -271,4 +271,53 @@ mod tests {
             }
         );
     }
+
+    #[test]
+    fn panel_centers_caps_and_stretches_the_edit_button() {
+        use windows_reactor::{
+            component,
+            test::{
+                ComponentHost, ObjectType, PropertyId, PropertyValue, RecordingAdapter, RelationId,
+            },
+        };
+        let scene = tessera_ui_test_support::conformance::guide::fixture().scene(&[]);
+        let caps = scene
+            .cells
+            .iter()
+            .filter(|c| c.fill.is_some() && !c.text.is_empty() && !c.edit)
+            .count();
+        assert!(caps > 0);
+        let input = Input {
+            scene,
+            title: String::new(),
+            result: Arc::default(),
+            area: None,
+        };
+        let host = ComponentHost::mount(
+            RecordingAdapter::new(),
+            [component::<Window>("panel", input)],
+        );
+        let graph = host.runtime().graph();
+        let aligned = |id, property, value: &str| {
+            graph.properties(id).unwrap_or_default().iter().any(|p| {
+                p.id == property
+                    && matches!(&p.value, PropertyValue::Enum {variant,..} if *variant == value)
+            })
+        };
+        let button = graph
+            .objects()
+            .find(|&id| graph.kind(id) == Some(ObjectType::Button))
+            .unwrap();
+        assert!(aligned(button, PropertyId::HorizontalAlignment, "Stretch"));
+        let label = graph.child(button, RelationId::Content).unwrap();
+        assert!(aligned(label, PropertyId::TextAlignment, "Center"));
+        let centered = graph
+            .objects()
+            .filter(|&id| {
+                graph.kind(id) == Some(ObjectType::TextBlock)
+                    && aligned(id, PropertyId::TextAlignment, "Center")
+            })
+            .count();
+        assert_eq!(centered, caps + 1);
+    }
 }
