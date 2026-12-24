@@ -153,17 +153,29 @@ pub fn check(runtime: GtkRuntimeAdapter, provider: &str) {
         let (idle, _) = observe(&first);
         let key = keys(&first);
         let chord = panel.bands[0].chord;
-        let mut flags = M::empty();
-        flags.set(M::CONTROL_MASK, chord.ctrl);
-        flags.set(M::SHIFT_MASK, chord.shift);
-        flags.set(M::ALT_MASK, chord.alt);
-        flags.set(M::SUPER_MASK, chord.meta);
-        key.emit_by_name::<bool>("modifiers", &[&flags]);
+        let chord_keys: Vec<_> = [
+            (chord.ctrl, gdk::Key::Control_L, M::CONTROL_MASK),
+            (chord.alt, gdk::Key::Alt_L, M::ALT_MASK),
+            (chord.shift, gdk::Key::Shift_L, M::SHIFT_MASK),
+            (chord.meta, gdk::Key::Super_L, M::SUPER_MASK),
+        ]
+        .into_iter()
+        .filter_map(|(held, name, mask)| held.then_some((name, mask)))
+        .collect();
+        // GDK gives each event the modifiers from just before it.
+        let mut before = M::empty();
+        for (name, mask) in &chord_keys {
+            key.emit_by_name::<bool>("key-pressed", &[name, &0u32, &before]);
+            before |= *mask;
+        }
         let held = guide.event().unwrap();
         panel.held = chord;
         guide.show(&panel);
         let (lit, _) = observe(&first);
-        key.emit_by_name::<bool>("modifiers", &[&M::empty()]);
+        for (name, mask) in &chord_keys {
+            key.emit_by_name::<()>("key-released", &[name, &0u32, &before]);
+            before -= *mask;
+        }
         let released = guide.event().unwrap();
         panel.held = Default::default();
         guide.show(&panel);

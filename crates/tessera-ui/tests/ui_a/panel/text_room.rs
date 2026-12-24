@@ -46,7 +46,7 @@ fn compact_card_names_align_and_the_marker_clears_the_edge() {
         .cells
         .iter()
         .find(|c| {
-            c.text.is_empty()
+            c.radius == 12
                 && c.x < marker.x
                 && c.x + c.width > marker.x
                 && c.y < marker.y
