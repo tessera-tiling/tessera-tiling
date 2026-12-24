@@ -245,7 +245,7 @@ fn page_controls(
     automation: &windows::Win32::UI::Accessibility::IUIAutomation,
     root: &windows::Win32::UI::Accessibility::IUIAutomationElement,
     title: &str,
-) -> windows::core::Result<windows::Win32::UI::Accessibility::IUIAutomationElementArray> {
+) -> windows::core::Result<Option<windows::Win32::UI::Accessibility::IUIAutomationElementArray>> {
     use windows::Win32::UI::Accessibility::{HeadingLevel1, UIA_HeadingLevelPropertyId};
 
     // SAFETY: called inside with_uia on the apartment that owns the live elements.
@@ -267,12 +267,12 @@ fn page_controls(
                     panic!("{title}: heading outside the page scroll viewer");
                 }
                 if item.CurrentClassName()?.display().to_string() == "ScrollViewer" {
-                    return item.FindAll(TreeScope_Descendants, &condition);
+                    return item.FindAll(TreeScope_Descendants, &condition).map(Some);
                 }
             }
         }
     }
-    panic!("{title}: missing open page heading");
+    Ok(None)
 }
 
 #[test]
@@ -303,24 +303,36 @@ fn tab_walk() {
             wait_until(Duration::from_secs(10), process_window).expect("preferences window");
         assert!(common::uia::bring_to_foreground(window));
         let id = nav_item_id(section).to_string();
-        common::uia::pump_for(Duration::from_millis(250));
         with_uia(window, |automation, root| {
             // SAFETY: live elements stay in this COM apartment while the UI thread pumps.
             unsafe {
-                let items =
-                    root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
-                let mut row = None;
-                for index in 0..items.Length()? {
-                    let item = items.GetElement(index)?;
-                    if item.CurrentAutomationId()?.display().to_string() == id {
-                        row = Some(item);
-                        break;
+                let timeout = Duration::from_secs(10);
+                let (row, controls) = wait_until(timeout, || {
+                    let condition = automation.CreateTrueCondition().ok()?;
+                    let items = root.FindAll(TreeScope_Descendants, &condition).ok()?;
+                    for index in 0..items.Length().ok()? {
+                        let row = items.GetElement(index).ok()?;
+                        if row.CurrentAutomationId().ok()?.display().to_string() == id {
+                            let title = row.CurrentName().ok()?.display().to_string();
+                            let controls = page_controls(automation, root, &title).ok()??;
+                            return Some((row, controls));
+                        }
                     }
-                }
-                let row = row.expect("section navigation item");
-                let title = row.CurrentName()?.display().to_string();
-                let controls = page_controls(automation, root, &title)?;
+                    None
+                })
+                .unwrap_or_else(|| {
+                    panic!("{section:?}: missing navigation row or open page heading")
+                });
                 row.SetFocus()?;
+                wait_until(timeout, || {
+                    let current = automation.GetFocusedElement().ok()?;
+                    automation
+                        .CompareElements(&row, &current)
+                        .ok()?
+                        .as_bool()
+                        .then_some(())
+                })
+                .unwrap_or_else(|| panic!("{section:?}: navigation row did not receive focus"));
                 for reverse in [false, true] {
                     let mut visit = tessera_ui_test_support::test_support::PageVisit::default();
                     let mut seen: Vec<IUIAutomationElement> = Vec::new();
@@ -333,7 +345,7 @@ fn tab_walk() {
                             );
                         }
                         tab(window, reverse);
-                        let focus = wait_until(Duration::from_secs(10), || {
+                        let focus = wait_until(timeout, || {
                             let current = automation.GetFocusedElement().ok()?;
                             let same = automation.CompareElements(&before, &current).ok()?;
                             (!same.as_bool()).then_some(current)
