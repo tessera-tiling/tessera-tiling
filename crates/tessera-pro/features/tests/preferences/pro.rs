@@ -86,6 +86,25 @@ fn the_status_line_names_the_licence_holder_or_the_free_reason() {
 }
 
 #[test]
+fn activate_and_the_report_cover_every_pro_feature() {
+    use strum::VariantArray;
+    use tessera_pro::access::ProFeature;
+
+    let tree = tree_of(&free());
+    let card = node(&tree, &page_id().child("features").child("card")).expect("feature list");
+    assert_eq!(card.children.len(), ProFeature::VARIANTS.len());
+
+    let access = FeatureAccess::offered(ProStatus::Free(FreeReason::Absent));
+    let report = tessera_pro::license_report(&access, None);
+    let features = report["features"].as_object().expect("reported features");
+    assert_eq!(features.len(), ProFeature::VARIANTS.len());
+    for feature in ProFeature::VARIANTS {
+        let key = feature.feature().0.replace('-', "_");
+        assert_eq!(features[&key], "locked", "{feature:?}");
+    }
+}
+
+#[test]
 fn the_page_lists_all_six_pro_features() {
     let tree = tree_of(&free());
     let texts: Vec<_> = tree.nodes().filter_map(|n| n.text.as_ref()).collect();
