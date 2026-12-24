@@ -12,8 +12,8 @@ use windows::Win32::UI::Accessibility::{
     IUIAutomation, IUIAutomationCondition, IUIAutomationElement, IUIAutomationInvokePattern,
     IUIAutomationRangeValuePattern, IUIAutomationScrollPattern, IUIAutomationTogglePattern,
     PropertyConditionFlags, PropertyConditionFlags_MatchSubstring, PropertyConditionFlags_None,
-    ToggleState_On, TreeScope_Children, TreeScope_Descendants, UIA_ButtonControlTypeId,
-    UIA_ControlTypePropertyId, UIA_InvokePatternId, UIA_IsRangeValuePatternAvailablePropertyId,
+    ToggleState_On, TreeScope_Descendants, UIA_ButtonControlTypeId, UIA_ControlTypePropertyId,
+    UIA_InvokePatternId, UIA_IsRangeValuePatternAvailablePropertyId,
     UIA_IsScrollPatternAvailablePropertyId, UIA_IsTogglePatternAvailablePropertyId,
     UIA_MenuItemControlTypeId, UIA_NamePropertyId, UIA_RangeValuePatternId, UIA_ScrollPatternId,
     UIA_ScrollPatternNoScroll, UIA_SelectionItemPatternId, UIA_TogglePatternId,
@@ -146,43 +146,56 @@ unsafe extern "system" fn collect_visible_window(hwnd: HWND, param: LPARAM) -> B
     }
 }
 
-/// Makes `window` the foreground window and answers whether it became one. Windows lets only the
-/// process that owns the foreground take it, so this thread joins the input queue of the window
-/// in front for the call, as the click of a user does.
+/// Makes `window` the foreground window and answers whether it became one. Windows refuses that to
+/// a process without the last user input, so a window that is not in front first gets a tap of Alt,
+/// which counts as such input, and a refused try is repeated.
 pub fn bring_to_foreground(window: HWND) -> bool {
-    use windows::Win32::System::Threading::GetCurrentThreadId;
+    use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+    // SAFETY: reads the foreground window.
+    let in_front = || (unsafe { GetForegroundWindow() } == window).then_some(());
+    (0..5).any(|_| {
+        if in_front().is_none() {
+            raise(window);
+        }
+        wait_until(Duration::from_secs(1), in_front).is_some()
+    })
+}
+
+/// One try to put `window` in front. This thread joins the input queue of the window in front for
+/// the call.
+fn raise(window: HWND) {
+    use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VK_MENU,
+    };
     use windows::Win32::UI::WindowsAndMessaging::{
         BringWindowToTop, GetForegroundWindow, SetForegroundWindow,
     };
-    // SAFETY: plain thread and window queries; the input queues are attached only for the call
-    // and detached before return.
+    let alt = [Default::default(), KEYEVENTF_KEYUP].map(|flags| INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: VK_MENU,
+                dwFlags: flags,
+                ..Default::default()
+            },
+        },
+    });
+    // SAFETY: the events live through the call; the rest are plain thread and window calls. The
+    // input queues are attached only for the raise and detached before return.
     unsafe {
-        let front = GetForegroundWindow();
-        let front_thread = GetWindowThreadProcessId(front, None);
+        SendInput(&alt, size_of::<INPUT>() as i32);
+        let front_thread = GetWindowThreadProcessId(GetForegroundWindow(), None);
         let this_thread = GetCurrentThreadId();
         let attached = front_thread != 0
             && front_thread != this_thread
-            && windows::Win32::System::Threading::AttachThreadInput(
-                this_thread,
-                front_thread,
-                true,
-            )
-            .as_bool();
+            && AttachThreadInput(this_thread, front_thread, true).as_bool();
         let _ = BringWindowToTop(window);
         let _ = SetForegroundWindow(window);
         if attached {
-            let _ = windows::Win32::System::Threading::AttachThreadInput(
-                this_thread,
-                front_thread,
-                false,
-            );
+            let _ = AttachThreadInput(this_thread, front_thread, false);
         }
     }
-    wait_until(Duration::from_secs(5), || {
-        // SAFETY: reads the foreground window.
-        (unsafe { GetForegroundWindow() } == window).then_some(())
-    })
-    .is_some()
 }
 
 std::thread_local! {
@@ -464,23 +477,6 @@ pub fn desktop_menu_state(name: &str) -> Option<(String, bool)> {
     })
 }
 
-/// Whether the desktop menu item exactly named `name` is checked on.
-/// `None` when the item is missing or offers no toggle pattern.
-pub fn desktop_menu_toggle(name: &str) -> Option<bool> {
-    // SAFETY: the desktop window is always live.
-    let desktop = unsafe { GetDesktopWindow() };
-    with_uia(desktop, |automation, root| {
-        // SAFETY: plain state query about the live menu item under test.
-        unsafe {
-            Ok(menu_item_named(automation, root, name)?
-                .GetCurrentPattern(UIA_TogglePatternId)?
-                .cast::<IUIAutomationTogglePattern>()?
-                .CurrentToggleState()?
-                == ToggleState_On)
-        }
-    })
-}
-
 /// Expands the open submenu `name` through UI Automation, so its items join the tree.
 pub fn desktop_expand(name: &str) -> bool {
     use windows::Win32::UI::Accessibility::{
@@ -569,28 +565,6 @@ pub fn desktop_menu_chosen(name: &str) -> Option<bool> {
                 .CurrentState()?;
             eprintln!("PROBE chosen {name:?} legacy state {state:#x}");
             Ok(state & 0x10 != 0)
-        }
-    })
-}
-
-/// The accessible names of the direct children of the desktop submenu exactly named
-/// `name`. `None` when the submenu is missing; an empty list when it shows no children.
-pub fn desktop_submenu_children(name: &str) -> Option<Vec<String>> {
-    // SAFETY: the desktop window is always live.
-    let desktop = unsafe { GetDesktopWindow() };
-    with_uia(desktop, |automation, root| {
-        let submenu = menu_item_named(automation, root, name)?;
-        // SAFETY: plain queries over the live UI Automation tree.
-        unsafe {
-            let children =
-                submenu.FindAll(TreeScope_Children, &automation.CreateTrueCondition()?)?;
-            let mut names = Vec::new();
-            for index in 0..children.Length()? {
-                names.push(String::from_utf16_lossy(
-                    &children.GetElement(index)?.CurrentName()?,
-                ));
-            }
-            Ok(names)
         }
     })
 }

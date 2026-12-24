@@ -224,13 +224,6 @@ impl Session {
         }
     }
 
-    /// Clears deferred floating rules on every tracked window.
-    pub fn clear_deferred_rules(&mut self) {
-        for window in self.windows.values_mut() {
-            window.model.deferred_rules = None;
-        }
-    }
-
     /// Clears all stale deferred floating rules and reconciles every window's
     /// rule-based floating state against `rules` without titles.
     pub fn reconcile_rules(&mut self, rules: &WindowRuleSet) {

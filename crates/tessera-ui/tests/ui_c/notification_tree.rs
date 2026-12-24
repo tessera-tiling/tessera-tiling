@@ -93,6 +93,40 @@ fn notice_buttons_are_ordered_and_only_the_first_is_on_the_card() {
     }
 }
 
+/// Without buttons only the text can name the page or the entry of the tray; what has no place of
+/// its own to name adds nothing.
+#[test]
+fn a_notification_without_buttons_says_where_to_find_them() {
+    use tessera_ui::preferences::navigation::SectionId;
+    use tessera_ui::toolkit::tray::{notification_of, notification_text_without_buttons};
+    use tessera_ui::{
+        hud::{HudNotice, NoticeAction},
+        toolkit::component::TextRef,
+        tray::TrayAction::*,
+    };
+    let en = Localizer::with_locale("en");
+    for (action, place) in [
+        (OpenPage(SectionId::About), Some(HudMessage::SeeDiagnostics)),
+        (ArrangeAgain, Some(HudMessage::ArrangeTray)),
+        (CopyReport, None),
+    ] {
+        let button = NoticeAction {
+            label: TextRef::verbatim("Press"),
+            action,
+        };
+        let notice = HudNotice::from("Done".to_owned()).with_actions(button, None, &en);
+        let tree = notification_of("App", &notice);
+        let (title, body) = notification_text_without_buttons(&tree, &en).unwrap();
+        let place = place.map_or_else(String::new, |place| {
+            format!("\n{}", plain(&hud_text(place, &en)))
+        });
+        assert_eq!(
+            (title.as_str(), plain(&body)),
+            ("App", format!("Done{place}"))
+        );
+    }
+}
+
 #[test]
 fn problem_notice_opens_about() {
     use tessera_ui::preferences::{
@@ -102,7 +136,7 @@ fn problem_notice_opens_about() {
     };
     let l = tessera_i18n::Localizer::with_locale("en");
     let model = PreferencesModel::new(&l);
-    let problem = notice(&model, &[Problem::Save], false, false, false, &l);
+    let problem = notice(&model, &[Problem::Save], false, false, false, true, &l);
     let (button, second) = problem.actions.unwrap();
     assert!(second.is_none());
     assert_eq!(

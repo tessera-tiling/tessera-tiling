@@ -7,6 +7,9 @@ impl DrawnValues {
     /// The values every system shares; [`Self::for_design`] changes some of them for a system.
     pub const DEFAULT: Self = Self {
         sheet_anchor: super::super::layout::Anchor::Center,
+        sheet_backdrop: PreviewColor(0, 0, 0),
+        sheet_backdrop_percent: 0,
+        dark_detail_fill: ColorSpec::role(Color::Card),
         hud: HUD_CARD,
         diagram: DiagramValues {
             width: DIAGRAM_WIDTH,

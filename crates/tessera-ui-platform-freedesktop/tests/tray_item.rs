@@ -117,29 +117,29 @@ fn the_menu_maps_every_entry_faithfully() {
     assert!(organize.enabled);
     assert!(organize.checked);
 
-    let MenuItem::SubMenu(layouts) = &menu[2] else {
+    let MenuItem::SubMenu(layouts) = &menu[3] else {
         panic!("layouts must be a submenu");
     };
-    assert_eq!(layouts.label, items[2].label);
+    assert_eq!(layouts.label, items[3].label);
     assert_eq!(
         layouts.submenu.len(),
-        items[2].submenu.len() - items[2].choices.len() + 1,
+        items[3].submenu.len() - items[3].choices.len() + 1,
         "the choices are one radio group, the rest keep their entries"
     );
     let MenuItem::RadioGroup(group) = &layouts.submenu[0] else {
         panic!("layouts must be one radio group");
     };
     let labels: Vec<&str> = group.options.iter().map(|o| o.label.as_str()).collect();
-    let declared: Vec<&str> = items[2]
+    let declared: Vec<&str> = items[3]
         .choices
         .iter()
-        .map(|&index| items[2].submenu[index].label.as_str())
+        .map(|&index| items[3].submenu[index].label.as_str())
         .collect();
     assert_eq!(labels, declared);
     assert!(group.options.iter().all(|option| option.enabled));
     assert_eq!(group.selected, 0);
 
-    for index in [3, 4, 6, 7, 10] {
+    for index in [2, 4, 6, 7, 10] {
         assert!(
             matches!(&menu[index], MenuItem::Standard(entry) if entry.label == items[index].label)
         );
@@ -163,7 +163,7 @@ fn the_organize_entry_publishes_the_configured_shortcut_as_the_dbusmenu_property
     };
     assert_eq!(organize.shortcut, vec![["Control", "Alt", "Shift", "T"]]);
     // No other standard entry carries a hint.
-    for index in [3, 6, 7] {
+    for index in [2, 4, 6, 7] {
         assert!(matches!(&menu[index], MenuItem::Standard(i) if i.shortcut.is_empty()));
     }
 
@@ -178,7 +178,7 @@ fn the_organize_entry_publishes_the_configured_shortcut_as_the_dbusmenu_property
 fn the_reevaluate_entry_is_named_as_the_shortcuts_page_names_the_command() {
     let localizer = Localizer::with_locale("en");
     let menu = published(&model(), |_| {}).menu();
-    let MenuItem::Standard(entry) = &menu[3] else {
+    let MenuItem::Standard(entry) = &menu[4] else {
         panic!("reevaluate must be a standard item");
     };
     let command = tessera_ui::preferences::command_label(
@@ -199,7 +199,7 @@ fn every_entry_reports_its_action_to_the_app_callback() {
         panic!("organize must be a checkmark item");
     };
     (organize.activate)(&mut item);
-    let MenuItem::SubMenu(layouts) = &menu[2] else {
+    let MenuItem::SubMenu(layouts) = &menu[3] else {
         panic!("layouts must be a submenu");
     };
     let MenuItem::RadioGroup(group) = &layouts.submenu[0] else {
@@ -212,8 +212,8 @@ fn every_entry_reports_its_action_to_the_app_callback() {
         panic!("help must be a submenu");
     };
     let entries = [
-        &menu[3],
         &menu[4],
+        &menu[2],
         &menu[6],
         &menu[7],
         &help.submenu[0],

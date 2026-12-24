@@ -30,7 +30,7 @@ mod values {
     use tessera_ui::preferences::pages::dialogs::DialogRequest;
     use tessera_ui::preferences::pages::shell::nav_item_id;
     use tessera_ui::preferences::window_controller::WindowInput;
-    use tessera_ui::toolkit::component::Tree;
+    use tessera_ui::toolkit::component::{Level, Symbol, Tree};
     use tessera_ui::toolkit::drawn::DrawnValues;
     use tessera_ui::toolkit::id::NodeId;
     use tessera_ui::toolkit::names::Color;
@@ -60,7 +60,6 @@ mod values {
         }
 
     fn page_notice_looks_and_values() {
-        use tessera_ui::toolkit::component::Level;
         let probe = QmlProbe::write_file("Notice.qml",r#"
 import QtQuick
 import app.tesseratiling.tessera
@@ -722,7 +721,9 @@ Window {
                 support::settle();
                 return RecorderOutcome::StillRecording;
             }
-            if open.text(&recorder, "activeFocus") == "true" {
+            // Escape and Tab both end on Change: the recorder keeps its place in the row only
+            // when the focus did not move on.
+            if open.text(&recorder, "focus") == "true" {
                 RecorderOutcome::Cancelled
             } else {
                 assert!(open.root.emit(&recorder, "forceActiveFocus"));
@@ -770,6 +771,31 @@ Window {
             Self::window()
                 .accessible_name("message")
                 .unwrap_or_default()
+        }
+        fn drawn_symbols(&self) -> Vec<(Symbol, u32)> {
+            let window = Self::window();
+            let shown = |name: &str| window.text_of(name, "visible").as_deref() == Some("true");
+            // An icon that did not load has no size of its own.
+            let marks = ["mark", "thumbnailMark"]
+                .into_iter()
+                .filter(|name| shown(name))
+                .map(|name| {
+                    (
+                        Symbol::BrandMark,
+                        window.number(name, "implicitWidth") as u32,
+                    )
+                });
+            // Of the two signs only the triangle of a warning is a polygon.
+            let sign = shown("sign").then(|| {
+                let ops = window.text_of("sign", "ops").unwrap_or_default();
+                let level = if ops.contains("poly") {
+                    Level::Warning
+                } else {
+                    Level::Failure
+                };
+                (Symbol::Level(level), window.number("sign", "width") as u32)
+            });
+            marks.chain(sign).collect()
         }
     }
 

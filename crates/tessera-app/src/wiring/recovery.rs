@@ -26,6 +26,11 @@ pub(super) struct Recovery {
 impl Recovery {
     pub(super) fn load(path: Option<PathBuf>) -> Self {
         let read = path.as_deref().map(first_frames::load).transpose();
+        // After an I/O failure the file may still be intact. Leave it for the next start.
+        let path = match &read {
+            Err(tessera_config::SessionFileError::Io { .. }) => None,
+            _ => path,
+        };
         let written = read
             .map(Option::unwrap_or_default)
             .inspect_err(|error| tracing::warn!(%error, "first-frames.json"))
@@ -254,7 +259,8 @@ impl App {
     pub(super) fn restore_notice(&self, outcome: Option<RestoreOutcome>) -> HudNotice {
         let mut notice = HudNotice::restored(outcome, &self.localizer);
         if self.store.fault.is_some() {
-            notice = HudNotice::from(self.localizer.text("ui-config-paused"));
+            notice = HudNotice::from(self.localizer.text("ui-config-paused"))
+                .with_level(tessera_ui::toolkit::component::Level::Warning);
         }
         notice
     }
@@ -366,9 +372,11 @@ mod tests {
     fn first_frame_failed_delete_backs_off_then_retries() {
         let home = tempfile::tempdir().unwrap();
         let path = home.path().join("first-frames.json");
-        std::fs::create_dir(&path).unwrap();
+        first_frames::save(&path, &[entry()]).unwrap();
         let mut recovery = Recovery::load(Some(path.clone()));
-        recovery.written = Some(vec![entry()]);
+        recovery.waiting.clear();
+        std::fs::remove_file(&path).unwrap();
+        std::fs::create_dir(&path).unwrap();
         let now = Instant::now();
         recovery.flush(&Session::default(), now, false);
         std::fs::remove_dir(&path).unwrap();
@@ -409,5 +417,24 @@ mod tests {
         assert!(path.exists());
         recovery.flush(&Session::default(), now + Duration::from_secs(86400), false);
         assert!(!path.exists());
+    }
+
+    #[test]
+    fn a_read_failure_preserves_first_frames_on_forced_flush() {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("first-frames.json");
+        let saved = home.path().join("saved");
+        first_frames::save(&saved, &[entry()]).unwrap();
+        let original = std::fs::read(&saved).unwrap();
+        // A directory makes the initial read fail even with elevated permissions.
+        std::fs::create_dir(&path).unwrap();
+        let mut recovery = Recovery::load(Some(path.clone()));
+        std::fs::remove_dir(&path).unwrap();
+        std::fs::rename(saved, &path).unwrap();
+        for rows in [vec![], vec![entry(), entry()]] {
+            recovery.waiting = rows;
+            recovery.flush(&Session::default(), Instant::now(), true);
+            assert_eq!(std::fs::read(&path).unwrap(), original);
+        }
     }
 }

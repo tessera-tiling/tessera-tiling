@@ -5,11 +5,11 @@ use std::sync::Mutex;
 use std::time::Instant;
 
 use tessera_backend::{
-    BackendError, BackendEvent, FocusOutcome, GeometryRequest, GeometryStatus,
-    GlobalHotkeyRegister, GlobalHotkeyUnregister, HotkeyRegisterOutcome, HotkeyUnregisterOutcome,
-    KeyBinding, OperationResult, OperationSet, OutputEnumeration, OutputGeometry, OutputId,
-    OutputInfo, ScreenSpace, SessionDriver, Snapshot, WindowFocusRead, WindowFocusRequest,
-    WindowId, WindowSticky, WindowStickyOutcome, WindowWorkspaceMove, WindowWorkspaceMoveOutcome,
+    BackendError, BackendEvent, FocusOutcome, GeometryRequest, GlobalHotkeyRegister,
+    GlobalHotkeyUnregister, HotkeyRegisterOutcome, HotkeyUnregisterOutcome, KeyBinding,
+    OperationResult, OperationSet, OutputEnumeration, OutputGeometry, OutputId, OutputInfo,
+    ScreenSpace, SessionDriver, Snapshot, WindowFocusRead, WindowFocusRequest, WindowId,
+    WindowSticky, WindowStickyOutcome, WindowWorkspaceMove, WindowWorkspaceMoveOutcome,
     WorkAreaSource, WorkspaceActivation, WorkspaceActivationOutcome, WorkspaceEnumeration,
 };
 use tessera_core::WorkspaceId;
@@ -141,22 +141,6 @@ type GeometryFn = Box<
         + Send
         + Sync,
 >;
-
-/// The geometry answer of a window manager that does what it is told.
-pub fn apply_geometry(
-    window: WindowId,
-    target: Rect,
-) -> Result<OperationResult<tessera_backend::GeometryOutcome>, BackendError> {
-    Ok(OperationResult::Applied {
-        observed: tessera_backend::GeometryOutcome::new(
-            window,
-            target,
-            target,
-            GeometryStatus::Applied,
-        ),
-        at: Instant::now(),
-    })
-}
 
 /// A fake backend whose inventory is a closure: one workspace, the outputs of
 /// that inventory, and a geometry answer the test chooses.

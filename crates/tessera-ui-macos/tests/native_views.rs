@@ -76,6 +76,9 @@ mod escape;
 #[cfg(target_os = "macos")]
 #[path = "a11y/focus_ring_contrast.rs"]
 mod focus_ring_contrast;
+#[cfg(target_os = "macos")]
+#[path = "a11y/list_row_focus_ring.rs"]
+mod list_row_focus_ring;
 
 #[cfg(target_os = "macos")]
 #[path = "pages/contributed_page.rs"]
@@ -109,6 +112,10 @@ mod hud_icon_unbundled;
 mod hud_notice_lifecycle;
 
 #[cfg(target_os = "macos")]
+#[path = "window/invisible_windows.rs"]
+mod invisible_windows;
+
+#[cfg(target_os = "macos")]
 #[path = "layouts/layouts_cycle_drag.rs"]
 mod layouts_cycle_drag;
 #[cfg(target_os = "macos")]
@@ -119,6 +126,9 @@ mod layouts_cycle_row_cjk;
 #[path = "layouts/layouts_cycle_row_columns.rs"]
 mod layouts_cycle_row_columns;
 
+#[cfg(target_os = "macos")]
+#[path = "layouts/layouts_detail_click.rs"]
+mod layouts_detail_click;
 #[cfg(target_os = "macos")]
 #[path = "layouts/layouts_detail_press.rs"]
 mod layouts_detail_press;
@@ -477,6 +487,7 @@ fn main() -> std::process::ExitCode {
             ("dock_while_prefs", dock_while_prefs::run),
             ("escape", escape::run),
             ("focus_ring_contrast", focus_ring_contrast::run),
+            ("list_row_focus_ring", list_row_focus_ring::run),
             ("fold_header_from_core", fold_header_from_core::run),
             ("header_unreadable_refresh", header_unreadable_refresh::run),
             ("headings_ax", headings_ax::run),
@@ -485,10 +496,12 @@ fn main() -> std::process::ExitCode {
             ("hud_icon_unbundled", hud_icon_unbundled::run),
             ("hud_notice_lifecycle", hud_notice_lifecycle::run),
             ("hud_notice_press", hud_notice_lifecycle::run_press),
+            ("invisible_windows", invisible_windows::run),
             ("layouts_cycle_drag", layouts_cycle_drag::run),
             ("layouts_cycle_row_cjk", layouts_cycle_row_cjk::run),
             ("layouts_cycle_row_columns", layouts_cycle_row_columns::run),
             ("layouts_detail_press", layouts_detail_press::run),
+            ("layouts_detail_click", layouts_detail_click::run),
             ("layouts_frames_solve", layouts_frames_solve::run),
             ("layouts_matrix_popups", layouts_matrix_popups::run),
             ("menu_accelerator", menu_accelerator::run),

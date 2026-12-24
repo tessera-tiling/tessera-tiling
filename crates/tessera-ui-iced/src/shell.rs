@@ -16,11 +16,10 @@ use iced::{Element, Task};
 
 use tessera_core::geometry::Rect;
 use tessera_ui::hud::HudCard;
-use tessera_ui::toolkit::component::Miniature;
+use tessera_ui::toolkit::component::{Level, Miniature};
 
 use crate::a11y;
 use crate::hud_draw;
-use crate::platform;
 use crate::surface_draw::{self, Drag, Item, Msg, Report, RowDrag};
 use tessera_ui::toolkit::id::NodeId;
 
@@ -37,7 +36,11 @@ pub(crate) struct HudView {
     pub(crate) speak: bool,
     pub(crate) reduced_motion: bool,
     pub(crate) press: tessera_ui::hud::HudPress,
+    /// The whole announcement, as a screen reader says it.
+    pub(crate) said: String,
     pub(crate) title: String,
+    /// The level whose sign stands before the title.
+    pub(crate) sign: Option<Level>,
     pub(crate) detail: Option<String>,
     pub(crate) thumbnail: Option<Miniature>,
     pub(crate) card: HudCard,
@@ -117,6 +120,8 @@ enum Message {
     Blur(window::Id),
     Tick,
     Opened(window::Id),
+    /// The accessibility adapter of a card's window is attached.
+    Attached(window::Id),
     Sink,
     Hover(NodeId, bool),
     Control(window::Id, Msg),
@@ -144,17 +149,21 @@ pub(crate) use focus::next_focus;
 pub(crate) mod guide;
 mod pane;
 mod shared;
+mod view;
 mod welcome;
 use card_window::apply;
 use events::{subscription, undo_target};
 use pane::apply_pane;
 pub(crate) use shared::{Shared, register_wake};
+use view::{view, window_theme};
 
 /// One HUD card on screen.
 struct Slot {
     view: HudView,
     area: Option<Rect>,
     window: Option<window::Id>,
+    /// The accessibility adapter is attached, so the window may show.
+    attached: bool,
     shown: Instant,
     deadline: Option<Instant>,
 }
@@ -168,6 +177,18 @@ struct State {
     /// The newest HUD window got its platform dress; a window the system had not named yet
     /// when it opened is dressed on a later tick.
     dressed: bool,
+}
+
+impl State {
+    /// Whether the HUD window may be dressed: the platform finds it by its title, so every card
+    /// that has a window must be ready to show.
+    fn may_dress(&self) -> bool {
+        !self.windows.is_empty()
+            && self
+                .slots
+                .values()
+                .all(|slot| slot.window.is_none() || slot.attached)
+    }
 }
 
 /// The painted windows: one per caller key, so a repaint never leaks a second window.
@@ -314,14 +335,6 @@ pub(crate) fn run(shared: Arc<Shared>) -> u8 {
     }
 }
 
-/// The theme of a pane window is its scene's, so the window behind the page follows the
-/// scheme; any other window keeps the daemon's.
-fn window_theme(state: &State, window: window::Id) -> Option<iced::Theme> {
-    let key = state.panes.windows.get(&window)?;
-    let scene = state.panes.scenes.get(key)?;
-    Some(surface_draw::theme(scene.dark))
-}
-
 fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Message> {
     if let Message::Press(window, press, index) = message {
         if let Some(id) = state.windows.get(&window).copied()
@@ -431,9 +444,7 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
             state.panes.resized(window, size);
         } else {
             // A resize can drop what the dress set, so it is applied again.
-            state.dressed = platform::dress_hud_window(
-                state.slots.values().any(|slot| slot.view.press.enabled()),
-            );
+            card_window::dress(state);
         }
         return Task::none();
     }
@@ -462,32 +473,26 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
         shared.events.lock().expect("events").push_back(event);
         return Task::none();
     }
+    if let Message::Attached(window) = message {
+        return card_window::show_attached(state, window);
+    }
     if let Message::Opened(window) = message {
         if let Some(slot) = state
             .windows
             .get(&window)
             .and_then(|id| state.slots.get(id))
         {
-            state.dressed = platform::dress_hud_window(slot.view.press.enabled());
             a11y::adapter::expect(window, slot.view.accessibility(card_window::own_rect(slot)));
             let shared = Arc::clone(shared);
             return window::run(window, move |handle| {
                 a11y::adapter::attach(handle, window, shared)
             })
-            .map(|()| Message::Sink);
-        }
-        // Only the HUD is dressed see-through and click-through; a painted window keeps its
-        // frame and its focus.
-        if !state.panes.windows.contains_key(&window) {
-            state.dressed = platform::dress_hud_window(
-                state.slots.values().any(|slot| slot.view.press.enabled()),
-            );
+            .map(move |()| Message::Attached(window));
         }
         return Task::none();
     }
-    if !state.dressed && !state.windows.is_empty() {
-        state.dressed =
-            platform::dress_hud_window(state.slots.values().any(|slot| slot.view.press.enabled()));
+    if !state.dressed {
+        card_window::dress(state);
     }
     let mut tasks = Vec::new();
     let mut batch = shared.take_queue();
@@ -500,7 +505,9 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
             Queued::Guide(panel) => {
                 tasks.push(guide::apply_guide(state, panel.map(|p| *p), shared))
             }
-            Queued::Quit => tasks.push(iced::exit()),
+            // Windows looks for the end of the loop only after its next message. Without a window
+            // none may come, so the request itself arrives as one: `done` yields once first.
+            Queued::Quit => tasks.push(Task::done(()).then(|()| iced::exit())),
             Queued::Pane(command) => tasks.push(apply_pane(&mut state.panes, command, shared)),
             Queued::Action(window, request)
                 if state.guide.as_ref().is_some_and(|g| g.id == window) =>
@@ -558,38 +565,6 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
         }
     }
     Task::batch(tasks)
-}
-
-fn view(state: &State, window: window::Id) -> Element<'_, Message> {
-    if let Some(g) = state.guide.as_ref().filter(|g| g.id == window) {
-        return guide::guide_view(g, Message::ChangeKeys);
-    }
-    if let Some(scene) = state
-        .panes
-        .windows
-        .get(&window)
-        .and_then(|key| state.panes.scenes.get(key))
-    {
-        return iced::widget::themer(
-            Some(surface_draw::theme(scene.dark)),
-            scene.content().map(move |report| match report {
-                Report::Hover(node, held) => Message::Hover(node, held),
-                Report::Control(msg) => Message::Control(window, msg),
-                Report::Drag(step) => Message::Drag(window, step),
-            }),
-        )
-        .into();
-    }
-    let Some(slot) = state
-        .windows
-        .get(&window)
-        .and_then(|id| state.slots.get(id))
-    else {
-        return iced::widget::text("").into();
-    };
-    hud_draw::card_element(&slot.view, slot.shown.elapsed(), |index| {
-        Message::Press(window, slot.view.press.clone(), index)
-    })
 }
 
 #[cfg(test)]

@@ -216,7 +216,9 @@ fn widget_of(node: &ResolvedNode) -> Widget {
             },
             icon: glyph(node.symbol).map(|glyph| (glyph, node.drawn.sidebar_item.gap)),
         },
-        NodeKind::ShortcutRecorder if !node.recording && !node.keycaps.is_empty() => {
+        NodeKind::ShortcutRecorder
+            if !node.recording && !node.shortcut_action && !node.keycaps.is_empty() =>
+        {
             Widget::Button(node.keycaps.join("+"))
         }
         NodeKind::Button

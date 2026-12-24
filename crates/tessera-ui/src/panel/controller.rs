@@ -32,6 +32,9 @@ impl Controller {
         }
         let mut panel = model();
         panel.held = self.held;
+        if let Some(accent) = surface.accent() {
+            panel.paint_with(accent);
+        }
         if self.last.as_ref() != Some(&panel) {
             surface.show(&panel);
             self.last = Some(panel);

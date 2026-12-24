@@ -322,15 +322,21 @@ impl AppKitFactory {
         self.peer(node, NodeKind::Card, built)
     }
 
-    /// A list the core draws as one card (`Look::RowList`): the rows hold the card edge to edge
-    /// and pad themselves.
-    pub(super) fn realize_row_list(&mut self, node: &ResolvedNode) -> AppKitPeer {
-        let surface = widgets::card(self.mtm, &node.drawn);
-        surface.setWantsLayer(true);
-        if let Some(layer) = surface.layer() {
+    /// The card around the rows of a list: it cuts them at its round corners.
+    pub(super) fn list_card(&self, node: &ResolvedNode) -> Retained<NSView> {
+        let card = widgets::card(self.mtm, &node.drawn);
+        card.setWantsLayer(true);
+        if let Some(layer) = card.layer() {
             layer.setCornerRadius(f64::from(node.drawn.card.radius));
             layer.setMasksToBounds(true);
         }
+        card
+    }
+
+    /// A list the core draws as one card (`Look::RowList`): the rows hold the card edge to edge
+    /// and pad themselves.
+    pub(super) fn realize_row_list(&mut self, node: &ResolvedNode) -> AppKitPeer {
+        let surface = self.list_card(node);
         let stack = stack::stack(self.mtm, stack::Axis::Vertical, 0.0);
         widgets::pad_content(&surface, &stack, 0.0, 0.0);
         let built = Built::view(surface).with_slot(Slot::Stack(stack));

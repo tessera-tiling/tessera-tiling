@@ -41,7 +41,10 @@ impl App {
             return;
         };
         if let Some(feedback) = self.layouts.discover(&directory, &self.localizer) {
-            self.push_feedback(feedback);
+            self.push_feedback(
+                tessera_ui::hud::HudNotice::from(feedback)
+                    .with_level(tessera_ui::toolkit::component::Level::Failure),
+            );
         }
         self.check_custom_layouts();
     }
@@ -196,7 +199,10 @@ impl App {
             let notice = self
                 .localizer
                 .text_with_pairs(message, &[("names", names.join(", "))]);
-            self.push_feedback(notice);
+            self.push_feedback(
+                tessera_ui::hud::HudNotice::from(notice)
+                    .with_level(tessera_ui::toolkit::component::Level::Warning),
+            );
         }
     }
 
@@ -218,18 +224,20 @@ impl App {
     /// session may use custom layouts: every activation passes here.
     pub fn adopt_custom_layout(&mut self, layout: ActiveCustomLayout) -> Result<(), AppError> {
         self.require(Feature::CUSTOM_LAYOUTS)?;
-        self.activate_custom_layout(layout);
+        let target = self.state.command_output();
+        self.state
+            .resolve_scope(target)
+            .map_err(|error| AppError::command(&error))?;
+        self.activate_custom_layout(layout, target);
         Ok(())
     }
 
-    fn activate_custom_layout(&mut self, layout: ActiveCustomLayout) {
+    fn activate_custom_layout(&mut self, layout: ActiveCustomLayout, target: Option<OutputId>) {
         let key = layout.key.clone();
         self.failed_layouts.clear();
         self.layouts.activate(layout);
-        self.state.set_layout_choice(
-            self.state.command_output(),
-            tessera_core::model::LayoutChoice::Custom(key),
-        );
+        self.state
+            .set_layout_choice(target, tessera_core::model::LayoutChoice::Custom(key));
     }
 
     /// Drops the custom layout of `output`, or of the command output when `None`.
@@ -431,7 +439,10 @@ impl App {
             LayoutResult::Failed { feedback } if still_chosen && last_try => {
                 self.failed_layouts.insert(output, feedback.clone());
                 self.mark_script(&layout.key, Some(feedback.clone()));
-                self.push_feedback(feedback);
+                self.push_feedback(
+                    tessera_ui::hud::HudNotice::from(feedback)
+                        .with_level(tessera_ui::toolkit::component::Level::Failure),
+                );
             }
             LayoutResult::Failed { .. } => {}
             LayoutResult::Done(done) => {

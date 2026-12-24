@@ -48,7 +48,7 @@ pub fn serve_integrations_for(
 }
 
 /// Tells the peers of the served endpoints that this controller quits.
-pub(crate) fn leave_integrations() {
+pub fn leave_integrations() {
     Native::leave_integrations();
 }
 

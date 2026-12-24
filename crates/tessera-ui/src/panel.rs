@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The shortcut guide. Providers draw the same bands and return only user input.
+use crate::accent;
 use crate::preferences::{
     PreferencesModel, layout_label, pages::shortcuts::keycap_titles_on,
     sections::describe_command_shortcuts,
 };
+use crate::toolkit::names::ColorScheme;
 use tessera_i18n::Localizer;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -35,7 +37,10 @@ pub struct Panel {
     pub close: String,
     pub change: String,
     pub bands: Vec<Band>,
+    /// The lines, the marks and the main windows of the pictures.
     pub accent: [u8; 3],
+    /// The keys to hold: their fill and the ink that is read on it.
+    pub fill: [u8; 3],
     pub ink: [u8; 3],
 }
 
@@ -73,31 +78,22 @@ pub trait PanelSurface {
     fn show(&mut self, panel: &Panel);
     fn close(&mut self);
     fn event(&mut self) -> Option<PanelEvent>;
-}
-
-fn colors(mut accent: [u8; 3]) -> ([u8; 3], [u8; 3]) {
-    let white = [255; 3];
-    let black = [16, 17, 20];
-    let ratio =
-        |a: [u8; 3], b: [u8; 3]| crate::wcag::contrast_ratio(a.map(f64::from), b.map(f64::from));
-    for _ in 0..20 {
-        if ratio(accent, [28, 28, 31]) >= 3. {
-            break;
-        }
-        accent = accent.map(|c| c + ((255 - u16::from(c) + 5) / 10) as u8);
+    /// The accent in force where the toolkit paints. A toolkit from a plugin library follows the
+    /// system accent in its own copy of this crate, which the program does not see. `None` keeps
+    /// the accent of the program.
+    fn accent(&self) -> Option<[u8; 3]> {
+        crate::accent::accent_in_force(true)
     }
-    let w = ratio(accent, white);
-    (
-        accent,
-        if w >= 4.5 || w >= ratio(accent, black) {
-            white
-        } else {
-            black
-        },
-    )
 }
 
 impl Panel {
+    /// Takes `accent` in a tone that is visible on the panel, and the pair of the keys from it.
+    pub fn paint_with(&mut self, accent: [u8; 3]) {
+        self.accent =
+            accent::legible_accent(accent, &[scene::GROUND, scene::CARD], ColorScheme::Dark);
+        (self.fill, self.ink) = accent::accent_fill(self.accent);
+    }
+
     pub fn build(
         model: &PreferencesModel,
         l: &Localizer,
@@ -112,7 +108,6 @@ impl Panel {
         } else {
             areas
         };
-        let (accent, ink) = colors(accent);
         let mut panel = Self {
             held: Held::default(),
             title: l.text("ui-panel-title"),
@@ -133,8 +128,10 @@ impl Panel {
             change: l.text("ui-panel-change"),
             bands: vec![],
             accent,
-            ink,
+            fill: accent,
+            ink: accent,
         };
+        panel.paint_with(accent);
         let rows = describe_command_shortcuts(l, model);
         let mut groups = vec![vec![], vec![], vec![], vec![]];
         for row in &rows {
@@ -207,7 +204,7 @@ impl Panel {
                 if let Some(label) = line_label(&line.commands, l) {
                     line.label = label;
                 }
-                if line.keys.len() > 2 {
+                if hides_middle(&line.keys) {
                     line.keys = vec![
                         line.keys[0].clone(),
                         "…".into(),
@@ -254,6 +251,14 @@ const COLUMNS: [&[(&str, &str)]; 3] = [
         ("throw-space", "ui-panel-line-area-number"),
     ],
 ];
+
+/// Whether "…" stands for the keys between the first and the last one: a person completes a run of
+/// digits, but not W, E, Y. Keys that need more room than five letters are shortened too.
+fn hides_middle(keys: &[String]) -> bool {
+    let room: i32 = keys.iter().map(|key| scene::cap_width(key)).sum();
+    keys.len() > 3 && "1234567890".contains(&keys.concat())
+        || keys.len() > 2 && room > 5 * scene::cap_width("W")
+}
 
 fn line_label(commands: &[String], l: &Localizer) -> Option<String> {
     let (first, last) = (commands.first()?, commands.last()?);
@@ -308,12 +313,9 @@ impl Band {
             accessible: format!("{label} {full}"),
             active: false,
         };
-        if let Some(name) = id
-            .strip_prefix("select-")
-            .and_then(|s| s.strip_suffix("-layout"))
-        {
+        if let Some(selected) = tessera_core::actions::layout_selection_layout(id) {
             if self.cards.len() < 6 {
-                item.active = name == layout;
+                item.active = selected.key() == layout;
                 self.cards.push(item);
             }
             return;
@@ -356,5 +358,7 @@ impl Band {
         }
     }
 }
+mod picture;
 mod scene;
+pub use picture::Picture;
 pub use scene::{Cell, Contrast, LINE, Scene};

@@ -16,7 +16,7 @@ use super::SystemWin32Client;
 use super::conv::*;
 use super::monitors::*;
 use super::pick_hooks::*;
-use crate::client::Win32Client;
+use crate::client::{Win32Client, WindowDesktop};
 use crate::error::Win32CallError;
 use crate::types::{
     DesktopGuid, Hwnd, MonitorInfoRecord, RawRect, ShowState, Win32WindowMetadata,
@@ -68,7 +68,7 @@ impl Win32Client for SystemWin32Client {
         window_metadata(to_hwnd(hwnd))
     }
 
-    fn window_desktops(&self) -> Result<Vec<(Hwnd, Option<DesktopGuid>)>, Win32CallError> {
+    fn window_desktops(&self) -> Result<Vec<WindowDesktop>, Win32CallError> {
         // Not through the sink: the cloaked windows listed here are not ones Tessera announces.
         let handles = top_level_windows().map_err(|e| fail_without_window(&e))?;
         // SAFETY: `GetShellWindow` has no preconditions.
@@ -83,7 +83,7 @@ impl Win32Client for SystemWin32Client {
             .desktop_ids(&placed)?
             .into_iter()
             .zip(placed)
-            .map(|(desktop, handle)| (from_hwnd(handle), desktop.known().copied().flatten()))
+            .map(|(desktop, handle)| (from_hwnd(handle), desktop))
             .collect())
     }
 

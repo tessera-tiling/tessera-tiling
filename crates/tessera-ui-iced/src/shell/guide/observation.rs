@@ -5,6 +5,9 @@ use iced::advanced::{Layout, image, layout, mouse, renderer, text, widget::Tree}
 use iced::{Background, Color, Font, Pixels, Point, Rectangle, Size, Theme, Transformation};
 use tessera_ui_test_support::conformance::guide::{Value, fixture, json, verify};
 
+/// The canvas of a picture needs the renderer of the window, so the recorder sees this text.
+const DRAWING: &str = "\u{fffc}";
+
 #[derive(Default)]
 struct Recorder {
     cells: Vec<Value>,
@@ -66,7 +69,10 @@ impl text::Renderer for Recorder {
             .map(|l| l.text())
             .collect::<Vec<_>>()
             .join("\n");
-        let mut cell = json!({"text":text,"ink":rgb(c),"size":p.size().0 as i32,"fill":null,"radius":0,"line":null});
+        let mut cell = json!({"text":text,"ink":rgb(c),"size":p.size().0 as i32,"fill":null,"radius":0,"line":null,"drawing":false});
+        if text == DRAWING {
+            cell = json!({"text":"","fill":null,"radius":0,"line":null,"drawing":true});
+        }
         if let Some((q, b)) = self.quad.take() {
             let Background::Color(fill) = b else {
                 panic!("unexpected gradient")
@@ -88,7 +94,7 @@ impl text::Renderer for Recorder {
 }
 
 fn observe(g: &GuideWindow, theme: &Theme) -> Value {
-    let mut view = render::<_, Recorder>(g, ());
+    let mut view = render::<_, Recorder>(g, (), |_| iced::widget::text(DRAWING).into());
     let mut tree = Tree::new(&view);
     let mut recorder = Recorder::default();
     let node = view.as_widget_mut().layout(
@@ -138,7 +144,7 @@ fn shortcuts_panel_reads_draw_calls() {
     for (mode, theme) in [("light", Theme::Light), ("dark", Theme::Dark)] {
         let shared = Shared::new();
         let mut state = State::default();
-        let mut panel = fixture();
+        let mut panel = fixture(mode);
         let show = |state: &mut State, p: &Panel| {
             let _ = apply_guide(state, Some((p.clone(), None)), &shared);
             observe(state.guide.as_ref().unwrap(), &theme)

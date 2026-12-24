@@ -42,8 +42,8 @@ fn point(x: f64, y: f64) -> Point {
 }
 
 /// The core's vector painter over one canvas frame.
-struct FramePainter<'a> {
-    frame: &'a mut Frame<Renderer>,
+pub(crate) struct FramePainter<'a> {
+    pub(crate) frame: &'a mut Frame<Renderer>,
 }
 
 fn rounded(rect: RectF, radius: f64) -> Path {
@@ -183,6 +183,26 @@ fn paint_plan(painter: &mut FramePainter<'_>, plan: &PicturePlan, drawn: &DrawnV
         paint_area_miniature(painter, plan, &palette);
     } else {
         paint_layout_preview(painter, plan, &palette);
+    }
+}
+
+/// The picture of a layout on its card in the shortcuts panel.
+pub(crate) struct CardPicture(pub(crate) tessera_ui::panel::Picture);
+
+impl<Message> canvas::Program<Message> for CardPicture {
+    type State = ();
+
+    fn draw(
+        &self,
+        _state: &(),
+        renderer: &Renderer,
+        _theme: &Theme,
+        bounds: Rectangle,
+        _cursor: mouse::Cursor,
+    ) -> Vec<canvas::Geometry> {
+        let mut frame = Frame::new(renderer, bounds.size());
+        self.0.paint(&mut FramePainter { frame: &mut frame });
+        vec![frame.into_geometry()]
     }
 }
 

@@ -10,7 +10,6 @@ node = "26.13.0"
 "cargo:cargo-deny" = "0.20.2"
 "cargo:cargo-nextest" = "0.9.152"
 "cargo:cross" = "0.2.5"
-"cargo:cargo-mutants" = "27.1.0"
 jq = "1.8.2"
 typos = "1.52.1"
 actionlint = "1.7.12"
@@ -74,7 +73,10 @@ run = "cargo test --workspace --doc --locked"
 # Linux only: the Qt offscreen `harness = false` binaries (`test = false`), as in ci.yml.
 [tasks."test:native"]
 env = { QT_QPA_PLATFORM = "offscreen" }
-run = "cargo test -p tessera-ui-qt --test qt_ui --test runtime --test provider_core_values --locked"
+run = [
+  "cargo nextest run -p tessera-ui-qt --test qt_ui --test runtime --locked",
+  "cargo test -p tessera-ui-qt --test provider_core_values --locked",
+]
 
 [tasks.lock]
 run = [
@@ -83,7 +85,7 @@ run = [
 ]
 
 [tasks.deny]
-# The union graph, then every target a package builds, as in the `lint` job of ci.yml.
+# The union graph, then every target a package builds, as in the `lint` job of release.yml.
 run = """
 set -e
 cargo deny --all-features check
@@ -100,7 +102,7 @@ run = "typos"
 run = "actionlint .github/workflows/*.yml"
 
 [tasks.static]
-description = "Run the `lint` job of ci.yml: no build of Tessera. Needs cargo-about 0.9.3."
+description = "Run the `lint` job of release.yml: no build of Tessera. Needs cargo-about 0.9.3."
 run = [
   "mise run deny",
   ".github/scripts/third-party-licenses.sh --check",
@@ -108,6 +110,7 @@ run = [
   "mise run typos",
   "mise run actionlint",
   "python3 .github/workflows/packages/windows/test_package.py",
+  "python3 .github/scripts/test_stages.py",
   "bash .github/workflows/packages/test-edition.sh",
   "bash .github/scripts/test-core-only.sh",
   "python3 .github/workflows/packages/release/test-one-tree.py",
@@ -115,15 +118,6 @@ run = [
 
 [tasks.arch-lint]
 run = "python3 .github/scripts/tessera_lints.py"
-
-# The scheduled mutation gate (.github/workflows/mutation.yml) on the pure crates. A long run,
-# never part of `ci`. Exit code 2 means mutants were missed; the ratchet judges them.
-[tasks.mutants]
-description = "Mutation gate on the pure crates against the missed-mutant ratchet."
-run = [
-  "cargo mutants --test-tool nextest --no-shuffle -p tessera-core -p tessera-i18n -p tessera-settings -p tessera-config || test $? -eq 2 -o $? -eq 3",
-  "python3 .github/scripts/mutants_ratchet.py check mutants.out/missed.txt mutants.out/timeout.txt",
-]
 
 [tasks.ci]
 description = "Run the local quality gates and packaging checks."

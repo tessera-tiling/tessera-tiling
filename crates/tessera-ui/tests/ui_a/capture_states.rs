@@ -386,15 +386,15 @@ fn broken_configuration_and_stopped_on_every_page() {
                     "{section:?}"
                 );
                 if stopped {
-                    let first = bands[0];
-                    assert_eq!(first.id.key("banner"), Some("stopped"));
+                    let band = bands.last().unwrap();
+                    assert_eq!(band.id.key("banner"), Some("stopped"));
                     assert_eq!(
-                        notices.on_event(&first.children[1].id, Edit::Press),
+                        notices.on_event(&band.children[1].id, Edit::Press),
                         Some(NoticesRequest::Resend(vec![Change::Relaunch]))
                     );
                 }
                 if !title.is_empty() {
-                    let band = bands.last().unwrap();
+                    let band = bands[0];
                     let lines = &band.children[0].children;
                     assert_eq!(lines[0].text.as_ref().unwrap().resolve(&l), title);
                     assert!(
@@ -470,7 +470,10 @@ fn broken_configuration_leaves_the_buttons_that_write_nothing_on() {
     });
     model.debug.log_folder = Some("/tmp/logs".into());
     model.debug.last_write_failure = Some("full".into());
-    model.debug.file_warnings = vec!["3  a - b".into()];
+    model.debug.file_warnings = vec![tessera_ui::preferences::FileWarning {
+        row: "3  a - b".into(),
+        ..Default::default()
+    }];
     model.debug.first_arrangement_failure = Some("x".into());
     let mut on = std::collections::BTreeSet::new();
     let mut off = std::collections::BTreeSet::new();

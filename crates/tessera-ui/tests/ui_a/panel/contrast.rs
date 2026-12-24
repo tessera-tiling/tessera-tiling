@@ -4,6 +4,7 @@
 use super::panel;
 use tessera_ui::EnvironmentAppearance;
 use tessera_ui::panel::{Cell, Contrast, Scene};
+use tessera_ui::preview::{PreviewColor, PreviewPalette};
 use tessera_ui::toolkit::names::ColorScheme;
 use tessera_ui::wcag::contrast_ratio;
 
@@ -23,6 +24,10 @@ fn scenes(contrast: Option<Contrast>) -> [Scene; 2] {
     let mut lit = idle.clone();
     lit.held = idle.bands[0].chord;
     [idle, lit].map(|panel| panel.scene_in(&[], contrast))
+}
+
+fn rgb([r, g, b]: [u8; 3]) -> PreviewColor {
+    PreviewColor(r, g, b)
 }
 
 fn ratio(a: [u8; 3], b: [u8; 3]) -> f64 {
@@ -51,7 +56,7 @@ fn a_request_for_more_contrast_outlines_each_part_and_moves_none() {
     for contrast in [asked, white] {
         let accent = contrast
             .accent
-            .unwrap_or_else(|| (panel("en").accent, panel("en").ink));
+            .unwrap_or_else(|| (panel("en").fill, panel("en").ink));
         for (strong, plain) in scenes(Some(contrast)).into_iter().zip(scenes(None)) {
             assert_eq!(strong.cells.len(), plain.cells.len());
             for (cell, before) in strong.cells.iter().zip(&plain.cells) {
@@ -59,12 +64,20 @@ fn a_request_for_more_contrast_outlines_each_part_and_moves_none() {
                     fill: before.fill,
                     line: before.line,
                     ink: before.ink,
+                    picture: before.picture.clone(),
                     ..cell.clone()
                 };
                 assert_eq!(
                     painted_as_before, *before,
                     "a place, a size or a text changed"
                 );
+                assert_eq!(cell.plan(), before.plan(), "a picture changed its shapes");
+                if let Some(picture) = &cell.picture {
+                    let used = [contrast.ground, contrast.text, accent.0].map(rgb);
+                    let PreviewPalette { window, accent, .. } = picture.palette;
+                    assert_eq!((window.fill, window.stroke), (used[0], used[1]));
+                    assert_eq!((accent.fill, accent.stroke), (used[2], used[1]));
+                }
                 assert_eq!(cell.line.is_some(), cell.fill.is_some(), "{cell:?}");
                 if let Some((width, line)) = cell.line {
                     assert!(width > 0 && ratio(line, contrast.ground) >= 4.5, "{cell:?}");

@@ -58,7 +58,7 @@ ui-workspace-name = Espacio de trabajo { $number }
 
 error-config-parse = el archivo de configuración no es YAML válido
 error-config-unknown-layout = la configuración menciona una disposición que esta compilación no incluye
-error-config-unsupported-key = la configuración usa una clave que esta compilación aún no admite
+error-config-unsupported-key = Tessera no conoce este ajuste
 error-config-missing-file = no se encontró ningún archivo de configuración en la ubicación esperada
 error-config-read-failed = no se pudo leer el archivo de configuración
 error-config-save-failed = no se pudo guardar el archivo de configuración
@@ -741,7 +741,6 @@ ui-permission-benefit-local = La información de las ventanas se queda en tu Mac
 # Section groups and states
 ui-section-mouse-focus = Foco y puntero
 ui-section-mouse-movement = Arrastrar
-ui-section-layouts-session-hint = El número de ventanas y la proporción del panel principal solo se aplican a esta sesión. No se escriben en el archivo de configuración.
 ui-section-destination-group = { $title } ({ $destination })
 ui-section-general-monitors = Pantallas
 ui-section-application-notifications = Avisos
@@ -788,8 +787,8 @@ ui-layout-two-pane-right-description = Ventana principal a la derecha y todas la
 ui-layout-three-column-left-description = Ventana principal en la columna izquierda y las demás repartidas en dos columnas.
 ui-layout-middle-wide-description = Ventana principal en el centro y las demás en columnas a ambos lados.
 ui-layout-three-column-right-description = Ventana principal en la columna derecha y las demás repartidas en dos columnas.
-ui-layout-four-column-left-description = Cuatro columnas, con la ventana principal a la izquierda.
-ui-layout-four-column-right-description = Cuatro columnas, con la ventana principal a la derecha.
+ui-layout-four-column-left-description = Cuatro columnas, con la ventana principal en la segunda.
+ui-layout-four-column-right-description = Cuatro columnas, con la ventana principal en la tercera.
 ui-layout-maximized-description = Una ventana a la vez ocupa toda la pantalla.
 ui-layout-column-description = Ventanas una junto a otra; el área principal define el ancho de las primeras.
 ui-layout-row-description = Ventanas apiladas; el área principal define el alto de las primeras.
@@ -1665,7 +1664,7 @@ ui-areas-move-selected-to = Mover las ventanas seleccionadas a
 ui-shortcuts-conflict-system-uses = El sistema ya usa esta combinación.
 ui-shortcuts-group-label = Mostrar
 ui-shortcut-more-for = Más opciones para { $action }
-ui-shortcut-needs-modifier = Incluye Ctrl, Alt o Super en la combinación.
+ui-shortcut-needs-modifier = Incluye { $ctrl }, { $alt } o { $super } en la combinación.
 ui-shortcuts-bases-saved = Guardado. { $count ->
        [one] Cambió 1 atajo.
        *[other] Cambiaron { $count } atajos.
@@ -1889,11 +1888,19 @@ ui-setting-cycle-added = Se añadió «{ $name }» al ciclo.
 ui-setting-cycle-moved = «{ $name }» pasó a la posición { $position } del ciclo.
 
 
-ui-command-restore-window-positions = Devolver las ventanas a su sitio
-hud-windows-restored = Las ventanas han vuelto a su sitio. La organización está desactivada.
-hud-windows-already = Las ventanas ya están en su sitio. La organización está desactivada.
-hud-windows-empty = No hay ventanas que devolver. La organización está desactivada.
-hud-windows-unavailable = Tessera no puede leer las ventanas y no las ha devuelto a su sitio. La organización está desactivada. Vuelve a intentarlo en un momento.
+ui-command-restore-window-positions = Dejar de organizar y devolver las ventanas a su sitio
+hud-windows-restored =
+    Las ventanas han vuelto a su sitio
+    Tessera ha dejado de organizar las ventanas.
+hud-windows-already =
+    Las ventanas ya están en su sitio
+    Tessera ha dejado de organizar las ventanas.
+hud-windows-empty =
+    No hay ventanas que devolver
+    Tessera ha dejado de organizar las ventanas.
+hud-windows-unavailable =
+    Las ventanas aún no han vuelto a su sitio
+    Tessera ha dejado de organizar las ventanas, pero no puede leerlas ahora. Vuelve a intentarlo en un momento.
 ui-arrange-again = Organizar de nuevo
 hud-arrange-tray = En la bandeja, elige «{ $entry }».
 
@@ -1969,9 +1976,13 @@ hud-problem-keys = { $count ->
    *[other] El sistema rechazó { $count } atajos.
     }
 hud-problem-held = Otro programa podría usar las mismas teclas.
+hud-spoken = Tessera: { $text }
+hud-spoken-warning = Tessera, aviso: { $text }
+hud-spoken-error = Tessera, error: { $text }
+hud-notified-error = Error: { $text }
 hud-problem-settings = { $count ->
-    [one] Se ignoró un ajuste del archivo.
-   *[other] Se ignoraron { $count } ajustes del archivo.
+    [one] No se usó un ajuste del archivo
+   *[other] No se usaron { $count } ajustes del archivo
     }
 hud-problem-first = Falló la primera organización de las ventanas.
 hud-problem-start = { $count } avisos al iniciar
@@ -1979,6 +1990,11 @@ hud-problem-held-count = { $count } avisos durante la presentación
 hud-problem-count = { $count } avisos
 hud-problem-see = Consulta Acerca de y diagnóstico.
 ui-problem-view = Ver problemas
+ui-problem-unknown = Tessera no conoce «{ $setting }».
+ui-problem-unknown-title = Ajuste desconocido en el archivo de configuración
+ui-problem-value = Tessera no puede usar el valor de «{ $setting }».
+ui-problem-value-title = Valor no válido en el archivo de configuración
+ui-problem-rest = { $text } Los demás ajustes se usan.
 ui-problem-retry = Reintentar
 ui-problem-file = Ver en el archivo
 ui-problem-arrange = Volver a organizar

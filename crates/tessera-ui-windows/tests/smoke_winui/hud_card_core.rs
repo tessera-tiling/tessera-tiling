@@ -9,10 +9,11 @@ use std::time::Duration;
 
 use tessera_core::geometry::{Point, Rect};
 use tessera_i18n::Localizer;
-use tessera_ui::hud::{Hud, HudMessage, HudNotice, centered_origin};
+use tessera_ui::hud::{Hud, HudMessage, HudNotice, centered_origin, spoken_text};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::{AppLifecycle, HudHost};
 use tessera_ui_platform_windows::util::{scale_dpi, to_logical};
+use tessera_ui_tables::windows::Win32Translation;
 use tessera_ui_windows::Win32RuntimeAdapter;
 use windows::Win32::Foundation::RECT;
 use windows::Win32::Graphics::Gdi::{
@@ -165,6 +166,57 @@ fn a_long_announcement_wraps_at_the_cores_text_room() {
         long.card.height() > short.card.height(),
         "the text wrapped onto more lines"
     );
+}
+
+/// The card shows the icon of Tessera, and a warning and a failure each show a sign in the colour
+/// the core gives it. Good news has no sign.
+#[test]
+#[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
+fn the_card_shows_who_speaks_and_how_bad_the_news_is() {
+    let _alone = DESKTOP
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let en = Arc::new(Localizer::with_locale("en"));
+    let hud = Win32RuntimeAdapter::new().create_hud(
+        crate::hud_area::HUD_DURATION,
+        Arc::clone(&en),
+        DrawnValues::DEFAULT,
+    );
+    hud.place_within(crate::common::work_area::primary_work_area());
+    let look = DrawnValues::DEFAULT.hud;
+    let signs = [look.warning, look.failure].map(|sign| Win32Translation::role(sign.role, true));
+    for (message, expected) in [
+        (HudMessage::ScopeChanged("Mail"), [false, false]),
+        (HudMessage::IgnoredSettings(2), [true, false]),
+        (HudMessage::SizesUnsaved, [false, true]),
+    ] {
+        let tree = Hud::tree(&HudNotice::new(message, &en));
+        hud.show(&tree);
+        let name = spoken_text(&tree, &en);
+        let mut seen = None;
+        let drawn = crate::common::uia::wait_until(Duration::from_secs(20), || {
+            let (colors, _) = crate::winui_contrast_theme::card_colors(&name)?;
+            // The text and the ground are grey: only the icon and a sign have strong colours.
+            let strong = colors
+                .iter()
+                .filter(|(color, _)| {
+                    let [red, green, blue, _] = color.to_le_bytes();
+                    !signs.contains(color)
+                        && red.max(green).max(blue) - red.min(green).min(blue) > 100
+                })
+                .map(|(_, count)| count)
+                .sum::<usize>();
+            let found = signs.map(|sign| colors.get(&sign).is_some_and(|count| *count > 40));
+            seen = Some((strong, found));
+            (strong > 200 && found == expected).then_some(())
+        });
+        assert!(
+            drawn.is_some(),
+            "`{name}` shows the icon and the signs {expected:?}: {seen:?}"
+        );
+    }
+    hud.destroy();
+    crate::hud_area::wait_for_hud(false);
 }
 
 /// The card is an overlay that never takes the focus: the window in front stays in front and

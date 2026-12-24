@@ -24,6 +24,9 @@ pub const DRAWN_PROBE: DrawnValues = DrawnValues {
     sheet_anchor: crate::toolkit::layout::Anchor::BottomCenter(
         crate::toolkit::layout::EdgeGap::Toast,
     ),
+    sheet_backdrop: pc(250),
+    sheet_backdrop_percent: 97,
+    dark_detail_fill: cs(251),
     hud: HudCard {
         radius: 101,
         padding_top: 102,
@@ -42,6 +45,13 @@ pub const DRAWN_PROBE: DrawnValues = DrawnValues {
         shadow_offset_y: 111,
         shadow_blur: 112,
         shadow: hc(4),
+        mark: 701,
+        thumbnail_mark: 702,
+        thumbnail_mark_offset: 703,
+        sign: 704,
+        sign_gap: 705,
+        warning: cs(91),
+        failure: cs(92),
         thumbnail_width: 113,
         thumbnail_radius: 114,
         thumbnail_background: cs(5),

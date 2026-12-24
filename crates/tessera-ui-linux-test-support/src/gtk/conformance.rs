@@ -405,31 +405,6 @@ pub fn text_of(widget: &gtk4::Widget, kind: NodeKind) -> String {
         .unwrap_or_default()
 }
 
-/// The option a choice widget shows chosen, as an index into the node's `options`. A choice
-/// with none chosen leads its list with the entry that names the control: that entry is no
-/// option, so it reads as none. Reads a drop-down, or a combo row by its properties.
-pub fn chosen_of(widget: &gtk4::Widget, options: usize) -> Option<usize> {
-    let (model, selected) = if let Some(dropdown) = widget.downcast_ref::<gtk4::DropDown>() {
-        (dropdown.model(), dropdown.selected())
-    } else if widget.find_property("selected").is_some() && widget.find_property("model").is_some()
-    {
-        (
-            widget.property::<Option<gio::ListModel>>("model"),
-            widget.property::<u32>("selected"),
-        )
-    } else {
-        return None;
-    };
-    let lead = usize::try_from(model?.n_items())
-        .ok()?
-        .checked_sub(options)?;
-    if selected == gtk4::INVALID_LIST_POSITION {
-        return None;
-    }
-    let at = usize::try_from(selected).ok()?;
-    (at >= lead).then(|| at - lead)
-}
-
 /// Shows `text` on a live HUD and reads back what its card draws: the HUD keeps no content
 /// until it is shown, so the realized card is empty. The window is destroyed afterwards.
 pub fn hud_text(app: &gtk4::Application, localizer: &Localizer, text: &str) -> String {

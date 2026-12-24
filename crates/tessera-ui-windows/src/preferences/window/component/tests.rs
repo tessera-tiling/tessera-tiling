@@ -52,7 +52,7 @@ fn refusal(section: SectionId, control: impl Fn(&TreeNode) -> bool, input: &str,
     if section == SectionId::Shortcuts {
         post(Message::RecorderStep(
             target.clone(),
-            Some(Edit::Toggle(true)),
+            Some(Report::Edit(Edit::Toggle(true))),
         ));
         // The recording prompt is not the refusal.
         events.wait_for_quiet();
@@ -60,7 +60,7 @@ fn refusal(section: SectionId, control: impl Fn(&TreeNode) -> bool, input: &str,
     for _ in 0..2 {
         let edit = Edit::Text(input.to_owned());
         post(if section == SectionId::Shortcuts {
-            Message::RecorderStep(target.clone(), Some(edit))
+            Message::RecorderStep(target.clone(), Some(Report::Edit(edit)))
         } else {
             Message::Control(target.clone(), edit)
         });

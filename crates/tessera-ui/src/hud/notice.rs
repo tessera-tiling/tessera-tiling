@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::HudMessage;
 use crate::preferences::layout_message;
-use crate::toolkit::component::{TextArg, TextRef};
+use crate::toolkit::component::{Level, TextArg, TextRef};
 use crate::toolkit::tray::message_text;
 use tessera_core::layout::LayoutId;
 use tessera_i18n::Localizer;
@@ -74,6 +74,9 @@ pub struct Reorganized {
 pub struct HudNotice {
     /// Use the card if posting would ask for permission.
     pub unasked: bool,
+    /// The answer to a command that the user must see: the card shows it whatever the channel is,
+    /// also in the presentation mode.
+    pub always: bool,
     /// Primary button (also the card target) and optional second system button.
     pub actions: Option<(NoticeAction, Option<NoticeAction>)>,
     /// The whole announcement on one line.
@@ -83,6 +86,8 @@ pub struct HudNotice {
     /// A layout card's second line.
     pub detail: Option<String>,
     pub layout: Option<LayoutId>,
+    /// How bad the news is; the card shows a sign for a warning and for a failure.
+    pub level: Level,
     pub(crate) refs: NoticeRefs,
 }
 
@@ -106,6 +111,37 @@ impl From<&HudNotice> for HudNotice {
 }
 
 impl HudNotice {
+    /// A notice that says `text`, the words of `summary`. Of several lines the first is the
+    /// title of the card and the others are its text.
+    fn worded(text: String, summary: TextRef) -> Self {
+        let (title, detail) = text
+            .split_once('\n')
+            .map(|(title, detail)| (title.to_owned(), detail.to_owned()))
+            .unzip();
+        Self {
+            refs: NoticeRefs {
+                summary,
+                title: title.clone().map(TextRef::verbatim),
+                detail: detail.clone().map(TextRef::verbatim),
+            },
+            text,
+            title,
+            detail,
+            layout: None,
+            level: Level::Info,
+            actions: None,
+            unasked: false,
+            always: false,
+        }
+    }
+
+    /// This notice as news of `level`.
+    #[must_use]
+    pub const fn with_level(mut self, level: Level) -> Self {
+        self.level = level;
+        self
+    }
+
     /// Word both labels in the same language as this announcement.
     pub fn with_actions(
         mut self,
@@ -134,7 +170,9 @@ impl HudNotice {
                 detail: Some(detail.resolve(localizer)),
                 actions: None,
                 unasked: false,
+                always: false,
                 layout: None,
+                level: message.level(),
                 refs: NoticeRefs {
                     summary,
                     title: Some(title),
@@ -150,21 +188,16 @@ impl HudNotice {
                 localizer,
             );
         }
+        let notice = Self::worded(summary.resolve(localizer), summary);
         Self {
-            text: summary.resolve(localizer),
-            title: None,
-            detail: None,
             layout: message.layout(),
-            actions: None,
+            level: message.level(),
+            always: false,
             unasked: matches!(
                 message,
                 HudMessage::TilingLeftOff | HudMessage::FirstArrangement { .. }
             ),
-            refs: NoticeRefs {
-                summary,
-                title: None,
-                detail: None,
-            },
+            ..notice
         }
     }
 
@@ -203,8 +236,10 @@ impl HudNotice {
             title: Some(title.resolve(localizer)),
             detail: detail.as_ref().map(|detail| detail.resolve(localizer)),
             layout: Some(layout),
+            level: Level::Info,
             actions: None,
             unasked: false,
+            always: false,
             refs: NoticeRefs {
                 summary,
                 title: Some(title),
@@ -242,6 +277,11 @@ impl HudNotice {
             .fold(Self::new(first, localizer), |notice, line| {
                 notice.with_line(&line)
             })
+            .with_level(if waiting.is_empty() && outcome.blocked.is_empty() {
+                Level::Info
+            } else {
+                Level::Warning
+            })
     }
 
     /// This notice with `line` (the reason the system channel failed, say) under
@@ -255,6 +295,7 @@ impl HudNotice {
         };
         Self {
             unasked: self.unasked,
+            always: self.always,
             actions: self.actions.clone(),
             refs: NoticeRefs {
                 // A plain notice's title is its whole line: keep it as it was.
@@ -270,6 +311,7 @@ impl HudNotice {
             text,
             detail: Some(detail),
             layout: self.layout,
+            level: self.level,
         }
     }
 }
@@ -277,19 +319,8 @@ impl HudNotice {
 /// A text that names no layout (an error, a warning): a finished string, carried verbatim.
 impl From<String> for HudNotice {
     fn from(text: String) -> Self {
-        Self {
-            actions: None,
-            unasked: false,
-            refs: NoticeRefs {
-                summary: TextRef::verbatim(text.clone()),
-                title: None,
-                detail: None,
-            },
-            text,
-            title: None,
-            detail: None,
-            layout: None,
-        }
+        let summary = TextRef::verbatim(text.clone());
+        Self::worded(text, summary)
     }
 }
 
@@ -312,8 +343,7 @@ impl HudNotice {
         if outcome.is_none() {
             return notice;
         }
-        let line = message_text(HudMessage::ArrangeTray).resolve(localizer);
-        notice.with_line(&line).with_actions(
+        notice.with_actions(
             NoticeAction {
                 label: TextRef::new(tessera_i18n::ids::UI_ARRANGE_AGAIN),
                 action: crate::tray::TrayAction::ArrangeAgain,

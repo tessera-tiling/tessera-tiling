@@ -22,7 +22,6 @@ mod shortcuts_window {
         INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY,
         VK_CONTROL, VK_F9, VK_MENU, VK_SHIFT,
     };
-    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SetForegroundWindow};
     use windows::core::Interface;
 
     #[test]
@@ -191,46 +190,12 @@ mod shortcuts_window {
                 },
             })
             .collect();
-        // SAFETY: brings `window` to the foreground, then sends the key events to it. A bare
-        // `SetForegroundWindow` from a background process is refused; an Alt tap first counts
-        // as the user input that lets the call through, and the keys go out only once the
-        // window really is in front.
-        unsafe {
-            let alt = [
-                INPUT {
-                    r#type: INPUT_KEYBOARD,
-                    Anonymous: INPUT_0 {
-                        ki: KEYBDINPUT {
-                            wVk: VK_MENU,
-                            ..Default::default()
-                        },
-                    },
-                },
-                INPUT {
-                    r#type: INPUT_KEYBOARD,
-                    Anonymous: INPUT_0 {
-                        ki: KEYBDINPUT {
-                            wVk: VK_MENU,
-                            dwFlags: KEYEVENTF_KEYUP,
-                            ..Default::default()
-                        },
-                    },
-                },
-            ];
-            // Only a window that is not already in front needs the tap: Alt moves XAML focus.
-            if GetForegroundWindow() != window {
-                SendInput(&alt, std::mem::size_of::<INPUT>() as i32);
-            }
-            let _ = SetForegroundWindow(window);
-            assert!(
-                common::uia::wait_until(Duration::from_secs(5), || {
-                    (GetForegroundWindow() == window).then_some(())
-                })
-                .is_some(),
-                "the window never came to the front for the key input"
-            );
-            SendInput(&inputs, std::mem::size_of::<INPUT>() as i32);
-        }
+        assert!(
+            common::uia::bring_to_foreground(window),
+            "the window never came to the front for the key input"
+        );
+        // SAFETY: the events live through the call, and the window in front takes them.
+        unsafe { SendInput(&inputs, size_of::<INPUT>() as i32) };
     }
 
     /// The recorder reports no native control: a bare key says a modifier is needed and writes
@@ -242,6 +207,7 @@ mod shortcuts_window {
         let adapter = Win32RuntimeAdapter::new();
         let localizer = Localizer::with_locale("en");
         let mut model = PreferencesModel::new(&localizer);
+        model.general.terms.modifier_names = tessera_ui::preferences::ModifierNames::Win;
         model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
         let snapshot = model.clone();
         let sent: Rc<RefCell<Vec<PreferencesChange>>> = Rc::default();
@@ -285,7 +251,7 @@ mod shortcuts_window {
                 .any(|name| name == tessera_ui::preferences::KEY_JOIN),
             "a resting recorder joins its key caps with \"+\": {names:?}"
         );
-        let needs_modifier = localizer.text("ui-shortcut-needs-modifier");
+        let needs_modifier = "Include Ctrl, Alt or Win in the combination.";
 
         assert!(press_button(window, &recorder), "start recording");
         // Hold the key until the window has drawn the recording prompt.
@@ -310,7 +276,7 @@ mod shortcuts_window {
             ],
         );
         if common::uia::wait_until(timeout, || {
-            common::uia::has_named_element(window, &needs_modifier).then_some(())
+            common::uia::has_named_element(window, needs_modifier).then_some(())
         })
         .is_none()
         {

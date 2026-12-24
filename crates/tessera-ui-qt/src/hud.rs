@@ -23,7 +23,7 @@ use tessera_ui::HudSurface;
 use tessera_ui::hud::{HudColor, HudDriver, HudPlacement, HudWindowLayer, NativeWindow, fit_card};
 use tessera_ui::preview::PreviewRect;
 use tessera_ui::preview::tiles::hud_tiles;
-use tessera_ui::toolkit::component::{Miniature, Tree};
+use tessera_ui::toolkit::component::{Miniature, Symbol, Tree};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::hud::HudParts;
 use tessera_ui::toolkit::names::{ColorSpec, DrawnText};
@@ -32,6 +32,7 @@ use tessera_ui::{Timers, UiRuntimeError, WakeRegistration, WakeTrigger};
 
 use crate::peers::factory::QtFactory;
 use crate::platform::shim::{self, Root};
+use crate::preferences::pictures::diagram::sign_json;
 use crate::runtime::Failures;
 
 mod card;

@@ -51,7 +51,10 @@ impl App {
                     .localizer
                     .text(crate::error::message_ids::EFFECTS_DROPPED_SESSION_RESYNC);
                 tracing::warn!("{notice}");
-                self.push_feedback(notice);
+                self.push_feedback(
+                    tessera_ui::hud::HudNotice::from(notice)
+                        .with_level(tessera_ui::toolkit::component::Level::Warning),
+                );
             }
             return ran;
         }
@@ -238,11 +241,13 @@ impl App {
                 let confirmed = self.confirm_restored();
                 let mut notice = match &confirmed {
                     Ok(()) => self.restore_notice(outcome),
-                    Err(error) => error.render(&self.localizer).into(),
+                    Err(error) => error.notice(&self.localizer),
                 };
                 for refusal in self.feedback.drain(before..) {
-                    notice = notice.with_line(&refusal.text);
+                    let level = notice.level.max(refusal.level);
+                    notice = notice.with_line(&refusal.text).with_level(level);
                 }
+                notice.always = true;
                 self.push_feedback(notice);
                 confirmed.map_err(EffectFailure::Fatal)?;
             }
@@ -420,10 +425,10 @@ impl App {
     }
 
     pub(in crate::wiring) fn push_feedback(&mut self, message: impl Into<HudNotice>) {
-        if self.state.presentation_mode {
+        let message = message.into();
+        if self.state.presentation_mode && !message.always {
             return;
         }
-        let message = message.into();
         if !self.feedback.contains(&message) {
             self.feedback.push(message);
         }
@@ -527,7 +532,7 @@ impl App {
     ) -> EffectFailure {
         let error = denied_error(operation, reason);
         report(&self.localizer, &error);
-        self.push_feedback(error.render(&self.localizer));
+        self.push_feedback(error.notice(&self.localizer));
         EffectFailure::Transient(error)
     }
 }

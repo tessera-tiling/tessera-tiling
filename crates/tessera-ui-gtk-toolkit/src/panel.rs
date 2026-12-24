@@ -11,6 +11,8 @@ pub struct Guide {
     event: Rc<Cell<Option<PanelEvent>>>,
     /// The scene on the window and the style of each of its cells.
     shown: Option<(Scene, Vec<gtk::CssProvider>)>,
+    /// The pictures on the window and the places of their cells.
+    pictures: Vec<(usize, gtk::DrawingArea)>,
 }
 fn put(cell: &Cell<Option<PanelEvent>>, event: PanelEvent) {
     cell.set(Some(event.after(cell.take())));
@@ -106,9 +108,20 @@ impl Guide {
             window,
             event,
             shown: None,
+            pictures: Vec::new(),
         }
     }
 }
+/// Shows the picture of `cell` on `area`.
+fn draw(area: &gtk::DrawingArea, cell: &tessera_ui::panel::Cell) {
+    let picture = cell.picture.clone();
+    area.set_draw_func(move |_, cr, _, _| {
+        if let Some(picture) = &picture {
+            picture.paint(&mut crate::hud::CairoVectorPainter::new(cr));
+        }
+    });
+}
+
 fn hex(color: [u8; 3]) -> String {
     tessera_ui::accent::to_hex(color)
 }
@@ -124,14 +137,18 @@ impl PanelSurface for Guide {
                     style.load_from_string(&css(cell));
                 }
             }
+            for (at, area) in &self.pictures {
+                draw(area, &scene.cells[*at]);
+            }
             *earlier = scene;
             return;
         }
+        self.pictures.clear();
         let mut styles = Vec::new();
         self.window.set_title(Some(&panel.title));
         let canvas = gtk::Fixed::new();
         canvas.set_size_request(scene.width, scene.height);
-        for c in &scene.cells {
+        for (at, c) in scene.cells.iter().enumerate() {
             let widget: gtk::Widget = if c.edit {
                 let button = gtk::Button::with_label(&c.text);
                 button.set_accessible_role(gtk::AccessibleRole::Link);
@@ -145,12 +162,26 @@ impl PanelSurface for Guide {
                     }
                 });
                 button.upcast()
+            } else if c.icon {
+                gtk::Image::builder()
+                    .icon_name(tessera_ui::WINDOW_ICON_NAME)
+                    .pixel_size(c.width)
+                    .accessible_role(gtk::AccessibleRole::Presentation)
+                    .build()
+                    .upcast()
+            } else if c.picture.is_some() {
+                let area = gtk::DrawingArea::builder()
+                    .accessible_role(gtk::AccessibleRole::Presentation)
+                    .build();
+                draw(&area, c);
+                self.pictures.push((at, area.clone()));
+                area.upcast()
             } else if c.text.is_empty() {
-                // Even an empty label reserves a line, taller than some preview tiles.
+                // Even an empty label reserves a line, taller than a divider.
                 gtk::Box::new(gtk::Orientation::Horizontal, 0).upcast()
             } else {
                 let label = gtk::Label::new(Some(&c.text));
-                label.set_xalign(if c.fill.is_some() { 0.5 } else { 0. });
+                label.set_xalign(if c.centers() { 0.5 } else { 0. });
                 label.set_wrap(true);
                 label.set_lines(c.lines());
                 label.set_ellipsize(gtk::pango::EllipsizeMode::End);

@@ -58,7 +58,7 @@ ui-workspace-name = Рабочее пространство { $number }
 
 error-config-parse = файл конфигурации не является допустимым YAML
 error-config-unknown-layout = в конфигурации указана раскладка, которой нет в этой сборке
-error-config-unsupported-key = в конфигурации используется ключ, который эта сборка пока не обрабатывает
+error-config-unsupported-key = Tessera не знает эту настройку
 error-config-missing-file = файл конфигурации не найден в ожидаемом месте
 error-config-read-failed = не удалось прочитать файл конфигурации
 error-config-save-failed = не удалось сохранить файл конфигурации
@@ -758,7 +758,6 @@ ui-permission-benefit-local = Сведения об окнах остаются 
 # Section groups and states
 ui-section-mouse-focus = Фокус и указатель
 ui-section-mouse-movement = Перетаскивание
-ui-section-layouts-session-hint = Число окон и размер главной области действуют только в этом сеансе. Они не записываются в файл конфигурации.
 ui-section-destination-group = { $title } ({ $destination })
 ui-section-general-monitors = Дисплеи
 ui-section-application-notifications = Уведомления
@@ -805,8 +804,8 @@ ui-layout-two-pane-right-description = Главное окно справа, в�
 ui-layout-three-column-left-description = Главное окно в левой колонке, остальные распределены по двум колонкам.
 ui-layout-middle-wide-description = Главное окно посередине, остальные — в колонках по обе стороны.
 ui-layout-three-column-right-description = Главное окно в правой колонке, остальные распределены по двум колонкам.
-ui-layout-four-column-left-description = Четыре колонки, главное окно слева.
-ui-layout-four-column-right-description = Четыре колонки, главное окно справа.
+ui-layout-four-column-left-description = Четыре колонки, главное окно во второй.
+ui-layout-four-column-right-description = Четыре колонки, главное окно в третьей.
 ui-layout-maximized-description = Одно окно за раз занимает весь экран.
 ui-layout-column-description = Окна рядом друг с другом; главная область задаёт ширину первых.
 ui-layout-row-description = Окна друг над другом; главная область задаёт высоту первых.
@@ -1730,7 +1729,7 @@ ui-areas-move-selected-to = Переместить выбранные окна �
 ui-shortcuts-conflict-system-uses = Система уже использует это сочетание.
 ui-shortcuts-group-label = Показать
 ui-shortcut-more-for = Дополнительно для «{ $action }»
-ui-shortcut-needs-modifier = Добавьте в сочетание Ctrl, Alt или Super.
+ui-shortcut-needs-modifier = Добавьте в сочетание { $ctrl }, { $alt } или { $super }.
 ui-shortcuts-bases-saved = Сохранено. { $count ->
        [one] Изменено { $count } сочетание.
        [few] Изменено { $count } сочетания.
@@ -1958,11 +1957,19 @@ ui-setting-cycle-added = «{ $name }» добавлено в цикл.
 ui-setting-cycle-moved = «{ $name }» перемещено на позицию { $position } в цикле.
 
 
-ui-command-restore-window-positions = Вернуть окна на место
-hud-windows-restored = Окна возвращены на место. Раскладка отключена.
-hud-windows-already = Окна уже на месте. Раскладка отключена.
-hud-windows-empty = Нет окон для возврата. Раскладка отключена.
-hud-windows-unavailable = Tessera не удалось прочитать список окон и вернуть их на место. Раскладка отключена. Повторите попытку чуть позже.
+ui-command-restore-window-positions = Прекратить организацию и вернуть окна на место
+hud-windows-restored =
+    Окна возвращены на место
+    Tessera больше не организует окна.
+hud-windows-already =
+    Окна уже на месте
+    Tessera больше не организует окна.
+hud-windows-empty =
+    Нет окон для возврата
+    Tessera больше не организует окна.
+hud-windows-unavailable =
+    Окна ещё не возвращены на место
+    Tessera больше не организует окна, но сейчас не может их прочитать. Повторите попытку чуть позже.
 ui-arrange-again = Расположить снова
 hud-arrange-tray = В трее выберите «{ $entry }».
 
@@ -2035,13 +2042,22 @@ hud-problem-sizes = Не удалось сохранить размеры око
 hud-problem-disk = Диск заполнен или запись в папку запрещена.
 hud-problem-keys = Система отклонила сочетания клавиш ({ $count }).
 hud-problem-held = Возможно, другая программа уже использует эти клавиши.
-hud-problem-settings = Пропущено настроек в файле — { $count }.
+hud-spoken = Tessera: { $text }
+hud-spoken-warning = Tessera, предупреждение: { $text }
+hud-spoken-error = Tessera, ошибка: { $text }
+hud-notified-error = Ошибка: { $text }
+hud-problem-settings = Неиспользованных настроек в файле — { $count }
 hud-problem-first = Не удалось расположить окна при запуске.
 hud-problem-start = Уведомлений при запуске — { $count }
 hud-problem-held-count = Уведомлений во время презентации — { $count }
 hud-problem-count = Уведомлений — { $count }
 hud-problem-see = См. «О программе и диагностика».
 ui-problem-view = Показать проблемы
+ui-problem-unknown = Tessera не знает «{ $setting }».
+ui-problem-unknown-title = Неизвестная настройка в файле конфигурации
+ui-problem-value = Tessera не может использовать значение «{ $setting }».
+ui-problem-value-title = Недопустимое значение в файле конфигурации
+ui-problem-rest = { $text } Остальные настройки действуют.
 ui-problem-retry = Повторить
 ui-problem-file = Показать в файле
 ui-problem-arrange = Расположить снова

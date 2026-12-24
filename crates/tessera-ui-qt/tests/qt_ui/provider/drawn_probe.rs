@@ -50,6 +50,7 @@ crate::support::qt_tests! {
             detail: "Work".to_owned(),
             summary: String::new(),
             frames: layout_frames_json(&tessera_ui_test_support::test_support::DRAWN_PROBE, LayoutId::Tall),
+            ..CardContent::default()
         }
         .json();
         assert!(root.invoke_text("present", &content, 5000));

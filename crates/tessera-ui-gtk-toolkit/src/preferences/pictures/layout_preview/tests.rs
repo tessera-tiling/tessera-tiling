@@ -413,3 +413,81 @@ fn spacing_scene_paints_no_canvas_behind_the_windows() {
     let offset = (fit.top + y) as usize * stride + (fit.left + x) as usize * 4;
     assert_eq!(data[offset..offset + 4], [0, 0, 0, 0]);
 }
+
+#[test]
+fn dark_mouse_strokes_are_legible_on_the_greybird_card() {
+    use tessera_ui::preferences::diagram::RowDiagram;
+    let drawn = DRAWN.with_accent(PreviewColor(30, 87, 148));
+    for diagram in [
+        RowDiagram::PointerFollowsFocus,
+        RowDiagram::FocusFollowsPointer,
+        RowDiagram::SwapOnDrag,
+        RowDiagram::ResizeOnDrag,
+    ] {
+        let pixels = render(|cr| {
+            super::super::draw_diagram(cr, 320., 200., &drawn, true, &diagram.geometry())
+        });
+        let pixel = pixels
+            .data
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .find(|p| p[3] == 255)
+            .unwrap();
+        let rgb = [pixel[2], pixel[1], pixel[0]].map(f64::from);
+        assert!(tessera_ui::wcag::contrast_ratio(rgb, [70., 72., 73.]) >= 3.);
+    }
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn high_contrast_spacing_outlines_use_ink() {
+    gtk4::test_synced(|| {
+        let frame = PreviewFrame {
+            layout: Some(LayoutId::Tall),
+            aspect: LOGICAL_HEIGHT / LOGICAL_WIDTH,
+            cap_width: None,
+            spacing: Some(PreviewSpacing {
+                layout: LayoutId::Tall,
+                ..PreviewSpacing::default()
+            }),
+            layout_spacing: None,
+            windows: None,
+            options: None,
+        };
+        let drawn = DRAWN.with_accent(PreviewColor(15, 59, 113));
+        let plan = picture_plan(&frame, &drawn, 320., 200., 0).unwrap();
+        let rect = plan.windows[1].body.rect;
+        let x = plan.fit.left + rect.x * plan.fit.scale;
+        let y = plan.fit.top + (rect.y + rect.height / 2.) * plan.fit.scale;
+        for high in [false, true] {
+            crate::preferences::style::set_provider_high_contrast(high);
+            let pixels = render(|cr| {
+                draw_preview(
+                    cr,
+                    PreviewPaint {
+                        size: (320., 200.),
+                        drawn: &drawn,
+                        dark: true,
+                        frame: &frame,
+                        time_ms: 0,
+                    },
+                )
+            });
+            crate::preferences::style::set_provider_high_contrast(false);
+            let palette = drawn.dark.preview;
+            let stroke = if high {
+                palette.ink
+            } else {
+                palette.window.stroke
+            };
+            assert!(near(pixels.at(x + 1., y), opaque(stroke)));
+            if high {
+                let rgb = |PreviewColor(r, g, b)| [r, g, b].map(f64::from);
+                assert!(
+                    tessera_ui::wcag::contrast_ratio(rgb(stroke), rgb(palette.window.fill)) >= 3.
+                );
+            }
+        }
+    });
+}

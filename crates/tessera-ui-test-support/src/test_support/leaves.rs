@@ -54,6 +54,9 @@ pub fn drawn_leaves(values: &DrawnValues) -> Vec<(&'static str, String)> {
 fn chrome_leaves(values: &DrawnValues, out: &mut Vec<(&'static str, String)>) {
     let DrawnValues {
         sheet_anchor,
+        dark_detail_fill,
+        sheet_backdrop_percent,
+        sheet_backdrop,
         hud,
         diagram,
         preview,
@@ -122,6 +125,12 @@ fn chrome_leaves(values: &DrawnValues, out: &mut Vec<(&'static str, String)>) {
         light: _,
     } = *values;
     out.push(("sheet_anchor", format!("{sheet_anchor:?}")));
+    out.push(("dark_detail_fill", format!("{dark_detail_fill:?}")));
+    out.push((
+        "sheet_backdrop_percent",
+        format!("{sheet_backdrop_percent:?}"),
+    ));
+    out.push(("sheet_backdrop", format!("{sheet_backdrop:?}")));
     out.push(("segmented_gap", format!("{segmented_gap:?}")));
     leaves!(
         out,
@@ -144,6 +153,13 @@ fn chrome_leaves(values: &DrawnValues, out: &mut Vec<(&'static str, String)>) {
             shadow_offset_y,
             shadow_blur,
             shadow,
+            mark,
+            thumbnail_mark,
+            thumbnail_mark_offset,
+            sign,
+            sign_gap,
+            warning,
+            failure,
             thumbnail_width,
             thumbnail_radius,
             thumbnail_background,

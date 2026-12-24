@@ -13,9 +13,8 @@
 //!   each change is a title of a row that reports it (the list of unsaved
 //!   edits names a refused control by that id);
 //! - [`preference_rows_dispatch`]: through the application layer, every change
-//!   is accepted and persisted (round trip through the configuration file) or
-//!   kept to the session (the main pane rows: where [`main_pane_destination`]
-//!   says), and the changes it must refuse leave the configuration alone;
+//!   is accepted and persisted (round trip through the configuration file), and
+//!   the changes it must refuse leave the configuration alone;
 //! - [`provider_rows_conform`]: a provider's own controls report exactly the
 //!   change of the table, reject what the table says they must reject, and
 //!   every row the provider does not expose is declared, never silent.
@@ -25,10 +24,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use tessera_core::layout::LayoutId;
 use tessera_core::overflow::OverflowPolicy;
 use tessera_i18n::Localizer;
-use tessera_settings::{NotificationStyle, Settings, UiStyle};
+use tessera_settings::{NotificationStyle, UiStyle};
 
 use crate::preferences::navigation::{SECTIONS, build_search_index};
-use crate::preferences::sections::{AdjustmentDestination, main_pane_destination};
 use crate::preferences::{
     ArrangementChoice, ChangeFailure, Margins, PreferencesChange, PreferencesModel, RuleFields,
     ShortcutAction, preference_control_id,
@@ -44,10 +42,6 @@ pub enum RowAction {
     /// Saved in the configuration: the two variants save different values and
     /// each survives a reload from disk.
     Persisted(Variant),
-    /// The main pane rows: saved with the area (round trip, as `Persisted`)
-    /// when [`main_pane_destination`] of the configuration says so, kept to
-    /// the session otherwise.
-    MainPane(Variant),
     /// Opens something on the host (a folder): checked for its control id only.
     Launches(PreferencesChange),
     /// Reports no change; the reason says what the control does instead.
@@ -97,8 +91,7 @@ pub enum RowInput<'a> {
 }
 
 /// What the application layer did with one change. `C` is the stored
-/// configuration the application keeps; the contract compares it whole and reads
-/// it as [`Settings`] where the preferences model needs it.
+/// configuration the application keeps; the contract compares it whole.
 pub struct RowOutcome<C> {
     pub result: Result<(), ChangeFailure>,
     pub before: C,

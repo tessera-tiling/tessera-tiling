@@ -55,6 +55,7 @@ const REFUSED: &str = "The system refused this shortcut.";
 /// `Qt::Key` and `Qt::KeyboardModifiers` values (`qnamespace.h`).
 const KEY_ESCAPE: i32 = 0x0100_0000;
 const KEY_K: i32 = 0x4b;
+const KEY_SPACE: i32 = 0x20;
 const CONTROL: i32 = 0x0400_0000;
 const ALT: i32 = 0x0800_0000;
 
@@ -114,13 +115,20 @@ fn session(content: &NodeId, key: &str, held: &str) -> TreeNode {
             ..LayoutSpec::of(NodeKind::Group)
         })
     };
+    let saved = held == "<Control>F9";
+    let mut recorder = TreeNode::new(controls.child("recorder"), NodeKind::ShortcutRecorder)
+        .with_text(words("Change"))
+        .with_accessible_name(words("Change"))
+        .with_state(NodeState::Text(held.to_owned()));
+    if saved {
+        recorder = recorder.with_shortcut_action(words("Change"));
+        recorder.description = Some(words("Ctrl+F9"));
+    }
     let line = across(controls.clone())
-        .with_child(
-            TreeNode::new(controls.child("recorder"), NodeKind::ShortcutRecorder)
-                .with_text(words("Change"))
-                .with_accessible_name(words("Change"))
-                .with_state(NodeState::Text(held.to_owned())),
-        )
+        .with_children(saved.then(|| {
+            TreeNode::new(controls.child("keys"), NodeKind::Info).with_text(words("Ctrl+F9"))
+        }))
+        .with_child(recorder)
         .with_children(remove);
     let refused = TreeNode::new(row.child("copy").child("refused"), NodeKind::Note)
         .with_text(words(REFUSED))
@@ -176,7 +184,7 @@ impl PreferencesPage for Page {
     }
 }
 
-struct Section;
+struct Section(&'static str);
 
 impl SectionContribution for Section {
     fn section(&self) -> SectionId {
@@ -189,7 +197,7 @@ impl SectionContribution for Section {
         snapshot: Rc<dyn Fn() -> PreferencesModel>,
     ) -> Result<Box<dyn PreferencesPage>, RowsError> {
         Ok(Box::new(Page {
-            tree: tree(&content, &snapshot(), "", ""),
+            tree: tree(&content, &snapshot(), "session", self.0),
             content,
             snapshot,
         }))
@@ -197,8 +205,29 @@ impl SectionContribution for Section {
 }
 
 crate::support::qt_tests! {
+    fn saved_session_shows_keys_once_and_names_the_change_button() {
+        if std::env::var_os(CHILD).is_none() {
+            let name = concat!(module_path!(), "::saved_session_shows_keys_once_and_names_the_change_button");
+            let status = rerun::rerun_with_env(&["--exact", name], &[(CHILD, "1".as_ref())], &[]);
+            assert!(status.success(), "{name}: {status}");
+            return;
+        }
+        tessera_ui::register_sections(&SECTIONS).unwrap();
+        let sections: Vec<Arc<dyn SectionContribution>> = vec![Arc::new(Section("<Control>F9"))];
+        let open = OpenWindow::builder().sections(sections).open();
+        open.show(SECTION);
+        support::settle();
+        let recorder = "settings-row-session-recorder";
+        assert_eq!(open.text("settings-row-session-keys", "text"), "Ctrl+F9");
+        assert_eq!(open.root.accessible_name(recorder).as_deref(), Some("Change"));
+        assert_eq!(open.root.accessible_description(recorder).as_deref(), Some("Ctrl+F9"));
+        assert_eq!(open.text("settings-row-session-recorder-label", "visible"), "false");
+        assert_eq!(open.text("settings-row-session-recorder-action", "text"), "Change");
+        assert!(open.root.item_rect("settings-row-session-remove").is_some());
+    }
+
     /// A shortcut a row holds is recorded there: Escape records nothing, a combination reaches the
-    /// page and is shown, the row drawn again keeps the focus, the refusal covers none of the
+    /// page and is shown, Space records again after each recording, the refusal covers none of the
     /// controls, and Remove takes the shortcut away.
     fn a_form_row_records_its_shortcut_and_shows_the_refusal() {
         if std::env::var_os(CHILD).is_none() {
@@ -208,7 +237,7 @@ crate::support::qt_tests! {
             return;
         }
         tessera_ui::register_sections(&SECTIONS).expect("the child registers the section once");
-        let sections: Vec<Arc<dyn SectionContribution>> = vec![Arc::new(Section)];
+        let sections: Vec<Arc<dyn SectionContribution>> = vec![Arc::new(Section(""))];
         let open = OpenWindow::builder().sections(sections).open();
         assert!(open.root.set_text("preferences", "compactWidth", "680"));
         open.show(SECTION);
@@ -229,14 +258,21 @@ crate::support::qt_tests! {
                 assert!(open.root.emit(&recorder, "startCapturing"));
                 assert!(support::until(|| open.text(&recorder, "recording") == "true"));
             };
-            let type_key = |key: i32, modifiers: i32, text: &str| {
+            let tap = |key: i32, modifiers: i32, text: &str| {
                 open.root.press_key("", key, modifiers, text);
+                open.root.release_key(key, modifiers);
                 support::settle();
+            };
+            let type_key = |key: i32, modifiers: i32, text: &str| {
+                tap(key, modifiers, text);
                 assert_eq!(open.text(&recorder, "recording"), "false", "key {key}");
+                tap(KEY_SPACE, 0, " ");
                 assert!(
-                    support::until(|| open.text(&recorder, "activeFocus") == "true"),
-                    "key {key}: the recorder keeps the focus"
+                    support::until(|| open.text(&recorder, "recording") == "true"),
+                    "key {key}: Space does not record again"
                 );
+                tap(KEY_ESCAPE, 0, "");
+                assert_eq!(open.text(&recorder, "recording"), "false", "Escape after key {key}");
             };
             start();
             type_key(KEY_ESCAPE, 0, "");
@@ -326,6 +362,10 @@ crate::support::qt_tests! {
                     (controls.child("remove").to_string(), Edit::Press),
                 ]
             );
+
+            // The release of the key that ends a recording does not start the next one.
+            start();
+            type_key(KEY_SPACE, CONTROL | ALT, " ");
         }
     }
 }

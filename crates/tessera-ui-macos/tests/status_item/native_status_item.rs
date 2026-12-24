@@ -241,9 +241,9 @@ mod native {
         let expected = [
             "Organização ativa · Principal à esquerda",
             "Organizar janelas",
+            "Parar de organizar e devolver as janelas",
             "Layout em Principal (DP-2)",
             "Reorganizar janelas agora",
-            "Devolver as janelas ao lugar",
             "---",
             "Atalhos na tela",
             "Preferências…",
@@ -289,11 +289,11 @@ mod native {
             fail(name, &format!("help {help:?}, expected {expected_help:?}"));
         }
         // Activating a row goes through the same path as a click.
-        let layouts = at(2)
+        let layouts = at(3)
             .submenu()
             .unwrap_or_else(|| fail(name, "no layout submenu"));
         layouts.performActionForItemAtIndex(1);
-        menu.performActionForItemAtIndex(4);
+        menu.performActionForItemAtIndex(2);
         menu.performActionForItemAtIndex(7);
         at(8).submenu().unwrap().performActionForItemAtIndex(0);
         let got = fired.lock().unwrap().clone();

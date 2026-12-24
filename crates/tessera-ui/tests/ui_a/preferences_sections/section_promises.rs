@@ -468,7 +468,7 @@ fn shortcuts_panel_tracks_bindings_and_session() {
             .clone()
             .any(|i| i.commands.contains(&"swap-main".to_string()))
     );
-    assert!(items.any(|i| i.keys == ["1", "…", "3"]));
+    assert!(items.any(|i| i.keys == ["1", "2", "3"]));
 }
 
 #[test]

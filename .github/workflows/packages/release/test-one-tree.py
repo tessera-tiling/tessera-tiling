@@ -45,6 +45,40 @@ class Release(unittest.TestCase):
                     self.assertEqual((dest / "usr/share/licenses/tessera/LICENSE").read_bytes(),
                                      (ROOT / "LICENSE").read_bytes())
 
+    def test_every_package_kind_shows_the_entry_on_each_supported_desktop(self):
+        import configparser
+        import tempfile
+        from unittest.mock import patch
+
+        sys.path.insert(0, str(HERE.parent))
+        self.addCleanup(sys.path.pop, 0)
+        import portable
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for binary in ("tessera", "libtessera_ui_plugin_gtk.so", "libtessera_ui_plugin_qt.so"):
+                (root / binary).write_bytes(b"core")
+            with patch.object(portable.package, "OFFICIAL_PACKAGES", root / "absent"):
+                # deb, rpm and Arch take this payload.
+                portable.package.stage(root / "native", root, portable.package.build_license("tessera-app"))
+                for flavor in portable.FLAVORS:
+                    portable.stage(flavor, root / flavor, root)
+            for kind, copies in (("native", 1), ("tarball", 1), ("appimage", 2), ("flatpak", 1)):
+                entries = sorted((root / kind).rglob("app.tesseratiling.Tessera.desktop"))
+                self.assertEqual(len(entries), copies, kind)
+                for path in entries:
+                    parser = configparser.ConfigParser(interpolation=None)
+                    parser.read(path, encoding="utf-8")
+                    entry = parser["Desktop Entry"]
+                    shown = entry["OnlyShowIn"].split(";")
+                    for desktop, wanted in (("GNOME", True), ("KDE", True), ("XFCE", True), ("MATE", False)):
+                        with self.subTest(kind=kind, desktop=desktop):
+                            self.assertEqual(desktop in shown, wanted)
+                    for key in ("NoDisplay", "Hidden", "NotShowIn"):
+                        self.assertNotIn(key, entry, kind)
+                    for key in ("Comment", "Comment[pt_BR]"):
+                        self.assertNotIn("xfce", entry[key].lower(), kind)
+
     def test_portable_step_reads_the_version_of_the_shipped_binary(self):
         import tempfile
 
@@ -74,6 +108,25 @@ tar -C stage -czf "$1/$stem.tar.gz" "$stem"
         self.assertIn(pattern, next(c["assets"] for name, c in
                       (p for p in assets if isinstance(p, list)) if name == "@semantic-release/github"))
         self.assertIn(pattern, (HERE / "write-checksums.sh").read_text())
+
+    def test_the_release_page_says_how_the_macos_files_are_signed(self):
+        import tempfile
+
+        for signing, notarized, wanted in (
+            ("developer-id", "true", "is notarized by Apple"),
+            ("developer-id", "false", "but it is not notarized by Apple"),
+            ("adhoc", "false", "ad-hoc signature"),
+            ("adhoc", "true", None),
+        ):
+            with self.subTest(signing=signing, notarized=notarized), tempfile.TemporaryDirectory() as folder:
+                config, record = Path(folder, ".releaserc.json"), Path(folder, "BUILD-INFO.txt")
+                shutil.copy(ROOT / ".releaserc.json", config)
+                record.write_text(f"version=1\nsigning={signing}\nnotarized={notarized}\n")
+                run = subprocess.run([sys.executable, HERE / "macos-text.py", record, config], capture_output=True, text=True)
+                self.assertEqual(run.returncode == 0, wanted is not None, run.stderr)
+                body = next(p[1] for p in json.loads(config.read_text())["plugins"] if p[0] == "@semantic-release/github")["releaseBodyTemplate"]
+                self.assertEqual("@MACOS_SIGNATURE@" in body, wanted is None)
+                self.assertIn(wanted or "", body)
 
     @unittest.skipUnless(ARCHIVE, "pass the generated archive to inspect it")
     def test_core_files(self):
@@ -218,6 +271,35 @@ class PackageNotices(unittest.TestCase):
         self.assertEqual(run.returncode == 0, complete, run.stderr)
         if not complete:
             self.assertIn(b"LICENSE-EXCEPTION.md", run.stderr)
+
+    def test_a_package_with_a_test_double_is_refused(self):
+        import tempfile
+        import zipfile
+
+        def checked(artifact):
+            return subprocess.run(["bash", HERE / "check-test-doubles.sh", artifact], capture_output=True, text=True)
+
+        with tempfile.TemporaryDirectory() as folder:
+            package = Path(folder) / "package"
+            program = package / "usr/lib/tessera/plugin.so"
+            program.parent.mkdir(parents=True)
+            self.assertIn("no file to check", checked(package).stderr)
+            for text in ("", "fixture.active", "TESSERA_TEST_LOSS"):
+                program.write_bytes(b"\x7fELF\0" + text.encode() + b"\0\xff" * 100000)
+                portable = Path(folder) / "tessera-1-linux-x86_64.tar.gz"
+                with tarfile.open(portable, "w:gz") as output:
+                    output.add(package, portable.name.removesuffix(".tar.gz"))
+                archive = Path(folder) / "tessera-1-windows-x86_64.zip"
+                with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as output:
+                    output.write(program, "tessera-1/tessera.exe")
+                for artifact in (package, portable, archive):
+                    with self.subTest(text=text, artifact=artifact.name):
+                        run = checked(artifact)
+                        self.assertEqual(run.returncode == 0, not text, run.stderr)
+                        self.assertIn(text, run.stderr)
+            for artifact in (portable, archive):
+                artifact.write_bytes(artifact.read_bytes()[:100])
+                self.assertNotEqual(checked(artifact).returncode, 0, f"{artifact.name}, cut short")
 
     def test_windows_archive_check(self):
         import tempfile

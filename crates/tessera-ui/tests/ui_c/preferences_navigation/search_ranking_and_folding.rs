@@ -197,7 +197,6 @@ fn redesign_keys_exist_in_all_locales_and_are_translated() {
         // Section states
         "ui-section-mouse-focus",
         "ui-section-mouse-movement",
-        "ui-section-layouts-session-hint",
         "ui-section-general-monitors",
         "ui-section-debug-summary",
         "ui-section-debug-details",

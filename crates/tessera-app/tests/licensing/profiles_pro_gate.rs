@@ -132,7 +132,8 @@ fn losing_pro_applies_the_base_configuration_once_without_writing_the_file() {
 
     assert_eq!(active(&session), None);
     assert_eq!(session.config().window_margin_size, 4);
-    let expected = HudNotice::from(session.localizer().text(tessera_i18n::ids::UI_PRO_ENDED));
+    let expected = HudNotice::from(session.localizer().text(tessera_i18n::ids::UI_PRO_ENDED))
+        .with_level(tessera_ui::toolkit::component::Level::Warning);
     assert_eq!(session.drain_feedback(), vec![expected]);
     let handled = session.handle(Input::Tick);
     handled.result.expect("tick");

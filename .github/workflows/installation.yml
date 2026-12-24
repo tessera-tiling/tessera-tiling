@@ -1,0 +1,109 @@
+name: Installation
+
+# Installs the packages that the same run of release.yml has built. Nothing is compiled here.
+on:
+  workflow_call:
+    inputs:
+      images:
+        description: The digest-pinned base images as JSON, by name
+        type: string
+        required: true
+      version:
+        description: The version of the packages
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: Packages (${{ matrix.distro }})
+    runs-on: ubuntu-24.04
+    container:
+      image: ${{ fromJSON(inputs.images)[matrix.image] }} # zizmor: ignore[unpinned-images]
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { distro: debian, image: debian-trixie, artifact: "tessera-{0}-debian-trixie-x86_64" }
+          - { distro: fedora, image: fedora-43, artifact: "tessera-{0}-fedora-43-x86_64" }
+          - { distro: arch, image: archlinux, artifact: arch-packages }
+    env:
+      DISTRO: ${{ matrix.distro }}
+    steps:
+      - name: Install git for checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$DISTRO" in
+            debian)
+              apt-get update
+              DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates git
+              ;;
+            fedora) dnf install -y git ;;
+            arch) pacman -Syu --noconfirm --needed git ;;
+          esac
+
+      - name: Check out the workspace
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the tools of the test
+        run: .github/workflows/containers/provision-ci-image.sh "$DISTRO" installation
+
+      - name: Download the packages of this run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ format(matrix.artifact, inputs.version) }}
+          path: built
+
+      - name: Install package combinations and report providers
+        run: .github/workflows/packages/linux/test-install.sh "$DISTRO" built
+
+  windows:
+    name: MSI (Windows x64)
+    runs-on: windows-2025
+    timeout-minutes: 20
+    env:
+      VERSION: ${{ inputs.version }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out the workspace
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download the packages of this run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tessera-${{ inputs.version }}-windows-x86_64
+          path: built
+
+      - name: Install the MSI
+        run: |
+          set -euo pipefail
+          msi=$(find built -name "tessera-$VERSION-windows-x86_64.msi" -print -quit)
+          msiexec //i "$(cygpath -w "$msi")" //qn //norestart
+
+      # `--version` needs no desktop. The WinUI window needs a session of a person, so its test is
+      # not here.
+      - name: Run the installed program
+        run: |
+          set -euo pipefail
+          reported=$("/c/Program Files/Tessera/tessera.exe" --version | awk '{print $NF}' | tr -d '\r')
+          echo "installed tessera.exe reports $reported"
+          test "$reported" = "$VERSION"
+
+      # The icon, exactly one PerMonitorV2 manifest and the file version. Self-test first.
+      - name: Check the resources of the installed program
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          for self in -SelfTest ""; do
+            powershell -NoProfile -File .github/workflows/packages/windows/verify-pe-resources.ps1 -Executable 'C:\Program Files\Tessera\tessera.exe' -ExpectedVersion "$VERSION" $self
+          done

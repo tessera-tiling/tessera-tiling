@@ -386,12 +386,12 @@ impl qobject::RowsModel {
             .iter()
             .map(|band| {
                 let buttons = band.buttons.iter().map(|button| {
-                    serde_json::json!({ "label": button.label, "enabled": button.enabled })
+                    serde_json::json!({ "label": button.label, "enabled": button.enabled, "prominent": button.prominent })
                 });
                 serde_json::json!({
                     "text": band.text,
                     "lines": band.lines,
-                    "code": band.code,
+                    "beforeDescription": band.before_description,
                     "buttons": buttons.collect::<Vec<_>>(),
                 })
             })

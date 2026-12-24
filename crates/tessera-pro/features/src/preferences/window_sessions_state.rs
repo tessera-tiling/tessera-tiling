@@ -10,7 +10,7 @@ use tessera_ui::extension::{SectionContribution, contributed_change, contributed
 use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::navigation::SectionId;
 use tessera_ui::preferences::pages::driver::{PageEffect, PreferencesPage};
-use tessera_ui::preferences::pages::recorder::{RecordingEdit, record};
+use tessera_ui::preferences::pages::recorder::{RecordingEdit, record_on};
 use tessera_ui::preferences::pages::rows::RowsError;
 use tessera_ui::preferences::pages::unsaved::UnsavedInputs;
 use tessera_ui::preferences::{ChangeFailure, PreferencesChange, PreferencesModel};
@@ -39,6 +39,8 @@ pub struct WindowSessionsPageState {
     unsaved: UnsavedInputs,
     draft: SessionsDraft,
     refusal: Option<TextRef>,
+    /// The recorder Escape stopped; the next input clears it.
+    focus: Option<NodeId>,
     tree: Tree,
 }
 
@@ -56,6 +58,7 @@ impl WindowSessionsPageState {
             unsaved: UnsavedInputs::default(),
             draft,
             refusal: None,
+            focus: None,
             tree,
         }
     }
@@ -108,6 +111,7 @@ impl WindowSessionsPageState {
         node: &NodeId,
         input: Edit,
     ) -> Option<Vec<WindowSessionsEffect>> {
+        self.focus = None;
         let id = self.page_id();
         let model = (self.snapshot)();
         if !page::SECTION.offered(&model) {
@@ -120,7 +124,12 @@ impl WindowSessionsPageState {
         if matches!(input, Edit::Toggle(_) | Edit::Text(_))
             && let Some(name) = of(page::key_id)
         {
-            match record(&mut self.draft.recording, &name, input) {
+            match record_on(
+                &mut self.draft.recording,
+                &name,
+                input,
+                model.general.terms.modifier_names,
+            ) {
                 RecordingEdit::Unchanged => {
                     return Some(Vec::new());
                 }
@@ -305,6 +314,10 @@ impl PreferencesPage for WindowSessionsPageState {
         Self::handle_event(self, node, input).map(Self::page_effects)
     }
 
+    fn focus_return(&self) -> Option<NodeId> {
+        self.focus.clone()
+    }
+
     fn leave(&mut self) {
         if self.draft.recording.take().is_some() {
             self.refusal = None;
@@ -314,8 +327,10 @@ impl PreferencesPage for WindowSessionsPageState {
 
     /// Closes an open Rename field or a waiting Delete confirmation first.
     fn handle_escape(&mut self) -> Vec<PageEffect> {
-        if self.draft.recording.take().is_some() {
+        self.focus = None;
+        if let Some(name) = self.draft.recording.take() {
             self.refusal = None;
+            self.focus = Some(page::key_id(&self.page_id(), &name));
             return Self::page_effects(self.rebuild());
         }
         let renaming = self.draft.renaming.take().is_some();
@@ -341,6 +356,7 @@ impl PreferencesPage for WindowSessionsPageState {
         change: &PreferencesChange,
         outcome: &Result<(), ChangeFailure>,
     ) -> Vec<PageEffect> {
+        self.focus = None;
         if !matches!(change, PreferencesChange::SetWindowSessionsLaunch(_))
             && contributed_of::<WindowSessionChange>(change, page::SECTION).is_none()
         {

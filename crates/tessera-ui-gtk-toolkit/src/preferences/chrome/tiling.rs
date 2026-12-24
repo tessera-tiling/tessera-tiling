@@ -191,6 +191,7 @@ pub(super) fn follow_tiling(
 /// switch keeps its accessible name and tooltip. The text sits before the switch.
 pub(super) fn keep_state_text(label: &gtk4::Label, tiling: &TilingState) {
     label.set_widget_name("application.tiling-state");
+    label.add_css_class("tessera-tiling-state");
     label.set_wrap(false);
     label.set_max_width_chars(px(GnomeHig.metric(Measure::StateTextChars)));
     label.set_margin_end(row_spacing());

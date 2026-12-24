@@ -1,20 +1,26 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The picture beside a Mouse switch, handed to QML as text.
+//! The picture beside a Mouse switch, the picture of a layout on its card and the sign on a HUD
+//! card, handed to QML as text.
 //!
 //! The core paints the picture (`paint_mouse_diagram`: the strokes, the tint of the drop zone,
 //! the solid pointer and the resize handle) onto a [`VectorPainter`]; here that painter records
-//! what it is asked to draw, in pixels of the picture, and `qml/RowDiagram.qml` replays the
+//! what it is asked to draw, in pixels of the picture, and `Ui.replay` (`qml/Ui.qml`) replays the
 //! records on a canvas. The model is one JSON object, so the QML holds no copy of the drawing:
 //! `{"width":64,"height":48,"light":[op,...],"dark":[op,...]}`, an op being
 //! `{"o":"fill","x":..,"y":..,"w":..,"h":..,"r":..,"c":"rgba(..)"}` (rounded rectangle),
 //! `{"o":"stroke",..,"lw":..,"dash":[d,g]|null}`, `{"o":"line","p":[[x,y],..],"c":..,"lw":..,"round":bool}`
-//! or `{"o":"poly","p":[[x,y],..],"c":..}`.
+//! `{"o":"poly","p":[[x,y],..],"c":..}` or `{"o":"text","x":..,"y":..,"text":..,"size":..,"bold":bool,"c":..}`
+//! (centred on its point).
 
 use serde::Serialize;
+use tessera_ui::hud::HudCard;
 use tessera_ui::preferences::diagram::{DiagramGeometry, stroke_color};
+use tessera_ui::toolkit::component::Level;
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::layout::Weight;
-use tessera_ui::toolkit::paint::{PointF, RectF, Rgba, VectorPainter, paint_mouse_diagram};
+use tessera_ui::toolkit::paint::{
+    PointF, RectF, Rgba, VectorPainter, paint_level_sign, paint_mouse_diagram,
+};
 
 /// The picture of a Mouse option as the JSON object `RowDiagram.qml` parses: the size of the
 /// picture and what the core paints in it on each scheme.
@@ -48,6 +54,33 @@ pub fn shapes_json(drawn: &DrawnValues, geometry: &DiagramGeometry) -> String {
         dark: record(true),
     })
     .unwrap_or_default()
+}
+
+/// The calls that paint the picture of a layout on its card in the shortcuts panel.
+pub(crate) fn card_ops(picture: &tessera_ui::panel::Picture) -> serde_json::Value {
+    let mut painter = Recorder::default();
+    picture.paint(&mut painter);
+    serde_json::to_value(painter.ops).unwrap_or_default()
+}
+
+/// The sign of `level` on a HUD card, in a square of the side the core declares: the calls of the
+/// core as a JSON array.
+pub(crate) fn sign_json(card: &HudCard, level: Level) -> String {
+    let side = f64::from(card.sign);
+    let mut painter = Recorder::default();
+    paint_level_sign(
+        &mut painter,
+        card,
+        level,
+        RectF {
+            x: 0.0,
+            y: 0.0,
+            width: side,
+            height: side,
+        },
+        &|spec| crate::palette::resolve(spec, true),
+    );
+    serde_json::to_string(&painter.ops).unwrap_or_default()
 }
 
 /// The picture as the QML reads it.
@@ -91,13 +124,49 @@ enum Op {
         p: Vec<[f64; 2]>,
         c: String,
     },
+    Text {
+        x: f64,
+        y: f64,
+        text: String,
+        size: f64,
+        bold: bool,
+        c: String,
+    },
 }
 
-/// A [`VectorPainter`] that keeps the calls instead of drawing them. `paint_mouse_diagram`
-/// places everything itself, so the transform calls and the text have nothing to record.
-#[derive(Default)]
+/// Where the units of the painter land in the picture.
+#[derive(Clone, Copy)]
+struct Place {
+    x: f64,
+    y: f64,
+    scale: f64,
+}
+
+impl Place {
+    fn point(self, point: PointF) -> [f64; 2] {
+        [self.x + self.scale * point.x, self.y + self.scale * point.y]
+    }
+}
+
+/// A [`VectorPainter`] that keeps the calls, in pixels of the picture, instead of drawing them.
 struct Recorder {
     ops: Vec<Op>,
+    place: Place,
+    saved: Vec<Place>,
+}
+
+impl Default for Recorder {
+    fn default() -> Self {
+        Self {
+            ops: Vec::new(),
+            place: Place {
+                x: 0.0,
+                y: 0.0,
+                scale: 1.0,
+            },
+            saved: Vec::new(),
+        }
+    }
 }
 
 fn css(color: Rgba) -> String {
@@ -107,23 +176,36 @@ fn css(color: Rgba) -> String {
     )
 }
 
-fn points(points: &[PointF]) -> Vec<[f64; 2]> {
-    points.iter().map(|point| [point.x, point.y]).collect()
-}
-
 impl VectorPainter for Recorder {
-    fn save(&mut self) {}
-    fn restore(&mut self) {}
-    fn translate(&mut self, _dx: f64, _dy: f64) {}
-    fn scale(&mut self, _sx: f64, _sy: f64) {}
+    fn save(&mut self) {
+        self.saved.push(self.place);
+    }
+    fn restore(&mut self) {
+        if let Some(place) = self.saved.pop() {
+            self.place = place;
+        }
+    }
+    fn translate(&mut self, dx: f64, dy: f64) {
+        let [x, y] = self.place.point(PointF { x: dx, y: dy });
+        (self.place.x, self.place.y) = (x, y);
+    }
+    /// The core scales a picture the same in both directions.
+    fn scale(&mut self, sx: f64, _sy: f64) {
+        self.place.scale *= sx;
+    }
 
     fn fill_rounded_rect(&mut self, rect: RectF, radius: f64, color: Rgba) {
-        self.ops.push(Op::Fill {
+        let [x, y] = self.place.point(PointF {
             x: rect.x,
             y: rect.y,
-            w: rect.width,
-            h: rect.height,
-            r: radius,
+        });
+        let scale = self.place.scale;
+        self.ops.push(Op::Fill {
+            x,
+            y,
+            w: rect.width * scale,
+            h: rect.height * scale,
+            r: radius * scale,
             c: css(color),
         });
     }
@@ -136,42 +218,62 @@ impl VectorPainter for Recorder {
         width: f64,
         dash: Option<(f64, f64)>,
     ) {
-        self.ops.push(Op::Stroke {
+        let [x, y] = self.place.point(PointF {
             x: rect.x,
             y: rect.y,
-            w: rect.width,
-            h: rect.height,
-            r: radius,
+        });
+        let scale = self.place.scale;
+        self.ops.push(Op::Stroke {
+            x,
+            y,
+            w: rect.width * scale,
+            h: rect.height * scale,
+            r: radius * scale,
             c: css(color),
-            lw: width,
-            dash: dash.map(|(dash, gap)| [dash, gap]),
+            lw: width * scale,
+            dash: dash.map(|(dash, gap)| [dash * scale, gap * scale]),
         });
     }
 
     fn stroke_polyline(&mut self, line: &[PointF], color: Rgba, width: f64, round_caps: bool) {
         self.ops.push(Op::Line {
-            p: points(line),
+            p: line.iter().map(|point| self.place.point(*point)).collect(),
             c: css(color),
-            lw: width,
+            lw: width * self.place.scale,
             round: round_caps,
         });
     }
 
     fn fill_polygon(&mut self, polygon: &[PointF], color: Rgba) {
         self.ops.push(Op::Poly {
-            p: points(polygon),
+            p: polygon
+                .iter()
+                .map(|point| self.place.point(*point))
+                .collect(),
             c: css(color),
         });
     }
 
     fn draw_centered_text(
         &mut self,
-        _rect: RectF,
-        _text: &str,
-        _size: f64,
-        _weight: Weight,
-        _color: Rgba,
+        rect: RectF,
+        text: &str,
+        size: f64,
+        weight: Weight,
+        color: Rgba,
     ) {
+        let [x, y] = self.place.point(PointF {
+            x: rect.x + rect.width / 2.0,
+            y: rect.y + rect.height / 2.0,
+        });
+        self.ops.push(Op::Text {
+            x,
+            y,
+            text: text.to_owned(),
+            size: size * self.place.scale,
+            bold: !matches!(weight, Weight::Regular),
+            c: css(color),
+        });
     }
 }
 

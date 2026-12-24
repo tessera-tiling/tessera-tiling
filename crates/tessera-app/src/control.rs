@@ -36,6 +36,13 @@ use replies::{
     session_answer, session_name, sync_reply, sync_result, unconfirmed,
 };
 
+fn session_file_answer(session: &mut App, done: Result<(), crate::AppError>) -> Response {
+    session_answer(done.map(|()| {
+        session.record_preferences_change(tessera_ui::SessionChange::Values);
+        serde_json::json!({})
+    }))
+}
+
 /// One request crossing from a listener thread to the GLib thread.
 pub struct ControlJob {
     pub number: Option<u64>,
@@ -248,7 +255,7 @@ impl PendingOps {
                             saved_at_unix,
                         )
                     });
-                    let _ = reply.send(session_answer(done.map(|()| serde_json::json!({}))));
+                    let _ = reply.send(session_file_answer(session, done));
                 }
                 tessera_control::LocalRequest::RestoreSession { name, launch } => {
                     let done = session_name(&name).and_then(|name| {
@@ -266,7 +273,7 @@ impl PendingOps {
                         let dir = session.sessions_dir()?.to_path_buf();
                         session.delete_window_session(&dir, &name, force)
                     });
-                    let _ = reply.send(session_answer(done.map(|()| serde_json::json!({}))));
+                    let _ = reply.send(session_file_answer(session, done));
                 }
                 tessera_control::LocalRequest::RenameSession { from, to } => {
                     let done = session_name(&from)
@@ -275,7 +282,7 @@ impl PendingOps {
                             let dir = session.sessions_dir()?.to_path_buf();
                             session.rename_window_session(&dir, &from, &to)
                         });
-                    let _ = reply.send(session_answer(done.map(|()| serde_json::json!({}))));
+                    let _ = reply.send(session_file_answer(session, done));
                 }
             },
         }

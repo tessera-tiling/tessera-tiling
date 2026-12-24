@@ -8,7 +8,7 @@
 //! or formatting). Additional preferences/bindings are validated through typed
 //! views while retaining their values in the source-compatible extension map.
 //! Unknown keys get an `error-config-unsupported-key` diagnostic and survive save;
-//! retired keys ([`crate::RETIRED_KEYS`]) survive save without a diagnostic.
+//! retired keys ([`crate::RETIRED_KEYS`]) are dropped without one.
 //! Retired layout and shortcut spellings (`retired.rs`) read as their
 //! replacements without a diagnostic, and the next save writes the new spelling.
 

@@ -177,6 +177,14 @@ impl HudWindow {
             gtk4::Orientation::Vertical,
             i32::try_from(text_width).unwrap_or(i32::MAX),
         );
+        if let Some(mark) = self.card.first_child().filter(|_| !thumbnail) {
+            let top = self.style.get().mark_at_top(text_height.unsigned_abs());
+            mark.set_valign(if top {
+                gtk4::Align::Start
+            } else {
+                gtk4::Align::Center
+            });
+        }
         let card = fit_card(
             &self.style.get(),
             work,

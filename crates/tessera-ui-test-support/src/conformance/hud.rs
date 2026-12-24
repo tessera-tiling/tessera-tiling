@@ -16,7 +16,7 @@ use crate::application::{Timers, UiRuntimeError};
 use crate::hud::{Hud, HudCard, HudDriver, HudMessage, HudNotice, HudTimeline, HudWindowLayer};
 use crate::hud::{hud_text, spoken_text, texts};
 use crate::toolkit::appearance::EnvironmentAppearance;
-use crate::toolkit::component::Tree;
+use crate::toolkit::component::{Level, Symbol, Tree};
 use crate::toolkit::names::ColorScheme;
 
 /// A provider's live HUD surface.
@@ -28,6 +28,9 @@ pub trait RealizedHud {
     /// What the platform accessibility tree exposes of the HUD: its name, description or the
     /// announcement it made.
     fn accessible_text(&self) -> String;
+    /// The mark of Tessera and the sign of a level that the realized card draws, each with its side
+    /// in logical pixels, read back from its widgets; the picture of a layout is not one of them.
+    fn drawn_symbols(&self) -> Vec<(Symbol, u32)>;
 }
 
 /// The place the HUD notices name.
@@ -55,7 +58,8 @@ fn shows(hud: &mut impl RealizedHud, notice: &HudNotice, localizer: &Localizer) 
 }
 
 /// Shows a layout card with and without the optional window count: the count is drawn and
-/// spoken exactly when the model holds it.
+/// spoken exactly when the model holds it. Each card draws the mark of Tessera, and the sign of its
+/// level when the news is not good.
 pub fn assert_hud_conforms(hud: &mut impl RealizedHud, localizer: &Localizer) {
     let count = hud_text(HudMessage::WindowCount(WINDOWS), localizer);
     let with = HudNotice::layout_card(LayoutId::Tall, Some(PLACE), Some(WINDOWS), localizer);
@@ -77,6 +81,29 @@ pub fn assert_hud_conforms(hud: &mut impl RealizedHud, localizer: &Localizer) {
     assert!(
         !hud.accessible_text().contains(&count),
         "HUD conformance: the accessible text exposes a window count the model hides"
+    );
+    let card = crate::toolkit::drawn::DrawnValues::DEFAULT.hud;
+    let layout = [(Symbol::BrandMark, card.thumbnail_mark)];
+    assert_symbols(hud, &layout, "a layout card");
+    for (message, level) in [
+        (HudMessage::TilingSwitched(false), None),
+        (HudMessage::IgnoredSettings(1), Some(Level::Warning)),
+        (HudMessage::SizesUnsaved, Some(Level::Failure)),
+    ] {
+        shows(hud, &HudNotice::new(message, localizer), localizer);
+        let sign = level.map(|level| (Symbol::Level(level), card.sign));
+        let declared: Vec<_> = std::iter::once((Symbol::BrandMark, card.mark))
+            .chain(sign)
+            .collect();
+        assert_symbols(hud, &declared, "a notice");
+    }
+}
+
+fn assert_symbols(hud: &impl RealizedHud, declared: &[(Symbol, u32)], card: &str) {
+    let drawn = hud.drawn_symbols();
+    assert!(
+        drawn.len() == declared.len() && declared.iter().all(|one| drawn.contains(one)),
+        "HUD conformance: {card} draws {drawn:?}, the core declares {declared:?}"
     );
 }
 

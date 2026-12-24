@@ -59,10 +59,11 @@ pub fn hear_anew() {
     SPOKEN_THIS_TURN.with_borrow_mut(Vec::clear);
 }
 
-/// Tells a screen reader `text` politely, from `accessible`, unless the
-/// accessible's context cannot speak.
-pub fn announce(accessible: &impl IsA<gtk4::Accessible>, text: &str) {
-    GtkScreenReaderAnnouncer::new(accessible).announce(text, Live::Polite);
+/// Tells a screen reader `text` politely, from the window holding `widget`, unless its context
+/// cannot speak. A shown window has a realized context; a widget in it has one only after a
+/// reader read the tree, and GTK drops what it says before that.
+pub fn announce(widget: &impl IsA<gtk4::Widget>, text: &str) {
+    crate::peers::announce(widget.as_ref(), text, Live::Polite);
 }
 
 /// Run once on the first map, or immediately for an update in place.

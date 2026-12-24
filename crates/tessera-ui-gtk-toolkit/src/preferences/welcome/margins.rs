@@ -1,0 +1,86 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Where the parts of the open window stand, read from GTK after it laid them out.
+
+use super::*;
+use crate::peers::px;
+use crate::preferences::{
+    PlainLook,
+    test_support::{pump_until, test_application},
+    widgets::common::find_where,
+};
+use tessera_ui::{
+    preferences::{PreferencesModel, Welcome},
+    toolkit::{layout::TranslationTable, names::Spacing},
+};
+use tessera_ui_tables::gtk::GnomeHig;
+
+#[test]
+#[ignore = "live session: needs GTK on a display"]
+fn welcome_keeps_a_margin_around_its_text_and_its_buttons() {
+    gtk4::test_synced(|| {
+        let app = test_application();
+        let host = Rc::new(Host::new(&app));
+        let look: Rc<dyn GtkLook> = Rc::new(PlainLook);
+        let mut model = PreferencesModel::from_config(
+            tessera_settings::Settings::default(),
+            &tessera_i18n::Localizer::with_locale("en"),
+        );
+        model.welcome = Some(Welcome {
+            can_arrange: true,
+            start_at_login: Some(true),
+            needs_permission: false,
+        });
+        let services =
+            PreferencesServices::new(Rc::new(move || model.clone()), Rc::new(|_| Ok(())));
+        assert!(host.show(&services, &look, true));
+        let window = app.windows().pop().expect("Welcome opened");
+        let content = window.child().expect("content");
+        pump_until("Welcome laid out", || content.width() > 0);
+
+        let words = tessera_i18n::Localizer::with_locale("en");
+        let intro = words.text(tessera_i18n::ids::UI_WELCOME_INTRO);
+        let button = |id| {
+            let label = words.text(id);
+            find_where(&content, &|w| {
+                w.downcast_ref::<gtk4::Button>()
+                    .is_some_and(|b| b.label().as_deref() == Some(label.as_str()))
+            })
+            .expect("a button of the footer")
+        };
+        let bounds = |widget: &gtk4::Widget| widget.compute_bounds(&content).expect("bounds");
+        let text = find_where(&content, &|w| {
+            w.downcast_ref::<gtk4::Label>()
+                .is_some_and(|l| l.text() == intro)
+        })
+        .expect("the first text");
+        let later = bounds(&button(tessera_i18n::ids::UI_WELCOME_LATER));
+        let main = bounds(&button(tessera_i18n::ids::UI_WELCOME_ARRANGE));
+        let (width, height) = (content.width() as f32, content.height() as f32);
+        let margin = px(GnomeHig.spacing(Spacing::Page)) as f32;
+        let gap = px(GnomeHig.spacing(Spacing::Related)) as f32;
+
+        assert_eq!(
+            [
+                ("start of the text", bounds(&text).x()),
+                ("top of the text", bounds(&text).y()),
+                ("end of the buttons", width - main.x() - main.width()),
+                ("under the buttons", height - main.y() - main.height()),
+                ("between the buttons", main.x() - later.x() - later.width()),
+            ],
+            [
+                ("start of the text", margin),
+                ("top of the text", margin),
+                ("end of the buttons", margin),
+                ("under the buttons", margin),
+                ("between the buttons", gap),
+            ]
+        );
+        // The content scrolls with its margin; the buttons stay.
+        let scrolled = text
+            .ancestor(gtk4::ScrolledWindow::static_type())
+            .expect("the content scrolls");
+        assert!(bounds(&scrolled).x() == 0.0 && bounds(&scrolled).y() == 0.0);
+        assert!(!button(tessera_i18n::ids::UI_WELCOME_LATER).is_ancestor(&scrolled));
+        window.destroy();
+    });
+}

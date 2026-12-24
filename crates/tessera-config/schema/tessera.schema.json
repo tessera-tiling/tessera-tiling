@@ -14,19 +14,19 @@
       "type": "boolean"
     },
     "active-layout": {
-      "description": "Layout key in use (for example wide), saved when a layout is selected so the next start resumes on it without reordering the layouts cycle; empty or absent means the first layout of the cycle. A layout outside the cycle is used as it is and leaves the cycle untouched; a key this build does not know is reported, kept in the file and starts on the first layout of the cycle; a value that is not text is reported, kept, and read as empty.",
+      "description": "Layout in use, for example wide. Tessera saves it, so that the next start resumes on it and the layouts cycle keeps its order. Empty or absent means the first layout of the cycle. A layout outside the cycle is used as it is. A key this build does not know is reported, kept in the file, and read as the first layout of the cycle. A value that is not text is reported, kept, and read as empty.",
       "type": "string"
     },
     "adaptive-column-min-width-mm": {
       "default": 300,
-      "description": "Narrowest column, in millimetres, the adaptive-columns layout makes; 150..=800.",
+      "description": "Narrowest column, in millimetres, that the adaptive-columns layout makes.",
       "maximum": 800,
       "minimum": 150,
       "type": "integer"
     },
     "centered-max-width-percent": {
       "default": 60,
-      "description": "Widest share of the area, in percent, a lone window takes in the centered layout; 30..=100.",
+      "description": "Widest share of the area, in percent, that a lone window takes in the centered layout.",
       "maximum": 100,
       "minimum": 30,
       "type": "integer"
@@ -754,19 +754,19 @@
     },
     "hide-menu-bar-icon": {
       "default": false,
-      "description": "Whether the StatusNotifier / system tray icon is hidden.",
+      "description": "Whether the Tessera icon in the system tray or menu bar is hidden.",
       "type": "boolean"
     },
     "hud-duration-ms": {
       "default": 1200,
-      "description": "How long the HUD stays on screen, in milliseconds; 600..=5000, an out-of-range value is reported and read as 1200.",
+      "description": "How long the HUD stays on screen, in milliseconds. A value outside the limits is reported and read as 1200.",
       "maximum": 5000,
       "minimum": 600,
       "type": "integer"
     },
     "ignore-menu-bar": {
       "default": false,
-      "description": "Whether panels, struts, and docks are ignored during tiling calculation.",
+      "description": "Whether panels and docks are ignored, so that tiled windows can use their space.",
       "type": "boolean"
     },
     "increase-main": {
@@ -808,7 +808,7 @@
     },
     "language": {
       "default": "auto",
-      "description": "Interface language: TESSERA_LANG, then the language preference, then the system's preferred languages, then English; an unknown preference is reported, kept, and read as auto.",
+      "description": "Interface language. TESSERA_LANG wins over this setting. auto takes the first of the system's preferred languages that Tessera has, or English. An unknown value is reported, kept, and read as auto.",
       "type": "string"
     },
     "layout-suggestions": {
@@ -839,12 +839,12 @@
     },
     "mcp-enabled": {
       "default": false,
-      "description": "Whether the embedded MCP server accepts AI agents; the agent can see and, in control mode, change the desktop. The `tessera mcp` bridge the agent runs is built for Linux, macOS and Windows.",
+      "description": "Whether the embedded MCP server accepts AI agents. An agent can see the desktop and, in control mode, change it. The `tessera mcp` bridge the agent runs is built for Linux, macOS and Windows.",
       "type": "boolean"
     },
     "mcp-mode": {
       "default": "read-only",
-      "description": "What an MCP agent may do: read-only inspects windows; control may also switch layouts, resize the main pane, turn tiling on or off, and move, focus, swap, float and stick windows.",
+      "description": "What an MCP agent may do. read-only inspects windows. control can also switch layouts, resize the main pane and turn tiling on or off. It can move, focus, swap, float and stick windows too.",
       "enum": [
         "read-only",
         "control"
@@ -929,7 +929,7 @@
     },
     "overflow-policy": {
       "default": "move-to-output",
-      "description": "Action taken when tiled windows exceed maximum layout capacity.",
+      "description": "What Tessera does with a window that does not fit its place in the layout. move-to-output tiles it on another monitor that has room, or floats it when none has. float takes it out of the layout. shrink-neighbors shrinks the windows around it, or floats it when that is not enough. minimize minimizes it.",
       "enum": [
         "move-to-output",
         "float",
@@ -1805,7 +1805,7 @@
         },
         "type": "array"
       },
-      "description": "Map of output storage keys to the output classes whose layout suggestion was dismissed.",
+      "description": "Layout suggestions you dismissed, for each monitor. Tessera writes this setting itself.",
       "type": "object"
     },
     "tessera-output-layouts": {
@@ -2630,7 +2630,7 @@
     },
     "ui-style": {
       "default": "auto",
-      "description": "Look of the interface: auto lets the session choose the best available provider (libadwaita or GTK, Qt on Qt desktops, or a native provider); or name a provider. TESSERA_UI overrides it; an unknown or unavailable value is reported and read as auto. Applied at the next start.",
+      "description": "Look of the interface. auto lets the session choose the best available provider; any other value names a provider. TESSERA_UI wins over this setting. An unknown or unavailable value is reported and read as auto. A change applies at the next start.",
       "enum": [
         "auto",
         "gtk",
@@ -2686,7 +2686,7 @@
     },
     "window-resize-step": {
       "default": 5.0,
-      "description": "Percentage step for keyboard window resize operations in 1..=100.",
+      "description": "Percentage step for keyboard window resize operations.",
       "maximum": 100.0,
       "minimum": 1.0,
       "type": "number"

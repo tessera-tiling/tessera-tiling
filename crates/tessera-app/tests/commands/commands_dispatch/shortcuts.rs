@@ -646,7 +646,7 @@ fn a_failing_reregister_after_a_layout_change_keeps_the_old_shortcuts() {
         .localizer()
         .text("log-warning-events-shortcut-reregister-failed");
     assert!(
-        handled.feedback.contains(&expected_warning.clone().into()),
+        handled.feedback.contains(&failure(&expected_warning)),
         "handled feedback must report the shortcut reregistration failure to HUD ({expected_warning}): {:?}",
         handled.feedback
     );
@@ -656,6 +656,11 @@ fn a_failing_reregister_after_a_layout_change_keeps_the_old_shortcuts() {
             .contains(&"shortcuts:unregister".to_owned()),
         "the shortcuts in force are not released before the new ones exist"
     );
+}
+
+fn failure(text: &str) -> tessera_ui::hud::HudNotice {
+    tessera_ui::hud::HudNotice::from(text.to_owned())
+        .with_level(tessera_ui::toolkit::component::Level::Failure)
 }
 
 #[test]
@@ -669,7 +674,7 @@ fn asynchronous_reregistration_failure_is_reported_on_an_empty_tick() {
         .text("log-warning-events-shortcut-reregister-failed");
     let handled = fx.session.handle(Input::Tick);
     assert!(handled.result.is_ok());
-    assert!(handled.feedback.contains(&expected.into()));
+    assert!(handled.feedback.contains(&failure(&expected)));
     let model = tessera_app::wiring::preferences_model(&fx.session);
     assert_eq!(
         model.shortcuts.registration,
@@ -1169,4 +1174,35 @@ fn an_edit_is_saved_while_the_reopened_backend_waits_for_the_integration() {
         },
     )
     .expect("the edit is saved for later");
+}
+
+#[test]
+fn quit_releases_a_timed_out_registration_once_and_an_unsupported_one_never() {
+    for (timeout, reason, releases) in [
+        (true, "error-app-operation-confirmation-timeout", 1),
+        (false, "error-app-backend-capability-unavailable", 0),
+    ] {
+        let mut fx = fixture(CONFIG);
+        *fx.shared
+            .faults
+            .shortcut_confirmation_timeout
+            .lock()
+            .unwrap() = timeout;
+        *fx.shared.faults.unsupported_hotkeys.lock().unwrap() = !timeout;
+        let error = start_shortcuts(&mut fx.session).unwrap_err();
+        assert_eq!(error.message_id().as_str(), reason);
+        assert_eq!(
+            fx.session.handle(Input::Shutdown).result,
+            Ok(tessera_app::wiring::Reply::Applied)
+        );
+        assert_eq!(
+            fx.shared
+                .take()
+                .iter()
+                .filter(|entry| *entry == "shortcuts:unregister")
+                .count(),
+            releases,
+            "{reason}"
+        );
+    }
 }

@@ -98,7 +98,7 @@ ui-profiles-invalid = 유효하지 않음: { $reason }
 ui-profiles-row-meta = 우선순위 { $priority } · { $keys } 변경
 ui-profiles-reason = { $reason ->
         [manual] 직접 선택했습니다.
-        [matched] 조건이 맞습니다.
+        [matched] 현재 조건이 충족됩니다.
         [settling] 조건이 안정되면 다른 프로필이 적용됩니다.
         [held] 다른 프로필이 포커스된 앱이 안정되기를 기다립니다.
        *[none] 모든 조건을 만족하는 프로필이 없습니다.

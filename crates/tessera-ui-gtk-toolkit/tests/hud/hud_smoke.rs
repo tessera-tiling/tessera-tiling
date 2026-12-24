@@ -35,7 +35,26 @@ fn announcements(localizer: &Localizer) -> [String; 3] {
 }
 
 use crate::support::atspi::{Announcements, registry_or_unrun};
-use crate::support::{hud_label, settle, show_card, show_text};
+use crate::support::{hud_detail, hud_label, settle, show_card, show_text};
+
+/// How many thumbnails and how many icons stand beside the text of the card.
+fn pictures(card: &gtk4::Box) -> (usize, usize) {
+    fn icons(widget: &gtk4::Widget) -> usize {
+        let mut count = usize::from(widget.is::<gtk4::Image>());
+        let mut child = widget.first_child();
+        while let Some(inner) = child {
+            count += icons(&inner);
+            child = inner.next_sibling();
+        }
+        count
+    }
+    let drawn = card
+        .first_child()
+        .and_then(|holder| holder.first_child())
+        .and_downcast::<gtk4::DrawingArea>()
+        .is_some_and(|area| area.content_width() == HUD_CARD.thumbnail_width as i32);
+    (usize::from(drawn), icons(card.upcast_ref()))
+}
 
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
@@ -149,10 +168,10 @@ fn a_screen_reader_hears_every_card_once() {
 }
 
 /// The HUD card: the layout
-/// thumbnail, then the name over a smaller line; no application icon.
+/// thumbnail with the icon of Tessera on its corner, then the name over a smaller line.
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
-fn the_card_is_the_thumbnail_then_the_title_over_the_detail_without_an_icon() {
+fn the_card_is_the_thumbnail_with_the_icon_then_the_title_over_the_detail() {
     gtk4::test_synced(|| {
         let app = support::application("app.tesseratiling.test.hud_card_parts");
         let hud = GtkHud::with_options(
@@ -171,13 +190,10 @@ fn the_card_is_the_thumbnail_then_the_title_over_the_detail_without_an_icon() {
             .and_downcast::<gtk4::Box>()
             .expect("the HUD window holds its card");
         assert_eq!(card.spacing(), HUD_CARD.spacing as i32);
-        let mut child = card.first_child();
-        while let Some(widget) = child {
-            assert!(!widget.is::<gtk4::Image>(), "the card shows no icon");
-            child = widget.next_sibling();
-        }
+        assert_eq!(pictures(&card), (1, 1), "a drawing and an icon");
         let thumbnail = card
             .first_child()
+            .and_then(|holder| holder.first_child())
             .and_downcast::<gtk4::DrawingArea>()
             .expect("the card starts with the layout thumbnail");
         assert_eq!(
@@ -204,10 +220,7 @@ fn the_card_is_the_thumbnail_then_the_title_over_the_detail_without_an_icon() {
             gtk4::AccessibleRole::Alert,
             "the title is the announcing widget"
         );
-        let detail = title
-            .next_sibling()
-            .and_downcast::<gtk4::Label>()
-            .expect("the detail sits under the title");
+        let detail = hud_detail(&hud).expect("the detail sits under the title");
         assert!(detail.has_css_class("tessera-hud-detail"));
         assert_eq!(detail.text(), "Main (DP-2)");
         assert!(detail.is_visible());
@@ -227,7 +240,7 @@ fn the_card_is_the_thumbnail_then_the_title_over_the_detail_without_an_icon() {
             "the next announcement plays it again"
         );
         assert!(
-            title.next_sibling().is_none(),
+            hud_detail(&hud).is_none(),
             "a notice without detail has one line"
         );
 
@@ -286,38 +299,29 @@ fn the_notice_draws_the_layout_thumbnail_beside_its_name() {
             .child()
             .and_downcast::<gtk4::Box>()
             .expect("the HUD window holds its card");
-        let drawings = || {
-            let mut count = 0;
-            let mut child = card.first_child();
-            while let Some(widget) = child {
-                count += usize::from(widget.is::<gtk4::DrawingArea>());
-                child = widget.next_sibling();
-            }
-            count
-        };
-
         show_card(&hud, LayoutId::Tall, "Work · 2 <windows>");
         let label = hud_label(&hud);
         assert_eq!(label.text(), "Main on left");
-        let detail = label
-            .next_sibling()
-            .and_downcast::<gtk4::Label>()
-            .expect("the detail sits under the name");
+        let detail = hud_detail(&hud).expect("the detail sits under the name");
         // Plain text, not markup: the angle brackets show as typed.
         assert_eq!(detail.text(), "Work · 2 <windows>");
         assert!(!label.uses_markup() && !detail.uses_markup());
-        assert_eq!(drawings(), 1);
+        assert_eq!(pictures(&card), (1, 1));
 
         show_text(&hud, "1 window");
-        assert_eq!(drawings(), 0, "without a layout only the text shows");
+        assert_eq!(
+            pictures(&card),
+            (0, 1),
+            "without a layout: the icon, the text"
+        );
         assert_eq!(label.text(), "1 window");
 
         hud.destroy();
     });
 }
 
-/// The card holds the three parts the tree declares and nothing else: the title, the detail
-/// when the notice has one and the thumbnail when it names a layout.
+/// The card holds the parts the tree declares and nothing else: the title, the detail when the
+/// notice has one, the thumbnail when it names a layout, and the icon of Tessera once.
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn the_card_shows_exactly_the_parts_the_tree_declares() {
@@ -335,15 +339,6 @@ fn the_card_shows_exactly_the_parts_the_tree_declares() {
             .child()
             .and_downcast::<gtk4::Box>()
             .expect("the HUD window holds its card");
-        let thumbnails = || {
-            let mut count = 0;
-            let mut child = card.first_child();
-            while let Some(widget) = child {
-                count += usize::from(widget.is::<gtk4::DrawingArea>());
-                child = widget.next_sibling();
-            }
-            count
-        };
 
         for notice in [
             HudNotice::layout_card(LayoutId::Tall, Some("Main (DP-2)"), Some(3), &localizer),
@@ -363,13 +358,17 @@ fn the_card_shows_exactly_the_parts_the_tree_declares() {
                     .resolve(&localizer)
             };
             assert_eq!(title.text(), resolve(parts.title));
-            let detail = title.next_sibling().and_downcast::<gtk4::Label>();
+            let detail = hud_detail(&hud);
             assert_eq!(
                 detail.map(|label| label.text().to_string()),
                 parts.detail.map(resolve),
                 "the detail line is there when the tree has one"
             );
-            assert_eq!(thumbnails(), usize::from(parts.thumbnail.is_some()));
+            assert_eq!(
+                pictures(&card),
+                (usize::from(parts.thumbnail.is_some()), 1),
+                "every card has the icon once"
+            );
         }
 
         hud.destroy();

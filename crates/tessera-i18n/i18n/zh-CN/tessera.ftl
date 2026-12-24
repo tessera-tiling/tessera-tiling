@@ -58,7 +58,7 @@ ui-workspace-name = 工作区 { $number }
 
 error-config-parse = 配置文件不是有效的 YAML
 error-config-unknown-layout = 配置中列出了此版本未提供的布局
-error-config-unsupported-key = 配置使用了此版本尚不能处理的键
+error-config-unsupported-key = Tessera 不认识此设置
 error-config-missing-file = 在预期位置未找到配置文件
 error-config-read-failed = 无法读取配置文件
 error-config-save-failed = 无法保存配置文件
@@ -732,7 +732,6 @@ ui-permission-benefit-local = 窗口信息只保留在您的 Mac 上
 # Section groups and states
 ui-section-mouse-focus = 焦点和指针
 ui-section-mouse-movement = 拖动
-ui-section-layouts-session-hint = 主窗格窗口数和大小仅对本次会话有效，不会写入配置文件。
 ui-section-destination-group = { $title }（{ $destination }）
 ui-section-general-monitors = 显示器
 ui-section-application-notifications = 通知
@@ -779,8 +778,8 @@ ui-layout-two-pane-right-description = 主窗口在右侧，其余所有窗口�
 ui-layout-three-column-left-description = 主窗口在左列，其余窗口分在两列。
 ui-layout-middle-wide-description = 主窗口居中，其余窗口分列两侧。
 ui-layout-three-column-right-description = 主窗口在右列，其余窗口分在两列。
-ui-layout-four-column-left-description = 四列，主窗口在左侧。
-ui-layout-four-column-right-description = 四列，主窗口在右侧。
+ui-layout-four-column-left-description = 四列，主窗口在左起第二列。
+ui-layout-four-column-right-description = 四列，主窗口在左起第三列。
 ui-layout-maximized-description = 每次一个窗口占满整个屏幕。
 ui-layout-column-description = 窗口并排显示；主窗格决定前几个窗口的宽度。
 ui-layout-row-description = 窗口上下堆叠；主窗格决定前几个窗口的高度。
@@ -1628,7 +1627,7 @@ ui-areas-move-selected-to = 将所选窗口移动到
 ui-shortcuts-conflict-system-uses = 系统已使用该组合键。
 ui-shortcuts-group-label = 显示
 ui-shortcut-more-for = “{ $action }”的更多选项
-ui-shortcut-needs-modifier = 组合中需包含 Ctrl、Alt 或 Super。
+ui-shortcut-needs-modifier = 组合中需包含 { $ctrl }、{ $alt } 或 { $super }。
 ui-shortcuts-bases-saved = 已保存。{ $count } 个快捷键已更改。
 ui-about-warning-shortcut = 快捷键冲突：{ $action }。{ $owner } 已在使用该组合。
 ui-about-warning-save-failed = 上次保存失败。{ $detail }
@@ -1848,11 +1847,19 @@ ui-setting-cycle-added = 已将“{ $name }”添加到循环。
 ui-setting-cycle-moved = 已将“{ $name }”移至循环中的第 { $position } 位。
 
 
-ui-command-restore-window-positions = 将窗口放回原位
-hud-windows-restored = 窗口已放回原位。 窗口整理已关闭。
-hud-windows-already = 窗口已在原位。 窗口整理已关闭。
-hud-windows-empty = 没有可还原的窗口。 窗口整理已关闭。
-hud-windows-unavailable = Tessera 暂时无法读取窗口，未将窗口放回原位。 窗口整理已关闭。 请稍后重试。
+ui-command-restore-window-positions = 停止整理并将窗口放回原位
+hud-windows-restored =
+    窗口已放回原位
+    Tessera 已停止整理窗口。
+hud-windows-already =
+    窗口已在原位
+    Tessera 已停止整理窗口。
+hud-windows-empty =
+    没有可还原的窗口
+    Tessera 已停止整理窗口。
+hud-windows-unavailable =
+    窗口尚未放回原位
+    Tessera 已停止整理窗口，但暂时无法读取窗口。请稍后重试。
 ui-arrange-again = 重新排列
 hud-arrange-tray = 在托盘中选择“{ $entry }”。
 
@@ -1925,13 +1932,22 @@ hud-problem-sizes = 无法保存窗口大小。
 hud-problem-disk = 磁盘已满或文件夹不可写。
 hud-problem-keys = 系统拒绝了 { $count } 个快捷键。
 hud-problem-held = 其他程序可能正在使用相同的按键。
-hud-problem-settings = 已忽略文件中的 { $count } 项设置。
+hud-spoken = Tessera：{ $text }
+hud-spoken-warning = Tessera，警告：{ $text }
+hud-spoken-error = Tessera，错误：{ $text }
+hud-notified-error = 错误：{ $text }
+hud-problem-settings = 配置文件中有 { $count } 项设置未被使用
 hud-problem-first = 首次排列窗口失败。
 hud-problem-start = 启动时有 { $count } 条通知
 hud-problem-held-count = 演示期间有 { $count } 条通知
 hud-problem-count = { $count } 条通知
 hud-problem-see = 请查看“关于和诊断”。
 ui-problem-view = 查看问题
+ui-problem-unknown = Tessera 不认识“{ $setting }”。
+ui-problem-unknown-title = 配置文件中有未知设置
+ui-problem-value = Tessera 无法使用“{ $setting }”的值。
+ui-problem-value-title = 配置文件中有无效的值
+ui-problem-rest = { $text }其他设置有效。
 ui-problem-retry = 重试
 ui-problem-file = 在文件中查看
 ui-problem-arrange = 重新排列

@@ -165,6 +165,8 @@ pub struct ResolvedNode {
     /// Whether a shortcut recorder listens for a combination now, as the core holds it; the
     /// library shows the prompt while it is set and keeps no copy.
     pub recording: bool,
+    /// The idle recorder is an action button beside the current combination.
+    pub shortcut_action: bool,
     /// Whether a number shows its box alone, with no knob beside it, as the core declares it.
     pub box_only: bool,
     /// The part of the text that is a command, set in the fixed-width font, as the core
@@ -188,6 +190,8 @@ pub struct ResolvedNode {
     /// What a reader speaks for a recorder: the command and its combination as one element;
     /// `None` for any other node.
     pub spoken_label: Option<String>,
+    /// The same message with explicit separators for readers of button descriptions.
+    pub(super) spoken_combination: Option<String>,
     /// Whether the row that holds a switch, a number, a pop-up, a colour button or a text field
     /// draws its caption, however its group is framed: the control draws none of its own. `false` for any
     /// other node.
@@ -206,6 +210,60 @@ pub enum Ground {
     /// A surface the library tints (a verdict box, a pill): the text paints no ground of its
     /// own, so the tint shows through.
     Tinted,
+}
+
+/// Text exposed to an accessibility bridge for one control.
+pub struct ReaderText {
+    /// The control's accessible name or caption.
+    pub name: String,
+    /// A binding carried separately by the button, when supported.
+    pub value: Option<String>,
+    /// Help and any binding the reader needs to hear in the description.
+    pub description: Option<String>,
+}
+
+impl ResolvedNode {
+    /// A session action speaks its subject with the binding. Other recorders
+    /// need the binding in the description only when the bridge drops the value.
+    #[must_use]
+    pub fn reader_text(&self, passes_button_value: bool) -> ReaderText {
+        let mut read = ReaderText {
+            name: self
+                .accessible_name
+                .as_ref()
+                .or(self.text.as_ref())
+                .cloned()
+                .unwrap_or_default(),
+            value: None,
+            description: self.description.clone(),
+        };
+        if self.recording || self.keycaps.is_empty() {
+            return read;
+        }
+        let keys = self.keycaps.join(crate::preferences::KEY_JOIN);
+        let line = if let Some(spoken) = &self.spoken_combination {
+            if let Some(caption) = &self.text {
+                read.name.clone_from(caption);
+            }
+            spoken
+        } else if passes_button_value {
+            read.value = Some(keys);
+            return read;
+        } else {
+            &keys
+        };
+        read.description = Some(match self.description.as_deref() {
+            Some(help) if help != keys => {
+                let notes = help
+                    .strip_prefix(keys.as_str())
+                    .and_then(|rest| rest.strip_prefix(' '))
+                    .unwrap_or(help);
+                format!("{notes} {line}")
+            }
+            _ => line.clone(),
+        });
+        read
+    }
 }
 
 impl ResolvedNode {
@@ -256,22 +314,19 @@ impl ResolvedNode {
         let off_text = recorder_text
             .filter(|_| keycaps.is_empty())
             .map(|_| node.shortcut_empty_text(localizer));
-        let spoken_label = node
-            .subject
-            .as_ref()
-            .zip(recorder_text)
-            .map(|(subject, _)| {
+        let spoken = |combination: String| {
+            node.subject.as_ref().map(|subject| {
                 localizer.text_with_pairs(
                     "ui-shortcut-row-spoken",
                     &[
                         ("action", subject.resolve(localizer)),
-                        (
-                            "combination",
-                            off_text.clone().unwrap_or_else(|| keycaps.concat()),
-                        ),
+                        ("combination", combination),
                     ],
                 )
-            });
+            })
+        };
+        let spoken_label = recorder_text
+            .and_then(|_| spoken(off_text.clone().unwrap_or_else(|| keycaps.concat())));
         // A fact that carries a value (a line, or a tag) draws the value; its own text then
         // names it. A note whose state is a raw text (a message the system gave) draws that
         // text and is named by it.
@@ -288,6 +343,12 @@ impl ResolvedNode {
             .map(|name| name.resolve(localizer))
             .or_else(|| value.as_ref().and(text.clone()))
             .or_else(|| value.clone().filter(|_| node.kind == NodeKind::Note));
+        let spoken_combination =
+            if !keycaps.is_empty() && (node.shortcut_action || text == accessible_name) {
+                spoken(keycaps.join(crate::preferences::KEY_JOIN))
+            } else {
+                None
+            };
         ResolvedNode {
             id: node.id.clone(),
             parent,
@@ -387,6 +448,7 @@ impl ResolvedNode {
             radio_group: None,
             page_title: false,
             recording: node.recording,
+            shortcut_action: node.shortcut_action,
             box_only: node.box_only,
             code: node.code.clone(),
             stepper: node.stepper,
@@ -396,6 +458,7 @@ impl ResolvedNode {
             shortcut_prompt: (node.kind == NodeKind::ShortcutRecorder)
                 .then(|| node.shortcut_prompt(localizer)),
             spoken_label,
+            spoken_combination,
             row_captions: false,
             ground: Ground::Plain,
         }
@@ -481,4 +544,72 @@ fn joined<'a>(
 ) -> Option<String> {
     let text: Vec<String> = texts.map(|text| text.resolve(localizer)).collect();
     (!text.is_empty()).then(|| text.join(" "))
+}
+
+#[cfg(test)]
+mod shortcut_reader {
+    use super::*;
+    use crate::toolkit::{component::TextRef, id::Surface};
+
+    #[test]
+    fn a_shortcut_is_read_once_with_its_notes_and_its_button_name() {
+        let words = Localizer::with_locale("en");
+        for action in [false, true] {
+            let mut tree = TreeNode::new(
+                NodeId::root(Surface::Preferences),
+                NodeKind::ShortcutRecorder,
+            )
+            .with_state(NodeState::Text("<Control>F9".into()))
+            .with_subject(TextRef::verbatim("Pause"))
+            .with_accessible_name(TextRef::verbatim("Record shortcut"));
+            tree = if action {
+                tree.with_shortcut_action(TextRef::verbatim("Change"))
+            } else {
+                tree.with_text(TextRef::verbatim("Press keys"))
+            };
+            let mut node = ResolvedNode::of(
+                &tree,
+                None,
+                0,
+                Position::Frame(Rect {
+                    x: 0,
+                    y: 0,
+                    width: 100,
+                    height: 24,
+                }),
+                &words,
+                Rc::new(DrawnValues::DEFAULT),
+            );
+            let [modifier, key] = node.keycaps.as_slice() else {
+                panic!("expected two keys")
+            };
+            let keys = format!("{modifier}+{key}");
+            assert_eq!(
+                node.spoken_label,
+                Some(format!("Pause, shortcut {modifier}{key}"))
+            );
+            for passes_value in [false, true] {
+                for help in [None, Some(keys.clone()), Some(format!("{keys} Help"))] {
+                    node.description.clone_from(&help);
+                    let read = node.reader_text(passes_value);
+                    assert_eq!(read.name, if action { "Change" } else { "Record shortcut" });
+                    let separate = passes_value && !action;
+                    assert_eq!(read.value, separate.then(|| keys.clone()));
+                    let notes = if help.as_ref().is_some_and(|s| s.ends_with("Help")) {
+                        "Help "
+                    } else {
+                        ""
+                    };
+                    let expected = if action {
+                        Some(format!("{notes}Pause, shortcut {keys}"))
+                    } else if separate {
+                        help
+                    } else {
+                        Some(format!("{notes}{keys}"))
+                    };
+                    assert_eq!(read.description, expected);
+                }
+            }
+        }
+    }
 }

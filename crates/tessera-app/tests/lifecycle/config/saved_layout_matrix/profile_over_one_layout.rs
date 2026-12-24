@@ -120,6 +120,8 @@ fn a_layout_chosen_during_the_profile_is_the_one_of_all_monitors(
         fx.handle(Input::Command(Command::SetActiveWindow(None)))
             .unwrap();
         assert_eq!(fx.session.state().command_output(), None);
+        let menu = tessera_app::wiring::tray_model(&fx.session);
+        assert_eq!(menu.active_layout, Wide, "the layout of A, which it names");
         Input::Tray(tessera_ui::tray::TrayAction::SelectLayout(Column))
     } else {
         on_a(&fx, Command::SelectLayout(Column))

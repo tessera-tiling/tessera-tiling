@@ -12,10 +12,12 @@ Scripts that the release workflow runs as steps, and their tests.
 | `assert-binary-versions.sh` | Fails when a binary from the built `.deb` or `.rpm` reports another version or is not the official edition |
 | `base-images.sh` | Reads the `FROM` line of each `containers/base-*` file into the step output |
 | `check-release-text.mjs` | Renders `releaseBodyTemplate` after the dry run and stops the release before the tag when GitHub would refuse the text as too long |
+| `check-test-doubles.sh` | Refuses an extracted package or an archive that holds the text of a test double of the gate; a new double adds its text there |
 | `core-source.sh` | Builds the GPL core source archive from the committed tree and checks it |
 | `fill-manifests.sh` | Fills the Homebrew cask, winget and Flathub templates with checksums |
 | `generate-aur.sh` | Writes the `tessera-tiling-bin` PKGBUILD and `.SRCINFO` |
 | `install-runtime-libs.sh` | Installs the libraries the packaged binary links against |
+| `macos-text.py` | Fills `@MACOS_SIGNATURE@` in `.releaserc.json` with the signature and notarization of the macOS build record |
 | `notify-downstream.sh` | Sends a `tessera-release` dispatch to the downstream repositories; skips without a token |
 | `prepare-official-tree.sh` | Applies the official license to the tree and puts `cargo-short/` on the CI `PATH` |
 | `remap-paths.sh` | Sets `RUSTFLAGS` that remove the workspace and Cargo home paths from binaries |

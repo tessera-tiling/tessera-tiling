@@ -9,12 +9,15 @@ pub mod text;
 
 use std::fmt::Write as _;
 
+use tessera_ui::hud::{HudCard, HudColor};
 use tessera_ui::preview::{PreviewPalette, miniature_cells, thumbnail_plan};
-use tessera_ui::toolkit::component::Miniature;
+use tessera_ui::toolkit::component::{Level, Miniature};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::layout::Weight;
-use tessera_ui::toolkit::names::ColorScheme;
-use tessera_ui::toolkit::paint::{PointF, RectF, Rgba, VectorPainter, paint_area_miniature};
+use tessera_ui::toolkit::names::{ColorScheme, ColorSpec};
+use tessera_ui::toolkit::paint::{
+    PointF, RectF, Rgba, VectorPainter, paint_area_miniature, paint_level_sign,
+};
 
 /// A [`VectorPainter`] that writes SVG elements.
 #[derive(Default)]
@@ -156,6 +159,20 @@ pub fn document(width: f64, height: f64, body: &str) -> String {
     format!(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{width}\" height=\"{height}\" viewBox=\"0 0 {width} {height}\">{body}</svg>"
     )
+}
+
+/// The sign of `level` as the core paints it on `card`, `card.sign` wide and high.
+pub fn sign_svg(card: &HudCard, level: Level, resolve: &dyn Fn(ColorSpec) -> HudColor) -> String {
+    let side = f64::from(card.sign);
+    let place = RectF {
+        x: 0.0,
+        y: 0.0,
+        width: side,
+        height: side,
+    };
+    let mut painter = SvgPainter::default();
+    paint_level_sign(&mut painter, card, level, place, resolve);
+    document(side, side, painter.body())
 }
 
 /// Picks the light or dark [`PreviewPalette`] from `drawn`.

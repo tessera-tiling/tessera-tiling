@@ -11,7 +11,10 @@ impl GtkFactory {
         if matches!(node.symbol, Some(Symbol::Application(_))) {
             return self.application_mark(node);
         }
-        if node.symbol == Some(Symbol::OwnApplication) {
+        if matches!(
+            node.symbol,
+            Some(Symbol::OwnApplication | Symbol::BrandMark)
+        ) {
             return self.own_application_mark(node);
         }
         // A hand-written condition is tagged with a pill that says so, not a code mark.
@@ -199,7 +202,12 @@ impl GtkFactory {
         // A line of the HUD card names its drawn text: its type is the card's, not the page's.
         if node.drawn_text.is_some() {
             let label = hud::line(node);
-            return self.control(node, Built::new(&label, TextSink::Label(label.clone())));
+            let mut built = Built::new(&label, TextSink::Label(label.clone()));
+            if node.drawn_text == Some(tessera_ui::toolkit::names::DrawnText::HudTitle) {
+                built.root = hud::with_room_for_a_sign(&label).upcast();
+                built.native = Some(label.upcast());
+            }
+            return self.control(node, built);
         }
         // A card title or section heading: its role and level are what a reader navigates by.
         // A pill is a fact, never a heading, whatever size its text takes.
@@ -253,8 +261,8 @@ impl GtkFactory {
             label.set_hexpand(true);
             label.set_halign(gtk4::Align::End);
         }
-        if node.level == Level::Success {
-            label.add_css_class("tessera-info-success");
+        if child(node).ink == Some(Color::Accent) {
+            label.add_css_class("tessera-info-accent");
         }
         if let Some(class) = pill_class(node.look) {
             label.add_css_class(class);

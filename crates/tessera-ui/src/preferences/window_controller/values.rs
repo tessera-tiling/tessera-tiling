@@ -307,6 +307,17 @@ pub(in crate::preferences) fn in_force(change: &C, before: &Model, now: &Model) 
             now.general.window_margins == (margins.top > 0)
                 && *margins == p::uniform_margins(true, now.general.window_margin_size)
         }
+        C::DismissLayoutSuggestion { output } => {
+            // A dismissal clears the offer while the monitor stays connected.
+            before
+                .layout_suggestions
+                .iter()
+                .any(|row| &row.output == output && row.layout.is_some())
+                && now
+                    .layout_suggestions
+                    .iter()
+                    .any(|row| &row.output == output && row.layout.is_none())
+        }
         C::ApplyLayoutSuggestion { output } => before.layout_suggestions.iter().any(|row| {
             &row.output == output
                 && now

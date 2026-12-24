@@ -44,6 +44,16 @@ pub(super) fn priority(table: &AppKitTable, name: Measure) -> f32 {
     table.metric(name) as f32
 }
 
+/// The colour of a text whose ink is `color`: the core shades the accent until small text reads.
+pub(crate) fn text_color(color: Color) -> Retained<NSColor> {
+    match color {
+        Color::Accent => {
+            declared_color(|dark| tessera_ui::accent::accent_text(super::accent_rgb(dark), dark))
+        }
+        other => system_color(other),
+    }
+}
+
 /// The system colour a name stands for: the one table from the core's names to AppKit's.
 pub(crate) fn system_color(color: Color) -> Retained<NSColor> {
     match color {
@@ -52,7 +62,7 @@ pub(crate) fn system_color(color: Color) -> Retained<NSColor> {
         Color::SecondaryText => NSColor::secondaryLabelColor(),
         Color::Outline => NSColor::quaternaryLabelColor(),
         Color::Separator => NSColor::separatorColor(),
-        Color::Accent => super::accent_color(),
+        Color::Accent => declared_color(super::accent_rgb),
         Color::Danger => declared_color(|dark| Color::Danger.srgb(dark)),
         Color::OnAccent => NSColor::alternateSelectedControlTextColor(),
         Color::Field => NSColor::textBackgroundColor(),
@@ -260,6 +270,11 @@ mod tests {
     }
 
     /// An on chip wears the live system accent at the core's share, never a fixed colour.
+    /// The accent in force in the shade of one scheme.
+    fn accent_of(dark: bool) -> Retained<NSColor> {
+        crate::thumbnail::srgb(crate::peers::accent_rgb(dark), 1.0)
+    }
+
     #[test]
     fn chip_follows_control_accent() {
         // SAFETY: system appearance names.
@@ -267,7 +282,7 @@ mod tests {
         let tint = Tint::CHIP_ON_FILL;
         for name in [light, dark] {
             let chip = drawn_in(name, &tinted(tint));
-            let accent = drawn_in(name, &crate::peers::accent_color());
+            let accent = drawn_in(name, &accent_of(name == dark));
             assert_eq!(chip[..3], accent[..3], "{name:?}");
             assert!(
                 (chip[3] - f64::from(tint.percent) / 100.0).abs() < 1e-6,
@@ -292,7 +307,7 @@ mod tests {
         for name in [light, dark] {
             assert_eq!(
                 drawn_in(name, &made)[..3],
-                drawn_in(name, &crate::peers::accent_color())[..3],
+                drawn_in(name, &accent_of(name == dark))[..3],
                 "{name:?}"
             );
         }

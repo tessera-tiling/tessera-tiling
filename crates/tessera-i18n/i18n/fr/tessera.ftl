@@ -58,7 +58,7 @@ ui-workspace-name = Espace de travail { $number }
 
 error-config-parse = le fichier de configuration n’est pas un YAML valide
 error-config-unknown-layout = la configuration mentionne une disposition que cette version ne fournit pas
-error-config-unsupported-key = la configuration utilise une clé que cette version ne gère pas encore
+error-config-unsupported-key = Tessera ne connaît pas ce réglage
 error-config-missing-file = aucun fichier de configuration n’a été trouvé à l’emplacement attendu
 error-config-read-failed = le fichier de configuration n’a pas pu être lu
 error-config-save-failed = le fichier de configuration n’a pas pu être enregistré
@@ -741,7 +741,6 @@ ui-permission-benefit-local = Les informations sur les fenêtres restent sur vot
 # Section groups and states
 ui-section-mouse-focus = Focus et pointeur
 ui-section-mouse-movement = Glisser
-ui-section-layouts-session-hint = Le nombre de fenêtres et la proportion de la zone principale ne s’appliquent qu’à cette session. Ils ne sont pas écrits dans le fichier de configuration.
 ui-section-destination-group = { $title } ({ $destination })
 ui-section-general-monitors = Écrans
 ui-section-application-notifications = Avis
@@ -788,8 +787,8 @@ ui-layout-two-pane-right-description = Fenêtre principale à droite, toutes les
 ui-layout-three-column-left-description = Fenêtre principale dans la colonne de gauche, les autres réparties sur deux colonnes.
 ui-layout-middle-wide-description = Fenêtre principale au centre, les autres en colonnes de part et d’autre.
 ui-layout-three-column-right-description = Fenêtre principale dans la colonne de droite, les autres réparties sur deux colonnes.
-ui-layout-four-column-left-description = Quatre colonnes, avec la fenêtre principale à gauche.
-ui-layout-four-column-right-description = Quatre colonnes, avec la fenêtre principale à droite.
+ui-layout-four-column-left-description = Quatre colonnes, avec la fenêtre principale dans la deuxième.
+ui-layout-four-column-right-description = Quatre colonnes, avec la fenêtre principale dans la troisième.
 ui-layout-maximized-description = Une fenêtre à la fois occupe tout l’écran.
 ui-layout-column-description = Fenêtres côte à côte ; la zone principale fixe la largeur des premières.
 ui-layout-row-description = Fenêtres empilées ; la zone principale fixe la hauteur des premières.
@@ -1668,7 +1667,7 @@ ui-areas-move-selected-to = Déplacer les fenêtres sélectionnées vers
 ui-shortcuts-conflict-system-uses = Le système utilise déjà cette combinaison.
 ui-shortcuts-group-label = Afficher
 ui-shortcut-more-for = Plus d’options pour { $action }
-ui-shortcut-needs-modifier = Incluez Ctrl, Alt ou Super dans la combinaison.
+ui-shortcut-needs-modifier = Incluez { $ctrl }, { $alt } ou { $super } dans la combinaison.
 ui-shortcuts-bases-saved = Enregistré. { $count ->
        [one] { $count } raccourci a changé.
        *[other] { $count } raccourcis ont changé.
@@ -1892,11 +1891,19 @@ ui-setting-cycle-added = « { $name } » a été ajouté au cycle.
 ui-setting-cycle-moved = « { $name } » passe en position { $position } dans le cycle.
 
 
-ui-command-restore-window-positions = Remettre mes fenêtres en place
-hud-windows-restored = Les fenêtres ont retrouvé leur place. La disposition automatique est désactivée.
-hud-windows-already = Les fenêtres sont déjà en place. La disposition automatique est désactivée.
-hud-windows-empty = Aucune fenêtre à remettre en place. La disposition automatique est désactivée.
-hud-windows-unavailable = Tessera ne peut pas lire les fenêtres et ne les a pas remises en place. La disposition automatique est désactivée. Réessayez dans un instant.
+ui-command-restore-window-positions = Arrêter d’organiser et remettre les fenêtres en place
+hud-windows-restored =
+    Les fenêtres ont retrouvé leur place
+    Tessera n’organise plus les fenêtres.
+hud-windows-already =
+    Les fenêtres sont déjà en place
+    Tessera n’organise plus les fenêtres.
+hud-windows-empty =
+    Aucune fenêtre à remettre en place
+    Tessera n’organise plus les fenêtres.
+hud-windows-unavailable =
+    Les fenêtres n’ont pas encore retrouvé leur place
+    Tessera n’organise plus les fenêtres, mais ne peut pas les lire pour l’instant. Réessayez dans un instant.
 ui-arrange-again = Réorganiser
 hud-arrange-tray = Dans la zone de notification, choisissez « { $entry } ».
 
@@ -1972,9 +1979,13 @@ hud-problem-keys = { $count ->
    *[other] Le système a refusé { $count } raccourcis.
     }
 hud-problem-held = Un autre programme utilise peut-être les mêmes touches.
+hud-spoken = Tessera : { $text }
+hud-spoken-warning = Tessera, avertissement : { $text }
+hud-spoken-error = Tessera, erreur : { $text }
+hud-notified-error = Erreur : { $text }
 hud-problem-settings = { $count ->
-    [one] Un réglage du fichier a été ignoré.
-   *[other] { $count } réglages du fichier ont été ignorés.
+    [one] Un réglage du fichier n’a pas été utilisé
+   *[other] { $count } réglages du fichier n’ont pas été utilisés
     }
 hud-problem-first = La première disposition des fenêtres a échoué.
 hud-problem-start = { $count } avis au démarrage
@@ -1982,6 +1993,11 @@ hud-problem-held-count = { $count } avis pendant la présentation
 hud-problem-count = { $count } avis
 hud-problem-see = Voir À propos et diagnostic.
 ui-problem-view = Voir les problèmes
+ui-problem-unknown = Tessera ne connaît pas « { $setting } ».
+ui-problem-unknown-title = Réglage inconnu dans le fichier de configuration
+ui-problem-value = Tessera ne peut pas utiliser la valeur de « { $setting } ».
+ui-problem-value-title = Valeur non valide dans le fichier de configuration
+ui-problem-rest = { $text } Les autres réglages sont utilisés.
 ui-problem-retry = Réessayer
 ui-problem-file = Voir dans le fichier
 ui-problem-arrange = Réorganiser

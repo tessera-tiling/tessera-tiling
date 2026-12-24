@@ -419,6 +419,18 @@ Rectangle {
             Accessible.selected: item.highlighted
             Accessible.name: item.model.choice
             Accessible.description: item.model.subtitle
+            Accessible.onPressAction: item.clicked()
+            // A screen reader puts the focus on the row itself: it goes to the list, with this row
+            // as the one that Enter opens.
+            onActiveFocusChanged: {
+                if (activeFocus) {
+                    const at = item.index;
+                    // The list is a focus scope: without this the row would keep the focus in it.
+                    item.focus = false;
+                    // The list goes to the open page in this same change of the focus, after this.
+                    Qt.callLater(() => { list.currentIndex = at; });
+                }
+            }
 
             // The row that Enter opens, while the keyboard is in the list.
             readonly property bool place: list.activeFocus && !list.byMouse && ListView.isCurrentItem

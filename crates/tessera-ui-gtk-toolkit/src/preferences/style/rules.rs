@@ -5,6 +5,7 @@ use tessera_ui::Design;
 use tessera_ui::accent::to_hex;
 use tessera_ui::preview::PreviewColor;
 use tessera_ui::toolkit::drawn::{DrawnValues, SchemeValues};
+use tessera_ui::toolkit::focus_ring::{self, InBox, Ringed};
 use tessera_ui::toolkit::layout::TranslationTable;
 use tessera_ui::toolkit::names::{AREA_SEGMENT_STYLE, Color, ControlSize, Measure};
 
@@ -26,6 +27,21 @@ pub const XFCE_DESCRIPTION_FONT: &str = "90%";
 /// The ring ink of the light scheme: `accent` darkened 30 % toward black.
 pub fn text_safe_ring(accent: &str) -> String {
     format!("color-mix(in srgb, {accent} 70%, black)")
+}
+
+/// How far outside a row of a list its ring runs, and the corner it takes at an end of a card with
+/// corners of `card_radius`.
+fn row_ring(card_radius: f64) -> (String, String) {
+    let row = Ringed::ListRow;
+    let end = InBox {
+        radius: card_radius,
+        beside: 0.0,
+        to_end: 0.0,
+    };
+    (
+        format!("{}px", row.outset() - focus_ring::WIDTH),
+        format!("{}px", row.corner(0.0, 0.0, Some(end))),
+    )
 }
 
 pub fn rules(scope: &str, window: &str, scheme: &SchemeValues, drawn: &DrawnValues) -> String {
@@ -54,6 +70,7 @@ pub fn rules(scope: &str, window: &str, scheme: &SchemeValues, drawn: &DrawnValu
     let (hairline, ring_hairline) = (hairline(), ring_hairline());
     let segc = AREA_SEGMENT_STYLE;
     let card_radius = format!("{}px", GnomeHig.metric(Measure::CardRadius));
+    let (row_offset, row_corner) = row_ring(f64::from(GnomeHig.metric(Measure::CardRadius)));
     let outline = GnomeHig.color(Color::Outline);
     let row_height = format!("{}px", GnomeHig.control_size(ControlSize::Regular));
     let target_size = format!("{}px", GnomeHig.control_size(ControlSize::Compact));
@@ -135,6 +152,10 @@ pub fn rules(scope: &str, window: &str, scheme: &SchemeValues, drawn: &DrawnValu
 {window}:not(.{SYSTEM_ACCENT_CLASS}) *:focus-visible {{ outline: {OUTLINE_WIDTH} solid {focus}; outline-offset: {FOCUS_OFFSET}; }}
 {window}:not(.{SYSTEM_ACCENT_CLASS}) *:focus-visible:not(:focus):not(entry):not(spinbutton) \
  {{ outline: none; }}
+{window}:not(.{SYSTEM_ACCENT_CLASS}) row.tessera-cycle-row:focus-visible, \
+{window}:not(.{SYSTEM_ACCENT_CLASS}) button.tessera-add-row:focus-visible {{ outline-offset: {row_offset}; }}
+{window}:not(.{SYSTEM_ACCENT_CLASS}):not(.{XFCE_CLASS}) row.tessera-cycle-row:first-child {{ border-top-left-radius: {row_corner}; border-top-right-radius: {row_corner}; }}
+{window}:not(.{SYSTEM_ACCENT_CLASS}):not(.{XFCE_CLASS}).{compact} .tessera-boxed button.tessera-add-row {{ border-radius: 0 0 {row_corner} {row_corner}; }}
 {window}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-sidebar .navigation-sidebar row:focus-visible, \
 {window}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-sidebar .navigation-results button:focus-visible \
  {{ outline: {OUTLINE_WIDTH} solid {ring}; outline-offset: -{OUTLINE_WIDTH}; }}
@@ -352,7 +373,7 @@ pub fn xfce_rules() -> String {
     // `@borders`) or a shade of one: a theme switch repaints the window with no rebuild.
     let bg = "@theme_bg_color";
     let fg = "@theme_fg_color";
-    let dim = "alpha(@theme_fg_color, 0.6)";
+    let dim = "alpha(@theme_fg_color, 0.85)";
     let line = "@borders";
     let field = "@theme_base_color";
     let tint = XFCE_SELECTED_TINT;
@@ -385,7 +406,12 @@ pub fn xfce_rules() -> String {
     // The compact rule line shrinks the block margin of the row pad: the offset follows the
     // two margins, it is not a number of its own.
     let row_pad_shrink = format!("-{}px", XFCE_ROW_PAD_BLOCK - XFCE_COMPACT_ROW_PAD_BLOCK);
-    let chip_radius = DrawnValues::for_design(Design::Xfce).chip.radius;
+    let drawn = DrawnValues::for_design(Design::Xfce);
+    let chip_radius = drawn.chip.radius;
+    let PreviewColor(r, g, b) = drawn.sheet_backdrop;
+    let opacity = alpha_css(drawn.sheet_backdrop_percent);
+    let detail = super::palette::GtkThemePalette::native_css(drawn.dark_detail_fill)
+        .expect("Xfce detail fill has a GTK theme name");
     let btn_height = format!("{}px", table.control_size(ControlSize::Regular));
     let row_height = format!("{}px", table.metric(Measure::MinRowHeight));
     let entry_w = format!("{}px", table.metric(Measure::EntryMinWidth));
@@ -452,7 +478,7 @@ pub fn xfce_rules() -> String {
 {window} .tessera-search-bar entry > text:focus-visible {{ outline: none; }}
 {window} .tessera-kbd {{ border: {hairline} solid {line}; border-radius: {XFCE_RADIUS}; padding: {XFCE_FIELD_PADDING}; \
  background-image: {button}; color: {SMALL_MUTED_LIGHT}; font-family: inherit; }}
-{window}.{DARK_CLASS} .tessera-kbd {{ color: {dim}; }}
+{window}.{DARK_CLASS} .tessera-kbd {{ color: alpha(@theme_fg_color, 0.6); }}
 {window} .keycap {{ border: {hairline} solid {line}; border-radius: {XFCE_RADIUS}; padding: {XFCE_KEYCAP_PADDING}; min-height: {NO_MIN_SIZE}; \
  background-image: {button}; background-color: transparent; \
  box-shadow: {INSET_HIGHLIGHT} {hi}; color: {fg}; font-weight: {WEIGHT_REGULAR}; }}
@@ -463,6 +489,8 @@ pub fn xfce_rules() -> String {
 {window} .tessera-sidebar .navigation-sidebar row {{ margin: 0 0 0 0; min-height: {nav_row_inner}; }}
 {window} .tessera-sidebar .navigation-sidebar row > box {{ margin-left: {XFCE_ROW_INSET}; margin-right: {XFCE_ROW_INSET}; }}
 {window}:not(.{SYSTEM_ACCENT_CLASS}) frame.tessera-group-frame {{ background-color: {field}; border-color: {line}; border-radius: {SQUARE_RADIUS}; }}
+{window} .tessera-owner-dialog-backdrop {{ background-color: alpha(rgb({r}, {g}, {b}), {opacity}); }}
+{window}.{DARK_CLASS} .tessera-drawn-card.tessera-detail {{ background-color: {detail}; }}
 {window} {plain_card} {{ background-color: {field}; border: {hairline} solid {line}; border-radius: {SQUARE_RADIUS}; }}
 {window} frame.tessera-group-frame {plain_card} {{ background-color: transparent; border: none; }}
 {window} list.tessera-window-list {{ background-color: {field}; border: {hairline} solid {line}; border-radius: {SQUARE_RADIUS}; }}
@@ -574,6 +602,66 @@ mod xfce_theme_tokens {
                 !lower.contains(hex),
                 "frozen Greybird hex {hex} in generated CSS"
             );
+        }
+    }
+}
+
+#[cfg(test)]
+mod xfce_surfaces {
+    use super::super::palette::GtkThemePalette;
+    use super::{Design, DrawnValues, PreviewColor, xfce_rules};
+
+    fn background(selector: &str) -> Option<String> {
+        xfce_rules().split('}').find_map(|rule| {
+            let (selectors, body) = rule.split_once('{')?;
+            if !selectors.split(',').any(|s| s.trim() == selector) {
+                return None;
+            }
+            body.split(';').find_map(|property| {
+                property
+                    .trim()
+                    .strip_prefix("background-color:")
+                    .map(|value| value.trim().to_owned())
+            })
+        })
+    }
+
+    #[test]
+    fn dark_layout_detail_uses_the_theme_base() {
+        let fill = background(
+            "window.tessera-preferences.tessera-xfce.tessera-dark .tessera-drawn-card.tessera-detail",
+        );
+        let look = DrawnValues::for_design(Design::Xfce);
+        assert_eq!(fill, GtkThemePalette::native_css(look.dark_detail_fill));
+        let page = [59.0, 62.0, 63.0];
+        let ink = [238.0, 238.0, 236.0];
+        let base = [45.0, 46.0, 48.0];
+        let painted = match fill.as_deref() {
+            Some("@theme_base_color") => base,
+            Some("@theme_bg_color") => page,
+            None => std::array::from_fn(|i| page[i] + 0.06 * (ink[i] - page[i])),
+            other => panic!("unexpected detail fill {other:?}"),
+        };
+        assert_eq!(painted, base);
+        assert!(tessera_ui::wcag::contrast_ratio(ink, painted) >= 4.5);
+    }
+
+    #[test]
+    fn owner_sheet_shades_both_page_colours() {
+        let fill =
+            background("window.tessera-preferences.tessera-xfce .tessera-owner-dialog-backdrop");
+        let look = DrawnValues::for_design(Design::Xfce);
+        let PreviewColor(r, g, b) = look.sheet_backdrop;
+        let alpha = f64::from(look.sheet_backdrop_percent) / 100.0;
+        assert_eq!(fill, Some(format!("alpha(rgb({r}, {g}, {b}), {alpha})")));
+        for (page, expected) in [
+            ([206, 206, 206], [124, 124, 124]),
+            ([59, 62, 63], [35, 37, 38]),
+        ] {
+            let painted: [u8; 3] = std::array::from_fn(|i| {
+                (f64::from(page[i]) * (1.0 - alpha) + f64::from([r, g, b][i]) * alpha).round() as u8
+            });
+            assert_eq!(painted, expected);
         }
     }
 }
