@@ -69,6 +69,43 @@ pub(super) fn restart_plan(asked: Option<(bool, Option<u32>)>) -> RestartPlan {
     }
 }
 
+#[cfg(any(windows, test))]
+const RESTART_POLLS: u32 = 50;
+
+#[cfg(any(windows, test))]
+pub(super) fn finish_restart(
+    asked: Option<(bool, Option<u32>)>,
+    alive: impl Fn(u32) -> bool,
+    pause: impl FnMut(),
+    terminate: impl FnOnce(u32) -> bool,
+    start: impl FnOnce() -> Result<u32, AppError>,
+    _occupied: impl FnOnce() -> bool,
+    _responding: impl FnMut() -> Option<u32>,
+) -> Result<(), AppError> {
+    let mut stays = false;
+    let forced = match restart_plan(asked) {
+        RestartPlan::AwaitExit(pid) => await_exit_or_terminate(
+            RESTART_POLLS,
+            || alive(pid),
+            pause,
+            || {
+                stays = !terminate(pid) && alive(pid);
+            },
+        ),
+        RestartPlan::StartFresh => true,
+    };
+    if !forced {
+        return Ok(());
+    }
+    if stays {
+        return Err(AppError::with_detail(
+            crate::message_ids::SERVICE_COMMAND_ERROR,
+            "the running Tessera does not end".to_owned(),
+        ));
+    }
+    start().map(|_| ())
+}
+
 /// Polls `alive` up to `polls` times, `pause` between; if the process never exits it is
 /// `terminate`d. True when the force was needed.
 #[cfg_attr(not(windows), allow(dead_code))]

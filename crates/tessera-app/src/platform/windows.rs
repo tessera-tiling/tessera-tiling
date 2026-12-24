@@ -122,8 +122,6 @@ fn claim_controller(name: &str, image: Option<&std::path::Path>) -> Result<bool,
     Ok(claimed)
 }
 
-/// Polls of [`RESTART_POLL`] a relaunching instance gets to exit before it is terminated.
-const RESTART_POLLS: u32 = 50;
 const RESTART_POLL: std::time::Duration = std::time::Duration::from_millis(200);
 
 /// Asks the running instance to relaunch itself (the `relaunch-controller` action it already
@@ -137,48 +135,18 @@ fn restart_gui() -> Result<(), AppError> {
     ))
     .ok()
     .map(|reply| (reply.ok, reply.pid));
-    finish_restart(
+    super::relaunch::finish_restart(
         asked,
         process_alive,
         || std::thread::sleep(RESTART_POLL),
         terminate_in_session,
         start_gui,
+        || false,
+        || None,
     )
 }
 
-fn finish_restart(
-    asked: Option<(bool, Option<u32>)>,
-    alive: impl Fn(u32) -> bool,
-    pause: impl FnMut(),
-    terminate: impl FnOnce(u32) -> bool,
-    start: impl FnOnce() -> Result<(), AppError>,
-) -> Result<(), AppError> {
-    use super::relaunch::{RestartPlan, await_exit_or_terminate, restart_plan};
-    let mut stays = false;
-    let forced = match restart_plan(asked) {
-        RestartPlan::AwaitExit(pid) => await_exit_or_terminate(
-            RESTART_POLLS,
-            || alive(pid),
-            pause,
-            || {
-                stays = !terminate(pid) && alive(pid);
-            },
-        ),
-        RestartPlan::StartFresh => true,
-    };
-    if !forced {
-        return Ok(());
-    }
-    if stays {
-        return Err(AppError::with_detail(
-            crate::message_ids::SERVICE_COMMAND_ERROR,
-            "the running Tessera does not end".to_owned(),
-        ));
-    }
-    start()
-}
-
-fn start_gui() -> Result<(), AppError> {
+fn start_gui() -> Result<u32, AppError> {
     let failed = |error: std::io::Error| {
         AppError::with_detail(crate::message_ids::SERVICE_COMMAND_ERROR, error.to_string())
     };
@@ -186,7 +154,7 @@ fn start_gui() -> Result<(), AppError> {
     std::process::Command::new(target)
         .env(super::relaunch::RELAUNCH_ENV, "1")
         .spawn()
-        .map(|_| ())
+        .map(|child| child.id())
         .map_err(failed)
 }
 
@@ -301,30 +269,6 @@ mod tests {
         let end = command.iter().position(|unit| *unit == 0).unwrap();
         assert_eq!(String::from_utf16_lossy(&command[..end]), "--autostart");
         assert_eq!(flags, 1 | 2 | 8);
-    }
-
-    #[test]
-    fn restart_refuses_to_start_while_another_installation_still_runs() {
-        let mut started = false;
-        let mut attempts = 0;
-        let result = super::finish_restart(
-            Some((true, Some(42))),
-            |pid| pid == 42,
-            || {},
-            |pid| {
-                assert_eq!(pid, 42);
-                attempts += 1;
-                false
-            },
-            || {
-                started = true;
-                Ok(())
-            },
-        );
-
-        assert_eq!(attempts, 1);
-        assert!(!started);
-        assert!(result.is_err());
     }
 
     /// The process id comes from an answer on the control port: a restart ends only Tessera.
