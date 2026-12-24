@@ -138,6 +138,7 @@ pub(super) fn monitor_selector(
             .with_look(Look::MonitorScope)
             // The monitors stand centred in the card (`.mon-topology`); the head spans it.
             .with_layout(LayoutSpec {
+                flush: true,
                 align: Align::Center,
                 ..LayoutSpec::of(NodeKind::Card)
             })

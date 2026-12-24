@@ -168,6 +168,7 @@ pub(super) fn health_card(
         .with_level(level)
         .with_symbol(symbol)
         .with_layout(LayoutSpec {
+            flush: true,
             align: Align::Stretch,
             gap: Some(Spacing::Tight),
             pad: Some(Spacing::Related),
