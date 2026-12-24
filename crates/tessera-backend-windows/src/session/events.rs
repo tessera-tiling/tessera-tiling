@@ -28,6 +28,29 @@ impl MoveSize {
                 && tessera_backend::events::drag::size_differs(start.rect, current.rect)
         })
     }
+
+    /// A pull at an edge leaves a corner in its place. A window that Windows restores when its
+    /// title bar is dragged leaves none, and from then on the gesture is a move.
+    fn follow(&mut self, current: LogicalFrame) {
+        let moves = self
+            .start
+            .is_some_and(|start| current.dpi == start.dpi && !keeps_a_corner(start, current));
+        if moves && !self.border {
+            self.start = None;
+        }
+    }
+}
+
+/// Rounding to logical pixels can shift the far edges by one.
+fn keeps_a_corner(start: LogicalFrame, now: LogicalFrame) -> bool {
+    let (start, now) = (start.rect, now.rect);
+    let near = |a: i64, b: i64| a.abs_diff(b) <= 1;
+    let far = |from: i32, size: u32| i64::from(from) + i64::from(size);
+    let left = near(start.x().into(), now.x().into());
+    let right = near(far(start.x(), start.width()), far(now.x(), now.width()));
+    let top = near(start.y().into(), now.y().into());
+    let bottom = near(far(start.y(), start.height()), far(now.y(), now.height()));
+    (left || right) && (top || bottom)
 }
 
 impl<C: Win32Client + 'static> WindowsUser32Session<C> {
@@ -66,6 +89,7 @@ impl<C: Win32Client + 'static> WindowsUser32Session<C> {
                 held.forget(window);
                 return None;
             }
+            gesture.follow(current);
             if gesture.resized.is_some()
                 || (gesture.changed_size(current)
                     && (gesture.border || self.client.mouse_button_down()))

@@ -234,6 +234,35 @@ fn moving_then_snapping_at_release_is_still_a_drop() {
     );
 }
 
+/// Windows gives a maximized or snapped window its earlier size back while the button is down.
+#[test]
+fn a_window_restored_by_a_title_bar_drag_is_dropped_and_not_resized() {
+    for start in [
+        RawRect::new(0, 0, 1920, 1080),
+        RawRect::new(0, 0, 960, 1080),
+    ] {
+        let (client, session) = session_with_window();
+        client.set_window_pos(HWND, start).unwrap();
+        client.push_event(WinEvent::DragStarted(HWND));
+        assert!(session.events().unwrap().is_empty());
+        assert!(client.mouse_button_down());
+        for (left, top) in [(100, 5), (500, 200), (0, 0)] {
+            motion(&client, RawRect::new(left, top, left + 800, top + 600));
+            let during = session.events().unwrap();
+            assert!(
+                matches!(during.as_slice(), [BackendEvent::WindowDragged { .. }]),
+                "{start:?} at {left},{top}: {during:?}"
+            );
+        }
+        client.push_event(WinEvent::DragEnded(HWND));
+        let released = session.events().unwrap();
+        assert!(
+            matches!(released.as_slice(), [BackendEvent::WindowDropped { .. }]),
+            "{start:?}: {released:?}"
+        );
+    }
+}
+
 #[test]
 fn dpi_change_during_a_move_is_not_a_resize() {
     let (client, session) = started();
