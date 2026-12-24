@@ -280,7 +280,7 @@ impl Panel {
             for (n, card) in b.cards.iter().enumerate() {
                 let x = 174 + n as i32 * 154;
                 let bg = s.label(x, y, 146, "");
-                bg.height = 128;
+                bg.height = 134;
                 bg.radius = 12;
                 bg.fill = Some(colors.card);
                 if let Some(layout) = LayoutId::ALL
@@ -304,7 +304,7 @@ impl Panel {
                 s.cap(x + 7, y + 64, &card.keys[0], colors.accent, colors.ink);
                 let label = s.label(x + 42, y + 56, 101, &card.label);
                 label.name = card.accessible.clone();
-                label.height = if card.active { 54 } else { 66 };
+                label.height = 54;
                 if card.active {
                     let active = s.label(x + 42, y + 110, 101, &self.active);
                     active.ink = colors.mark;

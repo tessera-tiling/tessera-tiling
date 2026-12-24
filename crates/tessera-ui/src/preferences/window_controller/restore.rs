@@ -125,14 +125,22 @@ pub(crate) fn foot(page: &mut TreeNode, section: SectionId, m: &Model) {
         help
     };
     let id = page.id.child("restore-help");
-    page.children
-        .push(TreeNode::new(id.clone(), NodeKind::Note).with_text(help));
-    page.children.push(
+    // Areas arranges the board and its rows without a page-wide gap.
+    let footer = |mut node: TreeNode| {
+        if section == SectionId::Session {
+            node.layout.lead = Some(crate::toolkit::names::Spacing::Section);
+        }
+        node
+    };
+    page.children.push(footer(
+        TreeNode::new(id.clone(), NodeKind::Note).with_text(help),
+    ));
+    page.children.push(footer(
         TreeNode::new(page.id.child("restore-page"), NodeKind::Button)
             .with_text(TextRef::new(UI_RESTORE_PAGE))
             .with_described_by([id])
             .with_enabled(count > 0),
-    );
+    ));
 }
 
 fn binding(table: &Bindings, name: &str, l: &Localizer) -> String {

@@ -144,6 +144,9 @@ pub fn disabled_ink_rules() -> String {
     let window = format!("window.{WINDOW_CLASS}");
     format!(
         "\
+{window}:not(.{SYSTEM_ACCENT_CLASS}) button:disabled,
+{window}:not(.{SYSTEM_ACCENT_CLASS}) button:disabled label,
+{window}:not(.{SYSTEM_ACCENT_CLASS}) button:disabled image {{ opacity: 1; color: alpha(@theme_fg_color, 0.6); }}
 {window} row:disabled label, {window} label:disabled {{ opacity: 1; color: alpha(@theme_fg_color, {TINT_DISABLED_INK}); }}
 "
     )

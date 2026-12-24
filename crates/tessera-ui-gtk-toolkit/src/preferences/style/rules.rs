@@ -156,6 +156,10 @@ pub fn rules(scope: &str, window: &str, scheme: &SchemeValues, drawn: &DrawnValu
 {window} .tessera-area-brand {{ background-color: transparent; color: {accent}; \
  border: {hairline} solid {accent}; }}
 {window} .tessera-area-selected {{ background-color: {active}; }}
+{window}:not(.{SYSTEM_ACCENT_CLASS}):not(.{XFCE_CLASS}) list.tessera-window-list,
+{window}:not(.{SYSTEM_ACCENT_CLASS}):not(.{XFCE_CLASS}) .tessera-boxed {{ border: {hairline} solid {line}; border-radius: {card_radius}; }}
+{window}:not(.{SYSTEM_ACCENT_CLASS}).{compact} headerbar label.tessera-text-title {{ font-size: 100%; }}
+{window}:not(.{SYSTEM_ACCENT_CLASS}):not(.{XFCE_CLASS}) .tessera-stepper button.tessera-stepper-button:first-child {{ border-right: {hairline} solid {line}; }}
 {window} list.tessera-window-list > row {{ padding: {NO_PADDING}; border: none; }}
 {window} .tessera-area-icon {{ background-color: {selected}; color: {accent}; border-radius: {RADIUS_BOX}; \
  min-width: {AREA_ICON_SIZE}; min-height: {AREA_ICON_SIZE}; }}
@@ -229,6 +233,7 @@ padding: {TOAST_PADDING}; box-shadow: {toast_shadow}; }}
 {window}:not(.{SYSTEM_ACCENT_CLASS}) frame.tessera-group-frame list > row.tessera-row {{ padding: {row_padding}; }}
 {window}:not(.{SYSTEM_ACCENT_CLASS}) frame.tessera-group-frame list > row.tessera-row.tessera-flush-row {{ padding: {NO_PADDING}; }}
 ",
+        compact = crate::peers::COMPACT_CLASS,
         card_fill = card_fill,
         card_border = card_border,
         card_border_extra = card_border - drawn.card.border_width,
@@ -410,6 +415,7 @@ pub fn xfce_rules() -> String {
 {window} .tessera-mon-nodes button.tessera-drawn-chip {{ border-radius: {radius}; }}
 {window} .tessera-stepper {{ border: {hairline} solid {line}; border-radius: {radius}; background-image: {button}; box-shadow: {INSET_HIGHLIGHT} {hi}; }}
 {window} .tessera-stepper > button.tessera-stepper-button {{ border: none; border-radius: {SQUARE_RADIUS}; background: none; box-shadow: none; }}
+{window} .tessera-stepper > button.tessera-stepper-button:first-child {{ border-right: {hairline} solid {line}; }}
 {window} .tessera-stepper > button.tessera-stepper-button:not(:first-child) {{ border-left: {hairline} solid {line}; }}
 {window} .tessera-stepper > button.tessera-stepper-button:hover {{ background-image: {hover}; }}
 {window} .tessera-stepper > button.tessera-stepper-button:active {{ background-image: {pressed}; }}
@@ -455,7 +461,7 @@ pub fn xfce_rules() -> String {
  color: {dim}; font-weight: {WEIGHT_BOLD}; padding: {XFCE_GROUP_TITLE_PADDING}; }}
 {window} .tessera-sidebar .navigation-sidebar row {{ margin: 0 0 0 0; min-height: {nav_row_inner}; }}
 {window} .tessera-sidebar .navigation-sidebar row > box {{ margin-left: {XFCE_ROW_INSET}; margin-right: {XFCE_ROW_INSET}; }}
-{window} frame.tessera-group-frame {{ background-color: {field}; border-color: {line}; border-radius: {SQUARE_RADIUS}; }}
+{window}:not(.{SYSTEM_ACCENT_CLASS}) frame.tessera-group-frame {{ background-color: {field}; border-color: {line}; border-radius: {SQUARE_RADIUS}; }}
 {window} {plain_card} {{ background-color: {field}; border: {hairline} solid {line}; border-radius: {SQUARE_RADIUS}; }}
 {window} frame.tessera-group-frame {plain_card} {{ background-color: transparent; border: none; }}
 {window} list.tessera-window-list {{ background-color: {field}; border: {hairline} solid {line}; border-radius: {SQUARE_RADIUS}; }}

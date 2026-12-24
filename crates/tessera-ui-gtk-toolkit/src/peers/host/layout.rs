@@ -84,10 +84,12 @@ impl Host {
         if let Some(flow) = self.slots.flow() {
             // A group that wraps in the compact form lays its children on lines.
             if hint.wrap && matches!(self.slots, Slots::Flow(_) | Slots::Row { .. }) {
-                inline_flow::InlineFlow::ensure_row(
-                    flow,
-                    hint.line_gap.map_or(0, |gap| px(table.spacing(gap))),
-                );
+                let gap = hint
+                    .drawn_gap
+                    .unwrap_or_else(|| hint.gap.map_or(0, |g| table.spacing(g)));
+                let line = hint.line_gap.map_or(gap, |g| table.spacing(g));
+                inline_flow::InlineFlow::ensure_row(flow, px(line));
+                inline_flow::InlineFlow::set_column_gap(flow, px(gap));
             }
             for entry in self.entries.borrow().iter() {
                 self.mark_flow(entry, &hint);
@@ -332,6 +334,15 @@ impl Host {
                 }
             };
             let (start, top) = match axis {
+                // InlineFlow puts the column gap between neighbors, never before a new line.
+                Axis::Horizontal
+                    if hint.wrap
+                        && self.compact.get()
+                        && matches!(self.slots, Slots::Flow(_) | Slots::Row { .. }) =>
+                {
+                    let gap = hint.drawn_gap.map_or_else(|| hint.gap.map_or(0, space), px);
+                    ((before - gap).max(0), 0)
+                }
                 Axis::Horizontal => (before, 0),
                 Axis::Vertical => (
                     // A caption stands past the round control of the radio it explains.
