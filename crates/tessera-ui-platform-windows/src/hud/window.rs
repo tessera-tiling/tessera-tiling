@@ -185,12 +185,24 @@ pub(crate) fn set_opacity(title: &str, opacity: f64) {
     }
 }
 
+/// Whether the whole title of `hwnd` is `title`.
+fn has_title(hwnd: windows::Win32::Foundation::HWND, title: &[u16]) -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::InternalGetWindowText;
+    // The closing zero, and one unit more: a longer title is not cut to an equal one.
+    let mut text = vec![0u16; title.len() + 2];
+    // Read without a message: `GetWindowTextW` waits on the thread of a window of this
+    // process, which may itself be waiting on this one.
+    // SAFETY: a plain query into a buffer that outlives the call.
+    let len = unsafe { InternalGetWindowText(hwnd, &mut text) }.max(0) as usize;
+    text[..len] == *title
+}
+
 /// The visible window of this process titled `title`: the card on screen.
 fn card_window(title: &str) -> Option<windows::Win32::Foundation::HWND> {
     use windows::Win32::Foundation::HWND;
     use windows::Win32::System::Threading::GetCurrentProcessId;
     use windows::Win32::UI::WindowsAndMessaging::{
-        EnumWindows, GetWindowThreadProcessId, InternalGetWindowText, IsWindowVisible,
+        EnumWindows, GetWindowThreadProcessId, IsWindowVisible,
     };
     struct Search {
         title: Vec<u16>,
@@ -203,14 +215,9 @@ fn card_window(title: &str) -> Option<windows::Win32::Foundation::HWND> {
         let matches = unsafe {
             let mut process = 0u32;
             GetWindowThreadProcessId(hwnd, Some(&raw mut process));
-            // The closing zero, and one unit more: a longer title is not cut to an equal one.
-            let mut text = vec![0u16; search.title.len() + 2];
-            // Read without a message: `GetWindowTextW` waits on the thread of a window of this
-            // process, which may itself be waiting on this one.
-            let len = InternalGetWindowText(hwnd, &mut text).max(0) as usize;
             process == GetCurrentProcessId()
                 && IsWindowVisible(hwnd).as_bool()
-                && text[..len] == search.title[..]
+                && has_title(hwnd, &search.title)
         };
         if matches {
             search.found = Some(hwnd);
@@ -550,7 +557,7 @@ mod tests {
 
     use windows::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DestroyWindow, MSG, PM_REMOVE, PeekMessageW, WINDOW_EX_STYLE,
-        WS_EX_NOACTIVATE, WS_OVERLAPPED, WS_POPUP, WS_VISIBLE,
+        WS_EX_NOACTIVATE, WS_OVERLAPPED, WS_POPUP,
     };
     use windows::core::{HSTRING, w};
 
@@ -597,6 +604,7 @@ mod tests {
     #[test]
     fn a_card_is_found_by_its_whole_name_however_long_it_is() {
         // The last unit stands past the 512 the lookup once read; the emoji takes two units.
+        // The name alone: without a desktop to show it, Windows calls no window visible.
         let name = format!("{}\u{1f600}!", "a very long announcement ".repeat(40));
         // SAFETY: a plain top-level `STATIC` window owned by this thread.
         let window = unsafe {
@@ -604,7 +612,7 @@ mod tests {
                 WS_EX_NOACTIVATE,
                 w!("STATIC"),
                 &HSTRING::from(&name),
-                WS_POPUP | WS_VISIBLE,
+                WS_POPUP,
                 0,
                 0,
                 10,
@@ -616,12 +624,13 @@ mod tests {
             )
         }
         .expect("a window of this thread");
-        let whole = super::card_window(&name);
-        let shorter = super::card_window(&name[..name.len() - 1]);
+        let units: Vec<u16> = name.encode_utf16().collect();
+        let whole = super::has_title(window, &units);
+        let shorter = super::has_title(window, &units[..units.len() - 1]);
         // SAFETY: the window belongs to this thread.
         let _ = unsafe { DestroyWindow(window) };
-        assert_eq!(whole, Some(window));
-        assert_eq!(shorter, None, "a longer title is not the name");
+        assert!(whole);
+        assert!(!shorter, "a longer title is not the name");
     }
 
     #[test]
