@@ -54,6 +54,29 @@ class Stages(unittest.TestCase):
     def test_only_publish_writes(self):
         self.assertEqual([name for name, job in self.jobs.items() if re.search(r"^      [\w-]+: write", job, re.M)], ["publish"])
 
+    def test_a_step_with_a_release_secret_is_off_in_a_pull_request(self):
+        """The secrets belong to the organization: only the `if` of the step keeps them from a pull request."""
+        # Each of these is false in a pull request: `head` answers false there, and the HAS_MACOS
+        # lines, which NOTARIZED follows, are checked below.
+        guards = ("steps.head.outputs.release == 'true'", "env.HAS_MACOS_CERT == 'true'",
+                  "env.HAS_MACOS_NOTARY == 'true'", "env.NOTARIZED == 'true'")
+        secret = r"secrets\.(?!GITHUB_TOKEN\b)"
+        guarded = 0
+        for name, job in self.jobs.items():
+            if name == "publish":
+                continue
+            head, *steps = re.split(r"^      - ", job, flags=re.M)
+            for line in head.split("\n"):
+                if re.search(secret, line):
+                    self.assertIn("github.event_name != 'pull_request' && ", line, name)
+            for step in steps:
+                if re.search(secret, step):
+                    guarded += 1
+                    condition = re.search(r"^        if: (.*)$", step, re.M)
+                    self.assertTrue(condition and any(guard in condition[1] for guard in guards), f"{name}: {step[:60]}")
+        self.assertEqual(guarded, 4)
+        self.assertIn("pull_request:*) release=false ;;", self.jobs["version"])
+
     def test_the_called_stages_start_only_from_here_and_get_no_secret(self):
         called = [key(job, "uses") for job in self.jobs.values() if key(job, "uses")]
         self.assertEqual(len(called), 2)

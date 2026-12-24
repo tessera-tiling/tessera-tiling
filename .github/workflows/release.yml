@@ -22,7 +22,7 @@ name: Checks and release
 # stages, for a publication that failed halfway. Only the owner starts that.
 #
 # The secrets belong to the organization, so the `release` environment hides none of them. Outside
-# `publish`, a step that names one needs `if: github.event_name != 'pull_request'`.
+# `publish`, a step that names one needs an `if` that is false in a pull request.
 #
 # Concurrency stands on each job, because a group of the workflow would also cancel `publish`.
 
@@ -159,38 +159,42 @@ jobs:
     concurrency:
       group: version-${{ github.event_name }}-${{ github.ref }}
       cancel-in-progress: true
-    environment: release
     outputs:
-      published: ${{ steps.next.outputs.published }}
-      version: ${{ steps.next.outputs.version }}
+      published: ${{ steps.version.outputs.published }}
+      version: ${{ steps.version.outputs.version }}
       sha: ${{ steps.head.outputs.sha }}
     steps:
-      - name: Fail unless run on a release branch
-        shell: bash
-        run: |
-          case "${GITHUB_REF_TYPE}:${GITHUB_REF_NAME}" in
-            branch:main | branch:rc | branch:beta | branch:alpha) ;;
-            *) echo "Run the release on main, rc, beta or alpha, not ${GITHUB_REF_NAME}" >&2; exit 1 ;;
-          esac
-
-      - name: Check out the core release branch with full history
+      - name: Check out the branch with full history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.ref_name }}
+          ref: ${{ github.event_name == 'pull_request' && github.sha || github.ref_name }}
           fetch-depth: 0
           persist-credentials: false
 
+      # The other jobs check out GITHUB_SHA. semantic-release needs the branch itself, so the two must agree.
       - name: Record the workspace commit
         id: head
         shell: bash
         run: |
           set -euo pipefail
-          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          sha=$(git rev-parse HEAD)
+          if [[ "${sha}" != "${GITHUB_SHA}" ]]; then
+            echo "${GITHUB_REF_NAME} moved from ${GITHUB_SHA} to ${sha}; the run of the newer push releases it" >&2
+            exit 1
+          fi
+          echo "sha=${sha}" >> "$GITHUB_OUTPUT"
+          case "${GITHUB_EVENT_NAME}:${GITHUB_REF}" in
+            pull_request:*) release=false ;;
+            *:refs/heads/main | *:refs/heads/rc | *:refs/heads/beta) release=true ;;
+            *) release=false ;;
+          esac
+          echo "release=${release}" | tee -a "$GITHUB_OUTPUT"
 
       # semantic-release checks push permission with `git push --dry-run` even in dry-run
       # mode, so this one step needs write access to the core. It pushes nothing.
       - name: Mint a write token for the push permission check
         id: app_write
+        if: steps.head.outputs.release == 'true'
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ secrets.RELEASE_APP_CLIENT_ID }}
@@ -201,12 +205,14 @@ jobs:
 
       # semantic-release 25 needs Node.js 22.14 or newer.
       - name: Set up Node.js
+        if: steps.head.outputs.release == 'true'
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
 
       - name: Compute the next version (semantic-release dry run)
         id: next
+        if: steps.head.outputs.release == 'true'
         shell: bash
         env:
           GITHUB_TOKEN: ${{ steps.app_write.outputs.token }}
@@ -217,19 +223,22 @@ jobs:
             @semantic-release/changelog@7.0.0 @semantic-release/git@11.0.1
           "${RUNNER_TEMP}/semantic-release/node_modules/.bin/semantic-release" --dry-run --no-ci | tee "${RUNNER_TEMP}/dry-run.log"
           version=$(sed -n 's/.*[Tt]he next release version is \([^ ]*\).*/\1/p' "${RUNNER_TEMP}/dry-run.log")
-          echo "published=$([[ -n "${version}" ]] && echo true || echo false)" | tee -a "$GITHUB_OUTPUT"
           echo "version=${version}" | tee -a "$GITHUB_OUTPUT"
+          [[ -z "${version}" ]] || node .github/workflows/packages/release/check-release-text.mjs \
+            "${RUNNER_TEMP}/semantic-release" "${version}" "${RUNNER_TEMP}/dry-run.log"
 
-      - name: Install cargo-about
-        if: steps.next.outputs.published == 'true'
-        uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
-        with:
-          tool: cargo-about@0.9.3
-
-      - name: Check workspace notices
-        if: steps.next.outputs.published == 'true'
+      # Without a release due, the packages carry the version of the workspace, and nothing is published.
+      - name: Choose the version of the packages
+        id: version
         shell: bash
-        run: bash .github/scripts/third-party-licenses.sh --check
+        env:
+          NEXT: ${{ steps.next.outputs.version }}
+        run: |
+          set -euo pipefail
+          workspace=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version *= *"\(.*\)"/\1/p' Cargo.toml)
+          [[ -n "${workspace}" ]] || { echo "Cargo.toml names no workspace version" >&2; exit 1; }
+          echo "published=$([[ -n "${NEXT}" ]] && echo true || echo false)" | tee -a "$GITHUB_OUTPUT"
+          echo "version=${NEXT:-${workspace}}" | tee -a "$GITHUB_OUTPUT"
 
   # The digest-pinned base images, read from the `FROM` line Dependabot updates.
   images:
@@ -269,7 +278,6 @@ jobs:
       group: build-${{ github.event_name }}-${{ github.ref }}-${{ strategy.job-index }}
       cancel-in-progress: true
     timeout-minutes: 60
-    environment: release
     container:
       image: ${{ fromJSON(needs.images.outputs.images)[matrix.distro.name] }} # zizmor: ignore[unpinned-images]
       # flatpak-builder needs bubblewrap privileges: only the legs that build the Flatpak.
@@ -413,13 +421,12 @@ jobs:
       group: build-macos-${{ github.event_name }}-${{ github.ref }}
       cancel-in-progress: true
     timeout-minutes: 60
-    environment: release
     env:
       RELEASE_VERSION: ${{ needs.version.outputs.version }}
       # Signing and notarization run only when these secrets exist; otherwise the bundle
       # is ad-hoc signed and the release notes say so.
-      HAS_MACOS_CERT: ${{ secrets.MACOS_CERTIFICATE != '' && secrets.MACOS_SIGNING_IDENTITY != '' }}
-      HAS_MACOS_NOTARY: ${{ secrets.MACOS_NOTARY_APPLE_ID != '' && secrets.MACOS_NOTARY_PASSWORD != '' && secrets.MACOS_NOTARY_TEAM_ID != '' }}
+      HAS_MACOS_CERT: ${{ github.event_name != 'pull_request' && secrets.MACOS_CERTIFICATE != '' && secrets.MACOS_SIGNING_IDENTITY != '' }}
+      HAS_MACOS_NOTARY: ${{ github.event_name != 'pull_request' && secrets.MACOS_NOTARY_APPLE_ID != '' && secrets.MACOS_NOTARY_PASSWORD != '' && secrets.MACOS_NOTARY_TEAM_ID != '' }}
     steps:
       - name: Check out the commit to release
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -513,7 +520,6 @@ jobs:
       group: build-windows-${{ github.event_name }}-${{ github.ref }}-${{ strategy.job-index }}
       cancel-in-progress: true
     timeout-minutes: 60
-    environment: release
     defaults:
       run:
         shell: bash
@@ -645,7 +651,6 @@ jobs:
       group: verify-binary-version-${{ github.event_name }}-${{ github.ref }}-${{ strategy.job-index }}
       cancel-in-progress: true
     timeout-minutes: 15
-    environment: release
     strategy:
       fail-fast: false
       matrix:
