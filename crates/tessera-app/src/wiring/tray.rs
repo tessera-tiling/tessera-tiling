@@ -61,7 +61,7 @@ pub fn tray_model(session: &App) -> TrayMenuModel {
         model = model.with_custom_layouts(
             session.available_custom_layouts(),
             session
-                .custom_layout_of(state.command_output())
+                .custom_layout_of(shown_output(state))
                 .map(|active| active.key.clone()),
         );
     }
@@ -109,10 +109,8 @@ pub fn tray_tree(model: &TrayMenuModel) -> (TrayIcon, Tree) {
 /// The place the layout in force belongs to (policy in `tessera_core::geometry`).
 fn layout_place(session: &App) -> Option<TrayLayoutPlace> {
     let state = session.state();
-    let monitor = state
-        .command_output()
-        .or_else(|| state.primary_output())
-        .and_then(|output| session.translator.output_names().get(&output));
+    let monitor =
+        shown_output(state).and_then(|output| session.translator.output_names().get(&output));
     tessera_core::geometry::layout_place(
         session
             .backend
@@ -180,8 +178,13 @@ fn layout_shortcuts(
 pub(super) fn displayed_layout(session: &App) -> LayoutId {
     session
         .state()
-        .effective(session.state().command_output())
+        .effective(shown_output(session.state()))
         .layout()
+}
+
+/// The output the menu names, and so the one whose layout it marks.
+fn shown_output(state: &Session) -> Option<OutputId> {
+    state.command_output().or_else(|| state.primary_output())
 }
 
 const LOG_STARTUP_NO_WAKE_CHANNEL: &str = "log-warning-startup-no-wake-channel";
