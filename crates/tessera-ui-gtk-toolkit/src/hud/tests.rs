@@ -845,7 +845,8 @@ fn a_failure_shows_the_mark_and_a_sign_before_its_first_word() {
             (px(card.mark), px(card.mark))
         );
         assert_eq!(mark.valign(), gtk4::Align::Start, "the text is taller");
-        let painted = |want: HudColor| {
+        let painted = |role: ColorSpec| {
+            let want = hud_color(role);
             let paintable = gtk4::WidgetPaintable::new(Some(&hud.window.card));
             let (width, height) = (hud.window.card.width(), hud.window.card.height());
             let mut node = None;

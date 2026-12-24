@@ -394,17 +394,10 @@ fn a_warning_and_a_failure_have_signs_of_their_own_shape() {
     };
     let painted = |level| {
         let mut p = DisplayListPainter::default();
-        paint_level_sign(
-            &mut p,
-            &HUD_CARD,
-            level,
-            place,
-            &DefaultThemePalette,
-            ColorScheme::Dark,
-        );
+        paint_level_sign(&mut p, &HUD_CARD, level, place, &|spec| spec.resolve(true));
         p.ops().to_vec()
     };
-    let color = |c: tessera_ui::hud::HudColor| Rgba::from_hud(c);
+    let color = |spec: tessera_ui::toolkit::names::ColorSpec| Rgba::from_hud(spec.resolve(true));
     let warning = painted(Level::Warning);
     let DrawOp::FillPolygon { points, color: ink } = &warning[0] else {
         panic!("a triangle first: {warning:?}");

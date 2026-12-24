@@ -199,14 +199,13 @@ pub fn paint_hud_card(
 
 /// Paints the sign of a warning or a failure in the square `place`: a filled triangle or a filled
 /// circle, each with an exclamation mark in the colour of the card, so the colour is not the only
-/// cue. Any other level has no sign.
+/// cue. Any other level has no sign. `resolve` gives the value a role of the card has now.
 pub fn paint_level_sign(
     painter: &mut dyn VectorPainter,
     card: &HudCard,
     level: Level,
     place: RectF,
-    theme: &dyn ThemePalette,
-    scheme: ColorScheme,
+    resolve: &dyn Fn(ColorSpec) -> HudColor,
 ) {
     // The artwork is on a grid of 24 units.
     let unit = place.width / 24.0;
@@ -222,7 +221,7 @@ pub fn paint_level_sign(
     };
     let (top, bottom, dot) = match level {
         Level::Warning => {
-            let color = Rgba::from_hud(card.warning);
+            let color = Rgba::from_hud(resolve(card.warning));
             let edge = [
                 at(12.0, 4.0),
                 at(22.0, 21.0),
@@ -235,13 +234,13 @@ pub fn paint_level_sign(
             (9.5, 14.0, 18.3)
         }
         Level::Failure => {
-            let color = Rgba::from_hud(card.failure);
+            let color = Rgba::from_hud(resolve(card.failure));
             painter.fill_rounded_rect(disc(12.0, 12.0, 11.0), 11.0 * unit, color);
             (6.5, 12.8, 17.2)
         }
         Level::Info | Level::Success => return,
     };
-    let ink = Rgba::from_hud(card.background.alpha(100).resolve_with(theme, scheme));
+    let ink = Rgba::from_hud(resolve(card.background.alpha(100)));
     painter.stroke_polyline(&[at(12.0, top), at(12.0, bottom)], ink, 2.6 * unit, true);
     painter.fill_rounded_rect(disc(12.0, dot, 1.5), 1.5 * unit, ink);
 }

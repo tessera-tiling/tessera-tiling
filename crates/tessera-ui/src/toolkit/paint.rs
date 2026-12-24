@@ -16,7 +16,7 @@ use crate::toolkit::component::{
 };
 use crate::toolkit::drawn::DrawnValues;
 use crate::toolkit::layout::Weight;
-use crate::toolkit::names::{Color, ColorScheme, ThemePalette};
+use crate::toolkit::names::{Color, ColorScheme, ColorSpec, ThemePalette};
 
 mod diagrams;
 mod display_list;

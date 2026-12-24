@@ -5,7 +5,7 @@ use gtk4::cairo;
 use tessera_ui::hud::HudCard;
 use tessera_ui::preview::PreviewRect;
 use tessera_ui::toolkit::drawn::DrawnValues;
-use tessera_ui::toolkit::names::{ColorScheme, ColorSpec, DefaultThemePalette};
+use tessera_ui::toolkit::names::ColorSpec;
 
 use super::style::hud_color;
 use crate::preferences::pictures::draw_rounded_rect;
@@ -262,8 +262,7 @@ pub(crate) fn paint_sign(cr: &gtk4::cairo::Context, card: &HudCard, level: Level
         card,
         level,
         place,
-        &DefaultThemePalette,
-        ColorScheme::Dark,
+        &hud_color,
     );
 }
 
