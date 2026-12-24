@@ -13,8 +13,12 @@ use serde_json::{Value, json};
 use tessera_app::control::PendingOps;
 use tessera_app::platform::wake_channel;
 use tessera_app::wiring::{App, Input, StartupEnv, SystemClock};
+#[cfg(not(target_os = "macos"))]
+use tessera_app_test_support::{
+    live_client,
+    undo_live::{RULES, TITLES},
+};
 use tessera_backend_test_support::assert_eq;
-use tessera_backend_test_support::own_windows::{OwnWindows, tiles_only};
 use tessera_i18n::Localizer;
 use tessera_mcp::ipc;
 use tessera_pro::access::{FeatureAccess, ProStatus};
@@ -34,41 +38,6 @@ fn endpoint(dir: &Path) -> std::path::PathBuf {
         let name = dir.file_name().expect("a name").to_string_lossy();
         format!(r"\\.\pipe\tessera-agent-live-{}-{name}", std::process::id()).into()
     }
-}
-
-/// Two windows of one application of the test, and the rule that names it. On macOS the test
-/// opens none and names no application: every window belongs to a person and stays where it is.
-#[cfg(target_os = "macos")]
-fn open_two(_own: &mut OwnWindows, _dir: &Path) -> &'static str {
-    "tessera-no-window"
-}
-
-#[cfg(target_os = "linux")]
-fn open_two(own: &mut OwnWindows, _dir: &Path) -> &'static str {
-    let (program, argument, app) = if tessera_backend_gnome::doubles::gnome_live::shell_answers() {
-        ("gnome-text-editor", "--standalone", "org.gnome.TextEditor")
-    } else {
-        ("xterm", "+sb", "XTerm")
-    };
-    for _ in 0..2 {
-        own.start(std::process::Command::new(program).arg(argument));
-    }
-    app
-}
-
-#[cfg(windows)]
-fn open_two(own: &mut OwnWindows, dir: &Path) -> &'static str {
-    let script = dir.join("form.ps1");
-    std::fs::write(&script, super::windows_restore_live::FORM).expect("the script of the form");
-    for title in ["tessera-agent-1", "tessera-agent-2"] {
-        own.start(
-            std::process::Command::new("powershell.exe")
-                .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
-                .arg(&script)
-                .arg(title),
-        );
-    }
-    "WindowsForms10.*"
 }
 
 /// The session loop of the daemon, and the agent on the other end of the bridge.
@@ -179,9 +148,14 @@ pub fn run() {
     tessera_app::platform::serve_integrations(&tessera_app::ProcessLanguage::default())
         .expect("the session integrations");
     tessera_app::platform::wait_for_integrations();
-    let mut own = OwnWindows::default();
     let config = dir.path().join("tessera.yml");
-    let rule = tiles_only(open_two(&mut own, dir.path()));
+    // On macOS every window belongs to a person: the test opens none and names no application.
+    #[cfg(target_os = "macos")]
+    let rule = tessera_backend_test_support::own_windows::tiles_only("tessera-no-window");
+    #[cfg(not(target_os = "macos"))]
+    let rule = format!("layouts:\n  - tall\n{RULES}");
+    #[cfg(not(target_os = "macos"))]
+    let _windows = live_client::open(dir.path(), &TITLES).expect("the windows of the test");
     std::fs::write(
         &config,
         format!("{rule}mcp-enabled: true\nmcp-mode: control\n"),

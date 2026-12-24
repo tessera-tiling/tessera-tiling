@@ -540,7 +540,7 @@ fn hiding_before_the_first_frame_allows_the_same_window_to_reopen_the_editor() {
         assert!(new.grab_focus());
         new.emit_clicked();
         assert!(support::find_named(open.window.upcast_ref(), "rules.editor.cancel").is_some());
-        open.window.hide();
+        open.window.set_visible(false);
         open.window.present();
         assert!(
             support::wait_until(|| new.is_mapped() && pointer_reaches(&open.window, &new)),
@@ -567,7 +567,7 @@ fn a_drawn_editor_does_not_show_again_with_the_window_that_hid() {
         let (open, _page) = open(style, look, false, None);
         let (new, _form) = open_editor(&open.window);
         support::settle_for(25, Duration::from_millis(20));
-        open.window.hide();
+        open.window.set_visible(false);
         settle();
         open.window.present();
         let shown = std::cell::Cell::new(false);

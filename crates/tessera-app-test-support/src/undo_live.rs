@@ -40,7 +40,7 @@ pub(crate) const STEP: Duration = Duration::from_secs(40);
 /// The titles of the two windows the caller opens; the rules tile no other window.
 pub const TITLES: [&str; 2] = ["tessera-undo-a", "tessera-undo-b"];
 /// The rules that leave every window alone but the two of the test.
-const RULES: &str = "floating-is-blacklist: false\nfloating:\n  - id: \"*\"\n    \
+pub const RULES: &str = "floating-is-blacklist: false\nfloating:\n  - id: \"*\"\n    \
                                   window-titles: [\"^tessera-undo-[ab]$\"]\n";
 
 /// What the scenario does to the controls of one toolkit's window. Every call answers `false` or
