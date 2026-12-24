@@ -6,7 +6,11 @@ use std::{cell::RefCell, rc::Rc};
 use tessera_ui::{
     preferences::{PreferencesChange as C, WelcomePress as P, welcome},
     toolkit::{
-        component::Tree, event::UiEvent, layout::TranslationTable, names::Spacing,
+        component::Tree,
+        drawn::DrawnValues,
+        event::UiEvent,
+        layout::{LayoutSpec, TranslationTable, container_form},
+        names::Spacing,
         realize::Placement,
     },
 };
@@ -24,7 +28,7 @@ fn welcome_window_uses_one_scroll_body_and_a_fixed_footer() {
         start_at_login: Some(true),
         needs_permission: false,
     });
-    let (body, footer, _) = parts(welcome::tree(&model).unwrap());
+    let (body, footer, ..) = parts(welcome::tree(&model).unwrap());
     assert!(
         body.nodes()
             .any(|n| n.kind == tessera_ui::toolkit::component::NodeKind::Switch)
@@ -32,12 +36,16 @@ fn welcome_window_uses_one_scroll_body_and_a_fixed_footer() {
     assert!(footer.nodes().any(|n| n.id == welcome::main_button()));
 }
 
-/// The content, the answers and the margin around both. The buttons of the answers stand as far
-/// apart as the parts of the content.
-fn parts(root: tessera_ui::toolkit::component::TreeNode) -> (Tree, Tree, i32) {
+/// The content, the answers, the margin around both and the space between them. The buttons of the
+/// answers stand as far apart as the parts of the content.
+fn parts(root: tessera_ui::toolkit::component::TreeNode) -> (Tree, Tree, i32, i32) {
     let (body, mut footer, margin) = welcome::split(root).expect("welcome footer");
-    footer.layout.gap = body.layout.gap;
-    (Tree::of(body), Tree::of(footer), space(margin))
+    let gap = container_form(&body.layout, body.look, false, &DrawnValues::DEFAULT).gap;
+    footer.layout = LayoutSpec {
+        gap,
+        ..footer.layout
+    };
+    (Tree::of(body), Tree::of(footer), space(margin), space(gap))
 }
 
 fn space(name: Option<Spacing>) -> i32 {
@@ -81,7 +89,7 @@ impl Host {
             return false;
         }
         let words = Rc::new(model.localizer());
-        let (body, footer, margin) = parts(root);
+        let (body, footer, margin, gap) = parts(root);
         let mut slot = self.open.borrow_mut();
         if slot.is_none() {
             let window = gtk4::ApplicationWindow::builder()
@@ -168,7 +176,7 @@ impl Host {
         }
         content.set_margin_top(margin);
         answers.set_halign(gtk4::Align::End);
-        answers.set_margin_top(space(footer.root().layout.gap));
+        answers.set_margin_top(gap);
         answers.set_margin_bottom(margin);
         // Unparenting a button cancels GTK's pending keyboard activation.
         // Both group roots are stable, so mount them only once.
