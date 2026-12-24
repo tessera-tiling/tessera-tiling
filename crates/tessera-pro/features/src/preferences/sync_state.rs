@@ -143,12 +143,13 @@ impl PreferencesPage for SyncPageState {
         change: &PreferencesChange,
         outcome: &Result<(), ChangeFailure>,
     ) -> Vec<PageEffect> {
-        if outcome.is_ok()
-            && matches!(
-                contributed_of::<SyncChange>(change, sync::SECTION),
-                Some(SyncChange::SetFolder(_) | SyncChange::Disable)
-            )
-        {
+        let read_again = match contributed_of::<SyncChange>(change, sync::SECTION) {
+            Some(SyncChange::SetFolder(_) | SyncChange::Disable) => outcome.is_ok(),
+            // Refused because the values changed: only the present ones can be answered.
+            Some(SyncChange::Resolve { .. }) => true,
+            _ => false,
+        };
+        if read_again {
             page_effects(Self::session_changed(self))
         } else {
             Vec::new()
