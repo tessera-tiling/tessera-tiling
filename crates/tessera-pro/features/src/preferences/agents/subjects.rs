@@ -3,7 +3,6 @@
 use super::*;
 use tessera_mcp::policy::{Grant, grants};
 use tessera_ui::preferences::mcp_levels::{Action, Permissions};
-use tessera_ui::toolkit::layout::Inset;
 
 pub(crate) const LEVELS: [&str; 3] = ["none", "see", "change"];
 pub(crate) fn actions(workspaces: bool) -> Vec<Action<'static>> {
@@ -32,7 +31,7 @@ pub(super) fn copy(
     let heading = if let Some(open) = expanded {
         TreeNode::new(id.child("title"), NodeKind::Button)
             .with_layout(LayoutSpec {
-                pad: Some(Inset::ZERO),
+                flush: true,
                 ..LayoutSpec::of(NodeKind::Button)
             })
             .with_look(Look::Borderless)
