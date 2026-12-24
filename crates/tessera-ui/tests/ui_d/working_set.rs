@@ -234,3 +234,31 @@ fn working_set_tree_names_each_reason_and_announces_completion() {
         [TrayAction::SessionCard(CardEvent::Close)]
     );
 }
+
+#[test]
+fn working_set_progress_bar_tracks_only_windows_in_place() {
+    use tessera_ui::toolkit::hud::HudParts;
+
+    for placed in 0..=2 {
+        let card = Card {
+            title: "Desk".into(),
+            placed,
+            total: 2,
+            lines: vec![],
+            action: None,
+            close: Some("Close".into()),
+            speak: true,
+        };
+        let tree = card.tree();
+        let bar = HudParts::of(&tree)
+            .unwrap()
+            .thumbnail
+            .expect("progress bar");
+        let pieces = &bar.miniature.as_ref().unwrap().tiled;
+        let width: f64 = pieces.iter().map(|p| p.rect.width).sum();
+        let filled: f64 = pieces.iter().filter(|p| p.main).map(|p| p.rect.width).sum();
+        assert!(width > 0.0);
+        assert!((filled / width - placed as f64 / 2.0).abs() < f64::EPSILON);
+        assert_eq!(pieces.len(), if placed == 1 { 2 } else { 1 });
+    }
+}

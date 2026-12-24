@@ -30,6 +30,12 @@ fn mouse_resize_left() {
 
 #[test]
 #[ignore = "private Windows desktop"]
+fn mouse_resize_title_bar_snap_keeps_split() {
+    run("mouse_resize_title_bar_snap_keeps_split", "resize-snap");
+}
+
+#[test]
+#[ignore = "private Windows desktop"]
 fn mouse_resize_off() {
     run("mouse_resize_off", "resize-off");
 }
@@ -79,6 +85,16 @@ if ($Fixture -notlike "resize-*" -and $Fixture -notin @("drag","restore","welcom
     $form = New-Object System.Windows.Forms.Form
     $form.Text = $Fixture
     $form.Width = 500; $form.Height = 400
+    if ($env:TESSERA_SNAP_DIR) {
+        # The shell can snap and Tessera can retile between two parent observations.
+        $form.Add_ResizeBegin({ $script:dragHeight = $form.Height })
+        $form.Add_SizeChanged({
+            if ($script:dragHeight -and $form.Height -lt 0.75 * $script:dragHeight -and
+                [System.Windows.Forms.Control]::MouseButtons -eq [System.Windows.Forms.MouseButtons]::None) {
+                Set-Content (Join-Path $env:TESSERA_SNAP_DIR "$Fixture.snap") $form.Height
+            }
+        })
+    }
     [System.Windows.Forms.Application]::Run($form)
     exit
 }
@@ -130,6 +146,7 @@ function Drag($handle, $from, $to, $cell) {
 $children = @(); $daemon = $null
 try {
     $titles = @("putback-$PID-a","putback-$PID-b")
+    if ($Fixture -eq 'resize-snap') { $env:TESSERA_SNAP_DIR = $Dir }
     foreach ($title in $titles) {
         $children += Start-Process powershell.exe -PassThru -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File',('"'+$PSCommandPath+'"'),'unused','unused',$title) -RedirectStandardOutput (Join-Path $Dir "$title.out") -RedirectStandardError (Join-Path $Dir "$title.err")
     }
@@ -199,7 +216,7 @@ try {
         # RESIZE_SCENARIO
         return
     }
-    $from = @([int](($cellA[0]+$cellA[2])/2),$cellA[1]+15)
+    $from = @([int](($cellA[0]+$cellA[2])/2),($cellA[1]+15))
     $empty = @([int](($cellA[0]*3+$cellA[2])/4),[int](($cellA[1]+$cellA[3])/2))
     $clock = Drag $a $from $empty $cellA
     $deadline = [DateTime]::UtcNow.AddSeconds(5)

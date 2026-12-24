@@ -115,7 +115,7 @@ pub use layouts::workspace_layouts::{
 pub use overrides::ConfigOverrides;
 pub use persistence::{RawValue, SaveRequest, load_config, merge_config, save_config, save_with};
 pub use projection::CoreSettings;
-pub use replace::replace_file;
+pub use replace::{replace_checked, replace_file};
 pub use schema::{
     CONFIG_KEYS, ConfigKey, KNOWN_KEYS, KeyKind, PREFERENCE_KEYS, RETIRED_KEYS, ValueType,
     config_key, is_known_key, is_preference_key, is_retired_key, json_schema, validate_raw_value,

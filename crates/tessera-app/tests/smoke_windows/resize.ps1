@@ -5,6 +5,22 @@ if ($cellA[0] -gt $cellB[0]) {
     $cellA,$cellB = $cellB,$cellA
 }
 if ($cellA[2] -gt $cellB[0]+16) { throw 'expected side-by-side tiles' }
+if ($Fixture -eq 'resize-snap') {
+    # Move the left tile by its caption to the lower left corner for a quarter snap.
+    $screen = [System.Windows.Forms.Screen]::FromHandle($a).Bounds
+    $from = @([int](($cellA[0]+$cellA[2])/2), ($cellA[1]+15))
+    $to = @($screen.Left, ($screen.Bottom-1))
+    $clock = Drag $a $from $to $cellA
+    if ($daemon.WaitForExit([Math]::Max(0, 1000 - [int]$clock.ElapsedMilliseconds))) {
+        throw 'controller exited'
+    }
+    $title = if ($a -eq $children[0].MainWindowHandle) { $titles[0] } else { $titles[1] }
+    if (!(Test-Path (Join-Path $Dir "$title.snap"))) { throw 'no quarter snap observed on release' }
+    if (!(Near (Frame $a) $cellA) -or !(Near (Frame $b) $cellB)) {
+        throw "snap changed the split: $(Frame $a) / $(Frame $b), wanted $cellA / $cellB"
+    }
+    return
+}
 $held = $a
 $x = $cellA[2]-3
 $delta = -200
@@ -37,7 +53,7 @@ try {
             if ([DateTime]::UtcNow -gt $deadline) { throw 'third window did not open' }
         } while ($c -eq [IntPtr]::Zero)
         Start-Sleep -Milliseconds 500
-        if (!(Near (Frame $a) $wantA)) { throw "held window moved on open: $(Frame $a)" }
+        if (!(Near (Frame $a) $wantA)) { throw "held window moved on open: $(Frame $a); $(Get-Content (Join-Path $Dir 'app.err') -Tail 80 | Out-String)" }
         [void][MouseTest]::SetCursorPos(($x+$delta+40),$y)
         Start-Sleep -Milliseconds 300
         $wantA[2] += 40

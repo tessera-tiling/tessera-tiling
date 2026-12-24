@@ -61,17 +61,19 @@ fn compact_controls_and_fold_keep_their_spacing() {
                         })),
                 )
                 .with_child(
-                    TreeNode::new(fold, NodeKind::Fold).with_child(
-                        TreeNode::new(body.clone(), NodeKind::Group)
-                            .with_layout(LayoutSpec {
-                                pad: Some(Spacing::ControlPadH),
-                                ..LayoutSpec::of(NodeKind::Group)
-                            })
-                            .with_child(
-                                TreeNode::new(body.child("note"), NodeKind::Note)
-                                    .with_text(TextRef::verbatim("Report")),
-                            ),
-                    ),
+                    TreeNode::new(fold, NodeKind::Fold)
+                        .with_state(NodeState::Checked(true))
+                        .with_child(
+                            TreeNode::new(body.clone(), NodeKind::Group)
+                                .with_layout(LayoutSpec {
+                                    pad: Some(Spacing::ControlPadH),
+                                    ..LayoutSpec::of(NodeKind::Group)
+                                })
+                                .with_child(
+                                    TreeNode::new(body.child("note"), NodeKind::Note)
+                                        .with_text(TextRef::verbatim("Report")),
+                                ),
+                        ),
                 ),
         )
         .unwrap();

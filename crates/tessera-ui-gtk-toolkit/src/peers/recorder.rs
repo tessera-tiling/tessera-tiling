@@ -108,6 +108,7 @@ pub(super) struct Recording {
     /// What the button asks for while it listens.
     prompt: RefCell<String>,
     off_text: RefCell<String>,
+    action: Cell<bool>,
     listening: Cell<Listening>,
     machine: RefCell<ShortcutCaptureMachine>,
     /// The last press or release that reached the button: the system shortcut inhibition names
@@ -140,8 +141,13 @@ impl Recording {
         }
         self.prompt
             .replace(node.shortcut_prompt.clone().unwrap_or_default());
-        self.off_text
-            .replace(node.off_text.clone().unwrap_or_default());
+        self.action.set(node.shortcut_action);
+        let idle = if node.shortcut_action {
+            &node.text
+        } else {
+            &node.off_text
+        };
+        self.off_text.replace(idle.clone().unwrap_or_default());
     }
 
     /// Shows what the button says now: the prompt (or the refusal) while it listens, else the
@@ -157,6 +163,13 @@ impl Recording {
             let prompt = self.prompt.borrow().clone();
             if button.label().as_deref() != Some(prompt.as_str()) {
                 button.set_label(&prompt);
+                changed = true;
+            }
+        } else if self.action.get() {
+            button.remove_css_class("flat");
+            let caption = self.off_text.borrow();
+            if button.label().as_deref() != Some(caption.as_str()) {
+                button.set_label(&caption);
                 changed = true;
             }
         } else {
@@ -327,6 +340,7 @@ impl GtkRecorder {
             accelerator: RefCell::default(),
             prompt: RefCell::default(),
             off_text: RefCell::default(),
+            action: Cell::new(false),
             listening: Cell::new(Listening::Idle),
             machine: RefCell::new(ShortcutCaptureMachine::new()),
             last_input: RefCell::default(),

@@ -26,6 +26,3 @@ __pycache__/
 
 # Smoke runs write evidence into the checkout.
 /smoke-evidence/
-
-# cargo-mutants output (mise run mutants).
-/mutants.out*/

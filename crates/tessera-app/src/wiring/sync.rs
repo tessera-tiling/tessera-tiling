@@ -191,13 +191,18 @@ fn read_json<T: for<'de> Deserialize<'de>>(file: &Path) -> Option<T> {
 }
 
 pub(super) fn write_atomic(file: &Path, bytes: &[u8]) -> Result<(), SyncError> {
+    let temp = stage_write(file, bytes)?;
+    tessera_config::replace_file(temp, file).map_err(file_error(file))
+}
+
+fn stage_write(file: &Path, bytes: &[u8]) -> Result<tempfile::NamedTempFile, SyncError> {
     use std::io::Write;
     let dir = file.parent().unwrap_or(Path::new("."));
     std::fs::create_dir_all(dir).map_err(file_error(dir))?;
     let mut temp = tempfile::NamedTempFile::new_in(dir).map_err(file_error(dir))?;
     temp.write_all(bytes).map_err(file_error(file))?;
     temp.as_file().sync_all().map_err(file_error(file))?;
-    tessera_config::replace_file(temp, file).map_err(file_error(file))
+    Ok(temp)
 }
 
 fn to_json<T: Serialize>(value: &T) -> Option<serde_json::Value> {
@@ -561,7 +566,7 @@ impl App {
             return Err(ConfigError::ChangedDuringSave { path }.into());
         }
         if let Some(value) = remote {
-            self.take_remote(key, value)?;
+            self.take_remote(key, value, &here)?;
         }
         let link = self.sync.link.as_ref().ok_or(SyncError::Off)?;
         let mut base = link.base();

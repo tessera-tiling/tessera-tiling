@@ -122,7 +122,7 @@ fn run_with(
         license.require(access, ProFeature::WindowSessions.feature())?;
     }
     let mut body = answer(send(request)?)?;
-    if let SessionAction::Restore { .. } = action {
+    if let SessionAction::Restore { name, .. } = action {
         body = answer(send(Request::Local(
             tessera_control::LocalRequest::ReadSessions,
         ))?)?;
@@ -136,6 +136,9 @@ fn run_with(
             body = answer(send(Request::Local(
                 tessera_control::LocalRequest::ReadSessions,
             ))?)?;
+        }
+        if body.pointer("/report/name").and_then(Value::as_str) != Some(name.as_str()) {
+            return Err(AppError::new(ids::ERROR_APP_OPERATION_SUPERSEDED));
         }
     }
     if json {

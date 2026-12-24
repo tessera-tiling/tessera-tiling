@@ -7,13 +7,13 @@
 //! system paint. The layer is static: nothing animates, so Reduce Motion needs no branch.
 //! Increase Contrast thickens the stroke.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 use objc2::Message;
 use objc2::rc::Retained;
 use objc2_app_kit::{
-    NSAppearanceCustomization, NSFocusRingType, NSResponder, NSTableView, NSTextField, NSTextView,
-    NSView, NSWindow, NSWorkspace,
+    NSAppearanceCustomization, NSEvent, NSEventType, NSFocusRingType, NSResponder, NSTableView,
+    NSTextField, NSTextView, NSView, NSWindow, NSWorkspace,
 };
 use objc2_foundation::NSString;
 use objc2_quartz_core::{CALayer, CATransaction};
@@ -24,7 +24,8 @@ const RING_LAYER: &str = "tessera-focus-ring";
 /// The stroke, in points; Increase Contrast widens it.
 const STROKE: f64 = 2.0;
 const STROKE_INCREASED_CONTRAST: f64 = 3.0;
-/// How far the stroke sits outside the control's ring mask.
+/// How far the stroke sits outside the control's ring mask. A row of a list has none: the box of
+/// the list cuts what lies outside a row, and the next row covers it.
 const OUTSET: f64 = 2.0;
 /// The corner of a ring around a control that rounds nothing itself.
 const FALLBACK_RADIUS: f64 = 6.0;
@@ -32,6 +33,22 @@ const FALLBACK_RADIUS: f64 = 6.0;
 thread_local! {
     /// The one ring layer: the keyboard focus is in one control at a time.
     static RING: RefCell<Option<Retained<CALayer>>> = const { RefCell::new(None) };
+    /// Whether the last input of the person was a key: a row of a list has a ring only then.
+    static BY_KEY: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Notes whether the person works with the keyboard or the mouse, before `event` does its work.
+pub(super) fn follow_input(window: &NSWindow, event: &NSEvent) {
+    let by_key = match event.r#type() {
+        NSEventType::KeyDown => true,
+        NSEventType::LeftMouseDown | NSEventType::RightMouseDown | NSEventType::OtherMouseDown => {
+            false
+        }
+        _ => return,
+    };
+    if BY_KEY.replace(by_key) != by_key {
+        update(window, window.firstResponder().as_deref());
+    }
 }
 
 /// The control that holds the focus: a text field is focused through its field editor, a
@@ -68,6 +85,11 @@ pub(super) fn update(window: &NSWindow, responder: Option<&NSResponder>) {
     if control.downcast_ref::<NSTableView>().is_some() {
         return;
     }
+    let row = crate::peers::is_list_row(&control);
+    if row && !BY_KEY.get() {
+        return;
+    }
+    let outset = if row { 0.0 } else { OUTSET };
     control.setWantsLayer(true);
     // The ring sits outside the control: a bezel that clips to its bounds would hide it.
     control.setClipsToBounds(false);
@@ -86,15 +108,15 @@ pub(super) fn update(window: &NSWindow, responder: Option<&NSResponder>) {
         control.bounds()
     };
     let frame = objc2_core_foundation::CGRect::new(
-        objc2_core_foundation::CGPoint::new(mask.origin.x - OUTSET, mask.origin.y - OUTSET),
+        objc2_core_foundation::CGPoint::new(mask.origin.x - outset, mask.origin.y - outset),
         objc2_core_foundation::CGSize::new(
-            mask.size.width + 2.0 * OUTSET,
-            mask.size.height + 2.0 * OUTSET,
+            mask.size.width + 2.0 * outset,
+            mask.size.height + 2.0 * outset,
         ),
     );
     let own_radius = host.cornerRadius();
     let radius = if own_radius > 0.0 {
-        own_radius + OUTSET
+        own_radius + outset
     } else {
         FALLBACK_RADIUS.min(frame.size.height / 2.0)
     };
@@ -118,5 +140,7 @@ pub(super) fn update(window: &NSWindow, responder: Option<&NSResponder>) {
     });
     ring.setBorderColor(Some(&stroke_color.CGColor()));
     host.addSublayer(&ring);
+    // The parts of a row stand under the ring that runs inside it.
+    ring.setZPosition(1.0);
     CATransaction::commit();
 }

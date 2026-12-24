@@ -137,7 +137,9 @@ pub(crate) fn tree(
         if let Some(value) = &item.semantics.value {
             node.set_value(value.as_str());
         }
-        if let Some(description) = &item.semantics.description {
+        if let Some(description) = &item.semantics.description
+            && Some(description) != item.semantics.value.as_ref()
+        {
             node.set_description(description.as_str());
         }
         if let Some(open) = item.semantics.expanded {
