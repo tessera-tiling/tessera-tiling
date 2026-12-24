@@ -103,7 +103,9 @@ impl Painter<'_, '_> {
             .text(self.text(node))
             .text_wrapping(TextWrapping::Wrap)
             .font_weight(weight(self.child_hint(node).weight))
-            .foreground(role(note_ink(node)));
+            .foreground(role(
+                self.child_hint(node).ink.unwrap_or_else(|| note_ink(node)),
+            ));
         // A heading reads at its role's share of the body font (`.detail h3` at 1.15 em):
         // plain notes keep the default body size.
         if node.heading.is_some() {

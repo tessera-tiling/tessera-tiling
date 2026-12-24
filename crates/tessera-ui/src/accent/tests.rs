@@ -185,3 +185,27 @@ fn accent_fill_keeps_text_readable() {
         }
     }
 }
+
+/// The row of the cycle that is chosen lies under the line that says where the layout is in use.
+#[test]
+fn text_in_the_accent_reads_on_a_chosen_row_of_the_cycle() {
+    let wash = crate::toolkit::drawn::DrawnValues::default()
+        .layouts
+        .selected_fill_percent;
+    for accent in [[0xc2, 0x41, 0x0c], [0x35, 0x84, 0xe4], [0xff, 0xcc, 0x00]] {
+        for dark in [false, true] {
+            let (card, text) = (Color::Card.srgb(dark), Color::Text.srgb(dark));
+            let chosen: [u8; 3] = std::array::from_fn(|at| {
+                ((u32::from(card[at]) * (100 - wash) + u32::from(text[at]) * wash + 50) / 100) as u8
+            });
+            let ink = accent_text(accent, dark);
+            for ground in [card, chosen] {
+                let ratio = contrast_ratio(f(ink), f(ground));
+                assert!(
+                    ratio >= AA_NORMAL_TEXT_RATIO,
+                    "{accent:?}, dark {dark}: {ratio:.2}:1"
+                );
+            }
+        }
+    }
+}
