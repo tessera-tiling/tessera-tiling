@@ -17,6 +17,7 @@ Scripts that the release workflow runs as steps, and their tests.
 | `fill-manifests.sh` | Fills the Homebrew cask, winget and Flathub templates with checksums |
 | `generate-aur.sh` | Writes the `tessera-tiling-bin` PKGBUILD and `.SRCINFO` |
 | `install-runtime-libs.sh` | Installs the libraries the packaged binary links against |
+| `macos-text.py` | Fills `@MACOS_SIGNATURE@` in `.releaserc.json` with the signature and notarization of the macOS build record |
 | `notify-downstream.sh` | Sends a `tessera-release` dispatch to the downstream repositories; skips without a token |
 | `prepare-official-tree.sh` | Applies the official license to the tree and puts `cargo-short/` on the CI `PATH` |
 | `remap-paths.sh` | Sets `RUSTFLAGS` that remove the workspace and Cargo home paths from binaries |

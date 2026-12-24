@@ -109,6 +109,25 @@ tar -C stage -czf "$1/$stem.tar.gz" "$stem"
                       (p for p in assets if isinstance(p, list)) if name == "@semantic-release/github"))
         self.assertIn(pattern, (HERE / "write-checksums.sh").read_text())
 
+    def test_the_release_page_says_how_the_macos_files_are_signed(self):
+        import tempfile
+
+        for signing, notarized, wanted in (
+            ("developer-id", "true", "is notarized by Apple"),
+            ("developer-id", "false", "but it is not notarized by Apple"),
+            ("adhoc", "false", "ad-hoc signature"),
+            ("adhoc", "true", None),
+        ):
+            with self.subTest(signing=signing, notarized=notarized), tempfile.TemporaryDirectory() as folder:
+                config, record = Path(folder, ".releaserc.json"), Path(folder, "BUILD-INFO.txt")
+                shutil.copy(ROOT / ".releaserc.json", config)
+                record.write_text(f"version=1\nsigning={signing}\nnotarized={notarized}\n")
+                run = subprocess.run([sys.executable, HERE / "macos-text.py", record, config], capture_output=True, text=True)
+                self.assertEqual(run.returncode == 0, wanted is not None, run.stderr)
+                body = next(p[1] for p in json.loads(config.read_text())["plugins"] if p[0] == "@semantic-release/github")["releaseBodyTemplate"]
+                self.assertEqual("@MACOS_SIGNATURE@" in body, wanted is None)
+                self.assertIn(wanted or "", body)
+
     @unittest.skipUnless(ARCHIVE, "pass the generated archive to inspect it")
     def test_core_files(self):
         with tarfile.open(ARCHIVE) as archive:
