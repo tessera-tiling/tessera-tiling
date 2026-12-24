@@ -156,6 +156,8 @@ fn reference_profiles(model: &mut PreferencesModel) {
         model,
         profiles::SECTION,
         &ProfilesPaneModel {
+            active: Some("docked".to_owned()),
+            reason: tessera_pro::preferences::profiles_pane::ProfileReason::Matched,
             rows: vec![
                 ProfileRow {
                     name: "docked".to_owned(),
