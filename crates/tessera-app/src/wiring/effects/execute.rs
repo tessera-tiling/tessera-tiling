@@ -424,10 +424,10 @@ impl App {
     }
 
     pub(in crate::wiring) fn push_feedback(&mut self, message: impl Into<HudNotice>) {
-        if self.state.presentation_mode {
+        let message = message.into();
+        if self.state.presentation_mode && !message.always {
             return;
         }
-        let message = message.into();
         if !self.feedback.contains(&message) {
             self.feedback.push(message);
         }

@@ -306,7 +306,7 @@ fn the_popup_follows_the_decided_order_and_help_restores_layouts_by_one_name() {
     assert_eq!(
         shape,
         [
-            "item", "item", "sub", "item", "item", "-", "item", "item", "sub", "-", "item"
+            "item", "item", "item", "sub", "item", "-", "item", "item", "sub", "-", "item"
         ]
     );
     let label = |index: usize| match &plan.entries[index] {
@@ -314,8 +314,8 @@ fn the_popup_follows_the_decided_order_and_help_restores_layouts_by_one_name() {
         MenuEntry::Separator => "",
     };
     for (index, id) in [
-        (3, "ui-command-reevaluate-windows"),
-        (4, "ui-command-restore-window-positions"),
+        (2, "ui-command-restore-window-positions"),
+        (4, "ui-command-reevaluate-windows"),
         (6, "ui-tray-shortcuts"),
         (7, "ui-tray-preferences"),
         (8, "ui-tray-help"),

@@ -1882,11 +1882,19 @@ ui-setting-cycle-added = „{ $name }“ wurde zum Zyklus hinzugefügt.
 ui-setting-cycle-moved = „{ $name }“ steht im Zyklus jetzt an Position { $position }.
 
 
-ui-command-restore-window-positions = Fenster zurücksetzen
-hud-windows-restored = Die Fenster sind wieder an ihrem Platz. Die Anordnung ist deaktiviert.
-hud-windows-already = Die Fenster sind bereits an ihrem Platz. Die Anordnung ist deaktiviert.
-hud-windows-empty = Es gibt keine Fenster zum Zurücksetzen. Die Anordnung ist deaktiviert.
-hud-windows-unavailable = Tessera kann die Fenster gerade nicht lesen und hat sie nicht zurückgesetzt. Die Anordnung ist deaktiviert. Versuchen Sie es gleich noch einmal.
+ui-command-restore-window-positions = Anordnen beenden und Fenster zurücksetzen
+hud-windows-restored =
+    Die Fenster sind wieder an ihrem Platz
+    Tessera ordnet die Fenster nicht mehr an.
+hud-windows-already =
+    Die Fenster sind bereits an ihrem Platz
+    Tessera ordnet die Fenster nicht mehr an.
+hud-windows-empty =
+    Es gibt keine Fenster zum Zurücksetzen
+    Tessera ordnet die Fenster nicht mehr an.
+hud-windows-unavailable =
+    Die Fenster sind noch nicht zurückgesetzt
+    Tessera ordnet die Fenster nicht mehr an, kann sie aber gerade nicht lesen. Versuchen Sie es gleich noch einmal.
 ui-arrange-again = Erneut anordnen
 hud-arrange-tray = Wählen Sie im Infobereich „{ $entry }“.
 

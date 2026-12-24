@@ -1888,11 +1888,19 @@ ui-setting-cycle-added = «{ $name }» è stato aggiunto al ciclo.
 ui-setting-cycle-moved = «{ $name }» è passato alla posizione { $position } del ciclo.
 
 
-ui-command-restore-window-positions = Rimetti le finestre al loro posto
-hud-windows-restored = Le finestre sono tornate al loro posto. La disposizione è disattivata.
-hud-windows-already = Le finestre sono già al loro posto. La disposizione è disattivata.
-hud-windows-empty = Nessuna finestra da riposizionare. La disposizione è disattivata.
-hud-windows-unavailable = Tessera non riesce a leggere le finestre e non le ha riposizionate. La disposizione è disattivata. Riprova tra poco.
+ui-command-restore-window-positions = Smetti di organizzare e rimetti a posto le finestre
+hud-windows-restored =
+    Le finestre sono tornate al loro posto
+    Tessera non organizza più le finestre.
+hud-windows-already =
+    Le finestre sono già al loro posto
+    Tessera non organizza più le finestre.
+hud-windows-empty =
+    Nessuna finestra da riposizionare
+    Tessera non organizza più le finestre.
+hud-windows-unavailable =
+    Le finestre non sono ancora tornate al loro posto
+    Tessera non organizza più le finestre, ma ora non riesce a leggerle. Riprova tra poco.
 ui-arrange-again = Disponi di nuovo
 hud-arrange-tray = Nell’area di notifica scegli «{ $entry }».
 

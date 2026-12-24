@@ -1957,11 +1957,19 @@ ui-setting-cycle-added = «{ $name }» добавлено в цикл.
 ui-setting-cycle-moved = «{ $name }» перемещено на позицию { $position } в цикле.
 
 
-ui-command-restore-window-positions = Вернуть окна на место
-hud-windows-restored = Окна возвращены на место. Раскладка отключена.
-hud-windows-already = Окна уже на месте. Раскладка отключена.
-hud-windows-empty = Нет окон для возврата. Раскладка отключена.
-hud-windows-unavailable = Tessera не удалось прочитать список окон и вернуть их на место. Раскладка отключена. Повторите попытку чуть позже.
+ui-command-restore-window-positions = Прекратить организацию и вернуть окна на место
+hud-windows-restored =
+    Окна возвращены на место
+    Tessera больше не организует окна.
+hud-windows-already =
+    Окна уже на месте
+    Tessera больше не организует окна.
+hud-windows-empty =
+    Нет окон для возврата
+    Tessera больше не организует окна.
+hud-windows-unavailable =
+    Окна ещё не возвращены на место
+    Tessera больше не организует окна, но сейчас не может их прочитать. Повторите попытку чуть позже.
 ui-arrange-again = Расположить снова
 hud-arrange-tray = В трее выберите «{ $entry }».
 

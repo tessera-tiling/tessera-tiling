@@ -212,8 +212,8 @@ fn every_entry_reports_its_action_to_the_app_callback() {
         panic!("help must be a submenu");
     };
     let entries = [
-        &menu[3],
         &menu[4],
+        &menu[2],
         &menu[6],
         &menu[7],
         &help.submenu[0],

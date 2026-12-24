@@ -1847,11 +1847,19 @@ ui-setting-cycle-added = 순환 목록에 ‘{ $name }’을 추가했습니다.
 ui-setting-cycle-moved = 순환 목록에서 ‘{ $name }’을 { $position }번째로 옮겼습니다.
 
 
-ui-command-restore-window-positions = 창을 원래 위치로 되돌리기
-hud-windows-restored = 창을 원래 위치로 되돌렸습니다. 창 정리가 꺼져 있습니다.
-hud-windows-already = 창이 이미 원래 위치에 있습니다. 창 정리가 꺼져 있습니다.
-hud-windows-empty = 되돌릴 창이 없습니다. 창 정리가 꺼져 있습니다.
-hud-windows-unavailable = Tessera가 창을 읽을 수 없어 되돌리지 못했습니다. 창 정리가 꺼져 있습니다. 잠시 후 다시 시도하세요.
+ui-command-restore-window-positions = 정리를 중지하고 창을 원래 위치로 되돌리기
+hud-windows-restored =
+    창을 원래 위치로 되돌렸습니다
+    Tessera가 창 정리를 중지했습니다.
+hud-windows-already =
+    창이 이미 원래 위치에 있습니다
+    Tessera가 창 정리를 중지했습니다.
+hud-windows-empty =
+    되돌릴 창이 없습니다
+    Tessera가 창 정리를 중지했습니다.
+hud-windows-unavailable =
+    창이 아직 원래 위치로 돌아가지 않았습니다
+    Tessera가 창 정리를 중지했지만 지금 창을 읽을 수 없습니다. 잠시 후 다시 시도하세요.
 ui-arrange-again = 다시 정렬
 hud-arrange-tray = 트레이에서 ‘{ $entry }’을 선택하세요.
 

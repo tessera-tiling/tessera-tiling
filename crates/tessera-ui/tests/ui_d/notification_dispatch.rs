@@ -398,6 +398,36 @@ fn problem_notice_does_not_prompt() {
     assert_eq!(&*hud.0.borrow(), &["problem"]);
 }
 
+/// The answer to the put-back command: the system can hide a notice, the card cannot.
+#[test]
+fn the_put_back_notice_is_the_card_and_the_system_only_without_one() {
+    use tessera_ui::hud::RestoreOutcome;
+    let en = Localizer::with_locale("en");
+    let notice = HudNotice::restored(Some(RestoreOutcome::Moved), &en);
+    let text = "Windows are back in place\nTessera stopped arranging windows.";
+    let (system, hud) = (
+        Rc::new(SummaryRecorder::default()),
+        Rc::new(SummaryRecorder::default()),
+    );
+    Notifier::with_strategies(NotificationStyle::System, system.clone(), hud.clone())
+        .try_notify_content("", &notice, &en)
+        .unwrap();
+    assert_eq!(
+        (system.0.borrow().len(), &hud.0.borrow()[..]),
+        (0, &[text.to_owned()][..])
+    );
+    struct NoCard;
+    impl NotificationStrategy for NoCard {
+        fn try_deliver(&self, _: &str, _: &HudNotice) -> Result<(), NotificationError> {
+            Err(NotificationError::HudUnavailable)
+        }
+    }
+    Notifier::with_strategies(NotificationStyle::Hud, system.clone(), Rc::new(NoCard))
+        .try_notify_content("", &notice, &en)
+        .unwrap();
+    assert_eq!(&system.0.borrow()[..], &[text.to_owned()][..]);
+}
+
 /// Only a notice that nobody asked for stays off the system channel, and only while the system
 /// would answer it with the question about the permission.
 #[rstest::rstest]

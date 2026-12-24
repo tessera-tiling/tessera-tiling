@@ -296,6 +296,11 @@ impl Session {
             .count()
     }
 
+    /// Whether an open window has an original position that the put-back command can restore.
+    pub fn has_moved_windows(&self) -> bool {
+        self.windows.values().any(|w| w.model.initial.is_some())
+    }
+
     pub fn window(&self, window: WindowId) -> Option<&Window> {
         self.windows.get(&window)
     }
