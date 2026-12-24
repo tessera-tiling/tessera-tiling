@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.0.0-beta.3](https://github.com/tessera-tiling/tessera-tiling/compare/1.0.0-beta.2...1.0.0-beta.3) (2026-12-24)
+
+### 🐛 Bug Fixes
+
+* **release:** link to the changelog when the release text is too long ([1d9fac3](https://github.com/tessera-tiling/tessera-tiling/commit/1d9fac379a74164ebdde4b97a9b32dd83b3579e0))
+
 ## [1.0.0-beta.2](https://github.com/tessera-tiling/tessera-tiling/compare/1.0.0-beta.1...1.0.0-beta.2) (2026-12-24)
 
 ### ✨ Features
