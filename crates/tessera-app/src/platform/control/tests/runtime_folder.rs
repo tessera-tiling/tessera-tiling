@@ -11,7 +11,7 @@ use tessera_app_test_support::harness::capture_logs;
 use tessera_app_test_support::test_env::{is_rerun, rerun_with_env};
 use tessera_control::{LocalRequest, ReadRequest, Request};
 
-use super::super::transport::folder_of;
+use super::super::transport::{connect, folder_of};
 use super::super::{ControlPort, PendingOps, WireCommand, send_control_request, send_wire_command};
 
 const SOCKET: &str = "tessera-control.sock";
@@ -42,8 +42,44 @@ fn a_folder_behind_a_link_is_refused_on_both_ends() {
     std::os::unix::fs::symlink(&real, &link).unwrap();
 
     assert_refused(&link, "not a folder of this user");
+    assert_refused(&link.join(""), "not a folder of this user");
 
     assert_eq!(std::fs::read_dir(&real).unwrap().count(), 0);
+}
+
+/// A Linux login makes one folder for GNOME, KDE and Xfce alike: mode 0700, with the sockets of
+/// other programs in it. A setting can name it with a slash at the end.
+#[test]
+fn the_folder_of_a_login_is_accepted_and_the_rest_of_it_stays() {
+    use std::os::unix::fs::PermissionsExt;
+    let login = tempfile::tempdir().expect("a folder");
+    let mode = || login.path().metadata().unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode(), 0o700);
+    let bus = login.path().join("bus");
+    let _bus = UnixListener::bind(&bus).expect("the socket of another program");
+
+    for dir in [login.path().to_path_buf(), login.path().join("")] {
+        let (waker, _wakes) = crate::platform::wake_channel().expect("a wake channel");
+        let port = ControlPort::start_in(&dir, waker);
+        assert!(port.thread.is_some(), "the port did not start in {dir:?}");
+        assert!(connect(&dir).is_ok(), "no command reaches {dir:?}");
+    }
+
+    assert_eq!(mode(), 0o700);
+    assert!(std::os::unix::net::UnixStream::connect(&bus).is_ok());
+}
+
+/// The real folder of the desktop session, where there is one.
+#[test]
+#[cfg(target_os = "linux")]
+fn the_folder_of_the_session_on_this_system_is_accepted() {
+    let own = rustix::process::geteuid().as_raw();
+    let dir = std::path::PathBuf::from(format!("/run/user/{own}"));
+    if !dir.exists() {
+        return eprintln!("not checked: no session of this user has a folder here");
+    }
+    folder_of(&dir, own).expect("the folder of the session");
+    println!("accepted: {}", dir.display());
 }
 
 #[test]
@@ -101,6 +137,7 @@ fn every_command_reaches_the_program_through_the_folder_of_the_system() {
     let home = std::path::PathBuf::from(std::env::var_os("HOME").expect("the private home"));
     let folder = crate::platform::dirs().unwrap().runtime_dir().unwrap();
     assert!(folder.starts_with(&home), "{folder:?} is not private");
+    println!("socket: {}", folder.join(SOCKET).display());
     std::fs::create_dir_all(folder).unwrap();
     drop(UnixListener::bind(folder.join(SOCKET)).expect("the socket of a crash"));
 

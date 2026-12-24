@@ -91,7 +91,8 @@ fn not_reached(error: std::io::Error) -> AppError {
 #[cfg(unix)]
 pub(super) fn folder_of(dir: &Path, owner: u32) -> std::io::Result<()> {
     use std::os::unix::fs::MetadataExt;
-    let seen = std::fs::symlink_metadata(dir)?;
+    // Without a slash at the end: with one the system follows the link.
+    let seen = std::fs::symlink_metadata(dir.components().as_path())?;
     if seen.is_dir() && seen.uid() == owner {
         return Ok(());
     }
