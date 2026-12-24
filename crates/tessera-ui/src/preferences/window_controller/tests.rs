@@ -641,8 +641,8 @@ mod with_pages {
     }
 
     #[test]
-    fn the_undo_key_keeps_the_focus_out_of_a_number_field() {
-        for by_key in [true, false] {
+    fn undo_returns_focus_to_a_number_only_when_leaving_the_undo_button() {
+        for (by_key, focused) in [(true, false), (true, true), (false, true)] {
             let words = Rc::new(Localizer::with_locale("en"));
             let model = Rc::new(RefCell::new(PreferencesModel::new(&words)));
             model.borrow_mut().general.window_margins = true;
@@ -670,10 +670,13 @@ mod with_pages {
             model.borrow_mut().general.window_margin_size = old + 1;
             w.handle(WindowInput::ChangeAnswered(change(old + 1), Ok(())), &mut h);
             h.clear();
+            let button = w.notices().toast().unwrap().children[0].id.clone();
+            if focused {
+                w.handle(WindowInput::Focused(button.clone()), &mut h);
+            }
             if by_key {
                 w.handle(WindowInput::Undo, &mut h);
             } else {
-                let button = w.notices().toast().unwrap().children[0].id.clone();
                 w.handle(WindowInput::Edit(button, Edit::Press), &mut h);
             }
             assert!(h.contains(&WindowCommand::Submit(change(old))));
@@ -681,8 +684,8 @@ mod with_pages {
             w.handle(WindowInput::ChangeAnswered(change(old), Ok(())), &mut h);
             assert_eq!(
                 h.contains(&WindowCommand::Focus(gap)),
-                !by_key,
-                "by key: {by_key}"
+                focused,
+                "by key: {by_key}, focused: {focused}"
             );
         }
     }

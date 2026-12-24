@@ -92,3 +92,31 @@ impl MonitorReturn {
         self.dirty = failed;
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_unreadable_monitor_archive_survives_save_and_disable() {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("monitor-arrangements.json");
+        std::fs::create_dir(&path).unwrap();
+        let mut places = MonitorReturn::load(Some(path.clone()));
+        std::fs::remove_dir(&path).unwrap();
+        let mut original = Archive::default();
+        original.entries.insert(
+            WindowId::new(1),
+            ("editor".into(), Rect::new(10, 20, 300, 400).unwrap()),
+        );
+        monitor_arrangements::save(&path, &original).unwrap();
+        let bytes = std::fs::read(&path).unwrap();
+
+        places.dirty = true;
+        places.save();
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        places.disable();
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        assert_eq!(MonitorReturn::load(Some(path)).data, original);
+    }
+}

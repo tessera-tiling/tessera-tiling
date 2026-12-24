@@ -132,6 +132,28 @@ mod tests {
     }
 
     #[test]
+    fn kwin_package_preserves_files_behind_a_linked_package() {
+        let home = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        let root = KwinCompositorPackage.location(home.path());
+        std::fs::create_dir_all(root.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(outside.path(), &root).unwrap();
+        let metadata = outside.path().join("metadata.json");
+        std::fs::write(&metadata, b"original").unwrap();
+
+        let result = KwinCompositorPackage.install(home.path());
+        assert_eq!(std::fs::read(metadata).unwrap(), b"original");
+        assert!(!outside.path().join("contents").exists());
+        assert_eq!(
+            result,
+            Err(PackageError::Files(format!(
+                "{} is a symbolic link",
+                root.display()
+            )))
+        );
+    }
+
+    #[test]
     fn kwin_package_installs_inspects_and_removes() {
         let temp = tempfile::tempdir().expect("tempdir");
         let pkg = KwinCompositorPackage;
