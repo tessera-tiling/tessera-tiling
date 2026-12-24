@@ -652,7 +652,9 @@ fn row_text_wraps_and_trims_at_the_visible_edge() {
 fn accent_primary_takes_the_shared_ink_and_system_contrast() {
     use crate::platform::theme;
     tessera_ui::plugin::notify_accent(Some([53, 132, 228]));
-    assert_eq!(primary_colours().1, Color::rgb(250, 250, 254));
+    let (_, [r, g, b]) =
+        tessera_ui::accent::accent_fill(tessera_ui::accent::accent_in_force(is_dark()).unwrap());
+    assert_eq!(primary_colours().1, Color::rgb(r, g, b));
     theme::set_contrast(Some(ON_BLACK));
     assert_eq!(
         primary_colours(),
@@ -665,7 +667,14 @@ fn accent_primary_takes_the_shared_ink_and_system_contrast() {
 #[test]
 fn accent_primary_states_keep_an_opaque_pair() {
     tessera_ui::plugin::notify_accent(Some([53, 132, 228]));
-    let (fill, _) = primary_colours();
+    let (fill, ink) = primary_colours();
+    assert_eq!((fill.a, ink.a), (255, 255));
+    assert!(
+        tessera_ui::wcag::contrast_ratio(
+            [fill.r, fill.g, fill.b].map(f64::from),
+            [ink.r, ink.g, ink.b].map(f64::from)
+        ) >= 4.5
+    );
     assert_eq!(
         accent_fill(fill),
         ResourceOverrides::new()

@@ -193,11 +193,13 @@ fn an_illegible_pick_moves_toward_the_text_extreme_of_the_scheme() {
 fn accent_label_shades_the_button_without_shading_focus() {
     let blue = [53, 132, 228];
     let palette = AccentPalette::new(&DefaultThemePalette, blue);
+    let mark = tessera_ui::accent::painted_accent(blue, true);
+    assert_eq!(palette.labelled(ColorScheme::Dark), expected_pair(mark));
+    assert_eq!(rgb(palette.color(Color::Focus, ColorScheme::Dark)), mark);
     assert_eq!(
-        palette.labelled(ColorScheme::Dark),
+        tessera_ui::accent::accent_fill(blue),
         ([45, 112, 194], [250, 250, 254])
     );
-    assert_eq!(rgb(palette.color(Color::Focus, ColorScheme::Dark)), blue);
 }
 
 #[test]
@@ -231,9 +233,34 @@ fn expected_pair(accent: [u8; 3]) -> ([u8; 3], [u8; 3]) {
 
 #[test]
 fn accent_grid_and_system_colours_keep_labels_and_marks_legible() {
+    use tessera_ui::accent::{accent_fill, legible_accent, legible_text};
+    // Window and card grounds in the light and dark reference appearances.
+    let grounds = [
+        [[0xfafafb, 0xffffff], [0x222226, 0x343437]],
+        [[0xeff0f1, 0xfcfcfc], [0x202326, 0x141618]],
+        [[0xcecece, 0xfcfcfc], [0x3b3e3f, 0x2d2e30]],
+        [[0xececec, 0xf5f5f5], [0x1e1e1e, 0x292929]],
+        [[0xf3f3f3, 0xfbfbfb], [0x202020, 0x2b2b2b]],
+        [[0xffffff, 0xf5f5f5], [0x2b2d31, 0x323539]],
+    ];
     let check = |pick| {
+        let (solid, label) = accent_fill(pick);
+        assert_eq!((solid, label), expected_pair(pick));
+        assert!(contrast_ratio(f(solid), f(label)) >= 4.5);
         let palette = AccentPalette::new(&DefaultThemePalette, pick);
         for scheme in [ColorScheme::Light, ColorScheme::Dark] {
+            for pair in grounds {
+                let surfaces = pair[usize::from(scheme.is_dark())].map(|hex: u32| {
+                    let [_, r, g, b] = hex.to_be_bytes();
+                    [r, g, b]
+                });
+                let edge = legible_accent(pick, &surfaces, scheme);
+                let text = legible_text(pick, &surfaces, scheme);
+                for surface in surfaces {
+                    assert!(contrast_ratio(f(edge), f(surface)) >= 3.);
+                    assert!(contrast_ratio(f(text), f(surface)) >= 4.5);
+                }
+            }
             let mark = rgb(palette.color(Color::Focus, scheme));
             let (fill, ink) = palette.labelled(scheme);
             assert_eq!((fill, ink), expected_pair(mark), "{pick:?} {scheme:?}");
@@ -255,10 +282,20 @@ fn accent_grid_and_system_colours_keep_labels_and_marks_legible() {
         check([grey; 3]);
     }
     for hex in [
+        // Adwaita, Breeze, Greybird and the iced default.
         "#3584e4", "#2190a4", "#3a944a", "#c88800", "#ed5b00", "#e62d42", "#d56199", "#9141ac",
-        "#6f8396", "#3daee9", "#398ee7", "#145ba6", "#007aff", "#0a84ff", "#5856d6", "#af52de",
-        "#ff2d55", "#ff3b30", "#ff9500", "#ffcc00", "#34c759", "#8e8e93", "#005fb8", "#60cdff",
-        "#0078d4", "#5865f2",
+        "#6f8396", "#3daee9", "#1abc9c", "#27ae60", "#fdbc4b", "#f67400", "#da4453", "#9b59b6",
+        "#2980b9", "#398ee7", "#145ba6", "#5865f2", // AppKit light and dark.
+        "#007aff", "#0a84ff", "#5856d6", "#5e5ce6", "#af52de", "#bf5af2", "#ff2d55", "#ff375f",
+        "#ff3b30", "#ff453a", "#ff9500", "#ff9f0a", "#ffcc00", "#ffd60a", "#34c759", "#30d158",
+        "#8e8e93", // Fluent defaults and the system colour picker.
+        "#005fb8", "#60cdff", "#ffb900", "#ff8c00", "#f7630c", "#ca5010", "#da3b01", "#ef6950",
+        "#d13438", "#ff4343", "#e74856", "#e81123", "#ea005e", "#c30052", "#e3008c", "#bf0077",
+        "#c239b3", "#9a0089", "#0078d4", "#0063b1", "#8e8cd8", "#6b69d6", "#8764b8", "#744da9",
+        "#b146c2", "#881798", "#0099bc", "#2d7d9a", "#00b7c3", "#038387", "#00b294", "#018574",
+        "#00cc6a", "#10893e", "#7a7574", "#5d5a58", "#68768a", "#515c6b", "#567c73", "#486860",
+        "#498205", "#107c10", "#767676", "#4c4a48", "#69797e", "#4a5459", "#647c64", "#525e54",
+        "#847545", "#7e735f",
     ] {
         check(parse_hex_rgb(hex).unwrap());
     }
