@@ -205,23 +205,26 @@ fn text_width(text: &str, size: i32) -> i32 {
     (tenths * size + 9) / 10
 }
 
+/// The frame of a `width` × `height` panel in the work `area`, see [`Scene::within`].
+#[must_use]
+pub fn frame_in(area: Rect, width: u32, height: u32) -> Option<Rect> {
+    let width = width.min(area.width().saturating_sub(2 * MARGIN));
+    let height = height.min(area.height().saturating_sub(2 * MARGIN));
+    Rect::new(
+        area.x().saturating_add_unsigned((area.width() - width) / 2),
+        area.y()
+            .saturating_add_unsigned((area.height() - height) / 2),
+        width,
+        height,
+    )
+}
+
 impl Scene {
     /// The frame of the panel in the work `area`: centred, as large as the scene and never
     /// larger than the area less a margin. The content scrolls where the frame is smaller.
     #[must_use]
     pub fn within(&self, area: Rect) -> Option<Rect> {
-        let fit = |size: i32, room: u32| size.unsigned_abs().min(room.saturating_sub(2 * MARGIN));
-        let (width, height) = (
-            fit(self.width, area.width()),
-            fit(self.height, area.height()),
-        );
-        Rect::new(
-            area.x().saturating_add_unsigned((area.width() - width) / 2),
-            area.y()
-                .saturating_add_unsigned((area.height() - height) / 2),
-            width,
-            height,
-        )
+        frame_in(area, self.width.unsigned_abs(), self.height.unsigned_abs())
     }
 
     /// Whether only colours changed since `earlier`, so a toolkit keeps its widgets and with
