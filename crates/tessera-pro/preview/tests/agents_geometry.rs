@@ -49,10 +49,20 @@ fn check(look: Rc<dyn GtkLook>, id: &str) {
                 .default_width(width)
                 .default_height(900)
                 .build();
-            window.add_css_class("tessera-preferences");
             if id == "adwaita" {
                 window.add_css_class("tessera-adw");
+            } else {
+                window.add_css_class("tessera-xfce");
             }
+            tessera_ui_gtk_toolkit::preferences::style::scheme::install(
+                &window,
+                &drawn,
+                if dark {
+                    tessera_ui::color_scheme::SchemeChoice::Dark
+                } else {
+                    tessera_ui::color_scheme::SchemeChoice::Light
+                },
+            );
             let mut realizer = look.realizer(&app, Rc::clone(&words), Rc::new(|_| {}));
             realizer.set_compact(width == 430);
             realizer
