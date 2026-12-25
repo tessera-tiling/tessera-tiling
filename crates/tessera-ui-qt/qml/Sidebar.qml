@@ -580,7 +580,11 @@ Rectangle {
                             radius: parent.radius + outline
                             color: "transparent"
                             border.width: outline
-                            border.color: Ui.textColor
+                            // The role is the core's (`badge_outline_ink`); QML only resolves it.
+                            border.color: !badge.look ? "transparent"
+                                : badge.look.outlineInk === "onselection" || badge.look.outlineInk === "onaccent" ? Kirigami.Theme.highlightedTextColor
+                                : badge.look.outlineInk === "secondarytext" ? Ui.mutedText
+                                : Ui.textColor
                         }
                     }
                 }

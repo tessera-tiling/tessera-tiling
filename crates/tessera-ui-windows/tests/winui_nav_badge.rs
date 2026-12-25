@@ -22,6 +22,7 @@ use tessera_ui::preferences::{OpenWindows, PreferencesChange, PreferencesModel, 
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::{ActionBus, PREFERENCES_ACTION, PreferencesHost};
 use tessera_ui::{Design, ShortcutAction, ShortcutCollisionRow};
+use tessera_ui_test_support::conformance::{BadgeDrawn, assert_badge_is_core};
 
 use tessera_ui_windows::Win32RuntimeAdapter;
 use tessera_ui_windows::platform;
@@ -136,7 +137,8 @@ fn the_shortcuts_item_carries_the_conflict_count_of_the_core() {
         .remove(&SectionId::Shortcuts)
         .unwrap()
         .level;
-    let values = DrawnValues::for_design(Design::Windows).nav_badge;
+    let values_drawn = DrawnValues::for_design(Design::Windows);
+    let values = values_drawn.nav_badge;
     let mut shot = Printed::of(window);
     let scale = f64::from(shot.dpi) / 96.0;
     let pad_x = (f64::from(values.pill.padding_inline) * scale).round() as i32;
@@ -195,6 +197,46 @@ fn the_shortcuts_item_carries_the_conflict_count_of_the_core() {
         "the pill stands at the right end of the row: pill {left}..={right}, label {:?}, item {:?}",
         label.rect,
         item.rect
+    );
+    // The shared check, on the selected row.
+    let spoken = count.clone();
+    invoke_named(window, &format!("{shortcuts}, {count}")).expect("the Shortcuts item opens");
+    let outlined = wait_until(APPEAR, || {
+        shot = Printed::of(window);
+        let beside = shot.at(left - 1, mid);
+        (!near(beside, background, 40) && !near(beside, fill, 40)).then_some(beside)
+    });
+    // The role the pixel is: a text colour that reads on the row, or none of the core's.
+    let role = match outlined {
+        Some(pixel) if (pixel.iter().sum::<i32>() > 3 * 128) == dark => {
+            values_drawn.badge_outline_ink(false)
+        }
+        _ => tessera_ui::toolkit::names::Color::Danger,
+    };
+    let inked = (badge.rect.left..badge.rect.right)
+        .flat_map(|x| (badge.rect.top..badge.rect.bottom).map(move |y| (x, y)))
+        .any(|(x, y)| near(shot.at(x, y), ink, 10));
+    let bytes = |c: [i32; 3]| c.map(|c| c as u8);
+    let heard = items(window)
+        .into_iter()
+        .flatten()
+        .find_map(|f| {
+            f.name
+                .strip_prefix(&format!("{shortcuts}, "))
+                .map(str::to_owned)
+        })
+        .unwrap_or_default();
+    assert_badge_is_core(
+        &values_drawn,
+        dark,
+        &spoken,
+        &BadgeDrawn {
+            fill: bytes(shot.at(badge.rect.left - pad_x / 2 - 1, mid)),
+            ink: bytes(if inked { ink } else { background }),
+            outline: outlined.map(|_| (1, role)),
+            spoken: heard,
+            emphasized: false,
+        },
     );
 }
 

@@ -18,7 +18,8 @@ mod native {
     use objc2::{MainThreadMarker, Message, msg_send};
     use objc2_app_kit::{
         NSAccessibility, NSApplication, NSApplicationActivationPolicy, NSBitmapImageRep, NSBox,
-        NSColor, NSColorSpace, NSStackView, NSTableCellView, NSTableRowView, NSTableView, NSView,
+        NSColor, NSColorSpace, NSStackView, NSTableCellView, NSTableRowView, NSTableView,
+        NSTextField, NSView,
     };
     use tessera_i18n::Localizer;
     use tessera_ui::preferences::navigation::{SectionId, preferences_page_action};
@@ -31,6 +32,7 @@ mod native {
     use tessera_ui::{ActionBus, AppLifecycle, PreferencesHost, ShortcutCollisionRow};
     use tessera_ui_macos::AppKitRuntimeAdapter;
     use tessera_ui_tables::macos::AppKitTable;
+    use tessera_ui_test_support::conformance::{BadgeDrawn, assert_badge_is_core};
 
     fn table(view: &NSView) -> Option<Retained<NSTableView>> {
         if let Some(table) = view.downcast_ref::<NSTableView>() {
@@ -167,6 +169,53 @@ mod native {
         assert_eq!(
             Some(outline.borderWidth() as u32),
             drawn.outline(Level::Failure)
+        );
+        // The shared check. Not run: it needs the visible window.
+        let values = DrawnValues::for_design(Design::MacOs);
+        // SAFETY: a plain property getter of a view on the main thread.
+        let emphasized = unsafe { cell.superview() }
+            .and_then(|row| row.downcast::<NSTableRowView>().ok())
+            .is_some_and(|row| row.isEmphasized());
+        let bytes = |color: &NSColor| {
+            let [r, g, b, _] = rgba(color);
+            [r, g, b].map(|c| (c * 255.0).round() as u8)
+        };
+        let fill = bytes(&surface.fillColor());
+        let dark = drawn.colors(Level::Failure, true).0 == fill;
+        let ink = first_of::<NSTextField>(&pill)
+            .and_then(|label| label.textColor())
+            .map(|color| bytes(&color))
+            .expect("the pill has its ink");
+        let own = if emphasized {
+            NSColor::alternateSelectedControlTextColor()
+        } else {
+            NSColor::labelColor()
+        };
+        let role = if bytes(&outline.borderColor()) == bytes(&own) {
+            values.badge_outline_ink(emphasized)
+        } else {
+            tessera_ui::toolkit::names::Color::Danger
+        };
+        let localizer = Localizer::with_locale("en");
+        let spoken = tessera_ui::preferences::pages::shell::section_badges(&conflicted())
+            [&SectionId::Shortcuts]
+            .spoken
+            .resolve(&localizer);
+        assert_badge_is_core(
+            &values,
+            dark,
+            &spoken,
+            &BadgeDrawn {
+                fill,
+                ink,
+                outline: Some((outline.borderWidth() as u32, role)),
+                spoken: label
+                    .rsplit(" \u{2014} ")
+                    .next()
+                    .unwrap_or_default()
+                    .to_owned(),
+                emphasized,
+            },
         );
         let (frame, text) = (pill.frame(), text.alignmentRectForFrame(text.frame()));
         let inline = text.origin.x;

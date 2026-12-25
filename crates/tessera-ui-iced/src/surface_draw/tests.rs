@@ -131,6 +131,7 @@ fn the_error_pill_of_a_selected_row_is_outlined_and_the_row_reads_it() {
                 ink,
                 outline: badge.style.outline,
                 spoken: badge.semantics.name.clone(),
+                emphasized: false,
             },
         );
     }

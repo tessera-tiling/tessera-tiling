@@ -14,6 +14,8 @@ pub struct BadgeDrawn {
     /// Width and role of the outline.
     pub outline: Option<(u32, Color)>,
     pub spoken: String,
+    /// The native state of the selected row.
+    pub emphasized: bool,
 }
 
 /// Panics unless `drawn` is what `values` declare for a failure that says `spoken`.
@@ -24,7 +26,7 @@ pub fn assert_badge_is_core(values: &DrawnValues, dark: bool, spoken: &str, draw
     let outline = values
         .nav_badge
         .outline(Level::Failure)
-        .map(|width| (width, values.badge_outline_ink(false)));
+        .map(|width| (width, values.badge_outline_ink(drawn.emphasized)));
     assert_eq!(drawn.outline, outline, "the outline of the badge");
     assert_eq!(drawn.spoken, spoken, "the spoken name of the badge");
 }

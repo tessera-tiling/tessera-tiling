@@ -192,6 +192,25 @@ fn the_conflict_badge_is_the_solid_error_pill_at_the_end_of_its_row() {
             "opaque error pill (dark={dark}): {fill:?}, expected {expected:?}"
         );
         assert_eq!(at(0, 0)[3], 0, "the corner of the pill is round");
+
+        let list = sidebar(open.window.upcast_ref());
+        list.select_row(Some(&row));
+        support::settle_layout();
+        let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
+        model.shortcuts.collisions.push(ShortcutCollisionRow {
+            command: ShortcutAction::CycleLayoutForward.action_id().into(),
+            accelerator: "<Super>space".to_owned(),
+            owner: "org.example.Owner".to_owned(),
+        });
+        let spoken = section_badges(&model)[&SectionId::Shortcuts]
+            .spoken
+            .resolve(&Localizer::with_locale("en"));
+        assert_badge_is_core(
+            &DrawnValues::DEFAULT,
+            dark,
+            &spoken,
+            &drawn_badge(open.window.upcast_ref(), &row, &pill, &DrawnValues::DEFAULT),
+        );
     });
 }
 

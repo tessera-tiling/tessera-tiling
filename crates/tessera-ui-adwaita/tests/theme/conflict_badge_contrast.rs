@@ -37,6 +37,7 @@ fn the_conflict_badge_text_holds_aa_contrast_in_light_and_dark() {
             accelerator: "<Super>space".to_owned(),
             owner: "org.example.Owner".to_owned(),
         });
+        let spoken_model = model.clone();
         let window = support::open_preferences(&app, look).model(model).open();
         window.set_default_size(1000, 600);
         assert!(wait_until(|| window.is_mapped() && window.width() > 0));
@@ -76,6 +77,22 @@ fn the_conflict_badge_text_holds_aa_contrast_in_light_and_dark() {
                 }
             }
         }
+        list.select_row(Some(row));
+        settle_for(20, std::time::Duration::from_millis(10));
+        let scheme_is_dark =
+            |window: &gtk4::Widget| window.has_css_class(tessera_ui_tables::gtk::DARK_CLASS);
+        let values = tessera_ui::toolkit::drawn::DrawnValues::for_design(tessera_ui::Design::Gnome);
+        let dark = scheme_is_dark(window.upcast_ref());
+        let spoken = tessera_ui::preferences::pages::shell::section_badges(&spoken_model)
+            [&SectionId::Shortcuts]
+            .spoken
+            .resolve(&tessera_i18n::Localizer::with_locale("en"));
+        assert_badge_is_core(
+            &values,
+            dark,
+            &spoken,
+            &drawn_badge(window.upcast_ref(), row, &badge, &values),
+        );
         window.close();
         assert!(low.is_empty(), "the count is under 4.5:1: {low:?}");
     });

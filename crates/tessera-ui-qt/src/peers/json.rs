@@ -456,6 +456,7 @@ pub(crate) fn nav_badge_json(drawn: &DrawnValues, level: Level) -> serde_json::V
         "paddingInline": badge.pill.padding_inline,
         "borderWidth": badge.pill.border_width,
         "outlineWidth": badge.outline(level).unwrap_or(0),
+        "outlineInk": format!("{:?}", drawn.badge_outline_ink(false)).to_lowercase(),
         "textPercent": badge.pill.text_percent,
         "weight": badge.pill.text_weight.css(),
         "ink": format!("{:?}", NavBadgeValues::ink(level)).to_lowercase(),

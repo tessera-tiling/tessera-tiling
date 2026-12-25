@@ -65,3 +65,45 @@ pub fn painted_outline_contrast(window: &gtk4::Widget, badge: &impl IsA<gtk4::Wi
     let x = bounds.x() as usize;
     tessera_ui::wcag::contrast_ratio(at(x - 1), at(x - 3))
 }
+
+/// What the sidebar draws for the badge of `row`, which must be selected, for the shared check.
+pub fn drawn_badge(
+    window: &gtk4::Widget,
+    row: &gtk4::ListBoxRow,
+    badge: &gtk4::Label,
+    values: &tessera_ui::toolkit::drawn::DrawnValues,
+) -> tessera_ui_test_support::conformance::BadgeDrawn {
+    let colors = painted_pill_colors(window, badge);
+    let bounds = badge
+        .compute_bounds(window)
+        .expect("the badge is inside the window");
+    let bytes = painted_pixels(window);
+    let stride = usize::try_from(window.width()).expect("positive width");
+    let y = (bounds.y() + bounds.height() / 2.0) as usize;
+    let at = |x: usize| {
+        let [blue, green, red, _] = bytes.as_chunks::<4>().0[y * stride + x];
+        [red, green, blue]
+    };
+    let x = bounds.x() as usize;
+    let text = tessera_ui_gtk_toolkit::platform::rgba_bytes(&row.color());
+    let near = |a: [u8; 3], b: [u8; 3]| a.iter().zip(b).all(|(a, b)| a.abs_diff(b) <= 2);
+    let outline = (!near(at(x - 1), at(x - 3))).then(|| {
+        let role = if near(at(x - 1), text) {
+            values.badge_outline_ink(false)
+        } else {
+            tessera_ui::toolkit::names::Color::Danger
+        };
+        (1, role)
+    });
+    tessera_ui_test_support::conformance::BadgeDrawn {
+        fill: colors.fill,
+        ink: colors.ink,
+        outline,
+        spoken: super::accessible::accessible_property_text(
+            row,
+            gtk4::AccessibleProperty::Description,
+        )
+        .unwrap_or_default(),
+        emphasized: false,
+    }
+}

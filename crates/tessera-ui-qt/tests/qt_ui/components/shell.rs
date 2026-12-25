@@ -21,6 +21,7 @@ use tessera_ui::toolkit::drawn::{DrawnValues, ToastColors};
 use tessera_ui::toolkit::profile::Profile as ToolkitProfile;
 use tessera_ui::{ChangeFailure, PreferencesChange, SectionId};
 use tessera_ui_qt::palette;
+use tessera_ui_test_support::conformance::{BadgeDrawn, assert_badge_is_core};
 
 /// The QML type a row of kind `kind` and anchor `anchor` is drawn with.
 fn delegate_of(kind: NodeKind, qml: &str, anchor: &str) -> Option<String> {
@@ -111,6 +112,43 @@ fn assert_badge_is_the_core_pill(open: &OpenWindow, index: usize) {
         ink,
         open.text(&format!("section-{index}-row"), "border.color"),
         "the badge is drawn in the error ink, not the accent"
+    );
+    let dark = dark_window(open);
+    let outline = format!("section-{index}-badge-outline");
+    // The role the drawn colour is: the row's own text colour, or none of the core's.
+    let role = if open.text(&outline, "border.color")
+        == open.text(&format!("section-{index}-title"), "color")
+    {
+        open.app().drawn().badge_outline_ink(false)
+    } else {
+        tessera_ui::toolkit::names::Color::Danger
+    };
+    let rgb = |text: &str| {
+        let hex = &text[text.len() - 6..];
+        std::array::from_fn(|i| u8::from_str_radix(&hex[i * 2..i * 2 + 2], 16).expect("a colour"))
+    };
+    let description = open
+        .root
+        .accessible_description(&format!("section-{index}"))
+        .unwrap_or_default();
+    let spoken = section_badges(&open.held.borrow())[&SectionId::Shortcuts]
+        .spoken
+        .resolve(&tessera_i18n::Localizer::with_locale("en"));
+    assert_badge_is_core(
+        &open.app().drawn(),
+        dark,
+        &spoken,
+        &BadgeDrawn {
+            fill: rgb(&open.text(&fill, "color")),
+            ink: rgb(&open.text(&badge, "color")),
+            outline: Some((open.number(&outline, "border.width") as u32, role)),
+            spoken: description
+                .rsplit(", ")
+                .next()
+                .unwrap_or_default()
+                .to_owned(),
+            emphasized: false,
+        },
     );
     let end = open.number(&badge, "x") + open.number(&badge, "width");
     let row = open.number(&format!("section-{index}-content"), "width");
