@@ -236,6 +236,9 @@ crate::support::qt_tests! {
             let shown = badge::drawn(root);
             let (card, mark) = (shown.card, shown.badge);
             assert_eq!(Some(mark), drawn.hud.badge(card, direction), "{direction:?}: the badge");
+            if !shim::composited() {
+                assert_eq!(shown.window, card, "a black frame around the card");
+            }
             let middle = card.x() + card.width() as i32 / 2;
             // The highest place the core gives a card: its badge on the edge of the monitor.
             let highest = drawn.hud.badge_outside as i32 - card.y();
