@@ -43,6 +43,13 @@ const STEPS: usize = 140;
 
 #[test]
 fn the_profiles_page_works_with_the_keyboard_only() {
+    if std::env::var_os("TESSERA_DISPOSABLE_DESKTOP").as_deref() != Some(std::ffi::OsStr::new("1"))
+    {
+        eprintln!(
+            "UNRUN: the_profiles_page_works_with_the_keyboard_only needs a disposable Windows desktop"
+        );
+        return;
+    }
     let _live = common::uia::live_window();
     let pages = tessera_pro_preview::for_capture_page("profiles").sections;
     let localizer = Localizer::with_locale("en");
