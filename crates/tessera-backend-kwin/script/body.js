@@ -42,7 +42,8 @@ let session = 0;
 let seq = 0;            // last event sequence sent in this session
 let lastAttempt = 0;    // time of the last Hello
 let lastChainCall = 0;  // time of the last Poll, or response Push, of the session
-let backoff = HELLO_BACKOFF_MIN_MS;
+let attempt = 0;        // position in HELLO_BACKOFF_MS of the next retry delay
+let backoff = HELLO_BACKOFF_MS[0];
 let nextId = 1;
 const ids = new Map();  // internalId string -> numeric wire id
 const windows = new Map(); // numeric wire id -> window
@@ -641,7 +642,8 @@ function sendHello() {
             return;
         }
         if (reply.type !== 'hello_ack' || reply.payload.protocol_version !== PROTOCOL_VERSION) {
-            backoff = Math.min(backoff * 2, HELLO_BACKOFF_MAX_MS);
+            attempt = Math.min(attempt + 1, HELLO_BACKOFF_MS.length - 1);
+            backoff = HELLO_BACKOFF_MS[attempt];
             armHelloRetry();
             return;
         }
@@ -649,7 +651,8 @@ function sendHello() {
         epoch = reply.payload.session_epoch;
         session += 1;
         seq = 0;
-        backoff = HELLO_BACKOFF_MIN_MS;
+        attempt = 0;
+        backoff = HELLO_BACKOFF_MS[0];
         poll(session);
     });
 }

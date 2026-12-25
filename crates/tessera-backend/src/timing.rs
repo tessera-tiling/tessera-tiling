@@ -62,6 +62,16 @@ pub const HELLO_BACKOFF_MIN: Duration = Duration::from_secs(5);
 /// Maximum delay before retrying a KWin script `Hello`.
 pub const HELLO_BACKOFF_MAX: Duration = Duration::from_secs(60);
 
+/// The delays between `Hello` retries, in the order a script uses them: each refusal moves to the
+/// next, the last one repeats, and an accepted `Hello` starts over.
+#[must_use]
+pub fn hello_backoff_schedule() -> Vec<Duration> {
+    std::iter::successors(Some(HELLO_BACKOFF_MIN), |delay| {
+        (*delay < HELLO_BACKOFF_MAX).then(|| (*delay * 2).min(HELLO_BACKOFF_MAX))
+    })
+    .collect()
+}
+
 /// Every backend-semantic duration, as one value.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct BackendTimings {
@@ -144,5 +154,16 @@ mod walk_tests {
         let budget = Duration::from_secs(60);
         assert!(!walk_overran(budget, budget));
         assert!(walk_overran(budget + Duration::from_millis(1), budget));
+    }
+}
+
+#[cfg(test)]
+mod hello_tests {
+    use super::{Duration, hello_backoff_schedule};
+
+    #[test]
+    fn the_greeting_interval_doubles_up_to_its_ceiling() {
+        let secs = [5, 10, 20, 40, 60];
+        assert_eq!(hello_backoff_schedule(), secs.map(Duration::from_secs));
     }
 }
