@@ -17,7 +17,7 @@ use tessera_i18n::{FluentArgs, Localizer, ids};
 use tessera_ui::Platform;
 
 use crate::license::{
-    LicenseSource, activate, deactivate, license_report, offered, read_on, remove,
+    LicenseSource, activate, activation, deactivate, license_report, offered, read_on, remove,
 };
 
 /// What `tessera license` does; `activate <file>` reads the key from `file`, or from
@@ -124,7 +124,25 @@ impl LicenseCli<'_> {
         match action {
             LicenseAction::Activate { file } => {
                 let key = read_key(file, input)?;
-                activate(path, &key, self.source.trusted, self.source.seats.as_ref())?;
+                let seats = self.source.seats.as_ref();
+                if let Err(error) = activate(path, &key, self.source.trusted, seats) {
+                    if error.message_id() != pro_ids::ERROR_SEAT_CONFIRM {
+                        return Err(error);
+                    }
+                    let yes = self.localizer.text(pro_ids::UI_PRO_INSTALL_YES);
+                    let question = self.localizer.text(pro_ids::ERROR_SEAT_CONFIRM);
+                    writeln!(out, "{question} [{yes}]")
+                        .and_then(|()| out.flush())
+                        .map_err(|e| AppError::with_detail(message_ids::COMMAND, e.to_string()))?;
+                    let mut reply = String::new();
+                    let mut line = std::io::BufReader::new(input.take(MAX_INPUT_BYTES));
+                    if std::io::BufRead::read_line(&mut line, &mut reply).is_err()
+                        || reply.trim().to_lowercase() != yes.to_lowercase()
+                    {
+                        return Err(error);
+                    }
+                    activation(path, &key, self.source.trusted, seats, true)?()?;
+                }
             }
             LicenseAction::Deactivate => {
                 deactivate(path, self.source.trusted, self.source.seats.as_ref())?;

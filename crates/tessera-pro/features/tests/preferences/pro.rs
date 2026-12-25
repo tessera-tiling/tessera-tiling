@@ -646,3 +646,27 @@ fn the_glyph_of_a_feature_takes_the_square_of_an_application_icon() {
         .collect();
     assert_eq!(glyphs, [SizeRule::Metric(Measure::AppTileSize); 6]);
 }
+
+#[test]
+fn a_damaged_record_needs_a_separate_press() {
+    let page = page_id();
+    let none = FeatureAccess::offered(ProStatus::Free(FreeReason::Absent));
+    let access = Rc::new(std::cell::RefCell::new(none.clone()));
+    let mut state = live_page(&access);
+    state
+        .handle_event(&pro::key_field_id(&page), Edit::Text("key".into()))
+        .unwrap();
+    *access.borrow_mut() = none.clone().with_request(Some(SeatRequest::Waiting));
+    state.session_changed();
+    *access.borrow_mut() = none.with_request(Some(SeatRequest::ConfirmInstallation));
+    state.session_changed();
+    assert!(node(state.tree(), &pro::reason_id(&page)).is_some());
+    assert_eq!(
+        state
+            .handle_event(&pro::confirm_installation_id(&page), Edit::Press)
+            .unwrap(),
+        [ProEffect::Change(PreferencesChange::ConfirmInstallation(
+            "key".into()
+        ))]
+    );
+}

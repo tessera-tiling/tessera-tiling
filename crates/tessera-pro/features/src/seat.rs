@@ -7,6 +7,8 @@
 //! change replaces it at once. Mutations hold a lock file, so the daemon and
 //! the command line never rotate the same secret twice.
 
+mod record;
+
 use std::fmt;
 use std::fs::{File, TryLockError};
 use std::path::PathBuf;
@@ -30,6 +32,9 @@ pub const REFRESH_AFTER: u64 = 7 * 86_400;
 /// Why the secure store could not be used.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Error)]
 pub enum SeatStoreError {
+    /// The stored record cannot be decoded; only an activation replaces it.
+    #[error("error-seat-damaged")]
+    Damaged,
     /// The store exists but is locked; the user must unlock it.
     #[error("error-seat-store-locked")]
     Locked,
@@ -43,6 +48,11 @@ pub enum SeatStoreError {
 pub trait SeatStore: Send + Sync {
     /// The stored bytes; `None` when nothing was stored yet.
     fn load(&self) -> Result<Option<Vec<u8>>, SeatStoreError>;
+    /// Preserve damaged bytes separately before any repair. Fail closed by default.
+    fn backup(&self, _date: &str, _bytes: &[u8]) -> Result<(), SeatStoreError> {
+        Err(SeatStoreError::Unavailable)
+    }
+
     /// Replaces the stored bytes.
     fn save(&self, bytes: &[u8]) -> Result<(), SeatStoreError>;
 }
@@ -181,6 +191,7 @@ impl Answer {
 
 fn store_error(error: SeatStoreError) -> AppError {
     AppError::new(match error {
+        SeatStoreError::Damaged => pro_ids::ERROR_SEAT_DAMAGED,
         SeatStoreError::Locked => pro_ids::ERROR_SEAT_STORE_LOCKED,
         SeatStoreError::Unavailable => ids::ERROR_ACCESS_STORE_UNAVAILABLE,
     })
@@ -216,12 +227,11 @@ impl Seats {
     }
 
     fn load(&self) -> Result<State, SeatStoreError> {
-        // An unreadable value is a lost credential: the seat is activated again.
-        Ok(self
-            .store
-            .load()?
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-            .unwrap_or_default())
+        // Only explicit activation can repair a damaged record.
+        match self.record()? {
+            record::Record::Ready(state) => Ok(state),
+            record::Record::Damaged(_) => Err(SeatStoreError::Damaged),
+        }
     }
 
     fn save(&self, state: &State) -> Result<(), AppError> {
@@ -236,12 +246,17 @@ impl Seats {
         &self,
         change: impl FnOnce(&mut State) -> Result<T, AppError>,
     ) -> Result<T, AppError> {
+        let _guard = self.exclusive()?;
+        self.changed(change)
+    }
+
+    fn exclusive(&self) -> Result<Option<File>, AppError> {
         let guard = self.lock_file()?;
         if let Some(file) = &guard {
             file.lock()
                 .map_err(|_| store_error(SeatStoreError::Unavailable))?;
         }
-        self.changed(change)
+        Ok(guard)
     }
 
     /// The lock file, open and not locked yet; `None` when this installation takes no lock.
@@ -265,10 +280,6 @@ impl Seats {
         change: impl FnOnce(&mut State) -> Result<T, AppError>,
     ) -> Result<T, AppError> {
         let mut state = self.load().map_err(store_error)?;
-        if state.installation.is_empty() {
-            state.installation = random_id()?;
-            self.save(&state)?;
-        }
         change(&mut state)
     }
 
@@ -352,26 +363,58 @@ impl Seats {
         license: &str,
         store_key: impl FnOnce() -> Result<(), AppError>,
     ) -> Result<(), AppError> {
-        self.locked(|state| {
-            self.settle(state)?;
-            if !state.seats.iter().any(|seat| seat.license == license) {
-                let body = json!({
-                    "key": key.trim(),
-                    "installation": state.installation,
-                    "kids": self.kids(),
-                });
-                let answer = self.exchange(state, "activate", body)?;
-                let Some(seat) = answer.seat().filter(|_| answer.outcome == "ok") else {
-                    self.save(state)?;
-                    return Err(answer.error());
+        self.activate_with_consent(key, license, false, store_key)
+    }
+
+    pub(crate) fn activate_with_consent(
+        &self,
+        key: &str,
+        license: &str,
+        confirmed: bool,
+        store_key: impl FnOnce() -> Result<(), AppError>,
+    ) -> Result<(), AppError> {
+        let _guard = self.exclusive()?;
+        let mut record = match self.record().map_err(store_error)? {
+            record::Record::Ready(state) => state,
+            record::Record::Damaged(bytes) => {
+                let state = match record::recover(&bytes, license) {
+                    Some(state) => state,
+                    None if confirmed => State::default(),
+                    None => return Err(AppError::new(pro_ids::ERROR_SEAT_CONFIRM)),
                 };
-                self.keep(state, seat);
-                self.save(state)?;
+                self.set_aside(&bytes).map_err(store_error)?;
+                state
             }
-            store_key()?;
-            state.seats.retain(|seat| seat.license == license);
-            self.save(state)
-        })
+        };
+        let state = &mut record;
+        if state.installation.is_empty() {
+            state.installation = random_id()?;
+        }
+        self.settle(state)?;
+        if state
+            .seats
+            .iter()
+            .any(|seat| seat.license == license && seat.lease.is_empty())
+        {
+            self.renew(state, license)?;
+        }
+        if !state.seats.iter().any(|seat| seat.license == license) {
+            let body = json!({
+                "key": key.trim(),
+                "installation": state.installation,
+                "kids": self.kids(),
+            });
+            let answer = self.exchange(state, "activate", body)?;
+            let Some(seat) = answer.seat().filter(|_| answer.outcome == "ok") else {
+                self.save(state)?;
+                return Err(answer.error());
+            };
+            self.keep(state, seat);
+            self.save(state)?;
+        }
+        store_key()?;
+        state.seats.retain(|seat| seat.license == license);
+        self.save(state)
     }
 
     /// Renews the lease of licence `license`, when this installation holds one.
@@ -382,40 +425,44 @@ impl Seats {
     pub fn refresh(&self, license: &str) -> Result<(), AppError> {
         self.locked(|state| {
             self.settle(state)?;
-            let Some(seat) = state
-                .seats
-                .iter()
-                .find(|seat| seat.license == license)
-                .cloned()
-            else {
-                return Ok(());
-            };
-            let body = json!({
-                "license": seat.license,
-                "installation": state.installation,
-                "secret": seat.secret,
-                "kids": self.kids(),
-            });
-            let answer = self.exchange(state, "refresh", body)?;
-            if let Some(seat) = answer.seat().filter(|_| answer.outcome == "ok") {
-                self.keep(state, seat);
-                return self.save(state);
-            }
-            let error = answer.error();
-            match answer.outcome.as_str() {
-                "cloned" | "seat_inactive" | "invalid_secret" | "licence_inactive" => {
-                    state.seats.retain(|held| held.license != license);
-                    state.notice = Some(error.message_id().as_str().to_owned());
-                }
-                // The seat is kept: a refresh into a freed place renews it.
-                "update_required" | "seat_limit_reached" => {
-                    state.notice = Some(error.message_id().as_str().to_owned());
-                }
-                _ => {}
-            }
-            self.save(state)?;
-            Err(error)
+            self.renew(state, license)
         })
+    }
+
+    fn renew(&self, state: &mut State, license: &str) -> Result<(), AppError> {
+        let Some(seat) = state
+            .seats
+            .iter()
+            .find(|seat| seat.license == license)
+            .cloned()
+        else {
+            return Ok(());
+        };
+        let body = json!({
+            "license": seat.license,
+            "installation": state.installation,
+            "secret": seat.secret,
+            "kids": self.kids(),
+        });
+        let answer = self.exchange(state, "refresh", body)?;
+        if let Some(seat) = answer.seat().filter(|_| answer.outcome == "ok") {
+            self.keep(state, seat);
+            return self.save(state);
+        }
+        let error = answer.error();
+        match answer.outcome.as_str() {
+            "cloned" | "seat_inactive" | "invalid_secret" | "licence_inactive" => {
+                state.seats.retain(|held| held.license != license);
+                state.notice = Some(error.message_id().as_str().to_owned());
+            }
+            // The seat is kept: a refresh into a freed place renews it.
+            "update_required" | "seat_limit_reached" => {
+                state.notice = Some(error.message_id().as_str().to_owned());
+            }
+            _ => {}
+        }
+        self.save(state)?;
+        Err(error)
     }
 
     /// Releases the seat of licence `license` on the issuer and forgets it here.
@@ -453,12 +500,18 @@ impl Seats {
     /// When the seat of licence `license` is due for renewal, in Unix seconds: 0, so at
     /// once, while the clock check fails, because only a new lease corrects the trusted time.
     pub fn refresh_due(&self, license: &str) -> Option<u64> {
-        let state = self.load().ok()?;
-        let seat = state.seats.iter().find(|seat| seat.license == license)?;
-        Some(match self.trusted_now(&state) {
+        self.renewal_due(license).ok().flatten()
+    }
+
+    pub(crate) fn renewal_due(&self, license: &str) -> Result<Option<u64>, SeatStoreError> {
+        let state = self.load()?;
+        let Some(seat) = state.seats.iter().find(|seat| seat.license == license) else {
+            return Ok(None);
+        };
+        Ok(Some(match self.trusted_now(&state) {
             Ok(_) => seat.issued.saturating_add(REFRESH_AFTER),
             Err(_) => 0,
-        })
+        }))
     }
 
     /// The time the lease checks use, unless the clock is behind the trusted time.
@@ -495,7 +548,7 @@ impl Seats {
             }
         }
         self.changed(|state| {
-            if now <= state.floor {
+            if state.installation.is_empty() || now <= state.floor {
                 return Ok(());
             }
             state.floor = now;

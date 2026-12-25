@@ -64,6 +64,10 @@ impl SeatStore for OnFirstUse {
         self.store().load()
     }
 
+    fn backup(&self, date: &str, bytes: &[u8]) -> Result<(), SeatStoreError> {
+        self.store().backup(date, bytes)
+    }
+
     fn save(&self, bytes: &[u8]) -> Result<(), SeatStoreError> {
         self.store().save(bytes)
     }
@@ -97,10 +101,10 @@ fn store(fallback: PathBuf) -> Arc<dyn SeatStore> {
     let entry = native_store().and_then(|store| store.build(SERVICE, ACCOUNT, None).ok());
     match entry.map(Arc::new) {
         Some(entry) => {
-            let probe = Arc::clone(&entry);
-            // A store still waiting on its unlock prompt is a keyring store, only locked.
+            let keyring = KeyringStore::new(entry);
+            let first = keyring.read_entry(Arc::clone(&keyring.entry));
             let unusable = matches!(
-                within(UNLOCK_WAIT, move || probe.get_secret()),
+                &first,
                 Some(Err(
                     keyring_core::Error::PlatformFailure(_) | keyring_core::Error::NoDefaultStore
                 ))
@@ -108,7 +112,11 @@ fn store(fallback: PathBuf) -> Arc<dyn SeatStore> {
             if unusable {
                 Arc::new(FileStore(fallback))
             } else {
-                Arc::new(KeyringStore(entry))
+                *keyring
+                    .first
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner()) = first.filter(|answer| matches!(answer, Err(error) if !matches!(error, keyring_core::Error::NoEntry)));
+                Arc::new(keyring)
             }
         }
         None => Arc::new(FileStore(fallback)),
@@ -118,20 +126,48 @@ fn store(fallback: PathBuf) -> Arc<dyn SeatStore> {
 /// How long a read waits for the store, which may be showing its unlock prompt.
 const UNLOCK_WAIT: Duration = Duration::from_secs(2);
 
-/// Runs `call` on its own thread and gives up waiting after `wait`, so a store
-/// that prompts for its unlock password never holds up startup.
-///
-/// shortcut: an unanswered prompt leaves its thread waiting and each later read
-/// asks again; upgrade by asking the store whether it is locked without a prompt.
-fn within<T: Send + 'static>(
-    wait: Duration,
-    call: impl FnOnce() -> T + Send + 'static,
-) -> Option<T> {
-    let (answer, answered) = std::sync::mpsc::sync_channel(1);
-    std::thread::spawn(move || {
-        let _ = answer.send(call());
-    });
-    answered.recv_timeout(wait).ok()
+struct PendingRead<T> {
+    pending: std::sync::Mutex<Option<std::sync::mpsc::Receiver<T>>>,
+}
+
+impl<T> Default for PendingRead<T> {
+    fn default() -> Self {
+        Self {
+            pending: std::sync::Mutex::new(None),
+        }
+    }
+}
+
+impl<T: Send + 'static> PendingRead<T> {
+    fn get(&self, wait: Duration, call: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+        let mut pending = self
+            .pending
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        if let Some(receiver) = pending.as_ref() {
+            match receiver.try_recv() {
+                Err(std::sync::mpsc::TryRecvError::Empty) => return None,
+                Ok(_) | Err(std::sync::mpsc::TryRecvError::Disconnected) => *pending = None,
+            }
+        }
+        let (sender, receiver) = std::sync::mpsc::sync_channel(1);
+        std::thread::spawn(move || {
+            let _ = sender.send(call());
+        });
+        let answer = receiver.recv_timeout(wait);
+        *pending = Some(receiver);
+        match answer {
+            Ok(value) => {
+                *pending = None;
+                Some(value)
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                *pending = None;
+                None
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => None,
+        }
+    }
 }
 
 #[cfg(target_os = "linux")]
@@ -160,7 +196,52 @@ fn native_store() -> Option<Arc<CredentialStore>> {
     None
 }
 
-struct KeyringStore(Arc<Entry>);
+struct KeyringStore {
+    entry: Arc<Entry>,
+    read: PendingRead<keyring_core::Result<Vec<u8>>>,
+    first: std::sync::Mutex<Option<keyring_core::Result<Vec<u8>>>>,
+}
+
+impl KeyringStore {
+    fn new(entry: Arc<Entry>) -> Self {
+        Self {
+            entry,
+            read: PendingRead::default(),
+            first: std::sync::Mutex::new(None),
+        }
+    }
+
+    fn read_entry(&self, entry: Arc<Entry>) -> Option<keyring_core::Result<Vec<u8>>> {
+        self.read.get(UNLOCK_WAIT, move || entry.get_secret())
+    }
+
+    fn backup_in(
+        &self,
+        store: &CredentialStore,
+        date: &str,
+        bytes: &[u8],
+    ) -> Result<(), SeatStoreError> {
+        for index in 0_u32.. {
+            let account = format!("{ACCOUNT}-{date}-{index}");
+            let entry = store
+                .build(SERVICE, &account, None)
+                .map_err(|error| keyring_error(&error))?;
+            let entry = Arc::new(entry);
+            match self.read_entry(Arc::clone(&entry)) {
+                Some(Ok(saved)) if saved == bytes => return Ok(()),
+                Some(Ok(_)) => continue,
+                Some(Err(keyring_core::Error::NoEntry)) => {
+                    return entry
+                        .set_secret(bytes)
+                        .map_err(|error| keyring_error(&error));
+                }
+                Some(Err(error)) => return Err(keyring_error(&error)),
+                None => return Err(SeatStoreError::Locked),
+            }
+        }
+        Err(SeatStoreError::Unavailable)
+    }
+}
 
 fn keyring_error(error: &keyring_core::Error) -> SeatStoreError {
     match error {
@@ -171,8 +252,12 @@ fn keyring_error(error: &keyring_core::Error) -> SeatStoreError {
 
 impl SeatStore for KeyringStore {
     fn load(&self) -> Result<Option<Vec<u8>>, SeatStoreError> {
-        let entry = Arc::clone(&self.0);
-        match within(UNLOCK_WAIT, move || entry.get_secret()) {
+        let first = self
+            .first
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take();
+        match first.or_else(|| self.read_entry(Arc::clone(&self.entry))) {
             None => Err(SeatStoreError::Locked),
             Some(Ok(bytes)) => Ok(Some(bytes)),
             Some(Err(keyring_core::Error::NoEntry)) => Ok(None),
@@ -180,8 +265,13 @@ impl SeatStore for KeyringStore {
         }
     }
 
+    fn backup(&self, date: &str, bytes: &[u8]) -> Result<(), SeatStoreError> {
+        let store = native_store().ok_or(SeatStoreError::Unavailable)?;
+        self.backup_in(store.as_ref(), date, bytes)
+    }
+
     fn save(&self, bytes: &[u8]) -> Result<(), SeatStoreError> {
-        self.0
+        self.entry
             .set_secret(bytes)
             .map_err(|error| keyring_error(&error))
     }
@@ -198,6 +288,29 @@ impl SeatStore for FileStore {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(_) => Err(SeatStoreError::Unavailable),
         }
+    }
+
+    fn backup(&self, date: &str, bytes: &[u8]) -> Result<(), SeatStoreError> {
+        let dir = self.0.parent().ok_or(SeatStoreError::Unavailable)?;
+        for index in 0_u32.. {
+            let path = dir.join(format!("seat-{date}-{index}.json"));
+            if let Some(saved) = Self(path.clone()).load()? {
+                if saved == bytes {
+                    return Ok(());
+                }
+                continue;
+            }
+            let mut file =
+                tempfile::NamedTempFile::new_in(dir).map_err(|_| SeatStoreError::Unavailable)?;
+            file.write_all(bytes)
+                .and_then(|()| file.as_file().sync_all())
+                .map_err(|_| SeatStoreError::Unavailable)?;
+            return file
+                .persist_noclobber(path)
+                .map(|_| ())
+                .map_err(|_| SeatStoreError::Unavailable);
+        }
+        Err(SeatStoreError::Unavailable)
     }
 
     fn save(&self, bytes: &[u8]) -> Result<(), SeatStoreError> {
@@ -344,8 +457,106 @@ mod tests {
     #[test]
     fn a_store_that_does_not_answer_is_not_waited_for() {
         let (_held, never) = std::sync::mpsc::channel::<()>();
-        assert_eq!(within(Duration::ZERO, move || never.recv().ok()), None);
-        assert_eq!(within(Duration::from_secs(60), || 7), Some(7));
+        assert_eq!(
+            PendingRead::default().get(Duration::ZERO, move || never.recv().ok()),
+            None
+        );
+        assert_eq!(
+            PendingRead::default().get(Duration::from_secs(60), || 7),
+            Some(7)
+        );
+    }
+
+    #[test]
+    fn an_unanswered_store_read_is_not_started_again() {
+        let read = PendingRead::default();
+        let (started, received) = std::sync::mpsc::channel();
+        let (release, blocked) = std::sync::mpsc::channel();
+        assert_eq!(
+            read.get(Duration::ZERO, move || {
+                started.send(()).unwrap();
+                blocked.recv().unwrap();
+                7
+            }),
+            None
+        );
+        received.recv_timeout(Duration::from_secs(5)).unwrap();
+        for _ in 0..3 {
+            assert_eq!(read.get(Duration::from_secs(5), || 8), None);
+        }
+        release.send(()).unwrap();
+    }
+
+    #[test]
+    fn a_late_read_never_replaces_an_updated_record() {
+        let read = PendingRead::default();
+        let data = Arc::new(std::sync::Mutex::new(vec![1]));
+        let old_data = Arc::clone(&data);
+        let (started, received) = std::sync::mpsc::channel();
+        let (release, blocked) = std::sync::mpsc::channel();
+        assert_eq!(
+            read.get(Duration::ZERO, move || {
+                let old = old_data.lock().unwrap().clone();
+                started.send(()).unwrap();
+                blocked.recv().unwrap();
+                old
+            }),
+            None
+        );
+        received.recv_timeout(Duration::from_secs(5)).unwrap();
+        *data.lock().unwrap() = vec![2];
+        release.send(()).unwrap();
+        let limit = std::time::Instant::now() + Duration::from_secs(5);
+        loop {
+            let current = Arc::clone(&data);
+            if let Some(value) = read.get(Duration::from_secs(1), move || {
+                current.lock().unwrap().clone()
+            }) {
+                assert_eq!(value, vec![2]);
+                break;
+            }
+            assert!(std::time::Instant::now() < limit, "read never completed");
+            std::thread::yield_now();
+        }
+    }
+
+    #[test]
+    fn concurrent_backup_attempts_share_the_unanswered_read() {
+        let provider: Arc<CredentialStore> = keyring_core::mock::Store::new().unwrap();
+        let primary = Arc::new(provider.build(SERVICE, ACCOUNT, None).unwrap());
+        let backup = provider.build(SERVICE, "seat-2026-12-24-0", None).unwrap();
+        let credential = backup
+            .as_any()
+            .downcast_ref::<keyring_core::mock::Cred>()
+            .unwrap();
+        let locked = credential.inner.lock().unwrap();
+        let keyring = KeyringStore::new(primary);
+        assert_eq!(
+            keyring.backup_in(provider.as_ref(), "2026-12-24", b"original"),
+            Err(SeatStoreError::Locked)
+        );
+        std::thread::scope(|scope| {
+            let first =
+                scope.spawn(|| keyring.backup_in(provider.as_ref(), "2026-12-24", b"original"));
+            let second =
+                scope.spawn(|| keyring.backup_in(provider.as_ref(), "2026-12-24", b"original"));
+            assert_eq!(first.join().unwrap(), Err(SeatStoreError::Locked));
+            assert_eq!(second.join().unwrap(), Err(SeatStoreError::Locked));
+        });
+        assert!(keyring.read.pending.lock().unwrap().is_some());
+        drop(locked);
+        let limit = std::time::Instant::now() + Duration::from_secs(5);
+        loop {
+            match keyring.backup_in(provider.as_ref(), "2026-12-24", b"original") {
+                Ok(()) => break,
+                Err(SeatStoreError::Locked) => {
+                    assert!(std::time::Instant::now() < limit, "backup never completed");
+                    std::thread::yield_now();
+                }
+                Err(error) => panic!("backup failed: {error}"),
+            }
+        }
+        assert_eq!(backup.get_secret().unwrap(), b"original");
     }
 
     /// A process that did not opt in, as every test binary, keeps the seat in
@@ -375,13 +586,13 @@ mod tests {
                     .ok()
             })
             .expect("the session has a credential store");
-        let live = KeyringStore(Arc::new(entry));
+        let live = KeyringStore::new(Arc::new(entry));
 
         let state = br#"{"installation":"i","seats":[{"license":"l","generation":1,"secret":"s","lease":"tessera-lease.p.s","issued":1,"expires":2}],"floor":1}"#;
 
         live.save(state).unwrap();
         let loaded = live.load();
-        let _ = live.0.delete_credential();
+        let _ = live.entry.delete_credential();
 
         assert_eq!(loaded, Ok(Some(state.to_vec())));
         assert_eq!(live.load(), Ok(None));
@@ -390,3 +601,25 @@ mod tests {
 
 #[cfg(test)]
 mod live;
+
+#[cfg(test)]
+mod backup {
+    use super::*;
+    use tessera_backend_test_support::assert_eq;
+
+    #[test]
+    fn a_dated_copy_keeps_the_original_bytes_private() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = FileStore(dir.path().join("seat.json"));
+        store.save(b"original").unwrap();
+        store.backup("2026-12-24", b"original").unwrap();
+        store.save(b"next").unwrap();
+        let copy = dir.path().join("seat-2026-12-24-0.json");
+        assert_eq!(std::fs::read(&copy).unwrap(), b"original");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(copy.metadata().unwrap().permissions().mode() & 0o077, 0);
+        }
+    }
+}

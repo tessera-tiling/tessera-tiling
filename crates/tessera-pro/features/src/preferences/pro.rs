@@ -98,6 +98,7 @@ pub struct KeyDraft {
     pub error: Option<String>,
     /// Remove was pressed once; the confirmation button is shown.
     pub confirm_remove: bool,
+    pub confirm_installation: bool,
     /// Deactivate was pressed once; the confirmation button is shown.
     pub confirm_deactivate: bool,
 }
@@ -150,6 +151,10 @@ pub fn key_field_id(page: &NodeId) -> NodeId {
 #[must_use]
 pub fn activate_id(page: &NodeId) -> NodeId {
     license_row(page).child("activate")
+}
+
+pub fn confirm_installation_id(page: &NodeId) -> NodeId {
+    license_row(page).child("confirm-installation")
 }
 
 /// The button that asks to remove the licence.
@@ -446,7 +451,14 @@ fn license(page: &NodeId, access: &FeatureAccess, draft: &KeyDraft) -> TreeNode 
                 .with_live(Live::Polite),
         )
     } else {
-        reason(status, draft).map(|text| {
+        let reason = if draft.confirm_installation {
+            Some(TextRef::new(pro_ids::ERROR_SEAT_CONFIRM))
+        } else if let Some(SeatRequest::StoreError(id)) = access.request() {
+            Message::new(id.clone()).ok().map(TextRef::new)
+        } else {
+            reason(status, draft)
+        };
+        reason.map(|text| {
             TreeNode::new(reason_id(page), NodeKind::Note)
                 .with_text(text)
                 .with_level(Level::Failure)
@@ -501,8 +513,13 @@ fn license(page: &NodeId, access: &FeatureAccess, draft: &KeyDraft) -> TreeNode 
                 size: SizeRule::AtLeast(Measure::EntryMinWidth),
                 ..LayoutSpec::of(NodeKind::TextField)
             });
-        let activate = TreeNode::new(activate_id(page), NodeKind::Button)
-            .with_text(TextRef::new(pro_ids::UI_PRO_KEY_ACTIVATE))
+        let (button, label) = if draft.confirm_installation {
+            (confirm_installation_id(page), pro_ids::UI_PRO_INSTALL_YES)
+        } else {
+            (activate_id(page), pro_ids::UI_PRO_KEY_ACTIVATE)
+        };
+        let activate = TreeNode::new(button, NodeKind::Button)
+            .with_text(TextRef::new(label))
             .with_enabled(!waiting)
             .with_anchor("pro.activate")
             .with_prominent();
