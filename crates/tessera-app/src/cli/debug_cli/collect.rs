@@ -274,7 +274,7 @@ pub(super) fn inspect_config() -> (
     UiStyle,
 ) {
     let links = crate::platform::locale_env();
-    match crate::platform::dirs().and_then(|dirs| dirs.config_file()) {
+    match crate::platform::dirs().map(|dirs| dirs.config_file()) {
         Ok(native) => classify_config(&native, &links),
         Err(_) => (
             None,

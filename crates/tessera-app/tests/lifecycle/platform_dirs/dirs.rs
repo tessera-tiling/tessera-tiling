@@ -42,15 +42,11 @@ fn linux_keeps_the_xdg_folders() {
     let dirs = PlatformDirs::from_base(
         Some(Platform::Linux),
         base(home, ".config", ".local/share", true),
-        home.join(".config"),
         |name| (name == "XDG_CONFIG_DIRS").then(|| listed.clone()),
     );
     assert_eq!(dirs.config, home.join(".config/tessera"));
-    assert_eq!(
-        dirs.config_file().unwrap(),
-        home.join(".config/tessera/tessera.yml")
-    );
-    assert_eq!(dirs.legacy_config, None);
+    assert_eq!(dirs.config_file(), home.join(".config/tessera/tessera.yml"));
+    assert_eq!(dirs.former_config, None);
     assert_eq!(dirs.config_home, home.join(".config"));
     assert_eq!(dirs.data_home, home.join(".local/share"));
     assert_eq!(dirs.system_config_dirs, system);
@@ -74,7 +70,7 @@ fn linux_log_file_uses_xdg_state_home() {
     let home = Path::new("/home/ana");
     let mut native = base(home, ".config", ".local/share", true);
     native.state = Some(home.join("private"));
-    let dirs = PlatformDirs::from_base(Some(Platform::Linux), native, home.join(".config"), no_env);
+    let dirs = PlatformDirs::from_base(Some(Platform::Linux), native, no_env);
     assert_eq!(
         dirs.log_file("tessera"),
         Some(home.join("private/tessera/logs/tessera.log"))
@@ -87,14 +83,13 @@ fn linux_without_the_variable_uses_the_default_system_directory() {
     let dirs = PlatformDirs::from_base(
         Some(Platform::Linux),
         base(home, ".config", ".local/share", true),
-        home.join(".config"),
         no_env,
     );
     assert_eq!(dirs.system_config_dirs, [PathBuf::from("/etc/xdg")]);
 }
 
 #[test]
-fn macos_keeps_everything_under_application_support() {
+fn macos_keeps_its_state_under_application_support() {
     let home = Path::new("/Users/ada");
     let dirs = PlatformDirs::from_base(
         Some(Platform::MacOs),
@@ -104,13 +99,11 @@ fn macos_keeps_everything_under_application_support() {
             "Library/Application Support",
             false,
         ),
-        home.join(".config"),
         no_env,
     );
     let folder = home.join("Library/Application Support/Tessera");
-    assert_eq!(dirs.config, folder);
-    assert_eq!(dirs.config_file().unwrap(), folder.join("tessera.yml"));
-    assert_eq!(dirs.legacy_config, Some(home.join(".config/tessera")));
+    assert_eq!(dirs.config, home.join(".config/tessera"));
+    assert_eq!(dirs.former_config, Some(folder.clone()));
     assert_eq!(dirs.instance_lock(), Ok(folder.join("instance.lock")));
     assert_eq!(dirs.sync_state_dir(), Ok(folder.join("sync")));
     assert_eq!(dirs.sessions_dir(), Ok(folder.join("sessions")));
@@ -123,18 +116,21 @@ fn macos_keeps_everything_under_application_support() {
 }
 
 #[test]
-fn windows_keeps_its_roaming_folder_and_its_legacy_rule() {
+fn windows_without_local_app_data_has_no_state_folder() {
     let root = tempdir();
     let home = root.path().join("home");
     let dirs = PlatformDirs::from_base(
         Some(Platform::Windows),
         base(&home, "AppData/Roaming", "AppData/Roaming", false),
-        home.join(".config"),
         no_env,
     );
-    let native = home.join("AppData/Roaming/Tessera/tessera.yml");
-    assert_eq!(dirs.config_file().unwrap(), native);
-    assert_eq!(dirs.legacy_config, None);
+    assert_eq!(dirs.config_file(), home.join(".config/tessera/tessera.yml"));
+    assert_eq!(
+        dirs.former_config,
+        // A `home` without a root is not a path to move from.
+        home.is_absolute()
+            .then(|| home.join("AppData/Roaming/Tessera"))
+    );
     assert_eq!(
         dirs.instance_lock(),
         Err(PlatformDirError::Unsupported("state"))
@@ -152,12 +148,6 @@ fn windows_keeps_its_roaming_folder_and_its_legacy_rule() {
         Err(PlatformDirError::Unsupported("runtime"))
     );
     assert_eq!(dirs.log_file("tessera"), None);
-
-    // The file a previous version left under `~/.config` is read in place.
-    let legacy = home.join(".config/tessera/tessera.yml");
-    std::fs::create_dir_all(legacy.parent().unwrap()).unwrap();
-    std::fs::write(&legacy, "legacy").unwrap();
-    assert_eq!(dirs.config_file().unwrap(), legacy);
 }
 
 #[test]
@@ -167,7 +157,6 @@ fn windows_names_the_control_port_folder_under_the_local_app_data() {
     let dirs = PlatformDirs::from_base(
         Some(Platform::Windows),
         base(&home, "AppData/Roaming", "AppData/Roaming", false),
-        home.join(".config"),
         local,
     );
     assert_eq!(

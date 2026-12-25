@@ -464,29 +464,19 @@ fn test_config_constants_and_env_resolution() {
 
     // platform::dirs().config_file() is the single production entry point
     let path = dirs()
-        .and_then(|dirs| dirs.config_file())
+        .map(|dirs| dirs.config_file())
         .expect("the child has a home (APPDATA on Windows)");
     assert!(path.is_absolute());
     assert_eq!(
         path.file_name().and_then(|f| f.to_str()),
         Some("tessera.yml")
     );
-    // The XDG rules keep the configuration in the `tessera` directory; macOS
-    // uses `~/Library/Application Support/Tessera`; on Windows the native
-    // `%APPDATA%\Tessera` directory is the fallback when no legacy file exists.
-    #[cfg(all(unix, not(target_os = "macos")))]
+    // The same folder name on every system.
     assert_eq!(
         path.parent()
             .and_then(|p| p.file_name())
             .and_then(|f| f.to_str()),
         Some("tessera")
-    );
-    #[cfg(target_os = "macos")]
-    assert_eq!(
-        path.parent()
-            .and_then(|p| p.file_name())
-            .and_then(|f| f.to_str()),
-        Some("Tessera")
     );
     #[cfg(windows)]
     assert!(matches!(

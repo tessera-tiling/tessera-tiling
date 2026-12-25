@@ -112,17 +112,14 @@ error-config-invalid-layouts-refused = 设置项 { $field } 不接受布局
 # --- Application startup and runtime diagnostics ---
 
 error-app-config-path = 无法确定配置文件路径
-error-app-config-path-collision = 旧版配置文件和 Windows 配置文件同时存在。请设置 XDG_CONFIG_HOME 以明确选择其一
 error-app-config-migration = 无法将配置移动到新文件夹
-error-app-config-path-appdata = APPDATA 不可用，且未找到现有的旧版配置文件
 error-app-config-load = 无法加载配置文件
 error-app-config-save = 无法保存配置文件
 error-app-config-save-open = 无法保存。更改现已生效，Tessera 会再次尝试。在此之前重新加载配置会丢失该更改。
 log-info-app-config-defaults = 未找到配置文件。使用内置默认值
 log-info-app-config-migrated = 配置已从 { $from } 移动到 { $to }
-log-warning-app-config-duplicate = 在 { $legacy } 和 { $native } 中都找到了配置：保留 { $native } 中的配置
+log-warning-app-config-duplicate = 在 { $former } 和 { $current } 中都找到了配置：保留 { $current } 中的配置
 log-warning-app-language-override = 不支持所请求的语言。使用英语
-log-warning-app-config-path-check-failed = 无法检查配置文件位置
 error-app-backend = 无法初始化窗口管理后端
 error-app-backend-runtime = 窗口管理后端无法完成该操作
 error-app-backend-unsupported = 窗口管理后端不支持此操作

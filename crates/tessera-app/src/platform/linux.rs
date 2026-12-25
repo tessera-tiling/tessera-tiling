@@ -550,8 +550,7 @@ mod integration_tests {
             state: None,
             runtime: None,
         };
-        let config = base.config.clone();
-        let dirs = PlatformDirs::from_base(Some(Platform::Linux), base, config, |_| None);
+        let dirs = PlatformDirs::from_base(Some(Platform::Linux), base, |_| None);
         for (desktop, protocol, expected) in [
             ("GNOME", "wayland", Some(m::UI_INTEGRATION_GNOME_TITLE)),
             ("KDE", "wayland", Some(m::UI_INTEGRATION_SCRIPT_TITLE)),

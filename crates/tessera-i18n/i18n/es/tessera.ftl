@@ -112,17 +112,14 @@ error-config-invalid-layouts-refused = el ajuste { $field } no admite disposicio
 # --- Application startup and runtime diagnostics ---
 
 error-app-config-path = no se pudo determinar la ruta del archivo de configuración
-error-app-config-path-collision = existen archivos de configuración heredado y de Windows; define XDG_CONFIG_HOME para elegir uno explícitamente
 error-app-config-migration = No se pudo mover la configuración a su nueva carpeta
-error-app-config-path-appdata = APPDATA no está disponible y no se encontró ningún archivo de configuración heredado
 error-app-config-load = no se pudo cargar el archivo de configuración
 error-app-config-save = no se pudo guardar el archivo de configuración
 error-app-config-save-open = No se pudo guardar. El cambio se aplica ahora y Tessera lo intenta de nuevo. Si recargas la configuración antes, el cambio se pierde.
 log-info-app-config-defaults = no se encontró ningún archivo de configuración; se usan los valores predeterminados integrados
 log-info-app-config-migrated = configuración movida de { $from } a { $to }
-log-warning-app-config-duplicate = configuración encontrada en { $legacy } y en { $native }: se mantiene la de { $native }
+log-warning-app-config-duplicate = configuración encontrada en { $former } y en { $current }: se mantiene la de { $current }
 log-warning-app-language-override = el idioma solicitado no es compatible; se usará inglés
-log-warning-app-config-path-check-failed = no se pudo comprobar la ubicación del archivo de configuración
 error-app-backend = no se pudo inicializar el backend de gestión de ventanas
 error-app-backend-runtime = el backend de gestión de ventanas no pudo completar la operación
 error-app-backend-unsupported = el backend de gestión de ventanas no admite esta operación

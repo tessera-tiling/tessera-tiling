@@ -560,7 +560,7 @@ fn config_that_changes_between_reads_yields_one_value() {
     }
 
     let path = dirs()
-        .and_then(|dirs| dirs.config_file())
+        .map(|dirs| dirs.config_file())
         .expect("the configuration path resolves");
     std::fs::create_dir_all(path.parent().expect("the path has a parent"))
         .expect("the configuration directory");

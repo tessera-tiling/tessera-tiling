@@ -111,7 +111,7 @@ fn execute(
         // systemd user units and XDG autostart exist only on Linux; elsewhere the
         // subcommand reports the localized "unsupported" error, never success.
         CliMode::Service(command) => {
-            crate::platform::migrate_legacy_config()?;
+            crate::platform::move_former_config()?;
             crate::platform::run_service(command, json, &mut std::io::stdout().lock())
         }
         CliMode::GnomeExtension(action) => {
