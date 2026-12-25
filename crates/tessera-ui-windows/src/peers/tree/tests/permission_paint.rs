@@ -73,7 +73,9 @@ fn permission_and_secondary_paint() {
                     );
                 }
             }
-            if let Some(ratio) = tessera_ui::wcag::minimum_contrast(Color::SecondaryText, high) {
+            if let Some(ratio) =
+                tessera_ui::wcag::minimum_contrast(tessera_ui::wcag::Color::SecondaryText, high)
+            {
                 for ground in grounds {
                     assert!(
                         tessera_ui::wcag::contrast_ratio(
