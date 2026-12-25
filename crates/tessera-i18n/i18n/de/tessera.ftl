@@ -112,17 +112,14 @@ error-config-invalid-layouts-refused = die Einstellung { $field } akzeptiert kei
 # --- Application startup and runtime diagnostics ---
 
 error-app-config-path = der Pfad der Konfigurationsdatei konnte nicht ermittelt werden
-error-app-config-path-collision = sowohl eine Altformat- als auch eine Windows-Konfigurationsdatei sind vorhanden. Setzen Sie XDG_CONFIG_HOME, um eine explizit auszuwählen
 error-app-config-migration = Die Konfiguration konnte nicht in ihren neuen Ordner verschoben werden
-error-app-config-path-appdata = APPDATA ist nicht verfügbar und es wurde keine vorhandene Altformat-Konfigurationsdatei gefunden
 error-app-config-load = die Konfigurationsdatei konnte nicht geladen werden
 error-app-config-save = die Konfigurationsdatei konnte nicht gespeichert werden
 error-app-config-save-open = Speichern nicht möglich. Die Änderung gilt jetzt, und Tessera versucht es erneut. Wird die Konfiguration vorher neu geladen, geht die Änderung verloren.
 log-info-app-config-defaults = keine Konfigurationsdatei gefunden. Eingebaute Standardwerte werden verwendet
 log-info-app-config-migrated = Konfiguration von { $from } nach { $to } verschoben
-log-warning-app-config-duplicate = Konfiguration in { $legacy } und in { $native } gefunden: die in { $native } bleibt erhalten
+log-warning-app-config-duplicate = Konfiguration in { $former } und in { $current } gefunden: die in { $current } bleibt erhalten
 log-warning-app-language-override = die angeforderte Sprache wird nicht unterstützt. Englisch wird verwendet
-log-warning-app-config-path-check-failed = der Ort der Konfigurationsdatei konnte nicht geprüft werden
 error-app-backend = das Backend der Fensterverwaltung konnte nicht initialisiert werden
 error-app-backend-runtime = das Backend der Fensterverwaltung konnte die Operation nicht abschließen
 error-app-backend-unsupported = das Backend der Fensterverwaltung unterstützt diese Operation nicht

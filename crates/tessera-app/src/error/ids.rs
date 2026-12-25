@@ -26,16 +26,11 @@ pub mod message_ids {
     /// No absolute `XDG_CONFIG_HOME` and no `HOME`: the configuration location
     /// cannot be derived.
     pub const CONFIG_PATH: Message = ids::ERROR_APP_CONFIG_PATH;
-    /// Both legacy and Windows configuration files exist; the collision must
-    /// be resolved explicitly.
-    pub const CONFIG_PATH_COLLISION: Message = ids::ERROR_APP_CONFIG_PATH_COLLISION;
-    /// On Windows, `%APPDATA%` is missing and no existing legacy configuration file exists.
-    pub const CONFIG_PATH_APPDATA: Message = ids::ERROR_APP_CONFIG_PATH_APPDATA;
-    /// The configuration could not be moved from its legacy folder to the native one.
+    /// The configuration could not be moved from its former folder.
     pub const CONFIG_MIGRATION: Message = ids::ERROR_APP_CONFIG_MIGRATION;
-    /// The configuration was moved from its legacy folder to the native one.
+    /// The configuration was moved from its former folder.
     pub const CONFIG_MIGRATED: Message = ids::LOG_INFO_APP_CONFIG_MIGRATED;
-    /// A configuration file exists in the legacy and in the native folder; the native one is kept.
+    /// A configuration file exists in the former and in the current folder; the current one is used.
     pub const CONFIG_DUPLICATE: Message = ids::LOG_WARNING_APP_CONFIG_DUPLICATE;
     /// The configuration file exists but could not be loaded.
     pub const CONFIG_LOAD: Message = ids::ERROR_APP_CONFIG_LOAD;
@@ -53,8 +48,6 @@ pub mod message_ids {
     pub const CONFIG_SHORTCUT: Message = ids::ERROR_CONFIG_INVALID_SHORTCUT;
     /// `TESSERA_LANG` named a language that is not shipped.
     pub const LANGUAGE_OVERRIDE: Message = ids::LOG_WARNING_APP_LANGUAGE_OVERRIDE;
-    /// The configuration location could not be checked for a legacy file.
-    pub const CONFIG_PATH_CHECK_FAILED: Message = ids::LOG_WARNING_APP_CONFIG_PATH_CHECK_FAILED;
     /// The backend's readiness descriptor cannot be duplicated: the loop polls.
     pub const DESCRIPTOR_DUPLICATE: Message = ids::LOG_WARNING_APP_DESCRIPTOR_DUPLICATE;
     /// The backend's readiness descriptor cannot be watched: the loop polls.

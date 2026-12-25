@@ -4,14 +4,13 @@
 **Generated:** 2026-12-11 · **Updated:** 2026-12-11
 
 ## Purpose
-Per-user directories of the running platform: `etcetera`'s native base strategy plus the rules it lacks (app folder, macOS configuration and runtime folder under Application Support, log folder, system configuration directories). The one reader of the directory environment.
+Per-user directories of the running platform: `etcetera`'s native base strategy plus the rules it lacks (app folder, configuration in `~/.config` on every system, macOS runtime folder under Application Support, log folder, system configuration directories). The one reader of the directory environment.
 
 ## Key Files
 | File | Description |
 |---|---|
 | `../dirs.rs` | `BaseDirs`, `PlatformDirs` (including `sync_state_dir`, `Unsupported("state")` where the platform has no state folder), `PlatformDirError`, `dirs()`, `use_session_folders()`. |
-| `legacy.rs` | `migrate_config_dir` and `ConfigMigration`: moves legacy configuration entries under a lock; never empties a folder behind a link. |
-| `windows.rs` | Windows configuration-path policy: explicit `XDG_CONFIG_HOME`, then legacy `~/.config` file, then `%APPDATA%`. |
+| `former.rs` | `migrate_config_dir` and `ConfigMigration`: moves `tessera.yml` and the custom layouts out of the former folder under a lock; replaces nothing and never empties a folder behind a link. |
 
 ## For AI Agents
 

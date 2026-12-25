@@ -107,17 +107,14 @@ error-config-invalid-layouts-refused = a opção { $field } não aceita layouts
 
 # Diagnósticos de inicialização e execução do aplicativo.
 error-app-config-path = não foi possível determinar o caminho do arquivo de configuração
-error-app-config-path-collision = existem tanto o arquivo de configuração legado quanto o do Windows. Defina XDG_CONFIG_HOME para escolher um deles explicitamente
 error-app-config-migration = Não foi possível mover a configuração para a nova pasta
-error-app-config-path-appdata = APPDATA não está disponível e nenhum arquivo de configuração legado foi encontrado
 error-app-config-load = não foi possível carregar o arquivo de configuração
 error-app-config-save = não foi possível salvar o arquivo de configuração
 error-app-config-save-open = Não foi possível salvar. A alteração vale agora, e o Tessera tenta de novo. Recarregar a configuração antes disso descarta a alteração.
 log-info-app-config-defaults = nenhum arquivo de configuração foi encontrado. Usando os padrões internos
 log-info-app-config-migrated = configuração movida de { $from } para { $to }
-log-warning-app-config-duplicate = configuração encontrada em { $legacy } e em { $native }: mantida a de { $native }
+log-warning-app-config-duplicate = configuração encontrada em { $former } e em { $current }: mantida a de { $current }
 log-warning-app-language-override = o idioma solicitado não é suportado. Usando inglês
-log-warning-app-config-path-check-failed = não foi possível verificar o caminho do arquivo de configuração
 error-app-backend = não foi possível inicializar o backend de gerenciamento de janelas
 error-app-backend-runtime = o backend de gerenciamento de janelas não conseguiu concluir a operação
 error-app-backend-unsupported = o backend de gerenciamento de janelas não oferece suporte a esta operação

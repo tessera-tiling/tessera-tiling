@@ -112,17 +112,14 @@ error-config-invalid-layouts-refused = параметр { $field } не прин
 # --- Application startup and runtime diagnostics ---
 
 error-app-config-path = не удалось определить путь к файлу конфигурации
-error-app-config-path-collision = существуют и устаревший файл конфигурации, и файл конфигурации Windows. Задайте XDG_CONFIG_HOME, чтобы явно выбрать один из них
 error-app-config-migration = не удалось переместить конфигурацию в новую папку
-error-app-config-path-appdata = APPDATA недоступна, а существующий устаревший файл конфигурации не найден
 error-app-config-load = не удалось загрузить файл конфигурации
 error-app-config-save = не удалось сохранить файл конфигурации
 error-app-config-save-open = Не удалось сохранить. Изменение действует сейчас, и Tessera повторит попытку. Если перезагрузить конфигурацию раньше, изменение пропадёт.
 log-info-app-config-defaults = файл конфигурации не найден. Используются встроенные значения по умолчанию
 log-info-app-config-migrated = конфигурация перемещена из { $from } в { $to }
-log-warning-app-config-duplicate = конфигурация найдена в { $legacy } и в { $native }: используется файл из { $native }
+log-warning-app-config-duplicate = конфигурация найдена в { $former } и в { $current }: используется файл из { $current }
 log-warning-app-language-override = запрошенный язык не поддерживается. Используется английский
-log-warning-app-config-path-check-failed = не удалось проверить расположение файла конфигурации
 error-app-backend = не удалось инициализировать бэкенд управления окнами
 error-app-backend-runtime = бэкенд управления окнами не смог завершить операцию
 error-app-backend-unsupported = бэкенд управления окнами не поддерживает эту операцию

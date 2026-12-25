@@ -32,7 +32,7 @@ impl CliContribution for McpSubcommand {
 
 #[cfg(any(unix, windows))]
 fn serve() -> Result<(), AppError> {
-    tessera_app::platform::migrate_legacy_config()?;
+    tessera_app::platform::move_former_config()?;
     bridge::run(
         tessera_app::platform::host_platform(),
         &crate::ProLicense::installed(),

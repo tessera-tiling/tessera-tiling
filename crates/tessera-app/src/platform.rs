@@ -248,7 +248,7 @@ pub use env::{
     host_platform, locale_env, operation_trace_request, relaunched, runtime_dir, runtime_dir_from,
     user_arguments,
 };
-pub use legacy_config::{migrate_legacy_config, notice_transient_location, present_fatal};
+pub use former_config::{move_former_config, notice_transient_location, present_fatal};
 pub use ui::{
     HEADLESS_UI, HeadlessRuntime, SessionEnvironment, UiEnvironment, configured_accent,
     configured_ui_style, look_to_provider, marked, or_headless, preview_ui, publish_accent,
@@ -261,9 +261,9 @@ mod dirs;
 mod entry;
 mod env;
 mod files;
+mod former_config;
 #[cfg(target_os = "linux")]
 pub mod gnome;
-mod legacy_config;
 pub(crate) mod preferences_session;
 pub(crate) mod releases;
 mod sync_folder;

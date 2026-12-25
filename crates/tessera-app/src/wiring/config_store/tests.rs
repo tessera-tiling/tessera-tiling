@@ -657,3 +657,27 @@ fn first_question_retry_preserves_a_newer_explicit_switch() {
         assert!(!path.with_file_name("welcome-pending").exists());
     }
 }
+
+/// An edit of the file, or of the target of a link (stow, chezmoi), is what the running
+/// program reads on a reload, and a save leaves the link in place.
+#[cfg(unix)]
+#[rstest::rstest]
+fn an_edit_behind_the_configuration_path_reaches_the_store(#[values(false, true)] linked: bool) {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("tessera.yml");
+    let target = directory.path().join("dotfiles.yml");
+    let edited = if linked { &target } else { &path };
+    std::fs::write(edited, "window-max-count: 1\n").unwrap();
+    if linked {
+        std::os::unix::fs::symlink(&target, &path).unwrap();
+    }
+    let (mut store, _) = ConfigStore::load(path.clone(), &ConfigOverrides::default()).unwrap();
+
+    std::fs::write(edited, "window-max-count: 2\n").unwrap();
+    assert!(store.disk_changed().unwrap());
+    store.reload().unwrap();
+    assert_eq!(store.config.window_max_count, 2);
+
+    store.save().unwrap();
+    assert_eq!(path.is_symlink(), linked);
+}
