@@ -114,17 +114,29 @@ QtObject {
     readonly property color colorText: Kirigami.Theme.textColor
     readonly property color colorSecondaryText: Qt.rgba(colorText.r, colorText.g, colorText.b, opacitySecondaryText)
     readonly property color colorOutline: Qt.tint(colorWindowBackground, Qt.rgba(colorText.r, colorText.g, colorText.b, opacityOutlineSoft))
+    readonly property color colorSeparator: Kirigami.Theme.alternateBackgroundColor
     readonly property color colorAccent: Kirigami.Theme.highlightColor
     readonly property color colorDanger: Kirigami.Theme.negativeTextColor
     readonly property color colorOnAccent: Kirigami.Theme.highlightedTextColor
     readonly property color colorField: Kirigami.Theme.backgroundColor
     readonly property color colorCard: Kirigami.Theme.backgroundColor
     readonly property color colorSidebar: Kirigami.Theme.backgroundColor
+    readonly property color colorInset: Kirigami.Theme.alternateBackgroundColor
+    readonly property color colorOnSelection: Kirigami.Theme.highlightedTextColor
+    readonly property color colorSurface: Kirigami.Theme.backgroundColor
+    readonly property color colorOverlayAccent: Kirigami.Theme.highlightColor
+    readonly property color colorToastFill: Qt.rgba(38 / 255, 38 / 255, 43 / 255, 1)
+    readonly property color colorToastErrorFill: Qt.rgba(92 / 255, 31 / 255, 27 / 255, 1)
+    readonly property color colorToastOsdFill: Qt.rgba(34 / 255, 34 / 255, 34 / 255, 1)
+    readonly property color colorSelection: Kirigami.Theme.highlightColor
     readonly property color colorHover: Kirigami.Theme.hoverColor
     readonly property color colorFocus: Kirigami.Theme.focusColor
     readonly property color colorDisabledText: Qt.rgba(colorText.r, colorText.g, colorText.b, opacityDisabledText)
     readonly property color colorSuccess: Kirigami.Theme.positiveTextColor
     readonly property color colorWarning: Kirigami.Theme.neutralTextColor
+    readonly property color colorOnDanger: Kirigami.Theme.highlightedTextColor
+    readonly property color colorOverlay: Kirigami.Theme.textColor
+    readonly property color colorOnOverlay: Kirigami.Theme.backgroundColor
 
     // Floor of a settings row, mirroring the core's `row_size`: a description selects the
     // core's described-row height, a row with none keeps the one-line floor, in a fold or out.
