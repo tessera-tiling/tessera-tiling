@@ -32,7 +32,18 @@ fn answer(window: &gtk4::ApplicationWindow, label: &str) {
     widgets_under(&dialog(window))
         .into_iter()
         .filter_map(|w| w.downcast::<gtk4::Button>().ok())
-        .find(|b| b.label().as_deref() == Some(label))
+        .find(|b| {
+            b.label().as_deref() == Some(label)
+                || b.child()
+                    .and_then(|c| {
+                        widgets_under(&c)
+                            .into_iter()
+                            .filter_map(|w| w.downcast::<gtk4::Label>().ok())
+                            .next()
+                    })
+                    .map(|l| l.text().as_str() == label)
+                    .unwrap_or(false)
+        })
         .expect("dialog button")
         .emit_clicked();
     settle_until("the consent closes", || open_dialog(window).is_none());
