@@ -9,7 +9,7 @@ The data of the GNOME panel indicator: what the extension draws and the wire ite
 ## Key Files
 | File | Description |
 |---|---|
-| `model.rs` | `IndicatorKind`, `IndicatorItem`, `IndicatorPublish` and the check of the channel's limits; neutral strings and numbers that serialize to the extension JSON payload. |
+| `model.rs` | `IndicatorKind`, `IndicatorItem`, `IndicatorPublish` and what `tessera-ui` checks of them against the channel's limits; neutral strings and numbers that serialize to the extension JSON payload. |
 | `wire.rs` | The neutral menu tree flattened into the wire items the extension draws. |
 
 ## For AI Agents

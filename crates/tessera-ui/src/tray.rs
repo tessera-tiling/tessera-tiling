@@ -28,7 +28,8 @@ pub use menu::{
 pub use native::{NativeTrayBackend, NativeTrayHandle, NativeTrayProvider};
 pub use plan::{KeyEquivalent, Mark, MenuEntry, PlanKey, key_equivalent, plan_menu};
 pub use shell_channel::{
-    ActivationSink, IndicatorLimits, ShellChannelError, ShellIndicatorChannel,
+    ActivationSink, IndicatorEntry, IndicatorExcess, IndicatorLimits, ShellChannelError,
+    ShellIndicatorChannel,
 };
 pub use shortcut::{ShortcutPart, TrayShortcut};
 
