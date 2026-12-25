@@ -28,8 +28,8 @@ use gtk4::prelude::*;
 use tessera_core::geometry::Rect;
 use tessera_i18n::Localizer;
 use tessera_ui::hud::{
-    HUD_CARD, HUD_TIMEOUT, Hud, HudCard, HudColor, HudDriver, HudNotice, HudPlacement, HudSurface,
-    HudWindowLayer, NativeWindow, fit_card, spoken_text,
+    HUD_BUTTON, HUD_CARD, HUD_TIMEOUT, Hud, HudCard, HudColor, HudDriver, HudNotice, HudPlacement,
+    HudSurface, HudWindowLayer, NativeWindow, fit_card, spoken_text,
 };
 use tessera_ui::stacking::{WindowBackground, WindowStacking};
 use tessera_ui::toolkit::component::Tree;

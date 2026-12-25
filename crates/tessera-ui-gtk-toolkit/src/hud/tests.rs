@@ -743,6 +743,21 @@ fn working_set_native_buttons_dispatch_once() {
             assert!(!hud.window.window.can_focus());
             buttons(hud.window.card.upcast_ref(), &mut found);
             assert_eq!(found.len(), 2);
+            // The card is dark in both modes: the words never take the ink of the light one.
+            let settings = gtk4::Settings::default().expect("the settings of the display");
+            let words = hud_color(HUD_BUTTON.text);
+            for dark in [false, true] {
+                settings.set_gtk_application_prefer_dark_theme(dark);
+                for button in &found {
+                    let ink = button.color();
+                    assert_eq!(
+                        [ink.red(), ink.green(), ink.blue()].map(|c| (c * 255.0).round() as u8),
+                        [words.red, words.green, words.blue],
+                        "dark mode: {dark}"
+                    );
+                }
+            }
+            settings.reset_property("gtk-application-prefer-dark-theme");
             assert!(
                 found.iter().all(
                     |b| b.is_focusable() && b.accessible_role() == gtk4::AccessibleRole::Button

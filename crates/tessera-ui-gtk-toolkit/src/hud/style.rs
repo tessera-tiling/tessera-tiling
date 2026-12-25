@@ -77,6 +77,7 @@ pub fn hud_stylesheet(card: HudCard, composited: bool) -> String {
             css_color(card.text)
         )
     });
+    let button_edge = edge.clone().unwrap_or_else(|| "none".to_owned());
     let (window_background, card_background, card_shadow, card_radius, card_margin) = if composited
     {
         (
@@ -128,11 +129,34 @@ pub fn hud_stylesheet(card: HudCard, composited: bool) -> String {
         margin: 0;
         padding: 0;
     }}
+    .tessera-hud-card button {{
+        min-height: {button_height}px;
+        padding: 0 {button_padding}px;
+        border: none;
+        border-radius: {button_radius}px;
+        box-shadow: {button_edge};
+        text-shadow: none;
+        background: {button_fill};
+        color: {button_text};
+        font-size: {button_size};
+        font-weight: {button_weight};
+    }}
+    .tessera-hud-card button:hover, .tessera-hud-card button:active {{
+        background: {button_hover};
+    }}
     .tessera-hud-window .tessera-card-badge {{
         {shadow}
     }}
     {entrance}",
         shadow = badge_shadow(),
+        button_height = HUD_BUTTON.height,
+        button_padding = HUD_BUTTON.padding,
+        button_radius = HUD_BUTTON.radius,
+        button_fill = css_color(HUD_BUTTON.fill),
+        button_hover = css_color(HUD_BUTTON.hover),
+        button_text = css_color(HUD_BUTTON.text),
+        button_size = points(HUD_BUTTON.font_size),
+        button_weight = HUD_BUTTON.font_weight.css(),
         top = card.padding_top,
         right = card.padding_right,
         bottom = card.padding_bottom,
