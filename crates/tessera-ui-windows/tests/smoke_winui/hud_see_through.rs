@@ -8,7 +8,7 @@ use std::time::Duration;
 use tessera_core::geometry::Rect;
 use tessera_core::layout::LayoutId;
 use tessera_i18n::{Localizer, TextDirection};
-use tessera_ui::hud::{HUD_CARD, Hud, HudNotice, NoticeAction, spoken_text};
+use tessera_ui::hud::{HUD_BUTTON, HUD_CARD, Hud, HudNotice, NoticeAction, spoken_text};
 use tessera_ui::panel::{Panel, PanelEvent, PanelSurface};
 use tessera_ui::toolkit::component::Level;
 use tessera_ui::toolkit::component::TextRef;
@@ -609,6 +609,83 @@ fn the_button_of_a_card_keeps_the_space_of_the_core_from_the_text() {
         "{under} pixels under the button, the core says {padding}"
     );
     hud.destroy();
+}
+
+#[test]
+#[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
+fn the_button_of_a_card_has_the_look_of_the_core() {
+    use tessera_ui::toolkit::names::ColorSpec;
+    use windows::Win32::UI::Accessibility::TreeScope_Descendants;
+    let _live = crate::common::uia::live_window();
+    let _mode = Mode::keep();
+    let ground = ground(false);
+    let en = language(TextDirection::Ltr);
+    for (mode, light) in [("light", true), ("dark", false)] {
+        Mode::set(light);
+        let hud = cards(&en);
+        let tree = Hud::tree(&with_button(&en));
+        hud.show(&tree);
+        let title = HSTRING::from(spoken_text(&tree, &en));
+        let window = shown(PCWSTR(title.as_ptr()));
+        // SAFETY: moves the pointer away from the card.
+        unsafe { SetCursorPos(1, 1) }.expect("the pointer moves");
+        crate::common::uia::pump_for(Duration::from_secs(2));
+        let (button, label) = crate::common::uia::with_uia(window, |automation, root| {
+            // SAFETY: plain queries over the live UI Automation tree.
+            unsafe {
+                let button = crate::common::uia::named_element(automation, root, "Open")?;
+                let label =
+                    button.FindFirst(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
+                Ok((
+                    button.CurrentBoundingRectangle()?,
+                    label.CurrentBoundingRectangle()?,
+                ))
+            }
+        })
+        .expect("the button and its label");
+        let px = |logical| crate::common::uia::px(window, logical);
+        let high = button.bottom - button.top;
+        assert!(high.abs_diff(px(HUD_BUTTON.height)) <= 1, "{high} high");
+        // The label has a little more room than its letters.
+        for side in [label.left - button.left, button.right - label.right] {
+            let padding = px(HUD_BUTTON.padding);
+            assert!(
+                (padding - 1..=padding + px(3)).contains(&side),
+                "{side} pixels beside the label, the core says {padding}"
+            );
+        }
+        let around = RECT {
+            left: button.left - px(6),
+            ..button
+        };
+        let middle = (high / 2 * (around.right - around.left)) as usize;
+        let look = |name: &str, fill: ColorSpec| {
+            let pixels = shot(around, name);
+            let (card, drawn) = (pixels[middle], pixels[middle + px(12) as usize]);
+            assert_eq!(pixels[px(6) as usize], card, "{name}: the corner is round");
+            let words = Win32Translation::role(fill.role, true);
+            for shift in [0, 8, 16] {
+                let part = |color: u32| i64::from(color >> shift & 0xff);
+                // The table writes blue where a pixel has red.
+                let ink = i64::from(words >> (16 - shift) & 0xff);
+                let core = part(card) + (ink - part(card)) * i64::from(fill.alpha) / 100;
+                assert!(
+                    part(drawn).abs_diff(core) <= 2,
+                    "{name}: {drawn:06x} on {card:06x}, the core says {core:02x} at {shift}"
+                );
+            }
+        };
+        look(&format!("button-rest-{mode}"), HUD_BUTTON.fill);
+        // SAFETY: moves the pointer onto the button.
+        unsafe { SetCursorPos(button.left + px(20), button.top + px(4)) }
+            .expect("the pointer moves");
+        crate::common::uia::pump_for(Duration::from_secs(1));
+        look(&format!("button-hover-{mode}"), HUD_BUTTON.hover);
+        hud.destroy();
+        crate::common::uia::pump_for(Duration::from_secs(1));
+    }
+    // SAFETY: the window belongs to this thread.
+    let _ = unsafe { DestroyWindow(ground) };
 }
 
 #[test]

@@ -9,12 +9,11 @@ use std::time::Duration;
 
 use tessera_core::geometry::Rect;
 use tessera_i18n::{Localizer, TextDirection};
-use tessera_ui::hud::HudCard;
+use tessera_ui::hud::{HUD_BUTTON, HudCard};
 use tessera_ui::toolkit::component::Level;
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::hud::HudParts;
 use tessera_ui::toolkit::layout::TranslationTable;
-use tessera_ui::toolkit::names::Measure;
 use tessera_ui_tables::windows::{ContrastTheme, Win32Translation};
 use windows::Win32::Foundation::{LPARAM, RECT};
 use windows::Win32::Graphics::Gdi::{
@@ -26,8 +25,8 @@ use windows::core::BOOL;
 use windows_reactor::{
     AutomationLiveSetting, Border, Button, Component, ComponentContext, ComponentTimer,
     CornerRadius, EncodedImage, FontWeight, Grid, HorizontalAlignment, Image, KeyedView,
-    Orientation, StackPanel, Stretch, TextBlock, TextWrapping, Thickness, VerticalAlignment, View,
-    ViewContext, WindowBackdrop, WindowTheme, WindowVisuals,
+    Orientation, ResourceOverrides, StackPanel, Stretch, TextBlock, TextWrapping, Thickness,
+    VerticalAlignment, View, ViewContext, WindowBackdrop, WindowTheme, WindowVisuals,
 };
 
 use super::colors::{brush, ground, ink, picture_scheme, sign_picture};
@@ -50,6 +49,42 @@ fn sign_room(card: &HudCard) -> String {
         }
     }
     room
+}
+
+/// The button of the core in the names WinUI reads. A contrast theme keeps its own colours.
+fn button_look(card: &HudCard, contrast: Option<ContrastTheme>) -> ResourceOverrides {
+    let border = f64::from(card.border_width);
+    let side = f64::from(HUD_BUTTON.padding) - border;
+    let shape = ResourceOverrides::new()
+        .set("ButtonPadding", Thickness::new(side, 0.0, side, 0.0))
+        .set("ButtonBorderThemeThickness", Thickness::uniform(border))
+        .set(
+            "ControlCornerRadius",
+            CornerRadius::uniform(f64::from(HUD_BUTTON.radius)),
+        );
+    if contrast.is_some() {
+        return shape;
+    }
+    [
+        ("", HUD_BUTTON.fill),
+        ("PointerOver", HUD_BUTTON.hover),
+        ("Pressed", HUD_BUTTON.hover),
+    ]
+    .into_iter()
+    .fold(shape, |look, (state, fill)| {
+        look.set(
+            format!("ButtonBackground{state}"),
+            brush(ground(fill, None)),
+        )
+        .set(
+            format!("ButtonForeground{state}"),
+            brush(ink(HUD_BUTTON.text, None)),
+        )
+        .set(
+            format!("ButtonBorderBrush{state}"),
+            brush(ink(card.text, None)),
+        )
+    })
 }
 
 /// What one card shows and where it goes, resolved on the owner thread.
@@ -77,7 +112,8 @@ pub(crate) struct HudShow {
     contrast: Option<ContrastTheme>,
     /// The card's window on the desktop: left, top, width, height in device pixels.
     bounds: (i32, i32, i32, i32),
-    buttons: Vec<String>,
+    /// The label of each button and its width in logical pixels.
+    buttons: Vec<(String, u32)>,
     speak: bool,
     timeout: Duration,
     /// Tells two cards apart: a window compares inputs by it. The caller counts the cards.
@@ -168,12 +204,16 @@ pub(crate) fn plan_show(
     let (detail_w, detail_h) = detail.as_deref().map_or((0, 0), |text| {
         block(text, card.detail_font_size, card.detail_font_weight.css())
     });
-    let button_width = buttons
-        .iter()
-        .map(|label| block(label, card.title_font_size, title_weight).0 + 40)
-        .max()
-        .unwrap_or(0);
-    let button_height = buttons.len() as u32 * Win32Translation.metric(Measure::ControlHeight);
+    let label_weight = HUD_BUTTON.font_weight.css();
+    let buttons: Vec<(String, u32)> = buttons
+        .into_iter()
+        .map(|label| {
+            let words = block(&label, HUD_BUTTON.font_size, label_weight).0;
+            (label, HUD_BUTTON.width(words, room))
+        })
+        .collect();
+    let button_width = buttons.iter().map(|(_, width)| *width).max().unwrap_or(0);
+    let button_height = buttons.len() as u32 * HUD_BUTTON.height;
     let gap = parts.gap.map_or(0, |gap| Win32Translation.spacing(gap));
     let gaps = gap * (usize::from(detail.is_some()) + buttons.len()) as u32;
     let text_width = title_w.max(detail_w).max(button_width);
@@ -498,15 +538,23 @@ impl Component for HudWindow {
             ));
         }
         let seq = show.seq;
-        let least = f64::from(Win32Translation.metric(Measure::MinTarget));
-        for (index, label) in show.buttons.iter().enumerate() {
+        for (index, (label, width)) in show.buttons.iter().enumerate() {
             lines.push(KeyedView::new(
                 format!("action-{index}"),
                 Button::new()
-                    .min_width(least)
-                    .min_height(Win32Translation.metric(Measure::ControlHeight).into())
+                    .width(f64::from(*width))
+                    .height(f64::from(HUD_BUTTON.height))
+                    .resource_overrides(button_look(card, show.contrast))
                     .automation_name(label)
-                    .content(TextBlock::new().text(label.clone()))
+                    .content(
+                        TextBlock::new()
+                            .text(label.clone())
+                            .font_size(f64::from(HUD_BUTTON.font_size))
+                            .font_weight(
+                                FontWeight::new(HUD_BUTTON.font_weight.css())
+                                    .unwrap_or(FontWeight::NORMAL),
+                            ),
+                    )
                     .on_click(context.callback(move |()| Message::Press(seq, index))),
             ));
         }
