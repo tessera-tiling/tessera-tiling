@@ -9,7 +9,9 @@ use gtk4::prelude::*;
 use tessera_ui::preview::PreviewColor;
 use tessera_ui::toolkit::component::Level;
 use tessera_ui::toolkit::names::{Color, ColorSpec};
-use tessera_ui_gtk_toolkit::preferences::style::palette::{Palette, gtk_color_name};
+use tessera_ui_gtk_toolkit::preferences::style::palette::{
+    Palette, gtk_color_name, probe_theme_color,
+};
 use tessera_ui_gtk_toolkit::preferences::style::{
     WINDOW_CLASS, XFCE_CLASS, stylesheet, use_system_accent,
 };
@@ -491,6 +493,26 @@ fn sidebar_row_and_result_button_show_focus_ring_without_transition_delay() {
                 changed >= 8,
                 "focused result button must render its focus ring immediately (changed={changed})"
             );
+        },
+    );
+}
+
+/// The first read happens while a card is drawn. A stylesheet it added to the display would make
+/// GTK free the style of the window it is drawing.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn reading_a_theme_colour_adds_no_style_to_other_widgets() {
+    display_test(
+        "reading_a_theme_colour_adds_no_style_to_other_widgets",
+        || {
+            let other = gtk4::Label::new(None);
+            let before = other.color();
+            assert!(
+                probe_theme_color(Color::Accent).is_some(),
+                "the theme names its accent"
+            );
+            other.add_css_class("tessera-probe-Accent");
+            assert_eq!(other.color(), before);
         },
     );
 }
