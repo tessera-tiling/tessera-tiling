@@ -101,3 +101,11 @@ slow-timeout = { period = "5m", terminate-after = 3 }
 filter = 'package(/^tessera-ui-(gtk|gtk-toolkit|adwaita)$/)'
 test-group = 'live-desktop'
 slow-timeout = { period = "5m", terminate-after = 3 }
+
+# The GTK tests of the Pro preview open windows on the same display and click with the real
+# pointer: side by side, they take the focus from the GTK crates, and the shortcuts guide, which
+# closes when it loses the focus, then answers "closed" to the press of its Edit button.
+[[profile.default.overrides]]
+filter = 'package(/^tessera-pro-preview$/) and binary(/^(gtk_session_row|agents_geometry)$/)'
+test-group = 'live-desktop'
+slow-timeout = { period = "5m", terminate-after = 3 }
