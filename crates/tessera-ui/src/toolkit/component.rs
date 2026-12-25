@@ -16,6 +16,7 @@ use crate::preferences::diagram::DiagramGeometry;
 use crate::preferences::navigation::SectionId;
 use crate::preview::{PreviewRect, SpacingStyle, main_pane_ratio_fraction};
 
+mod focus;
 mod kinds;
 mod look;
 mod node;

@@ -2696,6 +2696,12 @@ pub(crate) mod generated_declarations {
     impl TextBlock {
         reference_methods!(TextBlock);
     }
+    // Tessera patch: a drop-down button takes one too, so the search can move the focus to it.
+    impl Sealed for DropDownButton {}
+    impl ReferenceElement for DropDownButton {}
+    impl DropDownButton {
+        reference_methods!(DropDownButton);
+    }
 
     // Tessera patch: a navigation view takes resource overrides, as a button does, so an
     // application can restyle the parts its template draws.

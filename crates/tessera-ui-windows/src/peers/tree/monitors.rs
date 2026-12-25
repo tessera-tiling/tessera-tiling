@@ -108,6 +108,26 @@ impl Painter<'_, '_> {
                     .text_alignment(TextAlignment::Center),
             ));
         }
+        let button = Button::new()
+            .style(ButtonStyle::Subtle)
+            .is_enabled(chip.is_none_or(|child| child.enabled))
+            .on_click(self.unit(&placed.id, Edit::Press))
+            .automation_id(placed.id.to_string())
+            .automation_name(chip.map(|child| self.text(child)).unwrap_or_default())
+            .horizontal_alignment(HorizontalAlignment::Stretch)
+            .vertical_alignment(VerticalAlignment::Stretch)
+            .horizontal_content_alignment(HorizontalAlignment::Center)
+            .vertical_content_alignment(VerticalAlignment::Center)
+            .content(
+                StackPanel::new()
+                    .horizontal_alignment(HorizontalAlignment::Center)
+                    .spacing(2.0)
+                    .keyed_children(lines),
+            );
+        let button = match &self.focus_button {
+            Some((target, reference)) if *target == placed.id => button.element_ref(*reference),
+            _ => button,
+        };
         Border::new()
             .width(placed.width)
             .height(placed.height)
@@ -115,24 +135,7 @@ impl Painter<'_, '_> {
             .border_thickness(Thickness::uniform(paint::MONITOR_BORDER_DIP))
             .border_brush(outline)
             .background(fill)
-            .content(
-                Button::new()
-                    .style(ButtonStyle::Subtle)
-                    .is_enabled(chip.is_none_or(|child| child.enabled))
-                    .on_click(self.unit(&placed.id, Edit::Press))
-                    .automation_id(placed.id.to_string())
-                    .automation_name(chip.map(|child| self.text(child)).unwrap_or_default())
-                    .horizontal_alignment(HorizontalAlignment::Stretch)
-                    .vertical_alignment(VerticalAlignment::Stretch)
-                    .horizontal_content_alignment(HorizontalAlignment::Center)
-                    .vertical_content_alignment(VerticalAlignment::Center)
-                    .content(
-                        StackPanel::new()
-                            .horizontal_alignment(HorizontalAlignment::Center)
-                            .spacing(2.0)
-                            .keyed_children(lines),
-                    ),
-            )
+            .content(button)
             .into()
     }
 
