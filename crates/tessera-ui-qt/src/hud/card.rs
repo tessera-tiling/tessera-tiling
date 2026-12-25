@@ -144,6 +144,11 @@ pub(super) fn card_numbers(drawn: &DrawnValues) -> Vec<(&'static str, f64)> {
         ("tileRadius", f64::from(card.tile_radius)),
         ("tileDash", f64::from(card.floating_tile_dash.0)),
         ("tileDashGap", f64::from(card.floating_tile_dash.1)),
+        ("buttonHeight", f64::from(HUD_BUTTON.height)),
+        ("buttonPadding", f64::from(HUD_BUTTON.padding)),
+        ("buttonRadius", f64::from(HUD_BUTTON.radius)),
+        ("buttonTextSize", f64::from(HUD_BUTTON.font_size)),
+        ("buttonTextWeight", f64::from(HUD_BUTTON.font_weight.css())),
     ];
     for style in DrawnText::ALL {
         let [size, weight, _] = text_properties(*style);
@@ -167,6 +172,9 @@ pub(super) fn card_colors(drawn: &DrawnValues) -> Vec<(&'static str, HudColor)> 
         ("tileBorder", resolve(card.tile_border)),
         ("tileFill", resolve(card.tile_fill)),
         ("mainTile", resolve(card.main_tile)),
+        ("buttonFill", resolve(HUD_BUTTON.fill)),
+        ("buttonHover", resolve(HUD_BUTTON.hover)),
+        ("buttonText", resolve(HUD_BUTTON.text)),
     ];
     for style in DrawnText::ALL {
         let [_, _, color] = text_properties(*style);

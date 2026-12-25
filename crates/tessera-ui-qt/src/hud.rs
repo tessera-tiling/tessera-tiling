@@ -21,7 +21,8 @@ use tessera_core::layout::LayoutId;
 use tessera_i18n::{Localizer, TextDirection};
 use tessera_ui::HudSurface;
 use tessera_ui::hud::{
-    BADGE, HudCard, HudColor, HudDriver, HudPlacement, HudWindowLayer, NativeWindow, fit_card,
+    BADGE, HUD_BUTTON, HudCard, HudColor, HudDriver, HudPlacement, HudWindowLayer, NativeWindow,
+    fit_card,
 };
 use tessera_ui::preview::PreviewRect;
 use tessera_ui::preview::tiles::hud_tiles;

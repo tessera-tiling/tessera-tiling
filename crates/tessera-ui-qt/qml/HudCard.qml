@@ -78,6 +78,14 @@ Kirigami.ShadowedRectangle {
     property real tileDashGap
     property color tileFill
     property color mainTile
+    property real buttonHeight
+    property real buttonPadding
+    property real buttonRadius
+    property color buttonFill
+    property color buttonHover
+    property color buttonText
+    property real buttonTextSize
+    property int buttonTextWeight: Font.Normal
 
     // Text and positioners lay out on the next polish; the window is sized by `width` at once.
     function layoutNow() {
@@ -227,12 +235,37 @@ Kirigami.ShadowedRectangle {
                     // Primary and secondary keep their delegates when only text changes.
                     model: card.labels.length
                     Controls.Button {
+                        id: action
                         required property int index
                         objectName: card.namePrefix + "hudButton" + index
                         text: card.labels[index] ?? ""
                         Accessible.name: text
-                        width: Math.max(implicitWidth, Translation.values.measureMinTarget)
-                        height: Math.max(implicitHeight, Translation.values.measureMinTarget)
+                        leftPadding: card.buttonPadding
+                        rightPadding: card.buttonPadding
+                        topPadding: 0
+                        bottomPadding: 0
+                        width: Math.max(Math.ceil(implicitContentWidth) + leftPadding + rightPadding, Translation.values.measureMinTarget)
+                        height: Math.max(card.buttonHeight, Translation.values.measureMinTarget)
+                        hoverEnabled: true
+                        // The card is dark in both schemes, a native button follows the scheme.
+                        contentItem: Text {
+                            objectName: action.objectName + "Label"
+                            text: action.text
+                            textFormat: Text.PlainText
+                            color: card.buttonText
+                            font.pixelSize: card.buttonTextSize
+                            font.weight: card.buttonTextWeight
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                            Accessible.ignored: true
+                        }
+                        background: Rectangle {
+                            objectName: action.objectName + "Ground"
+                            radius: card.buttonRadius
+                            color: action.hovered || action.down ? card.buttonHover : card.buttonFill
+                            border.width: card.borderWidth
+                            border.color: card.borderColor
+                        }
                         focusPolicy: Qt.NoFocus
                         onClicked: card.activated(index)
                     }
