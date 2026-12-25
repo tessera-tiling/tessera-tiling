@@ -132,7 +132,10 @@ fn instance_runs(dirs: &super::PlatformDirs) -> bool {
 /// defaults would hide the user's configuration. With a configuration file in both folders the
 /// current one is used and a warning names both.
 pub fn move_former_config() -> Result<(), AppError> {
-    let dirs = dirs()?;
+    move_former(dirs()?)
+}
+
+fn move_former(dirs: &super::PlatformDirs) -> Result<(), AppError> {
     // A running instance reads and writes the former folder: nothing moves from under it.
     if instance_runs(dirs) {
         return Ok(());
@@ -200,6 +203,33 @@ mod tests {
                 "{installed}"
             );
         }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn nothing_moves_while_an_instance_runs() {
+        use crate::platform::{BaseDirs, PlatformDirs, single_instance};
+        let temp = tempfile::tempdir().unwrap();
+        let home = temp.path().join("home");
+        let native = BaseDirs {
+            home: home.clone(),
+            config: home.join("Library/Preferences"),
+            data: home.join("Library/Application Support"),
+            state: None,
+            runtime: None,
+        };
+        let dirs = PlatformDirs::from_base(Some(tessera_ui::Platform::MacOs), native, |_| None);
+        let former = dirs.former_config.clone().unwrap().join(crate::CONFIG_FILE);
+        std::fs::create_dir_all(former.parent().unwrap()).unwrap();
+        std::fs::write(&former, "{}").unwrap();
+
+        let held = single_instance::lock_file(&dirs.instance_lock().unwrap()).unwrap();
+        super::move_former(&dirs).unwrap();
+        assert!(former.is_file() && !dirs.config.exists());
+
+        drop(held);
+        super::move_former(&dirs).unwrap();
+        assert!(dirs.config.join(crate::CONFIG_FILE).exists());
     }
 
     #[test]
