@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Observe changes to the identity of a window system.
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, PoisonError};
+
 use crate::events::SessionInvalidation;
 
 /// Edge detector over an identity the platform keeps while the same window system runs.
@@ -30,6 +33,43 @@ impl<T: PartialEq> Default for IdentityWatch<T> {
     }
 }
 
+/// What the drains of a session with a compositor peer owe the application about its link: a
+/// restart before the events of a changed epoch, and one loss per disconnection.
+#[derive(Debug, Default)]
+pub struct SessionWatch {
+    epochs: Mutex<IdentityWatch<u64>>,
+    lost: AtomicBool,
+    /// Set by a loss until the next epoch is seen: the loss already told the application the
+    /// session ended, so that epoch is not announced as a restart too.
+    loss_announced: AtomicBool,
+}
+
+impl SessionWatch {
+    /// Records the epoch of a drain; `Some(SessionRestarted)` when it changed with no loss
+    /// announced since.
+    pub fn drained(&self, epoch: u64) -> Option<SessionInvalidation> {
+        self.epochs
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .observe(epoch)
+            .filter(|_| !self.loss_announced.swap(false, Ordering::AcqRel))
+    }
+
+    /// `Some(IntegrationLost)` the first time the link is found down, until it is up again.
+    pub fn lose(&self) -> Option<SessionInvalidation> {
+        if self.lost.swap(true, Ordering::AcqRel) {
+            return None;
+        }
+        self.loss_announced.store(true, Ordering::Release);
+        Some(SessionInvalidation::IntegrationLost)
+    }
+
+    /// Records that the link is up, so its next loss is announced.
+    pub fn restore(&self) {
+        self.lost.store(false, Ordering::Release);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -44,5 +84,24 @@ mod tests {
             Some(SessionInvalidation::SessionRestarted)
         );
         assert_eq!(watch.observe(0x52), None);
+    }
+
+    #[test]
+    fn one_loss_is_announced_and_stands_for_the_next_restart() {
+        let watch = SessionWatch::default();
+        assert_eq!(watch.drained(1), None);
+        assert_eq!(
+            watch.drained(2),
+            Some(SessionInvalidation::SessionRestarted)
+        );
+        assert_eq!(watch.lose(), Some(SessionInvalidation::IntegrationLost));
+        assert_eq!(watch.lose(), None);
+        watch.restore();
+        assert_eq!(watch.drained(3), None);
+        assert_eq!(
+            watch.drained(4),
+            Some(SessionInvalidation::SessionRestarted)
+        );
+        assert_eq!(watch.lose(), Some(SessionInvalidation::IntegrationLost));
     }
 }
