@@ -1248,6 +1248,105 @@ pub(super) mod with_pages {
     }
 
     #[test]
+    fn tray_integration_install_requires_consent_and_current_absent_state() {
+        use crate::preferences::pages::dialogs::confirm_button_id;
+        for state in [
+            crate::IntegrationState::Absent,
+            crate::IntegrationState::Installed,
+        ] {
+            let mut window = controller_with_integration(Some(crate::IntegrationHandle::new(
+                FakeIntegration::new(state.clone()),
+            )));
+            let mut host = Vec::new();
+            window.handle(
+                WindowInput::Open {
+                    page: Some(SectionId::Session.id().into()),
+                },
+                &mut host,
+            );
+            host.clear();
+            window.handle(WindowInput::AskIntegrationInstall, &mut host);
+            if state != crate::IntegrationState::Absent {
+                assert!(window.question().is_none());
+                continue;
+            }
+            assert!(window.question().is_some());
+            assert!(
+                !host
+                    .iter()
+                    .any(|c| matches!(c, WindowCommand::RunIntegration(_)))
+            );
+            window.handle(WindowInput::Escape, &mut host);
+            assert!(
+                !host
+                    .iter()
+                    .any(|c| matches!(c, WindowCommand::RunIntegration(_)))
+            );
+            window.handle(WindowInput::AskIntegrationInstall, &mut host);
+            let confirm = confirm_button_id(&window.question().expect("consent").root().id);
+            window.handle(WindowInput::Edit(confirm, Edit::Press), &mut host);
+            assert_eq!(
+                host.iter()
+                    .filter(|c| matches!(c, WindowCommand::RunIntegration(_)))
+                    .count(),
+                1
+            );
+        }
+    }
+
+    #[test]
+    fn tray_integration_install_does_not_open_a_second_first_question() {
+        let localizer = Rc::new(Localizer::with_locale("en"));
+        let mut model = PreferencesModel::new(&localizer);
+        model.debug.integration = Some(crate::IntegrationHandle::new(FakeIntegration::new(
+            crate::IntegrationState::Absent,
+        )));
+        model.welcome = Some(crate::preferences::Welcome {
+            can_arrange: false,
+            start_at_login: None,
+            needs_permission: false,
+        });
+        let mut window = controller_with_snapshot(localizer, Rc::new(move || model.clone()));
+        let mut host = Vec::new();
+        window.handle(
+            WindowInput::Open {
+                page: Some(SectionId::Session.id().into()),
+            },
+            &mut host,
+        );
+        host.clear();
+        window.handle(WindowInput::AskIntegrationInstall, &mut host);
+        assert!(window.question().is_none());
+        assert!(
+            !host
+                .iter()
+                .any(|c| matches!(c, WindowCommand::RunIntegration(_)))
+        );
+    }
+
+    #[test]
+    fn tray_integration_install_rechecks_a_stale_status() {
+        let fake = FakeIntegration::new(crate::IntegrationState::Absent);
+        let handle = crate::IntegrationHandle::new(fake.clone());
+        *fake.0.lock().unwrap() = crate::IntegrationState::Installed;
+        let mut window = controller_with_integration(Some(handle));
+        let mut host = Vec::new();
+        window.handle(
+            WindowInput::Open {
+                page: Some(SectionId::Session.id().into()),
+            },
+            &mut host,
+        );
+        window.handle(WindowInput::AskIntegrationInstall, &mut host);
+        assert!(window.question().is_none());
+        assert!(
+            !host
+                .iter()
+                .any(|c| matches!(c, WindowCommand::RunIntegration(_)))
+        );
+    }
+
+    #[test]
     fn integration_band_requires_consent_on_the_first_page() {
         use crate::preferences::pages::{dialogs::confirm_button_id, integration};
         let localizer = Rc::new(Localizer::with_locale("en"));

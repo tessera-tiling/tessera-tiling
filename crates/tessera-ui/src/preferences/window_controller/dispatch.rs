@@ -65,6 +65,24 @@ impl WindowController {
                 request,
                 focus_return,
             } => self.ask(request, focus_return, host),
+            WindowInput::AskIntegrationInstall => {
+                if let Some(model) = self.snapshot()
+                    && model.welcome.is_none()
+                    && let Some(handle) = model.debug.integration
+                {
+                    let status = handle.refresh();
+                    if status.state == crate::IntegrationState::Absent {
+                        self.ask(
+                            DialogRequest::Consent {
+                                action: crate::IntegrationAction::Install,
+                                status,
+                            },
+                            None,
+                            host,
+                        );
+                    }
+                }
+            }
             WindowInput::QuestionClosed => {
                 self.dismiss_dialog();
                 self.answered(DialogResult::Closed, false, host);

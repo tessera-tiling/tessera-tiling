@@ -145,6 +145,13 @@ impl Preferences {
         }
     }
 
+    pub(super) fn ask_integration_install(&self) {
+        self.open(Some(SectionId::Session));
+        if let Some(app) = bridge::app() {
+            app.post(WindowInput::AskIntegrationInstall);
+        }
+    }
+
     /// Kirigami's catalog follows `tag`; the open window is rebuilt in it (`language_changed`).
     pub(super) fn set_language(self: &Rc<Self>, tag: &str) {
         self.set_localizer(tessera_i18n::Localizer::with_locale(tag));
@@ -330,6 +337,11 @@ impl PreferencesHost for QtRuntime {
         self.add_action(
             tessera_ui::RESET_LAYOUTS_ACTION,
             Rc::new(move || asking.ask_reset_layouts()),
+        );
+        let asking = Rc::clone(&self.preferences);
+        self.add_action(
+            tessera_ui::ASK_INTEGRATION_INSTALL_ACTION,
+            Rc::new(move || asking.ask_integration_install()),
         );
         let reloaded = Rc::clone(&self.preferences);
         self.add_action(

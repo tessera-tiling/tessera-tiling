@@ -266,6 +266,7 @@ impl TickState {
             | Reply::Reloaded(_)
             | Reply::Announce(_)
             | Reply::OpenPage(_)
+            | Reply::AskIntegrationInstall
             | Reply::AskPermission
             | Reply::ConfirmResetLayouts
             | Reply::CopyReport(_)
@@ -335,6 +336,17 @@ impl TickState {
                 }
                 Ok(Reply::OpenPage(section)) => {
                     show_page(&self.control, &self.application, section);
+                }
+                Ok(Reply::AskIntegrationInstall) => {
+                    let actions = self.application.actions();
+                    let local = actions.has_action(tessera_ui::ASK_INTEGRATION_INSTALL_ACTION);
+                    if !self.control.activate_integration_install(!local) {
+                        if local {
+                            actions.activate_action(tessera_ui::ASK_INTEGRATION_INSTALL_ACTION);
+                        } else {
+                            actions.activate_action(PREFERENCES_ACTION);
+                        }
+                    }
                 }
                 Ok(Reply::AskPermission) => {
                     // A provider with no permission to ask for opens Preferences.

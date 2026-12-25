@@ -61,6 +61,8 @@ pub enum ServerMessage {
     /// The controller asks the window to come forward (a second open of Preferences), on the
     /// page named, if one is.
     Activate(Option<SectionId>),
+    /// Present Preferences and ask for the integration installation consent.
+    ActivateIntegrationInstall,
     /// The open windows.
     Windows(OpenWindows),
     /// Whether the pick started.
@@ -200,6 +202,11 @@ impl PreferencesService {
     pub fn activate_line(page: Option<SectionId>) -> String {
         wire::encode(None, &ServerMessage::Activate(page))
     }
+
+    /// The line that asks the window for integration installation consent.
+    pub fn activate_integration_install_line() -> String {
+        wire::encode(None, &ServerMessage::ActivateIntegrationInstall)
+    }
 }
 
 /// The reply to an integration request line, run on the calling thread (the change may block:
@@ -265,6 +272,8 @@ pub enum Push {
     Model,
     /// The controller asks the window to come forward, on the page named, if one is.
     Activate(Option<SectionId>),
+    /// Ask for the integration installation consent.
+    ActivateIntegrationInstall,
     /// A pick by click ended.
     Picked(ClickPickOutcome),
 }
@@ -414,6 +423,7 @@ impl<L: Link> RemoteSession<L> {
                 Ok(Push::Model)
             }
             ServerMessage::Activate(page) => Ok(Push::Activate(page)),
+            ServerMessage::ActivateIntegrationInstall => Ok(Push::ActivateIntegrationInstall),
             ServerMessage::Picked(outcome) => Ok(Push::Picked(outcome)),
             _ => Err(RemoteError::Unexpected),
         }

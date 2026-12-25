@@ -125,6 +125,8 @@ pub enum WindowInput {
         request: DialogRequest,
         focus_return: Option<NodeId>,
     },
+    /// Ask for consent to install the currently absent integration.
+    AskIntegrationInstall,
     /// The open question was dismissed by the toolkit (its native surface closed).
     QuestionClosed,
     /// A timer the controller armed fired.

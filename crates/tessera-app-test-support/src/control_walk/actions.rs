@@ -41,6 +41,7 @@ pub fn key(action: &TrayAction) -> Option<&'static str> {
         | TrayAction::OpenPreferences
         | TrayAction::OpenWelcome
         | TrayAction::OpenPage(_)
+        | TrayAction::AskIntegrationInstall
         | TrayAction::AskPermission
         | TrayAction::NewVersionNotes(_)
         | TrayAction::CopyReport

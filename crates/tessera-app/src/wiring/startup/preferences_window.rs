@@ -195,6 +195,9 @@ pub(crate) fn run(
                         }
                     }
                     Push::Activate(page) => present(ticking.actions(), page),
+                    Push::ActivateIntegrationInstall => ticking
+                        .actions()
+                        .activate_action(tessera_ui::ASK_INTEGRATION_INSTALL_ACTION),
                     Push::Picked(outcome) => picker.finish(outcome),
                 }
             }

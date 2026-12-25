@@ -64,6 +64,21 @@ struct Job {
     reply: Sender<Answer>,
 }
 
+#[derive(Clone, Copy)]
+enum ActivationTarget {
+    Page(SectionId),
+    IntegrationInstall,
+}
+
+impl ActivationTarget {
+    fn line(self) -> String {
+        match self {
+            Self::Page(page) => PreferencesService::activate_line(Some(page)),
+            Self::IntegrationInstall => PreferencesService::activate_integration_install_line(),
+        }
+    }
+}
+
 /// The windows that hear the controller.
 #[derive(Default)]
 struct Windows {
@@ -72,7 +87,7 @@ struct Windows {
     subscribed: Vec<Connection>,
     /// The last page asked while no window was subscribed, and when: the window process may be
     /// starting, and hears it as it subscribes.
-    awaited: Option<(Instant, SectionId)>,
+    awaited: Option<(Instant, ActivationTarget)>,
 }
 type Subscribers = Arc<Mutex<Windows>>;
 /// The lines of one connection, under the id of its session.
@@ -201,13 +216,27 @@ impl PreferencesHub {
     /// Asks every subscribed window to come forward, on `page` when it names one; `false` when
     /// none is subscribed. The page then waits for the window that is starting.
     pub(crate) fn activate(&self, page: Option<SectionId>) -> bool {
+        self.activate_line(
+            PreferencesService::activate_line(page),
+            page.map(ActivationTarget::Page),
+        )
+    }
+
+    pub(crate) fn activate_integration_install(&self, await_window: bool) -> bool {
+        self.activate_line(
+            ActivationTarget::IntegrationInstall.line(),
+            await_window.then_some(ActivationTarget::IntegrationInstall),
+        )
+    }
+
+    fn activate_line(&self, line: String, pending: Option<ActivationTarget>) -> bool {
         let Ok(mut windows) = self.subscribers.lock() else {
             return false;
         };
-        windows.push(&PreferencesService::activate_line(page), &self.closers);
+        windows.push(&line, &self.closers);
         let heard = !windows.subscribed.is_empty();
-        if !heard && let Some(page) = page {
-            windows.awaited = Some((Instant::now(), page));
+        if !heard && let Some(target) = pending {
+            windows.awaited = Some((Instant::now(), target));
         }
         heard
     }
@@ -215,8 +244,8 @@ impl PreferencesHub {
     /// The line that takes the window that just subscribed to the page that waited for it, if one
     /// did.
     fn awaited_line(&self) -> Option<String> {
-        let (asked, page) = self.subscribers.lock().ok()?.awaited.take()?;
-        (asked.elapsed() < AWAITED_FOR).then(|| PreferencesService::activate_line(Some(page)))
+        let (asked, target) = self.subscribers.lock().ok()?.awaited.take()?;
+        (asked.elapsed() < AWAITED_FOR).then(|| target.line())
     }
 
     fn push(&self, line: &str) {
@@ -585,6 +614,50 @@ mod tests {
         controller.hub.publish(&controller.service);
         assert!(controller.hub.activate(Some(SectionId::Shortcuts)));
         serve(&controller, window);
+    }
+
+    #[test]
+    fn tray_integration_target_reaches_a_starting_preferences_window() {
+        let controller = controller();
+        assert!(!controller.hub.activate_integration_install(true));
+        let window = window(&controller, |mut session| {
+            session.subscribe().expect("subscribes");
+            session.subscribe().expect("receives the pending target");
+            assert_eq!(
+                session.poll().unwrap(),
+                vec![Push::ActivateIntegrationInstall]
+            );
+        });
+        serve(&controller, window);
+    }
+
+    #[test]
+    fn tray_integration_target_reaches_a_connected_preferences_window() {
+        let controller = controller();
+        let (ready, wait) = channel();
+        let window = window(&controller, move |mut session| {
+            session.subscribe().expect("subscribes");
+            wait.recv().expect("activation sent");
+            session.subscribe().expect("receives the target");
+            assert_eq!(
+                session.poll().unwrap(),
+                vec![Push::ActivateIntegrationInstall]
+            );
+        });
+        while !controller.hub.has_window() {
+            controller.hub.run(&controller.service);
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        assert!(controller.hub.activate_integration_install(true));
+        ready.send(()).unwrap();
+        serve(&controller, window);
+    }
+
+    #[test]
+    fn tray_integration_target_is_not_queued_for_a_local_window() {
+        let controller = controller();
+        assert!(!controller.hub.activate_integration_install(false));
+        assert!(controller.hub.awaited_line().is_none());
     }
 
     /// The pages a window hears about once it subscribes, after the controller was asked for

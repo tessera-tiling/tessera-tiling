@@ -166,6 +166,7 @@ pub fn apply_reload(
             | Reply::Ticked { .. }
             | Reply::Announce(_)
             | Reply::OpenPage(_)
+            | Reply::AskIntegrationInstall
             | Reply::AskPermission
             | Reply::ConfirmResetLayouts
             | Reply::CopyReport(_)
