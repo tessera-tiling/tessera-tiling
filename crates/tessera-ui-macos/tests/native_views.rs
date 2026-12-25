@@ -120,6 +120,9 @@ mod hud_icon_unbundled;
 #[cfg(target_os = "macos")]
 #[path = "hud/hud_notice_lifecycle.rs"]
 mod hud_notice_lifecycle;
+#[cfg(target_os = "macos")]
+#[path = "hud/hud_notice_title.rs"]
+mod hud_notice_title;
 
 #[cfg(target_os = "macos")]
 #[path = "window/invisible_windows.rs"]
@@ -502,10 +505,11 @@ fn main() -> std::process::ExitCode {
             ("fold_header_from_core", fold_header_from_core::run),
             ("header_unreadable_refresh", header_unreadable_refresh::run),
             ("headings_ax", headings_ax::run),
-            ("card_badge", card_badge::run),
             ("hud_card_native", hud_card_native::run),
             ("shortcuts_panel", guide::run),
             ("hud_icon_unbundled", hud_icon_unbundled::run),
+            ("card_badge", card_badge::run),
+            ("hud_notice_title", hud_notice_title::run),
             ("hud_notice_lifecycle", hud_notice_lifecycle::run),
             ("hud_notice_press", hud_notice_lifecycle::run_press),
             ("invisible_windows", invisible_windows::run),

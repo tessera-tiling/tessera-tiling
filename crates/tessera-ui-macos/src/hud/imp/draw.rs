@@ -4,8 +4,8 @@
 use super::*;
 use objc2::AnyThread;
 use objc2_app_kit::{
-    NSImageScaling, NSMutableParagraphStyle, NSParagraphStyleAttributeName,
-    NSUserInterfaceItemIdentification,
+    NSAttributedStringNSStringDrawing, NSImageScaling, NSMutableParagraphStyle,
+    NSParagraphStyleAttributeName, NSUserInterfaceItemIdentification,
 };
 use objc2_foundation::NSMutableAttributedString;
 use tessera_ui::toolkit::paint::{RectF, paint_level_sign};
@@ -171,42 +171,45 @@ pub(super) fn wrap_text_at(view: &NSView, width: f64) {
     }
 }
 
-/// AppKit leaves the indent of a first line out of a label's natural size and keeps it when the
-/// label wraps, so a title with a sign lost its last word to a line the card had no height for.
-/// Each one under `view` gets the width its indented text needs, up to `room`, and that height.
-pub(super) fn make_room_for_sign(view: &NSView, card: &HudCard, room: f64) {
-    let own = NSString::from_str("sign-room");
+const SIGNED_TITLE: &str = "tessera-signed-title";
+
+/// Sizes the title beside a sign: AppKit leaves the first-line indent out of a label's own
+/// size, so the label would be too narrow and lose the last words.
+pub(super) fn size_signed_title(view: &NSView, indent: f64, room: f64) {
     for child in view.subviews().iter() {
         let Some(label) = child.downcast_ref::<NSTextField>() else {
-            make_room_for_sign(&child, card, room);
+            size_signed_title(&child, indent, room);
             continue;
         };
+        // A reused label drops the size of the notice before.
         for old in label.constraints().iter() {
-            if old.identifier().is_some_and(|name| *name == *own) {
+            if old
+                .identifier()
+                .is_some_and(|id| id.to_string() == SIGNED_TITLE)
+            {
                 old.setActive(false);
             }
         }
         let signed = label
             .subviews()
             .iter()
-            .any(|sub| sub.downcast_ref::<NSImageView>().is_some());
+            .any(|sign| sign.downcast_ref::<NSImageView>().is_some());
         let Some(cell) = label.cell().filter(|_| signed) else {
             continue;
         };
-        let needed = |width| {
-            let bounds = NSSize::new(width, f64::from(f32::MAX));
-            cell.cellSizeForBounds(NSRect::new(label.bounds().origin, bounds))
-        };
-        let width = (needed(f64::from(f32::MAX)).width + f64::from(card.sign + card.sign_gap))
-            .ceil()
-            .min(room);
-        for (anchor, least) in [
-            (label.widthAnchor(), width),
-            (label.heightAnchor(), needed(width).height.ceil()),
+        // Alignment rects: the label's frame keeps 2 points on each side of them.
+        let mut width = (label.attributedStringValue().size().width + indent).ceil();
+        if room > 0.0 {
+            width = width.min(room);
+        }
+        let bounds = NSRect::new(NSPoint::ZERO, NSSize::new(width + 4.0, f64::MAX));
+        let height = cell.cellSizeForBounds(bounds).height;
+        for constraint in [
+            label.widthAnchor().constraintEqualToConstant(width),
+            label.heightAnchor().constraintEqualToConstant(height),
         ] {
-            let keep = anchor.constraintGreaterThanOrEqualToConstant(least);
-            keep.setIdentifier(Some(&own));
-            keep.setActive(true);
+            constraint.setIdentifier(Some(&NSString::from_str(SIGNED_TITLE)));
+            constraint.setActive(true);
         }
     }
 }

@@ -21,6 +21,9 @@ pub use hud::AppKitHudSurface;
 pub use hud::NativeHud;
 #[cfg(target_os = "macos")]
 #[doc(hidden)]
+pub use hud::notice_title_for_test;
+#[cfg(target_os = "macos")]
+#[doc(hidden)]
 pub use hud::panel::panel_for_test;
 #[cfg(target_os = "macos")]
 #[allow(unsafe_code)]
