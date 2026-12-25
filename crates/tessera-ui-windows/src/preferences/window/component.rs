@@ -125,6 +125,7 @@ pub(crate) struct PendingEffects {
     nav_armed: Cell<u64>,
     /// The focus generation whose row was focused again after its page was selected.
     nav_placed: Cell<u64>,
+    page_armed: Cell<u64>,
 }
 
 /// The WinUI preferences window component: thin shell over [`WinUiApp`].
@@ -225,6 +226,7 @@ pub(crate) enum Message {
     ShellChord(tessera_ui_platform_windows::Win32KeyEvent),
     /// The opening row asks for focus again, after the row is realized.
     FocusNav,
+    FocusPage(u64),
     /// The page content took the focus the core still names as a sidebar row.
     ReclaimNav,
     /// The reader dragged the row `0` of a reorderable list onto the place of the row `1`.

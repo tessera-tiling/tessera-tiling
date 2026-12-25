@@ -505,11 +505,10 @@ impl PreferencesWindow {
         let focus_button =
             if let Some(target) = crate::peers::tree::focus_in_tree(tree, host.focused()) {
                 let seq = host.focus_seq();
-                let effect_ref = self.page_item.clone();
-                context.use_effect("dialog-focus-return", seq, move || {
-                    let _ = effect_ref.request_focus();
-                    None
-                });
+                if self.pending.page_armed.get() != seq {
+                    self.pending.page_armed.set(seq);
+                    let _ = context.sender().send(Message::FocusPage(seq));
+                }
                 Some((target, &self.page_item))
             } else {
                 None
