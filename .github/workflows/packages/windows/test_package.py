@@ -203,7 +203,7 @@ class PinnedRuntime(unittest.TestCase):
         lock = (HERE / "runtime.lock").read_text()
         files = [line[len("file ") :] for line in lock.splitlines() if line.startswith("file ")]
         self.assertEqual(len(files), 206, "the pinned runtime has 206 files")
-        self.assertIn("version 2.4.0", lock)
+        self.assertIn("version 2.6.4", lock)
         wxs = (HERE / "tessera.wxs").read_text()
         for notice in (HERE.parent / "notices.list").read_text().splitlines():
             self.assertIn(f'Name="{notice}"', wxs.split("<?endif?>")[-1])

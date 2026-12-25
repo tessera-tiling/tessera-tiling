@@ -3,9 +3,9 @@
 # each `file` line is a path inside that archive, copied to the same path beside the executable.
 # .github/workflows/packages/windows/tessera.wxs lists the same files.
 package Microsoft.WindowsAppSDK.Runtime
-version 2.4.0
-url https://www.nuget.org/api/v2/package/Microsoft.WindowsAppSDK.Runtime/2.4.0
-nupkg_sha256 93f48b096416ab7b908ea30690bba47de8264cd2f22dd7b0ad97187a86d00120
+version 2.6.4
+url https://www.nuget.org/api/v2/package/Microsoft.WindowsAppSDK.Runtime/2.6.4
+nupkg_sha256 3e6d1230df782973d09174cf874c947ee5fbbbe77198c52750771f71a085aa0c
 license_sha256 5b11e6347756e40fe0274bc08c97f89201b94f0d50181a09a00f1f4740840501
 notice_sha256 572b43d41dea717dae7dc5de69acb20a74df025e8f5a3c0aa6f7bca02615e23c
 msix tools/MSIX/win10-{arch}/Microsoft.WindowsAppRuntime.2.msix
