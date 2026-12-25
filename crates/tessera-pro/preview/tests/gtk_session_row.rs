@@ -112,19 +112,36 @@ fn every_control_beside_the_longest_session_is_inside_the_window() {
                         let bounds = button
                             .compute_bounds(&open.window)
                             .expect("button in window");
-                        for ancestor in ancestors(button.upcast_ref()).filter(|ancestor| {
-                            ancestor.overflow() == gtk4::Overflow::Hidden
-                                || ancestor.is::<gtk4::ScrolledWindow>()
-                        }) {
-                            let clip = ancestor
-                                .compute_bounds(&open.window)
-                                .expect("ancestor in window");
+                        let ancestry: Vec<_> = ancestors(button.upcast_ref())
+                            .filter_map(|ancestor| {
+                                ancestor.compute_bounds(&open.window).map(|bounds| {
+                                    let scroll =
+                                        ancestor.downcast_ref::<gtk4::ScrolledWindow>().map(|s| {
+                                            let adjustment = s.vadjustment();
+                                            (adjustment.value(), adjustment.page_size())
+                                        });
+                                    (
+                                        ancestor.type_().name().to_string(),
+                                        ancestor.overflow(),
+                                        bounds,
+                                        scroll,
+                                        ancestor.is::<gtk4::Viewport>(),
+                                    )
+                                })
+                            })
+                            .collect();
+                        for (name, overflow, clip, _, viewport) in &ancestry {
+                            if *overflow != gtk4::Overflow::Hidden && !viewport {
+                                continue;
+                            }
                             assert!(
                                 bounds.x() >= clip.x()
                                     && bounds.y() >= clip.y()
                                     && bounds.x() + bounds.width() <= clip.x() + clip.width()
                                     && bounds.y() + bounds.height() <= clip.y() + clip.height(),
-                                "{style} {locale} {width}: button is clipped"
+                                "{style} {locale} {width}: {:?} allocation {:?} bounds {bounds:?}, clipped by {name}: {ancestry:?}",
+                                button_label(button),
+                                button.allocation()
                             );
                         }
                         assert!(
