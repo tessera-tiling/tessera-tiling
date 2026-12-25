@@ -181,12 +181,26 @@ impl Host {
         // Both group roots are stable, so mount them only once.
         if window.child().is_none() {
             let column = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
-            column.append(
-                &gtk4::ScrolledWindow::builder()
-                    .vexpand(true)
-                    .child(&content)
-                    .build(),
-            );
+            // The scroll area is no Tab stop: it has no control and no name. The page keys
+            // still move it, from whichever answer has the focus.
+            let scroll = gtk4::ScrolledWindow::builder()
+                .vexpand(true)
+                .focusable(false)
+                .child(&content)
+                .build();
+            let keys = gtk4::EventControllerKey::new();
+            let position = scroll.vadjustment();
+            keys.connect_key_pressed(move |_, key, _, _| {
+                let page = match key {
+                    gtk4::gdk::Key::Page_Down => position.page_increment(),
+                    gtk4::gdk::Key::Page_Up => -position.page_increment(),
+                    _ => return glib::Propagation::Proceed,
+                };
+                position.set_value(position.value() + page);
+                glib::Propagation::Stop
+            });
+            window.add_controller(keys);
+            column.append(&scroll);
             column.append(&answers);
             window.set_child(Some(&column));
         }
