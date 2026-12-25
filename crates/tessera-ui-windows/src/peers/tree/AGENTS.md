@@ -17,6 +17,7 @@ Modules of `../tree.rs`, which draws a neutral tree as WinUI 3 controls and send
 | `measure.rs` | Sizes, spacing and alignment of a node |
 | `monitors.rs` | Monitor selector, monitor nodes, application tiles and the brand mark |
 | `rows.rs` | Settings, window, radio, checkbox, filter and layout cycle rows |
+| `stepper.rs` | Minus, box and plus of a number the core declares a stepper; `box_act` says what a key does in the box |
 | `surfaces.rs` | Dialogs, sheets, cards and folds |
 | `tests.rs` | Unit tests of heading levels, glyphs, frames and text sizes |
 

@@ -111,9 +111,7 @@ fn the_sample_windows_stepper_keeps_its_count_on_the_card_shown_and_asks_the_ses
 
 #[test]
 fn a_step_of_the_main_windows_starts_from_the_number_in_the_box() {
-    let count = detail()
-        .child("main-area")
-        .keyed("row", "session.main-pane-count");
+    let count = count_row().child("control");
     let step = |by, typed: &str| {
         let session = Session::new();
         let mut state = session.state();
@@ -131,10 +129,10 @@ fn a_step_of_the_main_windows_starts_from_the_number_in_the_box() {
         );
         assert_eq!(
             effects.contains(&PageEffect::RefreshControl(count.clone())),
-            session.sent() == [PreferencesChange::SetMainPaneCount(1)],
-            "the box shows the number in use again: {by} from {typed:?}"
+            session.sent().is_empty() || session.sent() == [PreferencesChange::SetMainPaneCount(1)],
+            "a refused text and a step to the number in use bring that number back: {by} from {typed:?}"
         );
-        let reason = refusal(&state, &page().child("error"));
+        let reason = why(&state);
         (session.sent(), reason.is_some(), number.high)
     };
     let asks = |count| {
@@ -151,6 +149,19 @@ fn a_step_of_the_main_windows_starts_from_the_number_in_the_box() {
             .collect::<Vec<_>>()
     };
     let high = step(1, "1").2;
+    let session = Session::new();
+    let state = session.state();
+    let NodeState::Number(number) = &node(&state, &count).expect("the count").state else {
+        panic!("the count is a number");
+    };
+    for (typed, on) in [
+        ("1", (false, true)),
+        ("3", (true, true)),
+        (&*high.to_string(), (true, false)),
+        ("x", (false, true)),
+    ] {
+        assert_eq!(number.steps(typed), on, "minus and plus with {typed:?}");
+    }
 
     assert_eq!(step(1, "1"), (asks(2), false, high));
     assert_eq!(step(1, " 3 "), (asks(4), false, high), "typed, then plus");
@@ -211,6 +222,17 @@ fn the_sample_count_changes_the_preview_and_saves_nothing() {
         effects.contains(&PageEffect::RefreshControl(stepper.clone())),
         "the box shows the count in use again"
     );
+    state.on_event(&stepper, Edit::Text(" 4 ".to_owned()));
+    assert_eq!(drawn(&state), Some(4), "a typed number counts too");
+    for typed in ["x", "0"] {
+        assert!(
+            state
+                .on_event(&stepper, Edit::Text(typed.to_owned()))
+                .contains(&PageEffect::RefreshControl(stepper.clone())),
+            "{typed:?} gives way to the number in use"
+        );
+        assert_eq!(drawn(&state), Some(4));
+    }
     assert!(
         session.sent().is_empty(),
         "the sample count is preview state, never saved"

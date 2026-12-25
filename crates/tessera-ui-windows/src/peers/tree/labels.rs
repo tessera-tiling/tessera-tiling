@@ -140,6 +140,28 @@ impl Painter<'_, '_> {
                 .into(),
             _ => text.is_text_selection_enabled(node.selectable).into(),
         };
+        // The severity sign the core gives a reason stands before its first word, in its ink.
+        let text: View = match glyph(node.symbol) {
+            Some(sign) => Grid::new()
+                .columns([GridLength::Auto, GridLength::Star(1.0)])
+                .column_spacing(spacing(&self.table, Some(Spacing::Tight)))
+                .keyed_children([
+                    KeyedView::new(
+                        "sign",
+                        FontIcon::new()
+                            .glyph(sign)
+                            .font_size(text_size(node))
+                            .foreground(role(
+                                self.child_hint(node).ink.unwrap_or_else(|| note_ink(node)),
+                            ))
+                            .vertical_alignment(VerticalAlignment::Top)
+                            .grid_column(0),
+                    ),
+                    KeyedView::new("words", Border::new().grid_column(1).content(text)),
+                ])
+                .into(),
+            None => text,
+        };
         // A help line under a radio stands in line with the radio's label.
         let text: View = match self.child_hint(node).note_inset {
             Some(inset) => Border::new()

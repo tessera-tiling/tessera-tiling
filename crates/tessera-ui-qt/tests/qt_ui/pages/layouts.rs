@@ -467,7 +467,7 @@ crate::support::qt_tests! {
             assert!(window.root.click_item(&format!("{count}-{part}")), "{part}");
             support::settle();
         };
-        let refused = || window.text("layouts-gallery-error", "visible") == "true";
+        let refused = || window.text("layout-knob-session.main-pane-count-error", "visible") == "true";
         assert!(window.root.set_text(count, "value", "2"));
         assert!(window.root.emit(count, "valueModified"));
         support::settle();

@@ -12,10 +12,11 @@ mod native {
     use objc2::{DowncastTarget, MainThreadMarker, Message};
     use objc2_app_kit::{
         NSAccessibility, NSApplication, NSEvent, NSEventMask, NSEventModifierFlags, NSEventType,
-        NSSlider, NSStepper, NSTextField, NSView, NSWindow,
+        NSImageView, NSSlider, NSStepper, NSTextField, NSView, NSWindow,
     };
     use objc2_foundation::{NSDate, NSDefaultRunLoopMode, NSPoint, NSString};
     use tessera_ui::Platform;
+    use tessera_ui::preferences::edit::{ControlId, slider_error_message};
     use tessera_ui::preferences::navigation::SectionId;
     use tessera_ui_test_support::assert_eq;
 
@@ -63,6 +64,26 @@ mod native {
             window.sendEvent(&release);
         }
         common::spin();
+    }
+
+    /// The sign before `words`, the reason in the row of a number, and the label that shows them.
+    fn refusal(
+        window: &NSWindow,
+        words: &str,
+    ) -> Option<(Retained<NSImageView>, Retained<NSTextField>)> {
+        let content = window.contentView().expect("the window has content");
+        let label = common::find(&content, &|view| {
+            view.downcast_ref::<NSTextField>()
+                .is_some_and(|label| label.stringValue().to_string() == words)
+        })?;
+        // SAFETY: the window holds the label and the line it stands in during the call.
+        let line = unsafe { label.superview() }.expect("the line of the reason");
+        let sign = line
+            .subviews()
+            .iter()
+            .find_map(|part| part.downcast::<NSImageView>().ok())
+            .expect("the sign of the reason");
+        Some((sign, label.downcast().ok()?))
     }
 
     fn type_in(window: &NSWindow, label: &str, text: &str) {
@@ -148,8 +169,21 @@ mod native {
             2,
             "a text is not stepped from"
         );
+        let reason = tessera_i18n::Localizer::with_locale("en")
+            .text(slider_error_message(ControlId::MainPaneCount.id()).as_str());
+        let (sign, words) = refusal(&window, &reason).expect("the reason stands in the row");
+        assert!(sign.image().is_some(), "the sign is drawn");
+        let (sign, words) = (sign.frame(), words.frame());
+        assert!(
+            sign.size.width > 0.0 && sign.origin.x + sign.size.width <= words.origin.x,
+            "the sign stands before the first word: {sign:?}, {words:?}"
+        );
         type_in(&window, &names.count, "2");
         press_return(&window);
+        assert!(
+            refusal(&window, &reason).is_none(),
+            "a taken number takes the reason away"
+        );
 
         let slider: Retained<NSSlider> = named(&window, &names.size);
         let before = held.model().main_pane_ratio_percent;

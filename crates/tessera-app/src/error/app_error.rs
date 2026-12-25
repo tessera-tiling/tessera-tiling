@@ -281,6 +281,17 @@ impl AppError {
         tessera_ui::hud::HudNotice::from(self.render(localizer))
             .with_level(tessera_ui::toolkit::component::Level::Failure)
     }
+    /// The monitor whose windows do not fit, when what they need is room and not a smaller
+    /// minimum size.
+    pub(crate) fn output_without_room(&self) -> Option<&str> {
+        match &self.context {
+            ErrorContext::Room {
+                output,
+                minimum: false,
+            } => Some(output),
+            _ => None,
+        }
+    }
 
     pub(crate) fn room_notice(&self, localizer: &Localizer) -> Option<tessera_ui::hud::HudNotice> {
         let ErrorContext::Room { output, minimum } = &self.context else {

@@ -98,7 +98,10 @@ fn rows(section: SectionId, tree: &Tree) -> Vec<ReasonRow> {
         _ => {
             let count = tree
                 .nodes()
-                .find(|node| node.id.key("row") == Some(ControlId::MainPaneCount.id()))
+                .find(|node| {
+                    node.kind == tessera_ui::toolkit::component::NodeKind::Number
+                        && node.id.key("row") == Some(ControlId::MainPaneCount.id())
+                })
                 .expect("the Layouts page has the count of the main pane");
             vec![row(count.described_by[0].clone(), count.id.clone())]
         }

@@ -121,6 +121,51 @@ fn origin(frames: &[Frame], name: &'static str) -> (u32, u32) {
     (frame.rect.x, frame.rect.y)
 }
 
+/// The words of a reason wrap in the room after the sign of its severity, on every system.
+#[test]
+fn the_words_of_a_reason_stand_after_the_sign_of_its_severity() {
+    use crate::toolkit::component::{Level, Symbol};
+    let sign = Table.metric(Measure::IconSide) + Table.spacing(Spacing::Tight);
+    assert!(sign > 0);
+    let words_in = |symbol: Option<Symbol>| {
+        let id = NodeId::root(Surface::Preferences);
+        let mut line = TreeNode::new(id.child("reason"), NodeKind::Note);
+        line.symbol = symbol;
+        let tree = Tree::new(TreeNode::new(id, NodeKind::Group).with_child(line)).expect("a tree");
+        let room = std::cell::Cell::new(0);
+        solve(
+            &tree,
+            &Table,
+            Viewport {
+                size: Size {
+                    width: 200,
+                    height: 200,
+                },
+                compact: false,
+            },
+            Direction::Ltr,
+            &DrawnValues::DEFAULT,
+            |node, width| {
+                if node.kind == NodeKind::Note {
+                    room.set(room.get().max(width.min(200)));
+                }
+                Size {
+                    width: width.min(200),
+                    height: 10,
+                }
+            },
+        );
+        room.get()
+    };
+    let plain = words_in(None);
+    assert_eq!(
+        words_in(Some(Symbol::Warning)),
+        plain,
+        "no severity, no sign"
+    );
+    assert_eq!(words_in(Some(Symbol::Level(Level::Failure))) + sign, plain);
+}
+
 #[test]
 fn lead_replaces_the_gap_before_its_child_vertically() {
     let frames = flow(

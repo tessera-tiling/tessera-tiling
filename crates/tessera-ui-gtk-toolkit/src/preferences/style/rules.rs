@@ -46,6 +46,11 @@ fn row_ring(card_radius: f64) -> (String, String) {
 
 pub fn rules(scope: &str, window: &str, scheme: &SchemeValues, drawn: &DrawnValues) -> String {
     let row_padding = frame_row_padding();
+    // The ring of a stepper runs around its box and its buttons.
+    let (ring_width, ring_gap) = (
+        focus_ring::WIDTH,
+        Ringed::Control.outset() - focus_ring::WIDTH,
+    );
     let is_dark = !scope.is_empty();
     let p = Palette::new(scheme, is_dark);
     // The text-safe system accent: the plain accent reads 2.8:1 on the selected row in light.
@@ -229,7 +234,9 @@ padding: {TOAST_PADDING}; box-shadow: {toast_shadow}; }}
 {window} button.tessera-disclosure-button {{ background: none; border: none; box-shadow: none; \
  color: {ink}; font-weight: {WEIGHT_MEDIUM}; }}
 {window} button.tessera-disclosure-button:hover {{ background-color: {raised}; }}
-{window} .tessera-stepper-value {{ padding: {COMPACT_BUTTON_PADDING}; font-weight: {WEIGHT_SEMIBOLD}; }}
+{window} .tessera-stepper > entry.tessera-stepper-value {{ border: none; border-radius: {SQUARE_RADIUS}; box-shadow: none; outline: none; min-height: {NO_MIN_SIZE}; padding: {COMPACT_BUTTON_PADDING}; font-weight: {WEIGHT_SEMIBOLD}; }}
+{window} .tessera-stepper > entry.tessera-stepper-value > text {{ min-width: {STEPPER_VALUE_WIDTH}; outline: none; }}
+{window} .tessera-stepper.tessera-stepper-typing {{ outline: {ring_width}px solid {focus}; outline-offset: {ring_gap}px; }}
 {window} .tessera-stepper-button {{ min-width: {CONTROL_ICON_SIZE}; min-height: {CONTROL_ICON_SIZE}; }}
 {window} .tessera-catalog-card {{ border-radius: {card_radius}; }}
 {window} .tessera-catalog {{ border-radius: {card_radius}; }}
@@ -328,7 +335,9 @@ fn plain_level_marks(window: &str, dark: bool, band_percent: u8) -> String {
     // on the grey of Greybird the red alone reads 4.2:1: a fifth of the text colour takes it past
     // 4.5:1 in both schemes.
     let danger = to_hex(Color::Danger.srgb(dark));
-    css += &format!("{w} label.error {{ color: mix({danger}, @theme_fg_color, 0.2); }}\n");
+    css += &format!(
+        "{w} label.error, {w} image.error {{ color: mix({danger}, @theme_fg_color, 0.2); }}\n"
+    );
     // The theme lays a red veil under the text of a refused field, which takes more of that colour.
     css + &format!(
         "{w} entry.error, {w} spinbutton.error \

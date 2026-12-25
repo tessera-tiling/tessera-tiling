@@ -32,6 +32,7 @@ pub(crate) fn node_id(id: &tessera_ui::toolkit::id::NodeId) -> NodeId {
 pub(crate) const fn role(role: CoreRole, widget: &Widget) -> Role {
     match (role, widget) {
         (CoreRole::Switch, Widget::Check { .. }) => Role::CheckBox,
+        (_, Widget::Stepper { .. }) => Role::SpinButton,
         (_, Widget::Slider { .. }) | (CoreRole::SpinButton, _) => Role::Slider,
         (CoreRole::Window, _) => Role::Window,
         (CoreRole::Region, _) => Role::Region,
@@ -84,7 +85,10 @@ pub(crate) fn focusable(item: &Item) -> bool {
         && (press(&item.widget).is_some()
             || matches!(
                 item.widget,
-                Widget::Entry { .. } | Widget::Slider { .. } | Widget::Choice { .. }
+                Widget::Entry { .. }
+                    | Widget::Slider { .. }
+                    | Widget::Stepper { .. }
+                    | Widget::Choice { .. }
             ))
 }
 
@@ -167,6 +171,12 @@ pub(crate) fn tree(
                 spoken: Some(value),
                 ..
             } => node.set_value(value.as_str()),
+            Widget::Stepper { number, text } => {
+                node.set_value(text.as_str());
+                node.set_min_numeric_value(f64::from(number.low));
+                node.set_max_numeric_value(f64::from(number.high));
+                node.set_numeric_value(f64::from(number.value));
+            }
             _ => {}
         }
         if focusable(item) {

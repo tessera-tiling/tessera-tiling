@@ -128,6 +128,24 @@ pub struct NumberState {
 impl NumberState {
     pub const PAGE_STEPS: u32 = 10;
 
+    /// The number of the range that `typed` reads as; `None` for any other text.
+    #[must_use]
+    pub fn read(&self, typed: &str) -> Option<u32> {
+        typed
+            .trim()
+            .parse()
+            .ok()
+            .filter(|value| (self.low..=self.high).contains(value))
+    }
+
+    /// Whether minus and plus are on while the box reads `typed`: each until the limit it steps
+    /// to, counted from the number in the box, confirmed or not.
+    #[must_use]
+    pub fn steps(&self, typed: &str) -> (bool, bool) {
+        let from = self.read(typed).unwrap_or_else(|| self.knob_value());
+        (from > self.low, from < self.high)
+    }
+
     /// How many line steps ([`step`](Self::step)) of the knob one page moves it by: a click on
     /// the track, Page Up, Page Down. The core decides it; a library sets its page size from it.
     #[must_use]
