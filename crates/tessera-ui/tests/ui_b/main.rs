@@ -23,6 +23,7 @@ mod error_display;
 mod fold_reveal;
 mod hud_place_wm;
 mod hud_text_styles;
+mod indicator_bounds;
 mod mouse_diagrams;
 mod navigation_query;
 mod neutral_ui_model_and_provider_registry_parity;
