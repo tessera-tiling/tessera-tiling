@@ -190,6 +190,11 @@ fn repaint(
 }
 
 pub(crate) fn rescale(id: window::Id, scale: f32) {
+    #[cfg(target_os = "linux")]
+    let scale = {
+        let _ = scale;
+        1.0
+    };
     publish(id, |latest| rescaled(latest, scale));
 }
 
@@ -278,6 +283,7 @@ mod tests {
         tree
     }
 
+    #[cfg(not(target_os = "linux"))]
     #[test]
     fn window_scale_doubles_button_bounds_even_after_a_repaint() {
         let id = window::Id::unique();
@@ -292,6 +298,21 @@ mod tests {
         assert_eq!(
             transform.transform_rect_bbox(tree.nodes[1].1.bounds().unwrap()),
             accesskit::Rect::new(10., 14., 50., 38.)
+        );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn atspi_keeps_logical_bounds_on_a_scaled_window() {
+        let id = window::Id::unique();
+        expect(id, button_tree());
+        rescale(id, 2.0);
+        let tree = initial_tree(id).unwrap();
+        detach(id);
+        assert_eq!(tree.nodes[0].1.transform(), None);
+        assert_eq!(
+            tree.nodes[1].1.bounds(),
+            Some(accesskit::Rect::new(5., 7., 25., 19.))
         );
     }
 

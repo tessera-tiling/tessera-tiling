@@ -41,8 +41,6 @@ enum Message {
     ChangeKeys,
     Escape,
     Blur(window::Id),
-    CheckScale,
-    Rescaled(window::Id, f32),
     Tick,
 }
 
@@ -71,16 +69,8 @@ pub(crate) fn run(shared: Arc<Shared>) -> u8 {
         move |state: &mut State, message: Message| update(state, message, &update_shared),
         view,
     )
-    .subscription(|state: &State| -> Subscription<Message> {
-        // Layer-shell can consume a scale change without emitting a resize or
-        // Rescaled event. Query only while there are mapped surfaces.
-        let scales = if state.windows.is_empty() && state.guide.is_none() {
-            Subscription::none()
-        } else {
-            time::every(Duration::from_millis(250)).map(|_| Message::CheckScale)
-        };
+    .subscription(|_state: &State| -> Subscription<Message> {
         Subscription::batch([
-            scales,
             time::every(TICK).map(|_| Message::Tick),
             window::resize_events().map(|(id, size)| Message::Sized(id, size)),
             iced::keyboard::listen().filter_map(|event| match event {
@@ -134,24 +124,7 @@ fn overlay_settings() -> NewLayerShellSettings {
     }
 }
 
-fn surface_scale(id: window::Id) -> Task<Message> {
-    window::scale_factor(id).map(move |scale| Message::Rescaled(id, scale))
-}
 fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Message> {
-    if matches!(message, Message::CheckScale) {
-        return Task::batch(
-            state
-                .windows
-                .keys()
-                .copied()
-                .chain(state.guide.iter().map(|guide| guide.id))
-                .map(surface_scale),
-        );
-    }
-    if let Message::Rescaled(id, scale) = message {
-        crate::a11y::adapter::rescale(id, scale);
-        return Task::none();
-    }
     if let Message::Press(window, press, index) = message {
         if let Some(id) = state.windows.get(&window).copied()
             && press.activate_button(index)
@@ -160,18 +133,15 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
         }
         return Task::none();
     }
-    if let Message::Sized(window, size) = message {
-        let scale = surface_scale(window);
-        if let Some(slot) = state
+    if let Message::Sized(window, size) = message
+        && let Some(slot) = state
             .windows
             .get(&window)
             .and_then(|id| state.slots.get_mut(id))
-        {
-            slot.size = Some(size);
-            crate::a11y::adapter::update_card(window, slot.view.accessibility(pointer_rect(slot)));
-            return Task::batch([scale, input_region(slot)]);
-        }
-        return scale;
+    {
+        slot.size = Some(size);
+        crate::a11y::adapter::update_card(window, slot.view.accessibility(pointer_rect(slot)));
+        return input_region(slot);
     }
     if let Message::Held(m) = message
         && state.guide.is_some()
