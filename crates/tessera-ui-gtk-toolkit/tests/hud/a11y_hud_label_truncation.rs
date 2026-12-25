@@ -7,7 +7,7 @@
 //! Run with:
 //! the `x11` live session runs `cargo test -p tessera-ui-gtk --test a11y_hud_label_truncation`.
 
-use crate::support;
+use crate::{support, test_env};
 
 use std::time::Duration;
 
@@ -76,6 +76,12 @@ fn create_hud(app: &gtk4::Application) -> GtkHud {
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn hud_labels_wrap_inside_the_core_text_room_instead_of_being_cut_across_all_locales_and_scales() {
+    if !test_env::require_profile(
+        "hud_labels_wrap_inside_the_core_text_room_instead_of_being_cut_across_all_locales_and_scales",
+        &["x11", "x11-xfwm4-compositor", "all"],
+    ) {
+        return;
+    }
     gtk4::test_synced(|| {
         let app = support::application("app.tesseratiling.test.hud_wrap_audit");
 
