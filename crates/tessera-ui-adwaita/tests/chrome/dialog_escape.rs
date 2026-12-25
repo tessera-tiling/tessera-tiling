@@ -29,19 +29,7 @@ fn button_labelled(question: &gtk4::Widget, label: &str) -> bool {
     support::widgets_under(question)
         .into_iter()
         .filter_map(|widget| widget.downcast::<gtk4::Button>().ok())
-        .any(|button| {
-            button.label().as_deref() == Some(label)
-                || button
-                    .child()
-                    .and_then(|c| {
-                        support::widgets_under(&c)
-                            .into_iter()
-                            .filter_map(|w| w.downcast::<gtk4::Label>().ok())
-                            .next()
-                    })
-                    .map(|l| l.text().as_str() == label)
-                    .unwrap_or(false)
-        })
+        .any(|button| button.label().as_deref() == Some(label))
 }
 
 #[test]

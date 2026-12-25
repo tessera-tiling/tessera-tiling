@@ -1083,18 +1083,7 @@ fn press_in_consent_dialog(session: &Session, label: &str) {
     support::widgets_under(&dialog)
         .into_iter()
         .filter_map(|widget| widget.downcast::<gtk4::Button>().ok())
-        .find(|button| {
-            button.label().as_deref() == Some(label)
-                || button
-                    .child()
-                    .and_then(|content| {
-                        support::widgets_under(&content)
-                            .into_iter()
-                            .filter_map(|widget| widget.downcast::<gtk4::Label>().ok())
-                            .next()
-                    })
-                    .is_some_and(|text| text.text() == label)
-        })
+        .find(|button| button.label().as_deref() == Some(label))
         .unwrap_or_else(|| panic!("no {label} button in the confirmation"))
         .emit_clicked();
     support::wait_until(|| open_consent_dialog(session).is_none());

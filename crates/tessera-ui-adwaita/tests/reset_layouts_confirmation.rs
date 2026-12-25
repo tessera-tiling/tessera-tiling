@@ -59,18 +59,7 @@ fn dialog_button(session: &Session, label: &str) -> gtk4::Button {
     widgets_under(&dialog)
         .into_iter()
         .filter_map(|w| w.downcast::<gtk4::Button>().ok())
-        .find(|b| {
-            b.label().as_deref() == Some(label)
-                || b.child()
-                    .and_then(|c| {
-                        widgets_under(&c)
-                            .into_iter()
-                            .filter_map(|w| w.downcast::<gtk4::Label>().ok())
-                            .next()
-                    })
-                    .map(|l| l.text().as_str() == label)
-                    .unwrap_or(false)
-        })
+        .find(|b| b.label().as_deref() == Some(label))
         .unwrap_or_else(|| panic!("no {label} button in the confirmation"))
 }
 
