@@ -109,14 +109,15 @@ impl Painter<'_, '_> {
                     .is_enabled(node.enabled)
                     .automation_name(self.spoken(node))
                     .automation_help_text(self.help(node))
-                    .content(swatch)
-                    .flyout_with(Flyout::rich(picker).placement(FlyoutPlacement::Bottom));
-                match &self.focus_button {
+                    .content(swatch);
+                // The flyout makes a view of the button, which takes no reference any more.
+                let button = match &self.focus_button {
                     Some((target, reference)) if *target == node.id => {
-                        button.element_ref(*reference).into()
+                        button.element_ref(*reference)
                     }
-                    _ => button.into(),
-                }
+                    _ => button,
+                };
+                button.flyout_with(Flyout::rich(picker).placement(FlyoutPlacement::Bottom))
             }
             NodeKind::Number => {
                 let NodeState::Number(number) = &node.state else {
@@ -432,14 +433,13 @@ impl Painter<'_, '_> {
             .is_enabled(node.enabled)
             .automation_name(self.spoken(node))
             .automation_help_text(self.help(node))
-            .content(TextBlock::new().text(text))
-            .menu(Menu::new(items, picked));
-        match &self.focus_button {
-            Some((target, reference)) if *target == node.id => {
-                button.element_ref(*reference).into()
-            }
-            _ => button.into(),
-        }
+            .content(TextBlock::new().text(text));
+        // The menu makes a view of the button, which takes no reference any more.
+        let button = match &self.focus_button {
+            Some((target, reference)) if *target == node.id => button.element_ref(*reference),
+            _ => button,
+        };
+        button.menu(Menu::new(items, picked))
     }
 
     /// The recorder is a button that shows the combination it holds, a key cap per key joined by
