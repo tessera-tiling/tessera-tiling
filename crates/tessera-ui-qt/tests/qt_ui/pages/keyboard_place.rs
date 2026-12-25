@@ -100,7 +100,21 @@ crate::support::qt_tests! {
 
         let round = corner(first, "ground", "boxRadius");
         assert!(round > 0.0, "the box is round");
-        assert!(support::until(|| corner("layouts-add", "ground", "bottomLeftRadius") == round));
+        assert!(
+            support::until(|| corner("layouts-add", "ground", "bottomLeftRadius") == round),
+            "add: y={} height={} above={} below={}; scroll: contentY={} contentHeight={} height={}; first: y={} height={} above={} below={}",
+            open.number("layouts-add", "y"),
+            open.number("layouts-add", "height"),
+            open.number("layouts-add-ground", "above"),
+            open.number("layouts-add-ground", "below"),
+            open.number("layouts-cycle-scroll", "contentY"),
+            open.number("layouts-cycle-scroll", "contentHeight"),
+            open.number("layouts-cycle-scroll", "height"),
+            open.number(first, "y"),
+            open.number(first, "height"),
+            open.number(&format!("{first}-ground"), "above"),
+            open.number(&format!("{first}-ground"), "below"),
+        );
         assert_eq!(corner(first, "ground", "topLeftRadius"), round);
         assert_eq!(corner(first, "ring", "radius"), round);
         assert_eq!(corner("layouts-add", "ring", "radius"), round);
