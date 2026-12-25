@@ -174,3 +174,28 @@ fn a_list_keeps_its_stops_as_a_control_is_hidden() {
         window.destroy();
     });
 }
+
+/// A control that arrives in a later row changes what a row of text before it must do.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn a_later_control_frees_tab_from_the_rows_before_it() {
+    live("a_later_control_frees_tab_from_the_rows_before_it", || {
+        let list = gtk4::ListBox::builder()
+            .selection_mode(gtk4::SelectionMode::None)
+            .focusable(false)
+            .build();
+        let rows = Slots::Rows(list.clone());
+        let (line, parts) = column();
+        put(&parts, &gtk4::Label::new(Some("Alt")));
+        put(&rows, &line);
+        let window = window_around(&list);
+        assert_stops(&window, &["before", "after"], "text alone");
+        put(&rows, &gtk4::Button::with_label("keep"));
+        assert_stops(
+            &window,
+            &["before", "Alt", "keep", "after"],
+            "a control arrives below",
+        );
+        window.destroy();
+    });
+}

@@ -156,8 +156,12 @@ pub(super) fn mind_stops(widget: &gtk4::Widget) {
     for widget in std::iter::successors(Some(widget.clone()), gtk4::Widget::parent) {
         if let Some(flow) = widget.downcast_ref::<gtk4::FlowBox>() {
             flow.set_can_focus(holds_stop(&widget));
-        } else if widget.is::<gtk4::FlowBoxChild>() || widget.is::<gtk4::ListBoxRow>() {
-            mind_stop(&widget);
+        } else if widget.is::<gtk4::FlowBoxChild>() {
+            mind_stop(&widget, false);
+        } else if widget.is::<gtk4::ListBox>() {
+            // A control that arrives in one row changes what the rows before it must do.
+            let holds = holds_control(&widget);
+            children(&widget).for_each(|row| mind_stop(&row, holds));
         }
     }
 }
@@ -166,7 +170,7 @@ pub(super) fn mind_stops(widget: &gtk4::Widget) {
 /// list row is one when nothing in it does and its list holds a control. A row that is
 /// focusable on its own keeps that; the text rows of a list are set by
 /// [`Slots::sync_text_stops`].
-fn mind_stop(row: &gtk4::Widget) {
+fn mind_stop(row: &gtk4::Widget, list_holds_control: bool) {
     // Only reconsider a stop we added. Text and actionable rows keep their own.
     if row.is_focusable() && !row.has_css_class(FALLBACK) {
         return;
@@ -183,8 +187,7 @@ fn mind_stop(row: &gtk4::Widget) {
     if holds_list(&child) {
         return;
     }
-    let fallback = !takes_tab(&child)
-        && (row.is::<gtk4::FlowBoxChild>() || row.parent().as_ref().is_some_and(holds_control));
+    let fallback = !takes_tab(&child) && (row.is::<gtk4::FlowBoxChild>() || list_holds_control);
     if fallback {
         row.add_css_class(FALLBACK);
     } else {
