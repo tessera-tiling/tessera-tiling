@@ -60,10 +60,6 @@ impl WindowLifecycle {
         }
     }
 
-    pub fn debounce(&self) -> Duration {
-        self.debounce
-    }
-
     pub fn state(&self, window: WindowId) -> Option<LifecycleState> {
         self.windows.get(&window).map(|entry| entry.settled)
     }
