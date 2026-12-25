@@ -9,6 +9,7 @@ use super::*;
 pub(crate) struct HudWindow {
     pub(super) press: RefCell<tessera_ui::hud::HudPress>,
     pub(super) window: gtk4::Window,
+    input: Rc<Cell<Option<i32>>>,
     /// The card and, over its top edge, the badge: what enters and is shown as one.
     pub(super) root: gtk4::Overlay,
     pub(super) card: gtk4::Box,
@@ -82,6 +83,19 @@ impl HudWindow {
         window.add_css_class("tessera-hud-window");
         window.set_child(Some(&root));
 
+        // GTK names its own input region at every layout, so ours is named after it.
+        // `Some` holds the room around a card that takes a press; a card without one takes none.
+        let input = Rc::new(Cell::new(None));
+        let named = Rc::clone(&input);
+        window.connect_realize(move |window| {
+            if let Some(surface) = window.surface() {
+                let named = Rc::clone(&named);
+                surface.connect_layout(move |surface, width, height| {
+                    surface.set_input_region(Some(&card_input(named.get(), width, height)));
+                });
+            }
+        });
+
         // The card and its thumbnail read the theme through this window's style context:
         // install the stylesheet after it, so a fallback value is already themed.
         set_hud_context(&window);
@@ -93,6 +107,7 @@ impl HudWindow {
 
         Self {
             window,
+            input,
             root,
             card,
             style,
@@ -311,24 +326,18 @@ impl HudWindow {
         // badge: a click there belongs to the window underneath.
         if let Some(surface) = &surface {
             let (_, margin) = self.look();
+            let room = self.press.borrow().enabled().then_some(margin);
+            self.input.set(room);
             let (width, height) = self.card_size.get();
-            let input = if self.press.borrow().enabled() {
-                gtk4::cairo::Region::create_rectangle(&gtk4::cairo::RectangleInt::new(
-                    margin,
-                    margin,
-                    (width - 2 * margin).max(1),
-                    (height - 2 * margin).max(1),
-                ))
-            } else {
-                gtk4::cairo::Region::create()
-            };
-            surface.set_input_region(Some(&input));
+            surface.set_input_region(Some(&card_input(room, width, height)));
             // xfwm4 gives its frame the input shape of a window when that shape changes, not when
             // it maps the window: the shape is named again once the window is on the screen.
             let mapped = surface.downgrade();
             self.after_map(Box::new(move || {
                 if let Some(surface) = mapped.upgrade() {
-                    surface.set_input_region(Some(&input));
+                    let (width, height) = (surface.width(), surface.height());
+                    surface.set_input_region(Some(&gtk4::cairo::Region::create()));
+                    surface.set_input_region(Some(&card_input(room, width, height)));
                 }
             }));
         }
@@ -533,5 +542,19 @@ impl Timers for GtkHudTimers {
 
     fn once_after(&self, delay: Duration, callback: Box<dyn FnOnce()>) {
         glib::timeout_add_local_once(delay, callback);
+    }
+}
+
+/// What takes the pointer in a window of `width` × `height`: the card, `room` inside every edge,
+/// or nothing.
+fn card_input(room: Option<i32>, width: i32, height: i32) -> gtk4::cairo::Region {
+    match room {
+        Some(room) => gtk4::cairo::Region::create_rectangle(&gtk4::cairo::RectangleInt::new(
+            room,
+            room,
+            (width - 2 * room).max(1),
+            (height - 2 * room).max(1),
+        )),
+        None => gtk4::cairo::Region::create(),
     }
 }

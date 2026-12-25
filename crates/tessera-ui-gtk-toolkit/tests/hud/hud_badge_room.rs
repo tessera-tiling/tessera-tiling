@@ -74,8 +74,8 @@ fn place(window: &gtk4::Window) -> Place {
     }
 }
 
-/// Clicks beside the badge and on its outer half, which the window below takes, then inside the
-/// card, which it does not.
+/// Clicks inside the card, which the window below does not take, then beside the badge and on
+/// its outer half, which it takes.
 fn check(name: &str, window: &gtk4::Window, presses: &Cell<u32>) {
     let at = place(window);
     let (x, y) = at.origin;
@@ -99,7 +99,11 @@ fn check(name: &str, window: &gtk4::Window, presses: &Cell<u32>) {
     assert_ne!(seen(outer), DESKTOP, "{name}: the badge is over the edge");
 
     let middle = at.card.x() + at.card.width() as i32 / 2;
+    // The card first: a press on the window below raises it over the card.
     presses.set(0);
+    let inside = root(middle, at.card.y() + 4);
+    support::click_root(inside.0, inside.1);
+    assert_eq!(presses.get(), 0, "{name}: a click on the card is the card's");
     support::click_root(
         root(middle, at.card.y() - 4).0,
         root(middle, at.card.y() - 4).1,
@@ -164,13 +168,6 @@ fn a_click_in_the_room_of_a_card_with_a_button_reaches_the_window_below() {
         hud.show(&card.tree());
         support::spin(SETTLE);
         check("card", hud.window(), &presses);
-        // The card itself keeps its press.
-        let at = place(hud.window());
-        support::click_root(
-            at.origin.0 + (at.card.x() + at.card.width() as i32 / 2) as u32,
-            at.origin.1 + (at.card.y() + 4) as u32,
-        );
-        assert_eq!(presses.get(), 2, "a click on the card is the card's");
         hud.destroy();
         below.destroy();
     });
