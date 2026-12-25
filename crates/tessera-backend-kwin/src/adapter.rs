@@ -171,17 +171,11 @@ impl BackendFactory for KWinWaylandAdapter {
         if own.is_available() {
             return own;
         }
-        match self.inspection_client().inspected_operations() {
-            Some(Ok(operations)) if !operations.is_empty() => {
-                let operations = if operations.contains(BackendOperation::WindowEnumerate) {
-                    operations.with(BackendOperation::WindowInspect)
-                } else {
-                    operations
-                };
-                Probe::available(operations)
-            }
-            _ => own,
-        }
+        self.inspection_client()
+            .inspected_operations()
+            .and_then(Result::ok)
+            .and_then(tessera_backend::registry::remote_inventory_probe)
+            .unwrap_or(own)
     }
 
     fn open(&self, probe: &Probe) -> Result<Box<dyn SessionDriver>, BackendError> {
