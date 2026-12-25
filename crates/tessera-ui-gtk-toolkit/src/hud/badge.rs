@@ -19,6 +19,8 @@ pub fn look_on(card: HudCard, composited: bool) -> HudCard {
 
 /// The image of the badge: a picture alone, which takes no press.
 pub(crate) fn badge() -> gtk4::Image {
+    // The image comes from the resources of this library, not from an installed Tessera.
+    crate::platform::ensure_icon_resources();
     gtk4::Image::builder()
         .icon_name(BADGE_ICON_NAME)
         .pixel_size(px(BADGE.image))
@@ -115,5 +117,18 @@ mod tests {
                 }
             }
         });
+    }
+    /// Without the application, which registers the icons too, and whatever the system has.
+    #[test]
+    #[ignore = "live session: run with --ignored under the live-session harness"]
+    fn the_badge_brings_its_own_image() {
+        if !display_available("the_badge_brings_its_own_image") {
+            return;
+        }
+        gtk4::init().expect("GTK display is available");
+        let badge = badge();
+        let theme = gtk4::IconTheme::for_display(&WidgetExt::display(&badge));
+        let name = badge.icon_name().expect("the badge is a named icon");
+        assert!(theme.has_icon(&name), "no image for {name}");
     }
 }
