@@ -5,6 +5,7 @@
 
 #[cfg(target_os = "macos")]
 mod native {
+    use std::cell::Cell;
     use std::rc::Rc;
     use tessera_app_test_support::control_walk::layout_card::LayoutCard;
 
@@ -124,13 +125,19 @@ mod native {
         common::spin();
     }
 
-    fn press_return(window: &NSWindow) {
+    /// Sends Return to whatever holds the keyboard, and settles nothing after it.
+    fn press_return_now(window: &NSWindow) {
         let key = NSString::from_str("\r");
         let event = NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
             NSEventType::KeyDown, NSPoint::ZERO, NSEventModifierFlags::empty(), 0.0, window.windowNumber(), None, &key, &key, false, 36,
         )
         .expect("a key event");
         window.sendEvent(&event);
+    }
+
+    /// [`press_return_now`], and then the run loop settles.
+    fn press_return(window: &NSWindow) {
+        press_return_now(window);
         common::spin();
     }
 
@@ -139,6 +146,8 @@ mod native {
         let held = LayoutCard::open(Platform::MacOs);
         let names = held.names();
         let (read, write) = (held.clone(), held.clone());
+        let asked = Rc::new(Cell::new(0usize));
+        let asks = Rc::clone(&asked);
         let (_adapter, window) = common::window_over(
             Rc::new(move || {
                 let mut model = read.model();
@@ -148,6 +157,7 @@ mod native {
                 model
             }),
             Rc::new(move |change| {
+                asks.set(asks.get() + 1);
                 write.apply(&change);
                 Ok(())
             }),
@@ -230,6 +240,25 @@ mod native {
             refusal(&window, &reason).is_none(),
             "a taken number takes the reason away"
         );
+
+        // One action asks the session once. Return and the box left afterwards say the same text
+        // of one typing: the box must not hand it over twice.
+        let before = asked.get();
+        type_in(&window, &names.count, "3");
+        press_return_now(&window);
+        window.makeFirstResponder(None);
+        common::spin();
+        assert_eq!(asked.get(), before + 1, "Return and the box left ask once");
+        count("Return and the box left", 3);
+
+        // A step takes the text in the box: leaving the box says nothing of it again.
+        let before = asked.get();
+        type_in(&window, &names.count, "4");
+        press(more());
+        window.makeFirstResponder(None);
+        common::spin();
+        assert_eq!(asked.get(), before + 1, "a step and the box left ask once");
+        count("a step and the box left", 5);
 
         let slider: Retained<NSSlider> = named(&window, &names.size);
         let before = held.model().main_pane_ratio_percent;
