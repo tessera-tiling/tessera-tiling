@@ -242,6 +242,15 @@ pub struct HudButton {
     pub font_weight: Weight,
 }
 
+impl HudButton {
+    /// How wide the button is: as wide as its label, `label` wide, and never wider than the
+    /// `room` of a line.
+    #[must_use]
+    pub fn width(&self, label: u32, room: u32) -> u32 {
+        (label + 2 * self.padding).min(room)
+    }
+}
+
 /// The button on [`HUD_CARD`].
 pub const HUD_BUTTON: HudButton = HudButton {
     height: 32,
@@ -380,6 +389,12 @@ mod tests {
             assert_eq!(own, Some(role.resolve(true)), "a readable colour stays");
         }
         assert_eq!(HUD_CARD.sign_color(Level::Info, &light_theme), None);
+    }
+
+    #[test]
+    fn a_button_is_as_wide_as_its_label_and_stays_in_its_line() {
+        assert_eq!(HUD_BUTTON.width(40, 300), 66);
+        assert_eq!(HUD_BUTTON.width(290, 300), 300);
     }
 
     #[test]
