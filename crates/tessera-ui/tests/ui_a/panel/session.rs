@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The panel follows the session: its monitors, its workspaces and the keys held now.
 use super::panel;
+use std::{cell::RefCell, rc::Rc};
 use tessera_core::geometry::Rect;
 use tessera_i18n::Localizer;
 use tessera_ui::PreferencesModel;
+use tessera_ui::hud::NativeWindow;
 use tessera_ui::panel::{Controller, Held, Panel, PanelEvent, PanelSurface, Scene};
 use tessera_ui_test_support::conformance::GuidePeer;
 
@@ -62,6 +64,7 @@ fn the_keys_the_desktop_reports_as_held_light_their_band() {
             true,
             || Some(Box::new(peer.clone()) as Box<dyn PanelSurface>),
             || idle.clone(),
+            |_| Box::new(|| {}),
         );
         peer.scenes.borrow().last().unwrap().clone()
     };
@@ -85,6 +88,7 @@ fn an_open_panel_follows_the_accent_that_its_toolkit_paints_with() {
             true,
             || Some(Box::new(peer.clone()) as Box<dyn PanelSurface>),
             || model.clone(),
+            |_| Box::new(|| {}),
         );
         peer.panels.borrow().last().unwrap().accent
     };
@@ -148,4 +152,47 @@ fn a_key_let_go_never_hides_the_end_of_the_panel() {
         PanelEvent::Closed.after(Some(held())),
         PanelEvent::Closed
     ));
+}
+
+/// A window manager puts a new window where it likes: the session centres the panel, once per
+/// size, and leaves it alone while keys are held.
+#[test]
+fn a_panel_its_toolkit_cannot_place_is_placed_when_it_opens_and_when_its_size_changes() {
+    let window = |width| NativeWindow {
+        id: 7,
+        width,
+        height: 600,
+    };
+    let (small, large) = (window(900), window(1100));
+    let peer = GuidePeer::default();
+    let placed = Rc::new(RefCell::new(Vec::new()));
+    let mut controller = Controller::default();
+    let mut model = panel("en");
+    let mut tick = |open: bool, model: &Panel| {
+        let placed = Rc::clone(&placed);
+        controller.update(
+            open,
+            || Some(Box::new(peer.clone()) as Box<dyn PanelSurface>),
+            || model.clone(),
+            move |window| Box::new(move || placed.borrow_mut().push(window)),
+        );
+    };
+    tick(true, &model);
+    assert_eq!(*placed.borrow(), [], "this toolkit places its own panel");
+    tick(false, &model);
+
+    peer.window.set(Some(small));
+    tick(true, &model);
+    peer.events
+        .borrow_mut()
+        .push_back(PanelEvent::Held(model.bands[0].chord));
+    tick(true, &model);
+    assert_eq!(*placed.borrow(), [small]);
+    peer.window.set(Some(large));
+    model.title.push('!');
+    tick(true, &model);
+    assert_eq!(*placed.borrow(), [small, large]);
+    tick(false, &model);
+    tick(true, &model);
+    assert_eq!(*placed.borrow(), [small, large, large], "it opens anew");
 }

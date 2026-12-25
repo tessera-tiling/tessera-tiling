@@ -6,11 +6,12 @@ use crate::support::test_helpers::{
     paint_widget, pixel_rgb, resolved, scheme_window, settle_frames,
 };
 use gtk4::prelude::*;
+use tessera_ui::accent::AccentPaint;
 use tessera_ui::preview::PreviewColor;
 use tessera_ui::toolkit::component::Level;
-use tessera_ui::toolkit::names::{Color, ColorSpec};
+use tessera_ui::toolkit::names::{Color, ColorScheme, ColorSpec, ThemePalette};
 use tessera_ui_gtk_toolkit::preferences::style::palette::{
-    Palette, gtk_color_name, probe_theme_color,
+    GtkThemePalette, Palette, gtk_color_name, probe_theme_color,
 };
 use tessera_ui_gtk_toolkit::preferences::style::{
     WINDOW_CLASS, XFCE_CLASS, stylesheet, use_system_accent,
@@ -395,10 +396,15 @@ fn system_accent_paints_add_row_in_theme_accent_and_cycle_row_without_ring() {
             content.append(&list);
             win.window.set_child(Some(&content));
             win.present_and_settle();
-            // The theme accent is painted legible: moved to 3:1 on the light surfaces.
-            let [r, g, b] = tessera_ui::accent::painted_accent([0, 255, 0], false);
+            // The theme accent is painted legible: moved to 3:1 on the light surfaces, and further
+            // for small text, which the core keeps at 4.5:1 on the card and on a chosen row.
+            let accent = tessera_ui::accent::painted_accent([0, 255, 0], false);
+            let card = GtkThemePalette.color(Color::Card, ColorScheme::Light);
+            let ground = [card.red, card.green, card.blue];
+            let [red, green, blue] = AccentPaint::new(accent, false, ground).text();
             let label = add.first_child().expect("add-row label");
-            assert_rgba_near(label.color(), PreviewColor(r, g, b), "add-row ink");
+            assert_rgba_near(label.color(), PreviewColor(red, green, blue), "add-row ink");
+            let [r, g, b] = accent;
             let (bytes, ..) = paint_widget(&win.window, row.upcast_ref::<gtk4::Widget>());
             assert!(
                 !bytes.as_chunks::<4>().0.iter().any(|px| {
