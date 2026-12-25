@@ -18,7 +18,7 @@
 # Core Tiling Settings
 # ------------------------------------------------------------------------------
 
-# Maximum number of windows to tile per workspace; 0 means unlimited.
+# Maximum number of windows on each monitor of a workspace; 0 means unlimited.
 window-max-count: 0
 
 # Whether automatic window tiling management is active.

@@ -19,7 +19,7 @@ license=('GPL-3.0-or-later')
 # The base package carries no UI toolkit: the binary links neither GTK nor Qt and
 # the providers arrive as the plugin libraries the provider packages ship.
 depends=('gcc-libs' 'glibc' 'libdbus')
-makedepends=('rust>=1.100' 'cargo' 'python' 'pkgconf' 'dbus' 'qt6-base' 'qt6-declarative' 'qt6-svg' 'ki18n' 'cmake')
+makedepends=('rust>=1.101' 'cargo' 'python' 'pkgconf' 'dbus' 'qt6-base' 'qt6-declarative' 'qt6-svg' 'ki18n' 'cmake')
 optdepends=('systemd: optional user service (tessera.service)')
 options=('!lto')
 source=()
