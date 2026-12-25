@@ -78,9 +78,11 @@ crate::support::qt_tests! {
         }
     }
 
-    /// The rows at the two ends of the cycle box take its corners, in their fill and in their
-    /// ring, and only the row that a key reached has a ring.
+    /// A row that stands at an end of the cycle box takes its corners, in its fill and in its
+    /// ring; a row away from both ends takes none, and only the row that a key reached has a ring.
     fn the_ring_of_a_cycle_row_follows_the_corners_of_its_box() {
+        use tessera_ui::toolkit::focus_ring::{Ringed, WIDTH};
+
         let open = OpenWindow::open();
         open.show(SectionId::Layouts);
         let cards: Vec<_> = open.held.borrow().layouts.active_cycle.iter()
@@ -100,26 +102,30 @@ crate::support::qt_tests! {
 
         let round = corner(first, "ground", "boxRadius");
         assert!(round > 0.0, "the box is round");
+        let room = |row: &str, side: &str| open.number(&format!("{row}-ground"), side);
+        // The core places the rows from the upper end of the box, and the box is as tall as the
+        // column beside the card: the row that adds a layout follows the last row, away from
+        // both ends.
+        assert_eq!(room(first, "above"), 0.0);
         assert!(
-            support::until(|| corner("layouts-add", "ground", "bottomLeftRadius") == round),
-            "add: y={} height={} above={} below={}; scroll: contentY={} contentHeight={} height={}; first: y={} height={} above={} below={}",
-            open.number("layouts-add", "y"),
-            open.number("layouts-add", "height"),
-            open.number("layouts-add-ground", "above"),
-            open.number("layouts-add-ground", "below"),
-            open.number("layouts-cycle-scroll", "contentY"),
+            support::until(|| room("layouts-add", "above") > WIDTH
+                && room("layouts-add", "below") > WIDTH),
+            "add: above={} below={}; scroll: contentHeight={} height={}",
+            room("layouts-add", "above"),
+            room("layouts-add", "below"),
             open.number("layouts-cycle-scroll", "contentHeight"),
             open.number("layouts-cycle-scroll", "height"),
-            open.number(first, "y"),
-            open.number(first, "height"),
-            open.number(&format!("{first}-ground"), "above"),
-            open.number(&format!("{first}-ground"), "below"),
         );
         assert_eq!(corner(first, "ground", "topLeftRadius"), round);
         assert_eq!(corner(first, "ring", "radius"), round);
-        assert_eq!(corner("layouts-add", "ring", "radius"), round);
         assert_eq!(corner(first, "ground", "bottomLeftRadius"), 0.0);
         assert_eq!(corner(second, "ground", "topLeftRadius"), 0.0);
+        assert_eq!(corner("layouts-add", "ground", "topLeftRadius"), 0.0);
+        assert_eq!(corner("layouts-add", "ground", "bottomLeftRadius"), 0.0);
+        assert_eq!(
+            corner("layouts-add", "ring", "radius"),
+            Ringed::ListRow.corner(0.0, open.number("layouts-add", "height"), None),
+        );
     }
 
     fn a_fold_keeps_the_focus_when_it_opens_and_closes() {
