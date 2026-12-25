@@ -83,6 +83,27 @@ pub(super) fn card_window(title: &str) -> Option<windows::Win32::Foundation::HWN
     search.found
 }
 
+/// Makes the window titled `title` take no click, no focus and no place in the task switcher,
+/// and puts it above the card.
+pub(super) fn pass_through(title: &str) {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GWL_EXSTYLE, GetWindowLongPtrW, HWND_NOTOPMOST, HWND_TOPMOST, SWP_FRAMECHANGED,
+        SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowLongPtrW, SetWindowPos, WS_EX_TOOLWINDOW,
+    };
+    let Some(hwnd) = card_window(title) else {
+        return;
+    };
+    // SAFETY: `hwnd` is this process's badge window; only its composition changes.
+    unsafe {
+        let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) | WS_EX_TOOLWINDOW.0 as isize;
+        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, card_style(style, false));
+        let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED;
+        for place in [HWND_NOTOPMOST, HWND_TOPMOST] {
+            let _ = SetWindowPos(hwnd, Some(place), 0, 0, 0, 0, flags);
+        }
+    }
+}
+
 pub(super) fn card_style(style: isize, buttons: bool) -> isize {
     use windows::Win32::UI::WindowsAndMessaging::{WS_EX_NOACTIVATE, WS_EX_TRANSPARENT};
     let style = style | WS_EX_NOACTIVATE.0 as isize;

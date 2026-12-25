@@ -6,6 +6,8 @@
 #[cfg(windows)]
 mod badge;
 #[cfg(windows)]
+mod badge_window;
+#[cfg(windows)]
 mod colors;
 #[cfg(windows)]
 mod overlay;
@@ -14,6 +16,8 @@ pub(crate) mod stage;
 pub(crate) mod window;
 #[cfg(windows)]
 pub use badge::badge_images;
+#[cfg(windows)]
+pub(crate) use badge_window::BadgeWindow;
 #[cfg(windows)]
 pub use window::window_within;
 
@@ -167,7 +171,10 @@ impl HudWindowLayer for Win32HudSurface {
             Ordering::SeqCst,
         );
         #[cfg(windows)]
-        overlay::set_opacity(&self.layer.title.borrow(), opacity);
+        {
+            overlay::set_opacity(&self.layer.title.borrow(), opacity);
+            overlay::set_opacity(badge_window::TITLE, opacity);
+        }
     }
 
     fn hide(&mut self) {
@@ -176,6 +183,7 @@ impl HudWindowLayer for Win32HudSurface {
         {
             // The window closes on the shell thread: it is clear from now on.
             overlay::set_opacity(&self.layer.title.borrow(), 0.0);
+            overlay::set_opacity(badge_window::TITLE, 0.0);
             crate::shell::hide_hud();
         }
     }

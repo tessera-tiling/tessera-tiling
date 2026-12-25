@@ -7,28 +7,26 @@ use std::time::Duration;
 use tessera_core::layout::LayoutId;
 use tessera_i18n::Localizer;
 use tessera_ui::HudHost;
-use tessera_ui::hud::{HUD_CARD, Hud, HudNotice, NoticeAction, spoken_text};
+use tessera_ui::hud::{Hud, HudNotice, NoticeAction, spoken_text};
 use tessera_ui::toolkit::component::TextRef;
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::tray::TrayAction;
 use tessera_ui_platform_windows::util::scale_dpi;
 use tessera_ui_windows::Win32RuntimeAdapter;
-use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BitBlt, CreateCompatibleBitmap, CreateCompatibleDC,
-    CreateRectRgn, CreateSolidBrush, DCX_CACHE, DCX_WINDOW, DIB_RGB_COLORS, DeleteDC, DeleteObject,
-    FillRect, GetDC, GetDCEx, GetDIBits, GetStockObject, HBRUSH, ReleaseDC, SRCCOPY, SelectObject,
-    SetWindowRgn, WHITE_BRUSH,
+    DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDC, GetDIBits, GetStockObject, HBRUSH, ReleaseDC,
+    SRCCOPY, SelectObject, WHITE_BRUSH,
 };
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEINPUT, SendInput,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, FindWindowW, GWL_EXSTYLE, GWL_STYLE,
-    GetClassNameW, GetWindowLongPtrW, GetWindowRect, IsWindowVisible, LWA_ALPHA, LWA_COLORKEY,
-    RegisterClassW, SetCursorPos, SetLayeredWindowAttributes, WM_LBUTTONDOWN, WNDCLASSW,
-    WS_EX_NOACTIVATE, WS_EX_TOPMOST, WS_POPUP, WS_VISIBLE, WindowFromPoint,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, FindWindowW, GetWindowRect, IsWindowVisible,
+    RegisterClassW, SetCursorPos, WM_LBUTTONDOWN, WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_TOPMOST,
+    WS_POPUP, WS_VISIBLE,
 };
 use windows::core::{HSTRING, PCWSTR, w};
 
@@ -149,7 +147,7 @@ fn click(at: POINT) -> bool {
 
 #[test]
 #[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
-fn probe() {
+fn what_is_behind_a_card_shows_beside_its_badge_and_takes_the_clicks_there() {
     let _live = crate::common::uia::live_window();
     let en = Arc::new(Localizer::with_locale("en"));
     let ground = ground();
@@ -177,7 +175,7 @@ fn probe() {
         let tree = Hud::tree(&notice);
         hud.show(&tree);
         let title = HSTRING::from(spoken_text(&tree, &en));
-        // SAFETY: plain calls on live windows of this process, with live out-pointers.
+        // SAFETY: plain queries about windows of this process.
         let window = crate::common::uia::wait_until(Duration::from_secs(20), || unsafe {
             FindWindowW(PCWSTR::null(), &title)
                 .ok()
@@ -186,84 +184,44 @@ fn probe() {
         .expect("the card is shown");
         crate::common::uia::pump_for(Duration::from_secs(2));
         let mut at = RECT::default();
-        // SAFETY: plain calls on live windows of this process, with live out-pointers.
-        unsafe { GetWindowRect(window, &raw mut at) }.unwrap();
-        // SAFETY: plain calls on live windows of this process, with live out-pointers.
-        let room = scale_dpi(HUD_CARD.badge_room(), unsafe { GetDpiForWindow(window) });
-        eprintln!(
-            "PROBE {name} {at:?} room {room} style {:#x} ex {:#x} failures {:?}",
-            // SAFETY: plain calls on live windows of this process, with live out-pointers.
-            unsafe { GetWindowLongPtrW(window, GWL_STYLE) },
-            // SAFETY: plain calls on live windows of this process, with live out-pointers.
-            unsafe { GetWindowLongPtrW(window, GWL_EXSTYLE) },
-            tessera_ui_platform_windows::shell::take_failures()
-        );
+        // SAFETY: a live window and a live out-pointer.
+        unsafe { GetWindowRect(window, &raw mut at) }.expect("the card's place");
+        // SAFETY: a live window.
+        let dpi = unsafe { GetDpiForWindow(window) };
+        let px = |logical: u32| scale_dpi(logical, dpi);
         let around = RECT {
             left: at.left - 20,
-            top: at.top - 20,
+            top: at.top - px(40),
             right: at.right + 20,
             bottom: at.bottom + 20,
         };
-        let probe = |step: &str| {
-            crate::common::uia::pump_for(Duration::from_millis(500));
-            let wide = around.right - around.left;
-            let pixels = shot(around, &format!("{name}-{step}"));
-            for (place, x, y) in [
-                ("room", at.right - 30, at.top + 5),
-                ("badge", at.left + 30, at.top + 12),
-                ("corner", at.left + 1, at.top + room + 1),
-                ("low corner", at.right - 2, at.bottom - 2),
-                ("card", at.left + 8, at.top + room + 40),
-            ] {
-                let mut class = [0u16; 64];
-                // SAFETY: plain calls on live windows of this process, with live out-pointers.
-                let hit = unsafe { WindowFromPoint(POINT { x, y }) };
-                // SAFETY: plain calls on live windows of this process, with live out-pointers.
-                let len = unsafe { GetClassNameW(hit, &mut class) }.max(0) as usize;
-                let pixel = pixels[((y - around.top) * wide + x - around.left) as usize];
-                let through = click(POINT { x, y });
-                eprintln!(
-                    "PROBE {name} {step} {place}: {pixel:06x} hit {} through {through}",
-                    String::from_utf16_lossy(&class[..len])
-                );
-            }
-        };
-        probe("plain");
-        if name == "button" {
-            // SAFETY: plain calls on live windows of this process, with live out-pointers.
-            unsafe {
-                let paint = |fill: u32, area: RECT| {
-                    let dc = GetDCEx(Some(window), None, DCX_CACHE | DCX_WINDOW);
-                    let brush = CreateSolidBrush(COLORREF(fill));
-                    let done = FillRect(dc, &raw const area, brush);
-                    let _ = DeleteObject(brush.into());
-                    ReleaseDC(Some(window), dc);
-                    done
-                };
-                let whole = RECT {
-                    left: 0,
-                    top: 0,
-                    right: at.right - at.left,
-                    bottom: at.bottom - at.top,
-                };
-                let set =
-                    SetLayeredWindowAttributes(window, COLORREF(0), 255, LWA_ALPHA | LWA_COLORKEY);
-                eprintln!("PROBE key {set:?} {}", paint(0, whole));
-                probe("key-black");
-                eprintln!(
-                    "PROBE paint {}",
-                    paint(0x0001_0101, RECT { top: room, ..whole })
-                );
-                probe("key-card");
-                let _ = SetLayeredWindowAttributes(window, COLORREF(0), 255, LWA_ALPHA);
-                let region = CreateRectRgn(0, room, whole.right, whole.bottom);
-                eprintln!("PROBE region {}", SetWindowRgn(window, Some(region), true));
-                probe("region");
-                let _ = SetWindowRgn(window, None, true);
-                let _ = SetLayeredWindowAttributes(window, COLORREF(0), 128, LWA_ALPHA);
-                probe("half");
-            }
+        let pixels = shot(around, name);
+        let wide = around.right - around.left;
+        let pixel = |x: i32, y: i32| pixels[((y - around.top) * wide + x - around.left) as usize];
+        let badge = (at.left + px(20), at.top - px(8));
+        let room = (at.right - px(30), at.top - px(8));
+        assert_eq!(
+            pixel(room.0, room.1),
+            0x00ff_ffff,
+            "{name}: the room is clear"
+        );
+        assert_ne!(
+            pixel(badge.0, badge.1),
+            0x00ff_ffff,
+            "{name}: the badge is drawn"
+        );
+        for (place, x, y) in [("room", room.0, room.1), ("badge", badge.0, badge.1)] {
+            assert!(
+                click(POINT { x, y }),
+                "{name}: a click on the {place} goes below"
+            );
         }
+        let card = POINT {
+            x: at.left + px(8),
+            y: at.top + px(40),
+        };
+        // A card without a button takes no click at all.
+        assert_eq!(click(card), name == "layout", "{name}: a click on the card");
     }
     hud.destroy();
     crate::common::uia::pump_for(Duration::from_secs(1));
