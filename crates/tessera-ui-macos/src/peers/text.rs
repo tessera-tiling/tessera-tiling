@@ -256,7 +256,7 @@ fn pill_look(node: &ResolvedNode) -> Option<PillLook<'_>> {
             values: &drawn.areas.tag,
             fill: None,
             outline: accent(),
-            ink: accent(),
+            ink: super::helpers::text_color(Color::Accent),
             role,
         },
         // The mark of the card the user is on: the accent's outline and ink on the card.
@@ -264,7 +264,7 @@ fn pill_look(node: &ResolvedNode) -> Option<PillLook<'_>> {
             values: &drawn.areas.here,
             fill: None,
             outline: accent(),
-            ink: accent(),
+            ink: super::helpers::text_color(Color::Accent),
             role,
         },
         // A key cap is drawn as the recorder draws its caps (`keycap_peer`), not as a pill.
@@ -296,6 +296,7 @@ fn pill_look(node: &ResolvedNode) -> Option<PillLook<'_>> {
         | Look::Carded
         | Look::FormRow
         | Look::ShortcutRow
+        | Look::ReadRow
         | Look::Pad
         | Look::Identity
         | Look::Help
@@ -379,17 +380,17 @@ impl AppKitFactory {
                 label
             }
         };
-        // A text the core gives a width by name (the place number of a cycle row) is that wide,
-        // centred in it when the core says so. The alignment is set before the text: `show_text`
+        // A text the core gives a width by name (the place number of a cycle row) is that wide.
+        // A text is centred in its width when the core says so. The alignment is set before the text: `show_text`
         // keeps the one the field has.
         if let SizeRule::Metric(width) = child(node).size {
             label
                 .widthAnchor()
                 .constraintEqualToConstant(f64::from(self.table.metric(width)))
                 .setActive(true);
-            if child_form(&node.layout, false).text_align == Align::Center {
-                label.setAlignment(NSTextAlignment::Center);
-            }
+        }
+        if child_form(&node.layout, false).text_align == Align::Center {
+            label.setAlignment(NSTextAlignment::Center);
         }
         // A text is as high as its lines: the room a taller row leaves stays under it, past the 751
         // at which a row holds its foot.

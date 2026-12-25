@@ -86,7 +86,7 @@ pub(super) fn listed(state: &AreasState, shown: Option<u32>, tab: Option<u32>) -
 
 /// The picture the miniature of `card` draws: the cells of the layout in
 /// use, spaced and with the floating windows stacked over them as the `thumb` does
-/// ([`thumbnail_cells_with`]): one piece per window it arranges that shows (the ones another
+/// ([`miniature_of`]): one piece per window it arranges that shows (the ones another
 /// covers take no piece and count as [`Miniature::hidden`]), each with the letter of its window.
 pub(super) fn miniature(
     state: &AreasState,
@@ -95,28 +95,9 @@ pub(super) fn miniature(
     tab: Option<u32>,
     picture_aspect: Option<f64>,
 ) -> Miniature {
-    let drawn = &model.drawn;
-    let options = LayoutOptions {
-        main_pane_count: usize::try_from(model.main_pane_count).unwrap_or(usize::MAX),
-        main_pane_ratio: main_pane_ratio_fraction(model.main_pane_ratio_percent),
-        margins: Insets::default(),
-    };
-    let initials = state.card_initials(card.area, tab);
-    let piece = |cell: &ThumbnailCell| MiniaturePiece {
-        rect: cell.rect,
-        letter: cell.letter.clone(),
-        main: cell.kind == CellKind::Main,
-    };
-    let cells = thumbnail_cells_with(card.layout, &initials, &options, drawn);
-    let (floating, tiled): (Vec<_>, Vec<_>) = cells
-        .iter()
-        .partition(|cell| cell.kind == CellKind::Floating);
     Miniature {
-        layout: card.layout,
-        tiled: tiled.into_iter().map(piece).collect(),
-        floating: floating.into_iter().map(piece).collect(),
-        hidden: thumbnail_hidden_with(card.layout, &initials, &options, drawn),
         picture_aspect,
+        ..miniature_of(model, card.layout, &state.card_initials(card.area, tab))
     }
 }
 

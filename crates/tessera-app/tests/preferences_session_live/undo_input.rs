@@ -48,7 +48,7 @@ impl InputPage for GtkPage {
         })
     }
 
-    fn ctrl_z(&self) {
+    fn undo_key(&self) {
         let window = self
             .slider()
             .and_then(|slider| slider.root())

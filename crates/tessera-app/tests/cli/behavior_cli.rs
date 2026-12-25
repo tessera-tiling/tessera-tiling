@@ -10,6 +10,8 @@ use predicates::prelude::*;
 fn tessera_cmd(temp_home: &std::path::Path) -> Command {
     let mut cmd = Command::new(tessera_app_test_support::harness::cli::cli_test_binary());
     cmd.env("HOME", temp_home)
+        .env("USERPROFILE", temp_home)
+        .env("LOCALAPPDATA", temp_home.join("localappdata"))
         .env("XDG_CONFIG_HOME", temp_home.join("config"))
         .env("XDG_DATA_HOME", temp_home.join("data"))
         .env("XDG_STATE_HOME", temp_home.join("state"))
@@ -27,11 +29,7 @@ fn tessera_cmd(temp_home: &std::path::Path) -> Command {
 }
 
 fn isolated_config_dir(temp_home: &std::path::Path) -> PathBuf {
-    if cfg!(target_os = "macos") {
-        temp_home.join("Library/Application Support/Tessera")
-    } else {
-        temp_home.join("config/tessera")
-    }
+    temp_home.join("config/tessera")
 }
 
 #[test]

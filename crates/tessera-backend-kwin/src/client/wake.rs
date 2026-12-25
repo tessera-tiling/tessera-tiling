@@ -7,10 +7,10 @@
 //! report: this process refuses the event, and the script then looks for a new session. A shortcut
 //! that the script registered gives it such an event.
 
-use tessera_backend::facets::KeyChord;
+use tessera_backend::facets::{KeyChord, ProtocolKeymap as _};
 
 use crate::client::KWinIpcClient;
-use crate::hotkeys::key_sequence;
+use crate::hotkeys::KwinKeymap;
 use crate::protocol::WireHotkey;
 
 /// The shortcut triggered to wake the script, until its event has arrived. KWin can deliver it
@@ -60,7 +60,8 @@ impl KWinIpcClient {
         bus: &zbus::Connection,
         chord: &KeyChord,
     ) -> Result<bool, zbus::Error> {
-        let Ok(sequence) = key_sequence(chord) else {
+        let keymap = KwinKeymap(self.layout());
+        let Ok(sequence) = keymap.resolve(&keymap.form().chord(chord)) else {
             return Ok(false);
         };
         let name = format!("tessera:{sequence}");

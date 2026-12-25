@@ -50,6 +50,76 @@ pub(super) fn anchored_footer(
     Some((footer, height + pad))
 }
 
+/// Puts the column `stack` of `content` in an area that scrolls, over the footer the core holds
+/// at the foot of the surface, when it holds one: the footer stands `gap` under the area.
+fn scroll_above_footer(
+    content: &NSView,
+    stack: &NSStackView,
+    layout: &LayoutSpec,
+    gap: f64,
+) -> Option<(Retained<NSView>, f64)> {
+    // The footer the core holds at the foot of the surface stands out of the column
+    // that scrolls, with the padding the core declares under it.
+    let anchored = anchored_footer(content, stack, layout);
+    stack.removeFromSuperview();
+    let document = crate::preferences::widgets::scroll::page_view(content.mtm());
+    super::super::pin_all(stack, &document);
+    let scroll = crate::preferences::widgets::scroll::scroll_view(&document, content.mtm());
+    match &anchored {
+        // The area that scrolls ends above the footer.
+        Some((footer, _)) => {
+            content.addSubview(&scroll);
+            scroll.setTranslatesAutoresizingMaskIntoConstraints(false);
+            activate(&[
+                scroll
+                    .topAnchor()
+                    .constraintEqualToAnchor(&content.topAnchor()),
+                scroll
+                    .leadingAnchor()
+                    .constraintEqualToAnchor(&content.leadingAnchor()),
+                scroll
+                    .trailingAnchor()
+                    .constraintEqualToAnchor(&content.trailingAnchor()),
+                scroll
+                    .bottomAnchor()
+                    .constraintEqualToAnchor_constant(&footer.topAnchor(), -gap),
+            ]);
+            // The area that scrolls takes the room that is left, and the footer keeps its height.
+            let tall = scroll
+                .heightAnchor()
+                .constraintGreaterThanOrEqualToAnchor(&content.heightAnchor());
+            tall.setPriority(objc2_app_kit::NSLayoutPriorityDefaultLow - 1.0);
+            tall.setActive(true);
+        }
+        None => super::super::pin_all(&scroll, content),
+    }
+    anchored
+}
+
+/// Gives `window` the height of its content, at most `room` and as wide as it: what does not fit
+/// scrolls over the footer the core holds at the foot.
+pub fn fit_over_footer(window: &NSWindow, layout: &LayoutSpec, room: CGSize) {
+    let Some(content) = window.contentView() else {
+        return;
+    };
+    let Some(stack) = content
+        .subviews()
+        .iter()
+        .find_map(|view| view.downcast::<NSStackView>().ok())
+    else {
+        return;
+    };
+    window.setContentSize(room);
+    content.layoutSubtreeIfNeeded();
+    let height = stack.fittingSize().height.ceil().min(room.height);
+    // The footer stands as far from the content as the parts of the content from each other.
+    let gap = layout
+        .gap
+        .map_or(0.0, |gap| f64::from(AppKitTable.spacing(gap)));
+    scroll_above_footer(&content, &stack, layout, gap);
+    window.setContentSize(CGSize::new(room.width, height));
+}
+
 /// Opens `dialog` as a sheet of `parent` (alone, key and in front, when it has none), at the
 /// content size `layout` declares by name, kept inside the room of the output that holds
 /// `parent`; a side the node leaves open follows the content.
@@ -109,35 +179,7 @@ pub fn open_dialog(dialog: &NSWindow, parent: Option<&NSWindow>, layout: &Layout
             .iter()
             .find_map(|view| view.downcast::<NSStackView>().ok())
     {
-        // The footer the core holds at the foot of the surface stands out of the column
-        // that scrolls, with the padding the core declares under it.
-        let anchored = anchored_footer(&content, &stack, layout);
-        stack.removeFromSuperview();
-        let document = crate::preferences::widgets::scroll::page_view(dialog.mtm());
-        super::super::pin_all(&stack, &document);
-        let scroll = crate::preferences::widgets::scroll::scroll_view(&document, dialog.mtm());
-        match &anchored {
-            // The area that scrolls ends above the footer.
-            Some((footer, _)) => {
-                content.addSubview(&scroll);
-                scroll.setTranslatesAutoresizingMaskIntoConstraints(false);
-                activate(&[
-                    scroll
-                        .topAnchor()
-                        .constraintEqualToAnchor(&content.topAnchor()),
-                    scroll
-                        .leadingAnchor()
-                        .constraintEqualToAnchor(&content.leadingAnchor()),
-                    scroll
-                        .trailingAnchor()
-                        .constraintEqualToAnchor(&content.trailingAnchor()),
-                    scroll
-                        .bottomAnchor()
-                        .constraintEqualToAnchor(&footer.topAnchor()),
-                ]);
-            }
-            None => super::super::pin_all(&scroll, &content),
-        }
+        let anchored = scroll_above_footer(&content, &stack, layout, 0.0);
         if let Some(content) = content.downcast_ref::<DialogContent>() {
             content.follow(
                 dialog,

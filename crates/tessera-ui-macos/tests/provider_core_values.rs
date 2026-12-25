@@ -691,7 +691,7 @@ impl RealizedAccent for LayoutsWindow<'_> {
         name.contains("Dark")
     }
     /// Realizes the reference trees, then the swept pages, that show `part` and reads the colour
-    /// the first control of it that takes one was handed: the track fill of a slider, the bezel
+    /// the first control of it that takes one was handed: the track fill of a slider, the face
     /// of a prominent button.
     fn part_accent(&self, part: tessera_ui::accent::AccentPart) -> Option<[u8; 3]> {
         use objc2::Message as _;
@@ -736,7 +736,8 @@ impl RealizedAccent for LayoutsWindow<'_> {
                             .or_else(|| common::first_of::<objc2_app_kit::NSSlider>(&view))?
                             .trackFillColor(),
                         AccentPart::PrimaryButton => {
-                            view.downcast_ref::<objc2_app_kit::NSButton>()?.bezelColor()
+                            let fill = view.layer()?.backgroundColor()?;
+                            objc2_app_kit::NSColor::colorWithCGColor(&fill)
                         }
                         _ => None,
                     }
@@ -1266,6 +1267,15 @@ fn the_hud_shows_and_speaks_what_the_core_built(mtm: MainThreadMarker) {
         announced: String::new(),
     };
     assert_hud_conforms(&mut hud, &Localizer::with_locale("en"));
+    let card = tessera_ui::hud::HudCard {
+        background: tessera_ui::hud::HUD_CARD_MATERIAL_FILL,
+        ..DrawnValues::DEFAULT.hud
+    };
+    for card in [card, card.with_more_contrast()] {
+        tessera_ui_test_support::conformance::hud::assert_hud_notice_contrast(card, |spec| {
+            spec.resolve(true)
+        });
+    }
     common::assert_notice_press(mtm, &hud.surface);
     common::close_all(mtm);
 }
@@ -1532,7 +1542,7 @@ fn welcome_window_returns_the_core_button_and_checkbox_events() {
         needs_permission: false,
     };
     assert_eq!(
-        welcome::event(state, &welcome::id().child("login"), Edit::Toggle(false)),
+        welcome::event(state, &welcome::login(), Edit::Toggle(false)),
         Some(welcome::Action::Change(
             PreferencesChange::SetWelcomeStartAtLogin(false)
         ))

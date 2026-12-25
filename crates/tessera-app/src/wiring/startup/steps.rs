@@ -80,7 +80,6 @@ fn startup_env(ui: UiChoice, extensions: crate::Extensions) -> Result<StartupEnv
 pub(super) fn load_session(
     choice: &tessera_i18n::LocaleChoice,
     startup_localizer: &Localizer,
-    _mode: crate::StartupMode,
     ui: UiChoice,
     startup_config: StartupConfig,
     extensions: crate::Extensions,

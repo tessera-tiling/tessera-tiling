@@ -9,6 +9,7 @@ Live Windows tests of WinUI, UI Automation, HUD and tray. `../smoke_winui.rs` bu
 ## Key Files
 | File | Description |
 |---|---|
+| `count_live.rs` | The number of main windows under the real pointer and keyboard moves two windows of the test and is saved for the monitor in use |
 | `hud_area.rs` | Helper, no tests: finds the HUD card windows of this process |
 | `hud_card_core.rs` | The HUD card sits and wraps as the core says |
 | `narrow_winui.rs` | Compact navigation on the real window |
@@ -31,6 +32,7 @@ Live Windows tests of WinUI, UI Automation, HUD and tray. `../smoke_winui.rs` bu
 | `winui_reload_live.rs` | A service reload keeps page, scroll and focus |
 | `winui_reorder_live.rs` | A real mouse drag saves the layout cycle order |
 | `winui_rules_no_areas.rs` | The Rules page on a system without areas |
+| `winui_search_keys.rs` | Ctrl+K and Return in the search field with real keys, wide and narrow, with a recorder and with a question |
 | `winui_smoke.rs` | The provider opens the window; close hides it |
 
 ## For AI Agents

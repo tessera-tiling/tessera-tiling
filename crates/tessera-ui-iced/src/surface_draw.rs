@@ -9,8 +9,8 @@
 //! styling (cards, sidebar fills) comes when a session shows it is needed.
 
 use iced::widget::{
-    button, canvas, column, container, mouse_area, pick_list, pin, row, slider, stack, text,
-    text_input, toggler,
+    button, canvas, column, container, mouse_area, pick_list, pin, row, stack, text, text_input,
+    toggler,
 };
 use iced::{Color as Rgb, Element, Length, Theme};
 
@@ -35,7 +35,7 @@ mod notice;
 use notice::notice_ink;
 mod parts;
 pub(crate) use parts::words;
-use parts::{keycap, title_bar};
+use parts::{keycap, number_slider, title_bar};
 mod plan;
 pub(crate) use plan::{glyph, plan};
 mod row_drag;
@@ -60,6 +60,8 @@ pub(crate) enum Widget {
         value: u32,
         low: u32,
         high: u32,
+        step: u32,
+        spoken: Option<String>,
     },
     Choice {
         options: Vec<String>,
@@ -201,10 +203,13 @@ pub(crate) fn button_style(
     status: button::Status,
     dark: bool,
 ) -> button::Style {
-    if let Some(((track, fill, ink), on)) = style.levels {
+    if let Some(((track, _, _), on)) = style.levels {
+        if on {
+            return accent_button(theme, status);
+        }
         let mut level = button::secondary(theme, status);
-        level.background = Some(role(if on { fill } else { track }, dark).into());
-        level.text_color = role(if on { ink } else { Color::Text }, dark);
+        level.background = Some(role(track, dark).into());
+        level.text_color = role(Color::Text, dark);
         return level;
     }
     // A destructive answer also carries the prominent button's OnAccent ink.
@@ -224,13 +229,15 @@ pub(crate) fn button_style(
 }
 
 pub(crate) fn accent_button(theme: &Theme, status: button::Status) -> button::Style {
-    let [r, g, b, _] = theme.extended_palette().primary.base.color.into_rgba8();
-    let ([r, g, b], [red, green, blue]) = tessera_ui::accent::accent_fill([r, g, b]);
+    let palette = theme.extended_palette();
+    let [r, g, b, _] = palette.primary.base.color.into_rgba8();
+    let [cr, cg, cb, _] = palette.background.weakest.color.into_rgba8();
+    let ([r, g, b], [red, green, blue]) =
+        tessera_ui::accent::AccentPaint::new([r, g, b], palette.is_dark, [cr, cg, cb])
+            .action(status != button::Status::Disabled);
     let mut style = button::primary(theme, status);
-    if status != button::Status::Disabled {
-        style.background = Some(Rgb::from_rgb8(r, g, b).into());
-        style.text_color = Rgb::from_rgb8(red, green, blue);
-    }
+    style.background = Some(Rgb::from_rgb8(r, g, b).into());
+    style.text_color = Rgb::from_rgb8(red, green, blue);
     style
 }
 
@@ -332,18 +339,13 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
         Widget::Switch(checked) => toggler(*checked)
             .on_toggle_maybe(on.then_some(move |value| Msg(id.clone(), IcedInput::Toggle(value))))
             .into(),
-        Widget::Slider { value, low, high } => {
-            let (low, high) = (*low as f32, (*high).max(*low) as f32);
-            row![
-                slider(low..=high, *value as f32, move |value| {
-                    Msg(id.clone(), IcedInput::Number(value.round() as u32))
-                }),
-                words(value.to_string()).size(BODY),
-            ]
-            .spacing(8)
-            .align_y(iced::Alignment::Center)
-            .into()
-        }
+        Widget::Slider {
+            value,
+            low,
+            high,
+            step,
+            ..
+        } => number_slider(id, *value, *low..=*high, *step),
         Widget::Choice { options, selected } => {
             let at = options.clone();
             let mut list = pick_list(

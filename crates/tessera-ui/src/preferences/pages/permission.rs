@@ -71,16 +71,6 @@ impl PermissionState {
             Self::Revoked => Level::Warning,
         }
     }
-
-    /// The shape of the status, so the colour is not the only cue.
-    pub const fn symbol(self) -> Symbol {
-        match self {
-            Self::Unknown => Symbol::StatusUnknown,
-            Self::Granted => Symbol::StatusGranted,
-            Self::Denied => Symbol::StatusDenied,
-            Self::Revoked => Symbol::StatusRevoked,
-        }
-    }
 }
 
 /// One reason the grant is worth having: the symbol beside it and the catalog id of its
@@ -132,6 +122,28 @@ impl PermissionProbe for UnsupportedProbe {
     }
 }
 
+/// What one press of a "Give permission…" button does next, wherever the button stands.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum AccessStep {
+    /// The grant stands: there is nothing to ask.
+    Nothing,
+    /// The host asks for the grant with its own prompt.
+    Prompt,
+    /// The host opens the settings pane that holds the grant.
+    SettingsPane,
+}
+
+/// The next step for a grant in `state`, where `asked` says that the host was already told to
+/// prompt. A host shows its prompt once and does not say whether it did, so a grant that is
+/// still missing after the prompt was asked for is given in the settings pane.
+pub const fn access_step(state: PermissionState, asked: bool) -> AccessStep {
+    match (state, asked) {
+        (PermissionState::Granted, _) => AccessStep::Nothing,
+        (_, false) => AccessStep::Prompt,
+        (_, true) => AccessStep::SettingsPane,
+    }
+}
+
 /// What the page asks the window to do.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PermissionRequest {
@@ -175,6 +187,7 @@ pub struct PermissionPageState {
     pane: PermissionPane,
     tiling: bool,
     waiting: bool,
+    asked: bool,
 }
 
 impl PermissionPageState {
@@ -189,6 +202,7 @@ impl PermissionPageState {
             pane: PermissionPane::Accessibility,
             tiling: false,
             waiting: false,
+            asked: false,
         }
     }
 
@@ -221,7 +235,30 @@ impl PermissionPageState {
         };
         let moved = next != self.state;
         self.state = next;
+        // A grant withdrawn later is asked for from the start.
+        self.asked &= !trusted;
         moved
+    }
+
+    /// Whether the reader asked for the grant and it has not arrived yet.
+    pub const fn asked(&self) -> bool {
+        self.asked
+    }
+
+    /// One press of a "Give permission…" button: takes each [`access_step`] in turn, through
+    /// `probe` and `open_settings`, until the grant stands or its settings pane is open.
+    pub fn ask(&mut self, probe: &dyn PermissionProbe, open_settings: impl FnOnce()) {
+        self.observe(probe.is_trusted());
+        loop {
+            match access_step(self.state, self.asked) {
+                AccessStep::Nothing => return,
+                AccessStep::Prompt => {
+                    self.asked = true;
+                    self.observe(probe.is_trusted_prompting());
+                }
+                AccessStep::SettingsPane => return open_settings(),
+            }
+        }
     }
 
     /// The request the press of `node` means, or nothing for any other node or input.

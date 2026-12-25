@@ -441,3 +441,24 @@ fn topology_profiles_describe_workspace_ratios() {
     assert_eq!(ratios["type"], "object");
     assert_eq!(ratios["additionalProperties"]["type"], "number");
 }
+
+#[test]
+fn optional_layout_shortcuts_accept_bindings_without_defaults() {
+    let schema: serde_json::Value = serde_json::from_str(&json_schema()).unwrap();
+    let patterns = schema["patternProperties"].as_object().unwrap();
+    for layout in tessera_core::layout::LayoutId::ALL {
+        let key = format!("select-{}-layout", layout.key());
+        if schema["properties"].get(&key).is_some() {
+            continue;
+        }
+        let (_, rule) = patterns
+            .iter()
+            .find(|(pattern, _)| pattern.contains(&key))
+            .unwrap();
+        assert_eq!(
+            rule["anyOf"],
+            schema["properties"]["select-tall-layout"]["anyOf"]
+        );
+        assert!(rule.get("default").is_none());
+    }
+}

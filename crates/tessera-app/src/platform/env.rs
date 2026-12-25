@@ -9,21 +9,19 @@ use tessera_ui::Platform;
 #[cfg(unix)]
 use super::trust;
 
-/// The per-user runtime directory, for a socket of the user: the XDG one on Linux,
-/// `TMPDIR` on macOS (a private per-user directory; a listener checks the socket
-/// directory below it for owner and mode `0700` anyway). `None` without Unix sockets.
+/// The per-user runtime directory, for a socket of the user: the one of [`super::dirs`] on macOS,
+/// the XDG one on Linux. `None` without Unix sockets.
 ///
-/// An application can start a client of that socket without the variable; the system
+/// On Linux an application can start a client of that socket without the variable; the system
 /// then names the same directory.
 pub fn runtime_dir() -> Option<PathBuf> {
     #[cfg(target_os = "macos")]
-    let (variable, system) = ("TMPDIR", std::env::temp_dir);
+    return Some(super::dirs().ok()?.runtime_dir().ok()?.to_path_buf());
     #[cfg(all(unix, not(target_os = "macos")))]
-    let (variable, system) = ("XDG_RUNTIME_DIR", || {
-        PathBuf::from(format!("/run/user/{}", rustix::process::geteuid().as_raw()))
-    });
-    #[cfg(unix)]
-    return Some(runtime_dir_from(std::env::var_os(variable), system));
+    return Some(runtime_dir_from(
+        std::env::var_os("XDG_RUNTIME_DIR"),
+        || PathBuf::from(format!("/run/user/{}", rustix::process::geteuid().as_raw())),
+    ));
     #[cfg(not(unix))]
     None
 }

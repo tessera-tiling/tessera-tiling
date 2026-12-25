@@ -1,24 +1,23 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The per-user directories of the running platform: `etcetera`'s native base strategy
-//! plus the rules it does not hold (the app folder, the configuration under Application
-//! Support on macOS, the log folder, the system configuration directories). The one
+//! plus the rules it does not hold (the app folder, the configuration in `~/.config` on every
+//! system, the log folder, the system configuration directories). The one
 //! reader of the directory environment. A directory the platform does not have is a
 //! typed `Unsupported`, never a guessed path.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
 
-use etcetera::base_strategy::{BaseStrategy, Xdg, choose_native_strategy};
+use etcetera::base_strategy::{BaseStrategy, choose_native_strategy};
 use tessera_ui::Platform;
 
 use crate::{AppError, CONFIG_DIRECTORY, CONFIG_FILE, message_ids};
 
-mod legacy;
-mod windows;
+mod former;
 
-pub use legacy::{ConfigMigration, migrate_config_dir};
-use windows::windows_config_path_from;
+pub use former::{ConfigMigration, layout_kept_in_both, migrate_config_dir};
 
 /// The app folder under the native base directories of macOS and Windows.
 const NATIVE_FOLDER: &str = "Tessera";
@@ -62,70 +61,71 @@ pub struct PlatformDirs {
     pub home: PathBuf,
     /// The folder that holds `tessera.yml` and the custom layouts.
     pub config: PathBuf,
-    /// Where that folder was before the native one (macOS: the XDG folder).
-    pub legacy_config: Option<PathBuf>,
+    /// Where that folder was before (macOS and Windows: the native application folder).
+    pub former_config: Option<PathBuf>,
     /// The base configuration directory (systemd user units, XDG autostart).
     pub config_home: PathBuf,
     /// The base data directory (the GNOME extension, the KWin script).
     pub data_home: PathBuf,
     /// The system-wide configuration directories (`XDG_CONFIG_DIRS`); Linux only.
     pub system_config_dirs: Vec<PathBuf>,
-    explicit_config_home: Option<OsString>,
     state: Option<PathBuf>,
     runtime: Option<PathBuf>,
     logs: Option<PathBuf>,
 }
 
 impl PlatformDirs {
-    /// The directories of `os` over its `native` base directories. `xdg_config` is the
-    /// XDG configuration directory, where macOS kept its folder; `env` reads one variable.
+    /// The directories of `os` over its `native` base directories; `env` reads one variable.
     pub fn from_base(
         os: Option<Platform>,
         native: BaseDirs,
-        xdg_config: PathBuf,
         env: impl Fn(&str) -> Option<OsString>,
     ) -> Self {
-        let plain = |config: PathBuf| Self {
+        // One rule on every system, so a person finds the file in one place.
+        let config = env("XDG_CONFIG_HOME")
+            .map(PathBuf::from)
+            .filter(|dir| dir.is_absolute())
+            .unwrap_or_else(|| native.home.join(".config"))
+            .join(CONFIG_DIRECTORY);
+        let plain = || Self {
             os,
             home: native.home.clone(),
-            config,
-            legacy_config: None,
+            config: config.clone(),
+            former_config: None,
             config_home: native.config.clone(),
             data_home: native.data.clone(),
             system_config_dirs: Vec::new(),
-            explicit_config_home: None,
             state: None,
             runtime: None,
             logs: None,
         };
         match os {
-            // Preferences is for NSUserDefaults property lists; the files Tessera owns
-            // live under Application Support, next to the instance lock.
+            // Preferences is for NSUserDefaults property lists; the state Tessera owns
+            // lives under Application Support, next to the instance lock.
             Some(Platform::MacOs) => {
                 let folder = native.data.join(NATIVE_FOLDER);
                 Self {
-                    legacy_config: Some(xdg_config.join(CONFIG_DIRECTORY)),
+                    former_config: Some(folder.clone()),
                     state: Some(folder.clone()),
                     logs: Some(native.home.join("Library/Logs").join(NATIVE_FOLDER)),
-                    ..plain(folder)
+                    // Not `TMPDIR`: a shell can change it, and macOS removes old files there. Here
+                    // the instance lock and the sockets it guards are always in one folder.
+                    runtime: Some(folder.join("Run")),
+                    ..plain()
                 }
             }
             // The log lives in the local (non-roaming) application data folder, which only
             // `LOCALAPPDATA` names: a session without it keeps no log file, as a path is never guessed.
             Some(Platform::Windows) => {
-                let explicit_config_home = env("XDG_CONFIG_HOME");
                 let local_app_data = env("LOCALAPPDATA")
                     .filter(|dir| !dir.is_empty())
                     .map(PathBuf::from);
-                let config = explicit_config_home
-                    .as_deref()
-                    .filter(|path| !path.is_empty())
-                    .map(PathBuf::from)
-                    .filter(|path| path.is_absolute())
-                    .map(|dir| dir.join(CONFIG_DIRECTORY))
-                    .unwrap_or_else(|| native.config.join(NATIVE_FOLDER));
                 Self {
-                    explicit_config_home,
+                    // No `%APPDATA%`, no former folder: a path is never guessed.
+                    former_config: native
+                        .config
+                        .is_absolute()
+                        .then(|| native.config.join(NATIVE_FOLDER)),
                     // The licence key, sync state and window sessions belong to this device:
                     // local, never roaming.
                     state: local_app_data.clone().map(|dir| dir.join(NATIVE_FOLDER)),
@@ -136,7 +136,7 @@ impl PlatformDirs {
                     // runtime directory, and without one `tessera service restart` and
                     // `tessera do` cannot reach the running instance.
                     runtime: local_app_data.map(|dir| dir.join(NATIVE_FOLDER).join("Run")),
-                    ..plain(config)
+                    ..plain()
                 }
             }
             // `Platform` is `#[non_exhaustive]`: Linux and any platform without its own
@@ -149,7 +149,7 @@ impl PlatformDirs {
                     .as_ref()
                     .map(|dir| dir.join(CONFIG_DIRECTORY).join("logs")),
                 runtime: native.runtime.clone(),
-                ..plain(native.config.join(CONFIG_DIRECTORY))
+                ..plain()
             },
         }
     }
@@ -158,26 +158,25 @@ impl PlatformDirs {
     pub fn from_process() -> Result<Self, AppError> {
         let no_home = |_| AppError::new(message_ids::CONFIG_PATH);
         let native = choose_native_strategy().map_err(no_home)?;
-        let xdg = Xdg::new().map_err(no_home)?;
         Ok(Self::from_base(
             super::running_platform(),
             BaseDirs::of(&native),
-            xdg.config_dir(),
             |name| std::env::var_os(name),
         ))
     }
 
-    /// The configuration file. Windows keeps reading a file a previous version left
-    /// under `~/.config`, and refuses when that one and the native one both exist.
-    pub fn config_file(&self) -> Result<PathBuf, AppError> {
-        if self.os == Some(Platform::Windows) {
-            return windows_config_path_from(
-                self.explicit_config_home.as_deref(),
-                Some(self.home.as_os_str()),
-                Some(self.config_home.as_os_str()),
-            );
+    /// The configuration file: the current one, else the one still in the former folder, which
+    /// only a start of the desktop program moves.
+    pub fn config_file(&self) -> PathBuf {
+        let current = self.config.join(CONFIG_FILE);
+        if current.symlink_metadata().is_ok() {
+            return current;
         }
-        Ok(self.config.join(CONFIG_FILE))
+        self.former_config
+            .as_ref()
+            .map(|dir| dir.join(CONFIG_FILE))
+            .filter(|file| file.symlink_metadata().is_ok())
+            .unwrap_or(current)
     }
 
     /// The single-instance lock file, where the platform keeps state files.
@@ -263,9 +262,25 @@ fn system_config_dirs(value: Option<OsString>) -> Vec<PathBuf> {
     }
 }
 
-/// The directories of this process, read once.
+/// Whether this process may use the folders of the person. Off by default, so a test program
+/// that reaches [`dirs`] gets an error and never reads or writes the person's own files.
+static SESSION_FOLDERS: AtomicBool = AtomicBool::new(false);
+
+/// Lets this process use the folders its environment names. The entry of the shipped
+/// executables calls it first; a test calls it only where its environment is made for it.
+pub fn use_session_folders() {
+    SESSION_FOLDERS.store(true, Ordering::SeqCst);
+}
+
+/// The directories of this process, read once; an error before [`use_session_folders`].
 pub fn dirs() -> Result<&'static PlatformDirs, AppError> {
     static DIRS: OnceLock<Result<PlatformDirs, AppError>> = OnceLock::new();
+    if !SESSION_FOLDERS.load(Ordering::SeqCst) {
+        return Err(AppError::with_detail(
+            message_ids::CONFIG_PATH,
+            "use_session_folders was not called",
+        ));
+    }
     DIRS.get_or_init(PlatformDirs::from_process)
         .as_ref()
         .map_err(Clone::clone)

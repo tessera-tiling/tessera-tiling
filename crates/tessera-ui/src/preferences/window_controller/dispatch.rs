@@ -34,7 +34,8 @@ impl WindowController {
 
     pub(super) fn dispatch(&mut self, input: WindowInput, host: &mut dyn WindowHost) {
         match input {
-            WindowInput::Undo => self.undo(true, host),
+            WindowInput::Undo => self.undo(!self.undo_button_focused(), host),
+            WindowInput::UndoKey { button_focused } => self.undo(!button_focused, host),
             WindowInput::ToastHeld { toast, held } => self.hold_window_toast(&toast, held, host),
             WindowInput::Open { page } => self.open(page.as_deref(), host),
             WindowInput::Closed => self.closed(),

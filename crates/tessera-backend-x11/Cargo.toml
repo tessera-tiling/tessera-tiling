@@ -16,7 +16,6 @@ workspace = true
 thiserror.workspace = true
 tessera-backend = { workspace = true }
 tessera-core = { workspace = true }
-tracing.workspace = true
 # Only the extensions this adapter uses. `default-features = false` keeps
 # x11rb's `allow-unsafe-code`, `xcb_ffi`, `cursor`, `image`, and
 # `resource_manager` features off, so no `unsafe` and no libxcb linkage is added.
@@ -29,6 +28,7 @@ rustix = { workspace = true, features = ["event", "process", "std"] }
 test-doubles = []
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
+tracing.workspace = true
 tessera-backend-x11 = { workspace = true, features = ["test-doubles"] }
 # The guard of the live tests (Tier 4).
 tessera-backend-test-support.workspace = true

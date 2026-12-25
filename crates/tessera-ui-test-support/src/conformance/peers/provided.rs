@@ -121,15 +121,16 @@ pub fn contributed_page_tree() -> Tree {
 /// page root and without the rest of the page, for [`assert_provider_repeats_no_core_value`]
 /// (the reference trees hold none of them; the opt-out switch is in
 /// [`control_and_rule_form_tree`]).
-pub fn layout_suggestion_page_tree<P: crate::toolkit::profile::Profile>() -> Tree {
+pub fn layout_suggestion_page_tree<P: crate::toolkit::profile::Profile + 'static>() -> Tree {
+    use std::cell::RefCell;
     use std::rc::Rc;
 
-    use crate::preferences::pages::layouts_state::LayoutsPageState;
+    use crate::SectionId;
     use crate::preferences::pages::notices::state::NoticesState;
-    use crate::preferences::pages::notices::with_band;
-    use crate::preferences::{LayoutSuggestionRow, PreferencesModel};
+    use crate::preferences::pages::page_set::PageSet;
+    use crate::preferences::window_controller::{WindowCommand, WindowController, WindowInput};
+    use crate::preferences::{LayoutSuggestionRow, PreferencesModel, SessionTerms, WindowSession};
     use crate::toolkit::id::Surface;
-    use crate::view_model::{PreferencesDraft, UiModel};
     use tessera_core::layout::{LayoutId, OutputClass};
 
     let window = NodeId::root(Surface::Preferences).child("window");
@@ -155,20 +156,44 @@ pub fn layout_suggestion_page_tree<P: crate::toolkit::profile::Profile>() -> Tre
     model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
         .into_iter()
         .collect();
-    model.layout_suggestions = rows.clone();
-    let page = LayoutsPageState::<P>::new(
-        window.child("content"),
-        Rc::new(Localizer::with_locale("en")),
-        Box::new(move || {
-            let mut ui = UiModel::for_locale("en");
-            ui.preferences = model.clone();
-            PreferencesDraft::from_model(ui)
-        }),
-    )
-    .expect("the layouts page builds");
-    let mut notices = NoticesState::new(window.clone(), window.child("content"), true, false);
-    notices.offer_layout_suggestion(&rows);
-    let tree = with_band(page.tree(), &notices);
+    let held = Rc::new(RefCell::new(model));
+    let read = Rc::clone(&held);
+    let words = Rc::new(Localizer::with_locale("en"));
+    let content = window.child("content");
+    let session = WindowSession::new(
+        Rc::clone(&words),
+        Rc::new(|_| Ok(())),
+        Rc::new(move || read.borrow().clone()),
+        NoticesState::new(window.clone(), content.clone(), true, false),
+    );
+    let mut controller =
+        WindowController::sharing(session.shared_notices(), SessionTerms::default(), words)
+            .with_pages(Box::new(PageSet::<P>::new(session, window, content)));
+    let mut commands = Vec::new();
+    controller.handle(
+        WindowInput::Open {
+            page: Some(SectionId::Layouts.id().to_owned()),
+        },
+        &mut commands,
+    );
+    assert!(
+        !controller
+            .finished_page()
+            .unwrap()
+            .nodes()
+            .any(|node| node.id.key("banner") == Some("layout-suggestion"))
+    );
+    commands.clear();
+    held.borrow_mut().layout_suggestions = rows;
+    controller.handle(WindowInput::ModelChanged, &mut commands);
+    assert!(
+        commands
+            .iter()
+            .any(|command| matches!(command, WindowCommand::Render))
+    );
+    let tree = controller
+        .finished_page()
+        .expect("the layouts page stays open");
     let mut kept: Vec<NodeId> = Vec::new();
     for node in tree.nodes() {
         let shown = node.anchor.as_deref() == Some("layouts.suggestion")

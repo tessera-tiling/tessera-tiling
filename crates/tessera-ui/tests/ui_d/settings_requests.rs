@@ -92,9 +92,6 @@ fn state_of(model: &PreferencesModel, section: SectionId) -> (Rig<SettingsState<
     };
     let (answer, asked) = (Rc::clone(&session.answer), Rc::clone(&session.asked));
     let mut ui = UiModel::for_locale("en");
-    ui.preferences.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
-        .into_iter()
-        .collect();
     ui.preferences = model.clone();
     let draft = PreferencesDraft::from_model(ui);
     let page = SettingsState::<Plain>::new(

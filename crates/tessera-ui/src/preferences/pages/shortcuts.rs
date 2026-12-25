@@ -25,7 +25,7 @@ use crate::toolkit::component::{
     ChoiceOption, HeadingLevel, Level, Live, Look, NodeKind, NodeState, Symbol, TextArg, TextRef,
     TreeNode,
 };
-use crate::toolkit::fold::{Fold, FoldState};
+use crate::toolkit::fold::Fold;
 use crate::toolkit::id::NodeId;
 use crate::toolkit::layout::{Align, Axis, Compact, LayoutSpec, SizeRule, Span, Weight};
 use crate::toolkit::names::{Measure, Spacing, Text, Tint};

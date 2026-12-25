@@ -15,6 +15,16 @@ inputs:
     required: false
     default: "true"
 
+  cache-key:
+    description: Additional cache key for the calling workflow.
+    required: false
+    default: ""
+
+  cache-save:
+    description: Allow this job to save the cargo cache.
+    required: false
+    default: "true"
+
   sccache:
     description: Cache compiled crates in the GitHub cache with sccache ("false" for release and package builds, which must stay reproducible).
     required: false
@@ -40,10 +50,22 @@ runs:
       if: inputs.cache == 'true'
       uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       with:
+        key: ${{ inputs.cache-key }}
+        cache-bin: ${{ inputs.cache-key == '' }}
         # Pull requests and Dependabot branches only read the cache, so they cannot evict it from
         # the repository's cache quota. The same holds for sccache below.
-        save-if: ${{ github.event_name != 'pull_request' }}
-        cache-on-failure: true
+        save-if: ${{ inputs.cache-save == 'true' && github.event_name != 'pull_request' }}
+        cache-on-failure: ${{ inputs.cache-key == '' }}
+
+    - name: Clean restored workspace artifacts
+      # A fresh checkout can reuse stale artifacts if the cache still contains them.
+      if: inputs.cache == 'true' && inputs.cache-key != ''
+      env:
+        CLEAN_TARGET: ${{ inputs.targets }}
+      shell: bash
+      run: |
+        cargo clean --workspace --locked
+        if [ -n "$CLEAN_TARGET" ]; then cargo clean --workspace --locked --target "$CLEAN_TARGET"; fi
 
     - name: Install sccache
       if: inputs.sccache == 'true'

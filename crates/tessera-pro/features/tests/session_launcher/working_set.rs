@@ -186,6 +186,7 @@ fn scenario() -> Result<(), String> {
     let sessions = home.path().join("sessions");
     let config = home.path().join("tessera.yml");
     std::fs::write(&config, configuration()).unwrap();
+    tessera_app::platform::use_session_folders();
     tessera_app::platform::serve_integrations(&tessera_app::ProcessLanguage::default())
         .map_err(|e| format!("session integrations unavailable: {e:?}"))?;
     tessera_app::platform::wait_for_integrations();

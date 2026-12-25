@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
+import app.tesseratiling.tessera
 
 ApplicationWindow {
     id: welcome
@@ -17,10 +18,53 @@ ApplicationWindow {
     property string prompt: "[]"
     readonly property var dataModel: JSON.parse(payload)
     readonly property var words: JSON.parse(prompt)
-    readonly property real inset: Kirigami.Units.largeSpacing * 2
+    // The margin around the content and the answers, and the space between the parts.
+    readonly property real inset: Ui.space(dataModel.margin)
+    readonly property real gap: Ui.space(dataModel.gap)
+
+    // Whether the window draws the live dark theme.
+    readonly property bool dark: Kirigami.Theme.backgroundColor.hslLightness < 0.5
+    readonly property var head: dataModel.head || ({})
+    readonly property var rowBox: dataModel.row || ({})
+
+    component Line: Label {
+        textFormat: Text.PlainText
+        Accessible.name: text
+        Layout.fillWidth: true
+        wrapMode: Text.Wrap
+    }
+
+    // A picture over its words. Two of them share the width in equal parts.
+    component Figure: ColumnLayout {
+        id: figureItem
+        property var figure: null
+        property bool dark: false
+        Layout.fillWidth: true
+        Layout.preferredWidth: 1
+        spacing: Translation.values.spacingTight
+        PaintedPicture {
+            readonly property var drawing: figureItem.figure?.picture ?? null
+            Layout.fillWidth: true
+            Layout.preferredHeight: drawing ? width * drawing.height / drawing.width : 0
+            zoom: drawing ? width / drawing.width : 1
+            ops: drawing ? (figureItem.dark ? drawing.dark : drawing.light) : []
+            Accessible.ignored: true
+        }
+        Label {
+            objectName: figureItem.objectName + "-caption"
+            Layout.fillWidth: true
+            horizontalAlignment: Text.AlignHCenter
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+            text: figureItem.figure?.caption ?? ""
+            font: Kirigami.Theme.smallFont
+            color: Ui.mutedText
+        }
+    }
+
     title: dataModel.title || ""
-    width: Math.min(640, screen.width - inset * 2)
-    height: Math.min(screen.height - inset * 4, body.implicitHeight + footer.height + inset * 2)
+    width: Math.min(dataModel.width || 0, screen.width - inset * 2)
+    height: Math.min(screen.height - inset * 4, scroll.contentHeight + footer.height)
     function present() { show(); requestActivate(); focusAction() }
     function dismiss() { hide() }
     function ask() { consent.open(); cancel.forceActiveFocus() }
@@ -36,36 +80,127 @@ ApplicationWindow {
         id: scroll
         anchors.fill: parent
         contentWidth: availableWidth
+        contentHeight: welcome.inset + body.implicitHeight + welcome.gap
         clip: true
         ColumnLayout {
             id: body
             x: welcome.inset
             y: welcome.inset
             width: scroll.availableWidth - 2 * welcome.inset
-            spacing: Kirigami.Units.largeSpacing
-            Kirigami.Heading { text: welcome.title; Layout.fillWidth: true; wrapMode: Text.Wrap }
-            Label { text: welcome.dataModel.intro || ""; Layout.fillWidth: true; wrapMode: Text.Wrap }
+            spacing: welcome.gap
             RowLayout {
                 Layout.fillWidth: true
+                spacing: Translation.values.spacingRow
+                Kirigami.Icon {
+                    objectName: "welcome-mark"
+                    source: Ui.symbol(welcome.head.symbol ?? "")
+                    implicitWidth: Ui.measure(welcome.head.size)
+                    implicitHeight: implicitWidth
+                    Accessible.ignored: true
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 0
+                    Kirigami.Heading { objectName: "welcome-title"; text: welcome.head.title ?? ""; Layout.fillWidth: true; wrapMode: Text.Wrap; font.pixelSize: Translation.values.textTitle; font.weight: Font.Bold }
+                    Label { objectName: "welcome-intro"; text: welcome.head.intro ?? ""; Layout.fillWidth: true; wrapMode: Text.Wrap; color: Ui.mutedText }
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: welcome.gap
+                Figure { figure: welcome.dataModel.pictures?.[0] ?? null; dark: welcome.dark; objectName: "welcome-before" }
+                Label {
+                    text: welcome.dataModel.arrow || ""
+                    font.pixelSize: Translation.values.textTitle
+                    color: Ui.mutedText
+                    Accessible.ignored: true
+                }
+                Figure { figure: welcome.dataModel.pictures?.[1] ?? null; dark: welcome.dark; objectName: "welcome-after" }
+            }
+            GroupHeading {
+                objectName: "welcome-shortcuts-heading"
+                visible: title !== ""
+                title: welcome.dataModel.five || ""
+                Layout.fillWidth: true
+            }
+            ColumnLayout {
+                objectName: "welcome-shortcuts"
+                visible: shortcuts.count > 0
+                Layout.fillWidth: true
+                spacing: 0
                 Repeater {
-                    model: welcome.dataModel.pictures || []
-                    Image {
-                        required property string modelData
+                    id: shortcuts
+                    model: welcome.dataModel.rows || []
+                    Item {
+                        id: shortcut
+                        required property int index
+                        required property var modelData
+                        readonly property bool first: index === 0
+                        readonly property bool last: index === shortcuts.count - 1
+                        objectName: "welcome-shortcut-" + index
                         Layout.fillWidth: true
-                        Layout.preferredWidth: 1
-                        Layout.preferredHeight: Kirigami.Units.gridUnit * 6
-                        source: "data:image/svg+xml;charset=utf-8," + encodeURIComponent(modelData)
-                        fillMode: Image.PreserveAspectFit
-                        Accessible.ignored: true
+                        implicitHeight: Math.max(welcome.rowBox.least ?? 0, shortcutLine.implicitHeight + 2 * (welcome.rowBox.block ?? 0))
+                        Accessible.role: Accessible.StaticText
+                        Accessible.name: modelData.spoken || ""
+                        CardSegment {
+                            card: welcome.dataModel.card || null
+                            position: shortcut.first ? (shortcut.last ? "only" : "first") : shortcut.last ? "last" : "middle"
+                        }
+                        RowLayout {
+                            id: shortcutLine
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.leftMargin: welcome.rowBox.inline ?? 0
+                            anchors.rightMargin: welcome.rowBox.inline ?? 0
+                            spacing: welcome.gap
+                            Line { text: shortcut.modelData.label || ""; Accessible.ignored: true }
+                            KeycapRow { keys: shortcut.modelData.keys; cap: welcome.dataModel.cap; namePrefix: shortcut.objectName + "-key-" }
+                        }
                     }
                 }
             }
-            Label { text: welcome.dataModel.five || ""; font.bold: true }
-            Repeater {
-                model: (welcome.dataModel.rows || []).concat(welcome.dataModel.notes || [])
-                Label { required property string modelData; text: modelData; Accessible.name: text; textFormat: Text.PlainText; Layout.fillWidth: true; wrapMode: Text.Wrap }
+            Flow {
+                objectName: "welcome-all"
+                visible: !!welcome.dataModel.all
+                Layout.fillWidth: true
+                spacing: Translation.values.spacingTight
+                Accessible.role: Accessible.StaticText
+                Accessible.name: welcome.dataModel.all?.spoken ?? ""
+                Label { textFormat: Text.PlainText; text: welcome.dataModel.all?.label ?? ""; height: allKeys.implicitHeight; verticalAlignment: Text.AlignVCenter; color: Qt.alpha(Ui.textColor, Translation.opacityDescription); Accessible.ignored: true }
+                KeycapRow { id: allKeys; keys: welcome.dataModel.all?.keys ?? []; cap: welcome.dataModel.cap ?? null; namePrefix: "welcome-all-key-" }
             }
+            Item {
+                id: notice
+                readonly property var lines: welcome.dataModel.notice ?? null
+                readonly property bool boxed: !!lines?.boxed
+                readonly property real inline: boxed ? welcome.dataModel.card?.paddingInline ?? 0 : 0
+                readonly property real block: boxed ? welcome.dataModel.card?.paddingBlock ?? 0 : 0
+                visible: lines !== null
+                Layout.fillWidth: true
+                implicitHeight: band.implicitHeight + 2 * block
+                CardSegment { visible: notice.boxed; card: welcome.dataModel.card || null; position: "only" }
+                StatusBand {
+                    id: band
+                    objectName: "welcome-notice"
+                    x: notice.inline
+                    y: notice.block
+                    width: parent.width - 2 * notice.inline
+                    text: notice.lines?.title ?? ""
+                    detail: notice.lines?.detail ?? ""
+                    symbol: notice.lines?.symbol ?? ""
+                }
+            }
+        }
+    }
+    footer: Control {
+        leftPadding: welcome.inset
+        rightPadding: welcome.inset
+        bottomPadding: welcome.inset
+        contentItem: ColumnLayout {
+            spacing: welcome.gap
             CheckBox {
+                objectName: "welcome-login"
                 text: welcome.dataModel.login || ""
                 checked: !!welcome.dataModel.checked
                 enabled: !!welcome.dataModel.available
@@ -75,12 +210,16 @@ ApplicationWindow {
                 onClicked: welcome.loginEdit = checked ? "on" : "off"
             }
             Label { visible: text !== ""; text: welcome.dataModel.reason || ""; Layout.fillWidth: true; wrapMode: Text.Wrap }
+            Flow {
+                Layout.alignment: Qt.AlignRight
+                // A Flow reports the width it last wrapped at, so it is given the one of its line.
+                Layout.preferredWidth: later.implicitWidth + spacing + main.implicitWidth
+                Layout.maximumWidth: parent.width
+                spacing: Ui.space(welcome.dataModel.buttonGap)
+                Button { objectName: "welcome-later"; id: later; Accessible.name: text; text: welcome.dataModel.later || ""; onClicked: welcome.answer = "later" }
+                Button { objectName: "welcome-main"; id: main; Accessible.name: text; Accessible.description: welcome.dataModel.waiting || ""; text: welcome.dataModel.main || ""; highlighted: true; enabled: !!welcome.dataModel.enabled; onClicked: welcome.answer = "main" }
+            }
         }
-    }
-    footer: GridLayout {
-        columns: width <= 460 ? 1 : 2
-        Button { Layout.fillWidth: true; id: later; Accessible.name: text; text: welcome.dataModel.later || ""; onClicked: welcome.answer = "later" }
-        Button { Layout.fillWidth: true; id: main; Accessible.name: text; Accessible.description: welcome.dataModel.waiting || ""; text: welcome.dataModel.main || ""; highlighted: true; enabled: !!welcome.dataModel.enabled; onClicked: welcome.answer = "main" }
     }
     Dialog {
         id: consent

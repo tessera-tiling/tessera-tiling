@@ -4,7 +4,7 @@
 **Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
-The per-user directories: the native folder of each platform, decided from a value, and the one-time move of the macOS configuration. Included by `tests/lifecycle/platform_dirs.rs` (target `lifecycle`).
+The per-user directories: the native folder of each platform, decided from a value, and the one-time move of the configuration out of the former folder. Included by `tests/lifecycle/platform_dirs.rs` (target `lifecycle`).
 
 ## Key Files
 | File | Description |

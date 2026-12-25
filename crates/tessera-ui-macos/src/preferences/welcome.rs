@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::PrefsController;
 use crate::peers::AppKitFactory;
-use objc2::{MainThreadMarker, Message, rc::Retained};
+use objc2::{MainThreadMarker, MainThreadOnly, Message, rc::Retained};
 use objc2_app_kit::{NSButton, NSScreen, NSWindow};
 use std::{rc::Rc, sync::Arc};
 use tessera_ui::preferences::{
     PreferencesChange as Change, WelcomePress, pages::state::Escape, welcome,
 };
-use tessera_ui::stacking::Presentation;
 use tessera_ui::toolkit::{
     component::{Tree, TreeNode},
     event::UiEvent,
@@ -21,15 +20,34 @@ pub(super) struct Surface {
 }
 
 impl PrefsController {
+    /// One press asks the system for the permission. An open first window then says what to do
+    /// in System Settings; it is drawn after the press, which one of its buttons can hold.
+    pub(crate) fn ask_permission(self: &Rc<Self>) {
+        self.app.ask_permission();
+        let this = Rc::clone(self);
+        crate::platform::runloop::once_after(
+            std::time::Duration::ZERO,
+            Box::new(move || {
+                this.welcome(false);
+            }),
+        );
+    }
+
     pub(crate) fn welcome(self: &Rc<Self>, open: bool) -> bool {
         let model = (self.host.snapshot)();
-        self.host
-            .permission
-            .borrow_mut()
-            .set_waiting(model.welcome.is_some());
-        let Some(root) = welcome::tree(&model) else {
+        let asked = {
+            let mut permission = self.host.permission.borrow_mut();
+            permission.set_waiting(model.welcome.is_some());
+            permission.page().asked()
+        };
+        let Some(root) = welcome::permission_tree(&model, asked) else {
             if let Some(shown) = self.welcome.borrow_mut().take() {
                 shown.window.orderOut(None);
+                crate::preferences::widgets::sync_activation_policy(
+                    shown.window.mtm(),
+                    Some(&shown.window),
+                    None,
+                );
             }
             return false;
         };
@@ -57,10 +75,7 @@ impl PrefsController {
                             welcome::Action::Change(c) => {
                                 let _ = (this.host.on_change)(c);
                             }
-                            welcome::Action::Permissions => this.open(
-                                Some(tessera_ui::PERMISSIONS_PAGE),
-                                Presentation::user_requested(),
-                            ),
+                            welcome::Action::AskPermission => this.ask_permission(),
                         }
                     }
                 }),
@@ -94,13 +109,14 @@ impl PrefsController {
             };
             if let Some(screen) = NSScreen::mainScreen(mtm) {
                 let mut size = screen.visibleFrame().size;
-                size.width = size.width.min(640.);
-                size.height = (size.height - 48.).min(600.);
-                window.setContentSize(size);
+                size.width = size.width.min(f64::from(welcome::WIDTH));
+                size.height -= 48.;
+                crate::preferences::widgets::fit_over_footer(&window, &tree.root().layout, size);
             }
             window.setTitle(&objc2_foundation::NSString::from_str(
                 &model.localizer().text(tessera_i18n::ids::UI_WELCOME_TITLE),
             ));
+            window.setBackgroundColor(Some(&crate::preferences::widgets::page_color(&model.drawn)));
             window.center();
             *slot = Some(Surface { window, body });
             let _ = (self.host.on_change)(Change::WelcomeShown);
@@ -113,7 +129,7 @@ impl PrefsController {
             );
         }
         if let Some(shown) = slot.as_ref() {
-            let Some(footer) = tree.get(&welcome::id().child("footer")) else {
+            let Some(footer) = tree.get(&welcome::footer()) else {
                 return false;
             };
             assign_return(footer, |id, key| {
@@ -124,7 +140,11 @@ impl PrefsController {
                 }
             });
             if open {
-                shown.window.makeKeyAndOrderFront(None);
+                // A menu bar application is not active at its start: only ordering the
+                // window leaves it behind the windows of other applications.
+                if welcome::PRESENTATION.activates() {
+                    crate::preferences::widgets::bring_to_front(&shown.window);
+                }
                 if let Some(main) = shown.body.factory().view_of(welcome::initial_focus(footer)) {
                     shown.window.makeFirstResponder(Some(&main));
                 }
@@ -152,7 +172,7 @@ fn welcome_window_return_tracks_refresh_and_reopen() {
             start_at_login: Some(false),
         });
         let root = welcome::tree(&model).unwrap();
-        let footer = root.children.last().unwrap();
+        let footer = root.children.last().unwrap().children.last().unwrap();
         assign_return(footer, |id, key| {
             keys.insert(id.clone(), key);
         });

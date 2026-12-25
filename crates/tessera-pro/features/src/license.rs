@@ -9,7 +9,7 @@ use std::cell::{OnceCell, RefCell};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use crate::access::{Access, FeatureAccess, FreeReason, ProFeature, ProStatus};
+use crate::access::{Access, FeatureAccess, FreeReason, ProFeature, ProStatus, SeatRequest};
 use crate::i18n::ids as pro_ids;
 use tessera_app::AppError;
 use tessera_app::FeatureGate;
@@ -85,10 +85,9 @@ fn status(
             Err(error) => return refused(refusal(error).as_str().to_owned()),
         },
     };
-    let lease = seats.map_or_else(
-        || Err(pro_ids::ERROR_LEASE_PENDING),
-        |seats| seats.lease(license.id()),
-    );
+    let lease = seats.map_or(Err(pro_ids::ERROR_LEASE_PENDING), |seats| {
+        seats.lease(license.id())
+    });
     match lease {
         Ok(end) => (
             ProStatus::Licensed {
@@ -150,6 +149,9 @@ pub fn license_report(access: &FeatureAccess, path: Option<&Path>) -> serde_json
     let reason = match access.status() {
         ProStatus::Licensed { .. } => {
             report["status"] = "licensed".into();
+            if let Some(SeatRequest::StoreError(id)) = access.request() {
+                report["reason"] = id.clone().into();
+            }
             if let Some(end) = access.valid_until() {
                 report["lease_expires"] = end.into();
             }
@@ -215,15 +217,16 @@ pub fn activate(
     trusted: &'static [TrustedKey],
     seats: Option<&Seats>,
 ) -> Result<(), AppError> {
-    activation(path, text, trusted, seats)?()
+    activation(path, text, trusted, seats, false)?()
 }
 
 /// The checks of [`activate`], and what is left: the request to the issuer.
-fn activation(
+pub(crate) fn activation(
     path: &Path,
     text: &str,
     trusted: &'static [TrustedKey],
     seats: Option<&Seats>,
+    confirmed: bool,
 ) -> Result<impl FnOnce() -> Result<(), AppError> + Send + 'static, AppError> {
     let stored;
     let text = if text.trim().is_empty() {
@@ -244,7 +247,11 @@ fn activation(
     let (path, text) = (path.to_owned(), text.to_owned());
     let id = license.id().to_owned();
     let had_key = read_license_file(&path) != LicenseFile::Absent;
-    Ok(move || seats.activate(&text, &id, || store_key(&path, &text, trusted, had_key)))
+    Ok(move || {
+        seats.activate_with_consent(&text, &id, confirmed, || {
+            store_key(&path, &text, trusted, had_key)
+        })
+    })
 }
 
 /// Writes `text` at `path`, setting aside a current file that does not verify. A file that was
@@ -384,9 +391,12 @@ impl ProLicense {
 
 impl LicensePort for ProLicense {
     fn access(&self, platform: Option<Platform>) -> Result<LicenseState, AppError> {
-        let request = self.seat.borrow().request().cloned();
-        Ok(read_on(platform, self.located()?)
-            .with_request(request)
+        let source = self.located()?;
+        let access = read_on(platform, source);
+        Ok(self
+            .seat
+            .borrow_mut()
+            .observed(stored_id(source), access, source.seats.as_ref())
             .state())
     }
 
@@ -430,8 +440,14 @@ impl LicensePort for ProLicense {
         let seats = source.seats.as_ref();
         let mut follower = self.seat.borrow_mut();
         match change {
-            LicenseChange::Activate(text) => {
-                follower.ask(activation(path, text, source.trusted, seats)?);
+            LicenseChange::Activate(text) | LicenseChange::ConfirmInstallation(text) => {
+                follower.ask(activation(
+                    path,
+                    text,
+                    source.trusted,
+                    seats,
+                    matches!(change, LicenseChange::ConfirmInstallation(_)),
+                )?);
             }
             LicenseChange::Deactivate => follower.ask(release(path, source.trusted, seats)?),
             LicenseChange::Remove => remove(path, source.trusted)?,

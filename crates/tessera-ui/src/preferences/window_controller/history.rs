@@ -44,7 +44,7 @@ pub(super) struct History {
     pub(super) preview_area: Option<u32>,
     pub(super) preview: Vec<Delta>,
     button: Option<NodeId>,
-    /// The last undo came from the undo key, not from the button of a message.
+    /// The undo key was pressed away from the button of the message.
     by_key: bool,
 }
 
@@ -309,13 +309,21 @@ impl WindowController {
             .then_some(WindowInput::PageToastHeld { toast, held })
     }
 
+    pub(super) fn undo_button_focused(&self) -> bool {
+        self.focus.as_ref().is_some_and(|node| {
+            self.history.button.as_ref() == Some(node) && self.notice_has_action(node)
+        })
+    }
+
+    fn notice_has_action(&self, node: &NodeId) -> bool {
+        self.notices()
+            .toast()
+            .is_some_and(|t| t.children.iter().any(|b| b.id == *node))
+    }
+
     pub(super) fn history_press(&mut self, node: &NodeId, host: &mut dyn WindowHost) -> bool {
         if self.history.button.as_ref() == Some(node) {
-            if self
-                .notices()
-                .toast()
-                .is_some_and(|t| t.children.iter().any(|b| b.id == *node))
-            {
+            if self.notice_has_action(node) {
                 self.undo(false, host);
             }
             return true;

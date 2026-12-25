@@ -475,7 +475,7 @@ fn every_action_from_menu_and_command(
         } else {
             let correct = match (&entry, &reply) {
                 (TrayAction::OpenPreferences, Reply::OpenPage(_))
-                | (TrayAction::OpenPermissions, Reply::OpenPermissions)
+                | (TrayAction::AskPermission, Reply::AskPermission)
                 | (TrayAction::Quit, Reply::Quit)
                 | (TrayAction::ResetLayouts, Reply::ConfirmResetLayouts) => true,
                 (TrayAction::CopyReport, Reply::CopyReport(text)) => !text.is_empty(),

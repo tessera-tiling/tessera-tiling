@@ -29,14 +29,12 @@ use tessera_ui::{
     UiApplicationHold, UiRuntimeError, WakeRegistration, WakeTrigger,
 };
 
-use crate::mirror::MirrorStore;
 use crate::preferences;
 use crate::preferences::{content_id, window_id};
 #[cfg(not(target_os = "linux"))]
 use crate::services;
 use crate::shell::{self, HudCommand, HudView};
 use crate::surface_draw;
-use tessera_ui::toolkit::id::Surface;
 
 /// Which renderer booted the daemon: the GPU one or the software fallback.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -82,25 +80,6 @@ impl IcedRuntime {
         }
     }
 
-    /// Paints `surface` of `store` in the window of `key`: opens it, or repaints the open one.
-    /// Call it after the draw pass stored the surface's frames in the mirror.
-    pub fn paint(
-        &self,
-        key: u64,
-        surface: Surface,
-        store: &MirrorStore,
-        size: (u32, u32),
-        dark: bool,
-    ) {
-        self.shared.send_pane(shell::PaneCommand::Show {
-            key,
-            parent: None,
-            size,
-            dark,
-            items: surface_draw::plan(store, surface),
-        });
-    }
-
     /// Which renderer booted this daemon.
     #[must_use]
     pub fn renderer(&self) -> IcedRenderer {
@@ -122,7 +101,7 @@ impl Drop for IcedRuntime {
 }
 
 /// The pane key of the preferences window.
-const PREFERENCES_PANE: u64 = 1;
+pub(crate) const PREFERENCES_PANE: u64 = 1;
 /// The pane key of the question or sheet over the preferences window.
 const DIALOG_PANE: u64 = 2;
 
@@ -482,7 +461,7 @@ impl PreferencesHost for IcedRuntime {
                             host.event(tessera_ui::toolkit::event::UiEvent::Drop { node, onto });
                         }
                         shell::PaneEvent::Hover(node, held) => host.hover(&node, held),
-                        shell::PaneEvent::Undo => host.undo(),
+                        shell::PaneEvent::Undo(focus) => host.undo(focus),
                         shell::PaneEvent::Escape => host.escape(),
                         shell::PaneEvent::Closed(key) if key == PREFERENCES_PANE => host.closed(),
                         shell::PaneEvent::Closed(key) if key == DIALOG_PANE => host.dialog_closed(),
@@ -542,12 +521,15 @@ impl TrayHost for IcedRuntime {
         #[cfg(target_os = "linux")]
         return self.tray.create_notifier(drawn, callback);
         #[cfg(not(target_os = "linux"))]
-        Rc::new(
-            tessera_ui::NativeNotificationProvider::with_backend(Arc::new(
-                services::platform_notifier(&drawn),
-            ))
-            .with_callback(callback),
-        )
+        {
+            let _ = drawn;
+            Rc::new(
+                tessera_ui::NativeNotificationProvider::with_backend(Arc::new(
+                    services::platform_notifier(),
+                ))
+                .with_callback(callback),
+            )
+        }
     }
 }
 

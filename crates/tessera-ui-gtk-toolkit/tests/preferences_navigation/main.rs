@@ -19,6 +19,7 @@ mod nav_banner;
 mod nav_group_header_shows_without_critical;
 mod nav_search_parity;
 mod page_switch_scroll;
+mod pages_open_without_critical;
 mod preferences_hidpi_navigation;
 mod preferences_nav_hint;
 mod preferences_navigation_release;

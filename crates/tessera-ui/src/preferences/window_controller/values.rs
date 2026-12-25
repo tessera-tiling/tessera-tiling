@@ -150,7 +150,7 @@ macro_rules! controls {
                 | C::DismissLayoutSuggestion { .. }
                 | C::MoveWindowToArea { .. }
                 | C::MoveWindowToMonitor { .. }
-                | C::ActivateLicense(_)
+                | C::ActivateLicense(_) | C::ConfirmInstallation(_)
                 | C::RemoveLicense
                 | C::DeactivateSeat
                 | C::WelcomeShown

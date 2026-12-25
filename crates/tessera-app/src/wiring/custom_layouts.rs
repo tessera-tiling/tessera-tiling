@@ -182,7 +182,7 @@ impl App {
                 match self.layouts.load(&key, &self.localizer) {
                     Ok(layout) => self.layouts.activate(layout),
                     Err(error) => {
-                        tracing::warn!(%error, key, "custom layout not restored");
+                        tracing::warn!(code = %error.message_id(), "custom layout not restored");
                         self.state.forget_custom_layout(&key);
                         lost.push(key);
                     }

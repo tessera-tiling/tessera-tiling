@@ -145,6 +145,7 @@ pub fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Val
                 "high": number.high,
                 "step": number.step,
                 "draft": number.draft,
+                "spoken": record.value_text,
             })),
             _ => None,
         },
@@ -168,6 +169,8 @@ pub fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Val
         "gap": container.gap.map(|gap| word(&gap)),
         // The weight of the node's text, as the CSS number the core declares (`Weight::css`).
         "weight": child.weight.css(),
+        // The colour role the core declares for the node's text; null leaves the ink of its kind.
+        "ink": child.ink.map(|ink| format!("{ink:?}")),
         // The box the core draws this node's look in, in logical pixels (`DrawnValues::look_box`).
         "lookBox": record.drawn.look_box(node.look).map(|look| json!({ "gap": look.gap, "minHeight": look.min_height })),
         // The named space before this child, in place of the container gap.
@@ -328,7 +331,7 @@ pub fn drawn_of(factory: &QtFactory) -> serde_json::Value {
 }
 
 /// The drawn values of the realization QML needs: the card and the chip.
-pub(crate) fn drawn_json(drawn: &DrawnValues) -> serde_json::Value {
+pub fn drawn_json(drawn: &DrawnValues) -> serde_json::Value {
     use serde_json::json;
 
     let (card, chip) = (drawn.card, drawn.chip);
@@ -390,6 +393,7 @@ pub(crate) fn drawn_json(drawn: &DrawnValues) -> serde_json::Value {
             "fillAlphaPercent": drawn.rules.verdict_fill_alpha_percent,
         },
         "keycap": {
+            "join": tessera_ui::preferences::KEY_JOIN,
             "radius": drawn.keycap.shape.radius,
             "paddingBlock": drawn.keycap.shape.padding_block,
             "paddingInline": drawn.keycap.shape.padding_inline,
@@ -483,7 +487,7 @@ pub(crate) fn palette_json(palette: &PreviewPalette) -> serde_json::Value {
 
 /// The word `Ui.symbol` maps to a glyph: `icon:<icon>` for a contributed section, whose icon
 /// its extension registered, else the symbol's own word.
-fn symbol_word(symbol: Symbol) -> String {
+pub(crate) fn symbol_word(symbol: Symbol) -> String {
     match symbol {
         Symbol::Section(section @ tessera_ui::SectionId::Contributed(_)) => {
             format!("icon:{}", crate::preferences::shell::section_icon(section))

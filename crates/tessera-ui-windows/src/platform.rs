@@ -36,7 +36,6 @@ const PREFERENCES: &str = "preferences";
 ///
 /// `page` is the section the window turns to, whether it starts now or is already up.
 pub(crate) fn open(
-    localizer: &Localizer,
     model: &PreferencesModel,
     open_windows: OpenWindows,
     sections: Vec<std::sync::Arc<dyn tessera_ui::extension::SectionContribution>>,
@@ -44,7 +43,6 @@ pub(crate) fn open(
     requests: Sender<OwnerRequest>,
     trigger: WakeTrigger,
 ) -> Result<(), WinUiBootstrapError> {
-    let _ = localizer;
     let welcome = model.welcome.is_some();
     let key = if welcome { "welcome" } else { PREFERENCES };
     let model = model.clone();
@@ -193,7 +191,6 @@ pub(crate) fn ask(
     let mut page_model = model.clone();
     page_model.welcome = None;
     open(
-        localizer,
         &page_model,
         open_windows,
         sections,

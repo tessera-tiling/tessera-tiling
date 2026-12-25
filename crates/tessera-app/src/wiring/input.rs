@@ -19,7 +19,7 @@ type TickStep = fn(&mut App) -> Result<(), AppError>;
 /// The tick's steps in order. Every step runs even when an earlier one
 /// failed; the tick returns the first failure.
 const TICK: [TickStep; 8] = [
-    |app| app.reconcile_backend_events().map(drop),
+    App::reconcile_backend_events,
     |app| {
         app.diagnostics.expire_geometry_pending();
         Ok(())
@@ -120,8 +120,8 @@ pub enum Reply {
     /// Present the preferences window on this page; a window already open
     /// comes forward on it.
     OpenPage(SectionId),
-    /// Present the preferences window on the permissions page.
-    OpenPermissions,
+    /// Ask the system for the permission it withholds.
+    AskPermission,
     /// Ask before restoring the layouts: present the "Restore layouts?" prompt
     /// (the tray's "Restore layouts…"). Nothing was restored.
     ConfirmResetLayouts,
@@ -282,7 +282,6 @@ impl App {
             SessionContext {
                 clock: &*self.clock,
                 store: &mut self.store,
-                diagnostics: &mut self.diagnostics,
                 commands,
             },
             [&mut self.layout_suggestions, &mut self.sync],
@@ -345,7 +344,7 @@ impl App {
             TrayAction::OpenConfigFile => self.preferences(PreferencesChange::OpenConfigFile),
             TrayAction::OpenPreferences => Ok(Reply::OpenPage(preferences_model(self).active_tab)),
             TrayAction::OpenPage(section) => Ok(Reply::OpenPage(section)),
-            TrayAction::OpenPermissions => Ok(Reply::OpenPermissions),
+            TrayAction::AskPermission => Ok(Reply::AskPermission),
             TrayAction::RestoreWindowPositions => {
                 self.action(tessera_core::actions::ids::RESTORE_WINDOW_POSITIONS)
             }

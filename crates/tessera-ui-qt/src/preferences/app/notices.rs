@@ -73,14 +73,6 @@ impl QtApp {
         )
     }
 
-    /// Reads the pending layout suggestion the session holds into the band.
-    pub fn offer_layout_suggestion(&self) {
-        let model = self.model();
-        let mut notices = self.notices.borrow_mut();
-        notices.follow_configuration(&model);
-        notices.offer_layout_suggestion(&model.layout_suggestions);
-    }
-
     /// What the notices of the window say now, as the controller holds them: the failure bands
     /// with their buttons and the look that waits for the next start.
     pub fn feedback(&self) -> Feedback {

@@ -34,7 +34,7 @@ use crate::toolkit::component::{Level, NodeKind, TextRef, Tree, TreeNode};
 use crate::toolkit::id::NodeId;
 use crate::toolkit::input::CopyRequest;
 use crate::view_model::{RulesRequest, SettingsRequest};
-use crate::{Confirmed, IntegrationResult, OpenError, OpenTarget, PERMISSIONS_PAGE};
+use crate::{Confirmed, IntegrationResult, OpenError, OpenTarget};
 
 mod actions;
 mod dispatch;
@@ -81,6 +81,9 @@ pub enum FolderChoice {
 #[derive(Debug)]
 pub enum WindowInput {
     Undo,
+    UndoKey {
+        button_focused: bool,
+    },
     ToastHeld {
         toast: NodeId,
         held: bool,
@@ -169,6 +172,8 @@ pub enum WindowCommand {
     Show(SectionId),
     /// Show the permissions page.
     ShowPermissions,
+    /// Ask the system for the permission it withholds; the page shown stays.
+    AskPermission,
     /// Bring the peers of the shown page to its rebuilt tree.
     Render,
     /// Bring the control `0` back to the value its tree holds.

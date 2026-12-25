@@ -11,6 +11,7 @@ impl App {
             WindowCommand::Present => self.present(),
             WindowCommand::Show(section) => self.show(Some(section)),
             WindowCommand::ShowPermissions => self.show(None),
+            WindowCommand::AskPermission => self.ask_permission(),
             WindowCommand::Render => self.render(),
             WindowCommand::Refresh(node) => {
                 self.with_prefs(|prefs| {
@@ -153,9 +154,7 @@ impl App {
                 self.open_target(tessera_ui::OpenTarget::ThirdPartyLicenses);
             }
             // The core omits the integration group where the session offers none (macOS).
-            _ => {
-                let _ = AboutState::new(model, self.ctx.spoken());
-            }
+            _ => {}
         }
     }
 

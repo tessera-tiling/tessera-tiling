@@ -28,3 +28,8 @@ fn the_core_declares_the_presentation_of_a_surface() {
     assert!(Presentation::user_requested().activates());
     assert!(!Presentation::rebuilt().activates());
 }
+
+#[test]
+fn the_first_window_opens_in_front_and_takes_the_keyboard() {
+    assert!(tessera_ui::preferences::welcome::PRESENTATION.activates());
+}

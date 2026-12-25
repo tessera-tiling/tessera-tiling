@@ -269,15 +269,13 @@ fn the_ink_on_the_accent_fill_reaches_four_point_five_to_one() {
         tessera_ui::preview::PreviewColor(0xff, 0xff, 0xff),
         tessera_ui::preview::PreviewColor(0x00, 0x00, 0x00),
     ] {
-        let ink = on_accent_ink(accent);
+        tessera_ui::plugin::notify_accent(Some([accent.0, accent.1, accent.2]));
+        let (fill, ink) = primary_pair(true);
         let ratio = contrast_ratio(
-            [f64::from(ink.0), f64::from(ink.1), f64::from(ink.2)],
-            [
-                f64::from(accent.0),
-                f64::from(accent.1),
-                f64::from(accent.2),
-            ],
+            [ink.r, ink.g, ink.b].map(f64::from),
+            [fill.r, fill.g, fill.b].map(f64::from),
         );
+        tessera_ui::plugin::notify_accent(None);
         assert!(ratio >= AA_NORMAL_TEXT_RATIO, "{accent:?} takes {ink:?}");
     }
 }
@@ -297,10 +295,6 @@ fn the_float_pill_takes_the_soft_accent_and_no_border_while_the_outlined_pills_t
         assert_ne!(
             fx.fill,
             Some(rgb(Win32Translation::role(Role::Accent, dark)))
-        );
-        assert_eq!(
-            fx.ink,
-            rgb(Win32Translation::color(scheme.accent_soft_ink, dark))
         );
         let tag = tag_paint(Look::Tag(TagTone::Muted), dark);
         assert_eq!(tag.border_width, 1);
@@ -421,7 +415,7 @@ fn a_picture_on_a_contrast_theme_is_drawn_for_the_window_under_it() {
 fn a_contrast_theme_gives_the_accent_its_highlight_pair() {
     crate::platform::theme::set_contrast(Some(ON_BLACK));
     assert_eq!(brand_color(accent()), rgb(ON_BLACK.highlight));
-    assert_eq!(brand_color(on_accent()), rgb(ON_BLACK.highlight_text));
+    assert_eq!(primary_pair(true).1, rgb(ON_BLACK.highlight_text));
     // A glyph in the accent stands on the window.
     assert_eq!(accent_ink(), rgb(ON_BLACK.window_text));
     let accent = ColorSpec::role(Role::Accent);
@@ -640,4 +634,63 @@ fn row_text_wraps_and_trims_at_the_visible_edge() {
                     && matches!(&entry.value, PropertyValue::Enum { variant, .. } if *variant == expected)))
         }));
     }
+}
+
+#[test]
+fn accent_primary_and_tag_follow_the_core() {
+    let dark = is_dark();
+    let card = rgb(Win32Translation::role(Role::Card, dark));
+    tessera_ui_test_support::conformance::assert_accent_paint(
+        dark,
+        [card.r, card.g, card.b],
+        |paint| {
+            let color = |[r, g, b]: [u8; 3]| Color::rgb(r, g, b);
+            for enabled in [true, false] {
+                let (fill, ink) = paint.action(enabled);
+                assert_eq!(primary_pair(enabled), (color(fill), color(ink)));
+            }
+            let fill = color(paint.action(true).0);
+            assert_eq!(
+                primary_resources(),
+                ResourceOverrides::new()
+                    .set("AccentButtonBackgroundPointerOver", fill)
+                    .set("AccentButtonBackgroundPressed", fill)
+                    .set(
+                        "AccentButtonBackgroundDisabled",
+                        color(paint.action(false).0)
+                    )
+            );
+            assert_eq!(
+                tag_paint(Look::Tag(TagTone::Brand), dark).ink,
+                color(paint.text())
+            );
+            let effect = tag_paint(Look::Effect, dark);
+            let tint = effect.fill.unwrap();
+            let expected = tessera_ui::accent::AccentPaint::new(
+                tessera_ui::accent::accent_in_force(dark).unwrap(),
+                dark,
+                [tint.r, tint.g, tint.b],
+            );
+            assert_eq!(effect.ink, color(expected.text()));
+            for (role, expected) in [
+                (Role::Selection, paint.action(true).0),
+                (Role::OnSelection, paint.action(true).1),
+            ] {
+                assert_eq!(rgb(Win32Translation::role(role, dark)), color(expected));
+            }
+            let fill = primary_pair(true).0;
+            [fill.r, fill.g, fill.b]
+        },
+    );
+}
+
+#[test]
+fn accent_primary_preserves_system_contrast() {
+    use crate::platform::theme;
+    theme::set_contrast(Some(ON_BLACK));
+    assert_eq!(
+        primary_pair(true),
+        (rgb(ON_BLACK.highlight), rgb(ON_BLACK.highlight_text))
+    );
+    theme::set_contrast(None);
 }

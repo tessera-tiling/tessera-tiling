@@ -183,6 +183,10 @@ fn the_first_control_of_a_state_is_in_its_prepared_page() {
             continue;
         };
         let Some(id) = catalog_id(text) else { continue };
+        // The window adds the foot of a page, which this tree does not have.
+        if id == "ui-restore-page" {
+            continue;
+        }
         // These pages list the windows of the host, which a state does not carry.
         if matches!(state.page, SectionId::Session | SectionId::Rules) {
             continue;
@@ -215,6 +219,10 @@ fn a_press_never_names_an_open_group() {
                 continue;
             };
             let Some(id) = catalog_id(text) else { continue };
+            // The window adds the foot of a page, which this tree does not have.
+            if id == "ui-restore-page" {
+                continue;
+            }
             if matches!(state.page, SectionId::Session | SectionId::Rules) {
                 continue;
             }
@@ -553,6 +561,32 @@ fn areas_capture_shows_the_missing_integration_and_install_action() {
                     .any(|node| node.text.as_ref().is_some_and(|text| text.id == id)),
                 "missing {id} on Areas and windows"
             );
+        }
+    }
+}
+
+#[test]
+fn the_states_of_the_first_start_open_its_window_and_say_what_is_missing() {
+    use tessera_ui::preferences::welcome;
+    let [ready, missing] = ["boas-vindas", "boas-vindas-sem-integracao"].map(|name| {
+        let state = find(name).expect("a state of the first start");
+        assert_eq!(state.action(), tessera_ui::PREFERENCES_ACTION);
+        state
+    });
+    let mut linux = prepared(ready);
+    linux.about.window_manager = tessera_ui::preferences::WindowManagerId::KWin;
+    (missing.prepare)(&mut linux);
+    for (model, notice) in [
+        (prepared(ready), None),
+        (linux, Some("integration")),
+        (prepared(missing), Some("missing")),
+    ] {
+        let tree = Tree::of(welcome::tree(&model).expect("the first question is open"));
+        let main = tree.get(&welcome::main_button()).expect("the main button");
+        assert!(main.enabled, "{notice:?}");
+        for part in ["integration", "missing"] {
+            let shown = tree.get(&welcome::id().child(part)).is_some();
+            assert_eq!(shown, notice == Some(part), "{part} for {notice:?}");
         }
     }
 }

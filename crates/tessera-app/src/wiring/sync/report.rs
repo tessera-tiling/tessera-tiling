@@ -36,7 +36,9 @@ impl App {
         if !is_stamp(answer) {
             return Ok(answer.to_owned());
         }
-        self.sync_conflicts()
+        self.sync_records()?
+            .ok_or(SyncError::Off)?
+            .conflicts
             .iter()
             .map(ConflictRecord::answer_key)
             .find(|key| key.starts_with(answer))
@@ -56,6 +58,20 @@ impl App {
             .filter(|(_, polls)| **polls >= WAITING_AFTER)
             .map(|(machine, _)| machine)
             .collect();
+        let records = self.sync_records();
+        let failure = records.as_ref().err().map(ToString::to_string);
+        let conflicts = records.as_ref().ok().map(|records| {
+            records
+                .iter()
+                .flat_map(|records| &records.conflicts)
+                .filter_map(|record| {
+                    let mut shown = to_json(record)?;
+                    shown["answer_key"] = record.answer_key().into();
+                    Some(shown)
+                })
+                .collect::<Vec<_>>()
+        });
+        let base = records.ok().flatten().map(|records| records.base);
         serde_json::json!({
             "enabled": self.sync.active(),
             "folder": link.and_then(|link| link.settings.folder.as_ref()),
@@ -63,16 +79,12 @@ impl App {
             "machines": self.sync.computers.values().collect::<Vec<_>>(),
             "label": link.map(|link| link.settings.machine_label.as_str()),
             "machine": link.map(|link| link.machine.as_str()),
-            "seen": link.map(|link| link.recorded().seen),
+            "seen": base.as_ref().map(|base| &base.seen),
             "incomplete": self.sync.incomplete,
             "waiting": waiting,
-            "conflicts": self.sync_conflicts().iter().filter_map(|record| {
-                let mut shown = to_json(record)?;
-                shown["answer_key"] = record.answer_key().into();
-                Some(shown)
-            }).collect::<Vec<_>>(),
-            "restored": link.map(|link| link.recorded().restored),
-            "last_error": self.sync.last_error,
+            "conflicts": conflicts,
+            "restored": base.as_ref().map(|base| &base.restored),
+            "last_error": failure.as_ref().or(self.sync.last_error.as_ref()),
             "last_export": self.sync.last_export,
             "last_import": self.sync.last_import,
         })

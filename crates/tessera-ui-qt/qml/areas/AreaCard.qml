@@ -55,12 +55,6 @@ QQC2.ItemDelegate {
         return node ? (node.children.find(child => child.name === name) ?? null) : null;
     }
 
-    // Every child of `node` the tree calls `name`, in tree order.
-    function parts(node, name) {
-        return node ? node.children.filter(child => child.name === name) : [];
-    }
-
-
     // one card node, drawn with the card values of tessera-ui.
     background: Rectangle {
         readonly property bool activeOutline: card.checked || drop.containsDrag || card.activeFocus || card.visualFocus

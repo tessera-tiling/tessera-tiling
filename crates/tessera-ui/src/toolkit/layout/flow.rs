@@ -53,7 +53,10 @@ pub fn page_foot(page: &TreeNode) -> u32 {
 pub fn divider_space(child: &TreeNode, table: &impl TranslationTable, drawn: &DrawnValues) -> u32 {
     if drawn.look_top(child.look) > 0 {
         0
-    } else if child.layout.divider && child.look == Look::FormRow && table.row_cards() {
+    } else if child.layout.divider
+        && matches!(child.look, Look::FormRow | Look::ReadRow)
+        && table.row_cards()
+    {
         table.spacing(Spacing::Tight)
     } else if child.layout.divider {
         table.metric(Measure::Hairline)

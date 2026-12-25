@@ -507,7 +507,13 @@ fn the_open_section_is_tinted_not_filled() {
         let extended = native.extended_palette();
         let open = tab_style(&native, button::Status::Active, true, dark);
         assert_eq!(open.text_color, extended.background.base.text);
-        assert_eq!(open.background, Some(extended.primary.weak.color.into()));
+        let Some(iced::Background::Color(background)) = open.background else {
+            panic!("missing open section background");
+        };
+        assert_eq!(
+            background.into_rgba8(),
+            extended.primary.weak.color.into_rgba8()
+        );
         assert_eq!(
             open.border.radius,
             container::bordered_box(&native).border.radius
@@ -594,4 +600,70 @@ fn drawn_pictures_are_not_placeholders() {
     ));
     assert!(matches!(by("board"), Widget::Container));
     let _ = element(&items, true, None, None);
+}
+
+#[test]
+fn accent_button_states_follow_the_core() {
+    for dark in [false, true] {
+        let [r, g, b, _] = role(Color::Card, dark).into_rgba8();
+        tessera_ui_test_support::conformance::assert_accent_paint(dark, [r, g, b], |paint| {
+            for status in [
+                button::Status::Active,
+                button::Status::Hovered,
+                button::Status::Pressed,
+                button::Status::Disabled,
+            ] {
+                let style = accent_button(&theme(dark), status);
+                let ([r, g, b], [ir, ig, ib]) = paint.action(status != button::Status::Disabled);
+                assert_eq!(style.background, Some(Rgb::from_rgb8(r, g, b).into()));
+                assert_eq!(style.text_color, Rgb::from_rgb8(ir, ig, ib));
+            }
+            let [r, g, b, _] = theme(dark)
+                .extended_palette()
+                .primary
+                .weak
+                .color
+                .into_rgba8();
+            let selection = tessera_ui::accent::AccentPaint::new(
+                tessera_ui::accent::accent_in_force(dark).unwrap(),
+                dark,
+                [r, g, b],
+            );
+            for name in [Color::Selection, Color::OnSelection, Color::OnAccent] {
+                let [r, g, b] = selection.tinted_role(name);
+                assert_eq!(role(name, dark), Rgb::from_rgb8(r, g, b));
+            }
+            let Some(iced::Background::Color(fill)) =
+                accent_button(&theme(dark), button::Status::Active).background
+            else {
+                panic!("missing action fill");
+            };
+            let [r, g, b, _] = fill.into_rgba8();
+            [r, g, b]
+        });
+    }
+}
+
+#[test]
+fn accent_permission_levels_use_the_primary_pair() {
+    tessera_ui::plugin::notify_accent(Some([53, 132, 228]));
+    for dark in [false, true] {
+        let native = theme(dark);
+        let style = Style {
+            levels: Some((DrawnValues::DEFAULT.levels(), true)),
+            ..Style::default()
+        };
+        for status in [
+            button::Status::Active,
+            button::Status::Hovered,
+            button::Status::Pressed,
+            button::Status::Disabled,
+        ] {
+            let level = button_style(&style, &native, status, dark);
+            let primary = accent_button(&native, status);
+            assert_eq!(level.background, primary.background);
+            assert_eq!(level.text_color, primary.text_color);
+        }
+    }
+    tessera_ui::plugin::notify_accent(None);
 }

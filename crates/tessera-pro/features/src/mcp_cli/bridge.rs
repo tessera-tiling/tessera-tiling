@@ -32,7 +32,7 @@ pub fn run(
         AppError::with_detail(message_ids::MCP_DAEMON_NOT_RUNNING, error.to_string())
     })?;
     run_with(
-        &tessera_app::platform::dirs()?.config_file()?,
+        &tessera_app::platform::dirs()?.config_file(),
         &endpoint,
         license,
         || license.access(platform),

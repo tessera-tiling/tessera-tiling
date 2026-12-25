@@ -53,27 +53,6 @@ impl OutputOrderKey {
     }
 }
 
-#[cfg(test)]
-mod output_key_tests {
-    use super::{OutputKey, OutputOrderKey};
-
-    #[test]
-    fn output_order_uses_position_then_stable_identity() {
-        assert!(
-            OutputOrderKey::new(0, 0, OutputKey::new("a"))
-                < OutputOrderKey::new(0, 0, OutputKey::new("b"))
-        );
-        assert!(
-            OutputOrderKey::new(0, 0, OutputKey::new("z"))
-                < OutputOrderKey::new(0, 1, OutputKey::new("a"))
-        );
-        assert!(
-            OutputOrderKey::new(0, 1, OutputKey::new("z"))
-                < OutputOrderKey::new(1, 0, OutputKey::new("a"))
-        );
-    }
-}
-
 impl fmt::Display for OutputKey {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(&self.0)
@@ -138,5 +117,26 @@ impl WorkspaceId {
 impl fmt::Display for WorkspaceId {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "workspace {}", self.0)
+    }
+}
+
+#[cfg(test)]
+mod output_key_tests {
+    use super::{OutputKey, OutputOrderKey};
+
+    #[test]
+    fn output_order_uses_position_then_stable_identity() {
+        assert!(
+            OutputOrderKey::new(0, 0, OutputKey::new("a"))
+                < OutputOrderKey::new(0, 0, OutputKey::new("b"))
+        );
+        assert!(
+            OutputOrderKey::new(0, 0, OutputKey::new("z"))
+                < OutputOrderKey::new(0, 1, OutputKey::new("a"))
+        );
+        assert!(
+            OutputOrderKey::new(0, 1, OutputKey::new("z"))
+                < OutputOrderKey::new(1, 0, OutputKey::new("a"))
+        );
     }
 }

@@ -8,16 +8,20 @@
 //! layouts and [`diagram_plan`] for a Mouse option diagram. Both hand back scene units, colour
 //! roles and lengths, so the provider converts the unit and calls its native drawing.
 
+use tessera_core::geometry::Insets;
 use tessera_core::layout::{LayoutId, LayoutOptions};
 
 use crate::preferences::diagram::{DiagramFit, DiagramGeometry, RowDiagram, stroke_color};
-use crate::preferences::{PreferencesModel, layout_message};
+use crate::preferences::{AreaInitials, PreferencesModel, layout_message};
 use crate::preview::PreviewColor;
 use crate::preview::{
-    LayoutSpacing, PicturePlan, SAMPLE_WINDOWS, build_scene_in, scene_plan, screen_frame_height,
-    spacing_plan, stands_still,
+    CellKind, LayoutSpacing, PicturePlan, SAMPLE_WINDOWS, ThumbnailCell, build_scene_in,
+    main_pane_ratio_fraction, scene_plan, screen_frame_height, spacing_plan, stands_still,
+    thumbnail_cells_with, thumbnail_hidden_with,
 };
-use crate::toolkit::component::{NodeKind, PreviewFrame, PreviewSpacing, TextRef, TreeNode};
+use crate::toolkit::component::{
+    Miniature, MiniaturePiece, NodeKind, PreviewFrame, PreviewSpacing, TextRef, TreeNode,
+};
 use crate::toolkit::drawn::DrawnValues;
 use crate::toolkit::id::NodeId;
 use crate::toolkit::layout::LayoutSpec;
@@ -97,8 +101,39 @@ pub fn sample_preview(
     picture
 }
 
+/// The picture of the windows `initials` names in `layout`, with the main pane `model` sets: one
+/// piece per window the layout arranges that shows, each with its letter, the floating windows
+/// over them ([`thumbnail_cells_with`]), and how many windows another one covers.
+pub(super) fn miniature_of(
+    model: &PreferencesModel,
+    layout: LayoutId,
+    initials: &AreaInitials,
+) -> Miniature {
+    let options = LayoutOptions {
+        main_pane_count: usize::try_from(model.main_pane_count).unwrap_or(usize::MAX),
+        main_pane_ratio: main_pane_ratio_fraction(model.main_pane_ratio_percent),
+        margins: Insets::default(),
+    };
+    let piece = |cell: ThumbnailCell| MiniaturePiece {
+        rect: cell.rect,
+        letter: cell.letter,
+        main: cell.kind == CellKind::Main,
+    };
+    let (floating, tiled): (Vec<_>, Vec<_>) =
+        thumbnail_cells_with(layout, initials, &options, &model.drawn)
+            .into_iter()
+            .partition(|cell| cell.kind == CellKind::Floating);
+    Miniature {
+        layout,
+        tiled: tiled.into_iter().map(piece).collect(),
+        floating: floating.into_iter().map(piece).collect(),
+        hidden: thumbnail_hidden_with(layout, initials, &options, &model.drawn),
+        picture_aspect: None,
+    }
+}
+
 /// The height of the picture of a layout for its width: the area the picture is drawn in.
-fn picture_aspect(drawn: &DrawnValues) -> f64 {
+pub(super) fn picture_aspect(drawn: &DrawnValues) -> f64 {
     let area = drawn.preview.area;
     f64::from(area.height()) / f64::from(area.width())
 }

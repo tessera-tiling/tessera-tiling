@@ -86,6 +86,8 @@ pub enum ProOffer {
 #[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum SeatRequest {
     Waiting,
+    ConfirmInstallation,
+    StoreError(String),
     /// Why it failed, in the language of the session.
     Refused(String),
 }

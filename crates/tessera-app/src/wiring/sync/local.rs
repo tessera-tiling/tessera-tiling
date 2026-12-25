@@ -305,22 +305,25 @@ impl App {
     /// them is not a lost one.
     pub(in crate::wiring) fn record_removed_files(&self) {
         let Some(link) = &self.sync.link else { return };
-        let mut base = link.base();
-        // The next poll records them under the new id.
-        if base.files.is_empty() || link.shares_its_id(&base) {
-            return;
-        }
-        let recorded = self.local_sync_files(&base).and_then(|local| {
-            let unsure = base.unsure.clone();
-            base.commit(&link.machine, &local, self.store.path(), self.store.saved())?;
-            // Tessera itself removed this session.
-            base.unsure
-                .retain(|name| unsure.contains(name) || !name.starts_with(SESSIONS));
-            link.save_base(&base)
-        });
-        if let Err(error) = recorded {
+        if let Err(error) = self.save_removed_files(link) {
             tracing::warn!(%error, "a removed file was not recorded for sync");
         }
+    }
+
+    fn save_removed_files(&self, link: &SyncLink) -> Result<(), SyncError> {
+        // The record is on this computer: a shared folder that cannot be read does not hold it back.
+        let mut base = link.base().or_else(|_| link.recorded())?.base;
+        // The next poll records them under the new id.
+        if base.files.is_empty() || link.shares_its_id(&base).unwrap_or(false) {
+            return Ok(());
+        }
+        let local = self.local_sync_files(&base)?;
+        let unsure = base.unsure.clone();
+        base.commit(&link.machine, &local, self.store.path(), self.store.saved())?;
+        // Tessera itself removed this session.
+        base.unsure
+            .retain(|name| unsure.contains(name) || !name.starts_with(SESSIONS));
+        link.save_base(&base)
     }
 
     /// Brings back from the record what was lost as a whole: the settings of a configuration
@@ -329,7 +332,7 @@ impl App {
     /// for the notice.
     pub(super) fn restore_lost(&mut self) -> Result<(), SyncError> {
         let link = self.sync.link.as_ref().ok_or(SyncError::Off)?;
-        let mut base = link.recorded();
+        let mut base = link.recorded()?.base;
         let mut restored = BTreeSet::new();
         let local = self.local_sync_files(&base)?;
         let missing = &local.missing;
@@ -523,7 +526,7 @@ fn is_there(path: &Path) -> bool {
 }
 
 /// Whether `error` says that nothing is at `path`.
-fn is_gone(path: &Path, error: &std::io::Error) -> bool {
+pub(super) fn is_gone(path: &Path, error: &std::io::Error) -> bool {
     error.kind() == std::io::ErrorKind::NotFound && !is_there(path)
 }
 

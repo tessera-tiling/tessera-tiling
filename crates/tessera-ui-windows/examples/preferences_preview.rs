@@ -624,7 +624,9 @@ pub(crate) mod imp {
             click_picker,
             Rc::new(|_| Ok(())),
         );
-        adapter.activate_action(&preferences_page_action(page));
+        adapter.activate_action(
+            &state.map_or_else(|| preferences_page_action(page), |state| state.action()),
+        );
         // The regras-editor states press the page's own controls once the window is up, as the
         // Qt preview's probe branch does; any other state with steps needs its Windows driver.
         if let Some(which) = state

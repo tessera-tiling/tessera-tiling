@@ -1133,6 +1133,18 @@ fn the_live_hud_shows_the_core_card() {
         window: None,
     };
     tessera_ui_test_support::conformance::assert_hud_conforms(&mut hud, &localizer);
+    let card = tessera_ui::hud::HUD_CARD;
+    for card in [card, card.with_more_contrast()] {
+        tessera_ui_test_support::conformance::hud::assert_hud_notice_contrast(card, |spec| {
+            let bgr = tessera_ui_tables::windows::Win32Translation::role(spec.role, true);
+            tessera_ui::hud::HudColor {
+                red: bgr as u8,
+                green: (bgr >> 8) as u8,
+                blue: (bgr >> 16) as u8,
+                alpha_percent: spec.alpha,
+            }
+        });
+    }
     assert_notice_press(&hud.surface);
     tessera_ui::HudSurface::destroy(&hud.surface);
 }
@@ -1230,7 +1242,7 @@ impl LiveRecorder {
         .unwrap_or_default()
     }
 
-    /// Focuses the first recorder and starts it as a click does.
+    /// Focuses the first recorder, starts it as a click does and answers its name.
     fn start(&self) -> String {
         use windows::Win32::UI::Accessibility::{IUIAutomationInvokePattern, UIA_InvokePatternId};
         let recorder = wait_until(APPEAR, || self.button(&self.change_prefix))
@@ -1239,17 +1251,20 @@ impl LiveRecorder {
             common::uia::bring_to_foreground(self.window()),
             "the window is in front for the recorder"
         );
-        // SAFETY: focuses and invokes a live element of this process's window.
-        unsafe {
+        // SAFETY: names, focuses and invokes a live element of this process's window.
+        let name = unsafe {
+            // Read before the start: the focus can be on another row while the page is built again.
+            let name = recorder.CurrentName().expect("the recorder has a name");
             recorder.SetFocus().expect("the recorder takes the focus");
             recorder
                 .GetCurrentPatternAs::<IUIAutomationInvokePattern>(UIA_InvokePatternId)
                 .expect("the recorder is a button")
                 .Invoke()
                 .expect("the recorder is pressed");
-        }
+            name.display().to_string()
+        };
         wait_until(APPEAR, || self.recording().then_some(())).expect("the recorder records");
-        self.focused_name()
+        name
     }
 }
 
@@ -1783,19 +1798,26 @@ fn permission_level_colors() {
     use tessera_ui::toolkit::names::Color;
     use tessera_ui_windows::preferences::WinUiThemePalette;
     use windows_reactor::{Border, TextBlock};
-    let (track, fill, ink) = DrawnValues::for_design(tessera_ui::Design::Windows).levels();
+    let (track, fill, _) = DrawnValues::for_design(tessera_ui::Design::Windows).levels();
+    // Without a report the role falls back to the Fluent default, and the pill reads the system.
+    tessera_ui::accent::report_system_accent([0xc4, 0x2b, 0x1c]);
+    let accent = WinUiThemePalette::brush(fill);
+    let (filled, lettered) = tessera_ui::accent::accent_fill([accent.r, accent.g, accent.b]);
     for checked in [false, true] {
+        let (ground, text) = if checked {
+            (
+                windows_reactor::Color::rgb(filled[0], filled[1], filled[2]),
+                windows_reactor::Color::rgb(lettered[0], lettered[1], lettered[2]),
+            )
+        } else {
+            (
+                WinUiThemePalette::brush(track),
+                WinUiThemePalette::brush(Color::Text),
+            )
+        };
         let expected = Border::new()
-            .background(WinUiThemePalette::brush(if checked { fill } else { track }))
-            .content(
-                TextBlock::new()
-                    .text("See")
-                    .foreground(WinUiThemePalette::brush(if checked {
-                        ink
-                    } else {
-                        Color::Text
-                    })),
-            );
+            .background(ground)
+            .content(TextBlock::new().text("See").foreground(text));
         assert_eq!(
             WinUiThemePalette::level_label("See".to_owned(), checked),
             expected

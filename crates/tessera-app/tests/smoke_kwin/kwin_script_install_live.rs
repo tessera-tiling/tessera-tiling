@@ -208,6 +208,7 @@ fn kwin_script_install_live() {
         .success()
     );
     assert_eq!(script_loaded(), Some(false));
+    tessera_app::platform::use_session_folders();
     let provider = integration_for(
         SessionFacts::default()
             .with_desktop(Some("KDE"))

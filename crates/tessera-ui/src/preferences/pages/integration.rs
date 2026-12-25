@@ -156,6 +156,16 @@ mod feedback_tests {
     }
 }
 
+/// What an integration in `state` means for the windows.
+pub(super) const fn detail(state: &IntegrationState) -> tessera_i18n::Message {
+    use tessera_i18n::ids as m;
+    match state {
+        IntegrationState::Installed => m::UI_INTEGRATION_OFF_DETAIL,
+        IntegrationState::Outdated => m::UI_INTEGRATION_OLD_DETAIL,
+        _ => m::UI_INTEGRATION_MISSING_DETAIL,
+    }
+}
+
 pub(super) fn offer(page: &NodeId, status: &IntegrationStatus, reached: bool) -> Option<TreeNode> {
     use crate::toolkit::component::Level;
     if reached {
@@ -166,12 +176,7 @@ pub(super) fn offer(page: &NodeId, status: &IntegrationStatus, reached: bool) ->
     let available = status.state.actions().contains(&action);
     let mut lines = vec![TextRef::new(title)];
     if available {
-        use tessera_i18n::ids as m;
-        lines.push(TextRef::new(match status.state {
-            IntegrationState::Installed => m::UI_INTEGRATION_OFF_DETAIL,
-            IntegrationState::Outdated => m::UI_INTEGRATION_OLD_DETAIL,
-            _ => m::UI_INTEGRATION_MISSING_DETAIL,
-        }));
+        lines.push(TextRef::new(detail(&status.state)));
     }
     let mut band = super::notices::banner_row(
         group_id(page),

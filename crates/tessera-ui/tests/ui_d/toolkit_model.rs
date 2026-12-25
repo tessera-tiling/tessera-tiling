@@ -9,7 +9,7 @@ use tessera_i18n::catalog_ids;
 use tessera_ui::PreferencesChange;
 use tessera_ui::TrayAction;
 use tessera_ui::toolkit::component::{NodeKind, Role, TextArg, TextRef, Tree, TreeError, TreeNode};
-use tessera_ui::toolkit::event::{NoticeEvent, UiEvent};
+use tessera_ui::toolkit::event::UiEvent;
 use tessera_ui::toolkit::id::{NodeId, Surface};
 use tessera_ui::toolkit::profile::Profile;
 use tessera_ui::toolkit::reference::reference_trees;
@@ -180,8 +180,6 @@ fn a_view_model_receives_only_neutral_events() {
     let events = [
         UiEvent::from(PreferencesChange::SetHudDuration(900)),
         UiEvent::from(TrayAction::ToggleTiling),
-        UiEvent::Notification(NoticeEvent::Dismissed),
-        UiEvent::Hud(NoticeEvent::Activated),
     ];
     assert_eq!(
         events[0],

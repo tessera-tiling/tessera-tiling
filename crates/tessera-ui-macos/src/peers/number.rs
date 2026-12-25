@@ -13,9 +13,9 @@ use tessera_ui::toolkit::factory::ResolvedNode;
 use tessera_ui::toolkit::layout::{GiveWay, SizeRule, Span, TranslationTable};
 use tessera_ui::toolkit::names::{Measure, Spacing, Text};
 
-use super::controls::user_accent_color;
+use super::controls::{accent_paint, card_rgb};
 use super::factory::AppKitFactory;
-use super::helpers::{give_way, number_of};
+use super::helpers::{declared_color, give_way, number_of};
 use super::native::{Built, Knob, Native};
 use super::peer::AppKitPeer;
 use super::target::ControlTarget;
@@ -23,6 +23,10 @@ use crate::peers::helpers::child;
 use crate::preferences::widgets::stack;
 use crate::preferences::widgets::{self};
 use tessera_ui_tables::macos::font_size;
+
+pub(super) fn track_rgb(dark: bool, card: [u8; 3]) -> [u8; 3] {
+    accent_paint(dark, card).mark()
+}
 
 /// Shows the value, the range and the step of a number node on its knob, when it has one, and
 /// its box. A value past the end of the range rests the knob at the end and shows in the box as
@@ -38,7 +42,9 @@ pub(super) fn apply_number(
     if let Some(slider) = slider {
         slider.setEnabled(node.enabled);
         // A user accent fills the track; the system accent is the slider's own fill.
-        slider.setTrackFillColor(user_accent_color().as_deref());
+        let tint = tessera_ui::accent::user_accent()
+            .map(|_| declared_color(|dark| track_rgb(dark, card_rgb(dark))));
+        slider.setTrackFillColor(tint.as_deref());
     }
     if let Some(stepper) = stepper {
         stepper.setEnabled(node.enabled);
@@ -50,13 +56,27 @@ pub(super) fn apply_number(
         slider.setMinValue(f64::from(number.low));
         slider.setMaxValue(f64::from(number.high));
         slider.setAltIncrementValue(f64::from(number.step));
+        // The numbers of a knob line stand under it, each at a tick.
+        if node.look == Look::KnobLine {
+            let steps = (number.high - number.low) / number.step.max(1);
+            slider.setNumberOfTickMarks(steps as isize + 1);
+            // AppKit moves a knob that may only rest at a tick to one, and a saved size between
+            // two would show there: such a knob is free until the reader moves it.
+            let at_a_step = number.step_toward(number.value) == number.knob_value();
+            slider.setAllowsTickMarkValuesOnly(at_a_step);
+        }
+        let said = node.value_text.as_deref().map(NSString::from_str);
+        slider.setAccessibilityValueDescription(said.as_deref());
         slider.setDoubleValue(f64::from(number.value.max(number.low).min(number.high)));
     }
     if let Some(stepper) = stepper {
-        stepper.setMinValue(f64::from(number.low));
-        stepper.setMaxValue(f64::from(number.high));
+        // One step past each limit: AppKit sends no action for a step it stops, and the box can
+        // hold a typed number to step from. The core ends the step at the limits.
+        stepper.setMinValue(f64::from(number.low) - f64::from(number.step));
+        stepper.setMaxValue(f64::from(number.high) + f64::from(number.step));
         stepper.setIncrement(f64::from(number.step));
-        stepper.setDoubleValue(f64::from(number.value.max(number.low).min(number.high)));
+        stepper.setTag(number.knob_value() as isize);
+        stepper.setIntegerValue(stepper.tag());
     }
     // SAFETY: an NSNumber is the type the AXMinValue and AXMaxValue attributes hold.
     unsafe {
@@ -222,9 +242,9 @@ impl AppKitFactory {
             knob.as_ref().map(|knob| {
                 ControlTarget::wire(&knob.slider, node, NodeKind::Number, &self.events, None)
             }),
-            stepper.as_ref().map(|stepper| {
-                ControlTarget::wire(stepper, node, NodeKind::Number, &self.events, None)
-            }),
+            stepper
+                .as_ref()
+                .map(|stepper| ControlTarget::wire_step(stepper, &field, node, &self.events)),
             ControlTarget::wire(
                 &field,
                 node,

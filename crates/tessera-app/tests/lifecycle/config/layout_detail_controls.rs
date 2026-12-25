@@ -100,12 +100,6 @@ fn control(control: ControlId) -> NodeId {
     knobs().keyed("row", control.id())
 }
 
-fn preset(percent: u32) -> NodeId {
-    knobs()
-        .child("ratio-presets")
-        .keyed("chip", percent.to_string())
-}
-
 /// The number control of the resize step under `node`.
 fn step_control(node: &TreeNode) -> Option<NodeId> {
     if node.kind == NodeKind::Number && node.id.key("row") == Some(ControlId::ResizeInterval.id()) {
@@ -186,16 +180,6 @@ impl Window {
             NodeState::Number(number) => number.value,
             other => panic!("{id:?} is a number, not {other:?}"),
         }
-    }
-
-    /// The presets shown as chosen.
-    fn presets_on(&self) -> Vec<u32> {
-        layouts::RATIO_PRESETS
-            .into_iter()
-            .filter(|percent| {
-                self.node(&preset(*percent)).expect("a preset").state == NodeState::Checked(true)
-            })
-            .collect()
     }
 
     /// What the big picture of the card draws.
@@ -302,18 +286,16 @@ fn each_main_pane_control_reaches_the_card_the_windows_and_the_file(
         before = now;
     };
 
-    window.act(&control(ControlId::MainPaneRatio), Edit::Number(33));
-    window.assert_agrees(layout, 33, 1);
-    assert_eq!(window.presets_on(), [33]);
-    changed(&window, "the slider");
+    window.act(&control(ControlId::MainPaneRatio), Edit::Number(30));
+    window.assert_agrees(layout, 30, 1);
+    changed(&window, "the first step");
 
-    window.act(&preset(67), Edit::Press);
-    window.assert_agrees(layout, 67, 1);
-    assert_eq!(window.presets_on(), [67]);
-    changed(&window, "a preset");
+    window.act(&control(ControlId::MainPaneRatio), Edit::Number(70));
+    window.assert_agrees(layout, 70, 1);
+    changed(&window, "the last step");
 
     window.act(&control(ControlId::MainPaneCount), Edit::Number(2));
-    window.assert_agrees(layout, 67, 2);
+    window.assert_agrees(layout, 70, 2);
     changed(&window, "the count");
 }
 
@@ -322,7 +304,7 @@ fn each_main_pane_control_reaches_the_card_the_windows_and_the_file(
 fn a_card_not_in_use_disables_its_main_pane_controls_until_it_is_used() {
     let mut window = Window::open(ArrangementChoice::IndependentPerOutput);
     window.put_in_use(LayoutId::Column);
-    window.act(&control(ControlId::MainPaneRatio), Edit::Number(33));
+    window.act(&control(ControlId::MainPaneRatio), Edit::Number(30));
     window.act(&card(LayoutId::Tall), Edit::Press);
 
     let reason = knobs().child("main-pane-not-in-use");
@@ -330,13 +312,16 @@ fn a_card_not_in_use_disables_its_main_pane_controls_until_it_is_used() {
     for id in [
         control(ControlId::MainPaneRatio),
         control(ControlId::MainPaneCount),
-        preset(67),
     ] {
         let node = window.node(&id).expect("the control stays in place");
         assert!(!node.enabled, "{id:?}");
         assert_eq!(node.described_by, std::slice::from_ref(&reason), "{id:?}");
     }
-    assert_eq!(window.presets_on(), [50], "what a layout starts with");
+    assert_eq!(
+        window.number(&control(ControlId::MainPaneRatio)),
+        50,
+        "what a layout starts with"
+    );
 
     window.act(&use_button(), Edit::Press);
     assert_eq!(window.node(&use_button()), None);
@@ -373,7 +358,6 @@ fn a_layout_offers_only_the_main_pane_controls_it_uses(
         count
     );
     assert_eq!(window.node(&control(ControlId::MainPaneRatio)), None);
-    assert_eq!(window.node(&preset(50)), None);
     assert_eq!(
         window.node(&knobs().child("no-main-pane")).is_some(),
         !count
@@ -463,7 +447,7 @@ fn the_controls_leave_the_other_monitor_alone() {
     };
     let before = other(&window);
     window.put_in_use(LayoutId::Tall);
-    window.act(&preset(67), Edit::Press);
+    window.act(&control(ControlId::MainPaneRatio), Edit::Number(70));
     assert_eq!(other(&window), before);
 }
 
@@ -499,7 +483,6 @@ fn an_open_page_follows_the_focus_to_another_monitor() {
 #[case::layout(LayoutId::Tall, use_button(), Edit::Press)]
 #[case::count(LayoutId::Column, control(ControlId::MainPaneCount), Edit::Number(2))]
 #[case::size(LayoutId::Column, control(ControlId::MainPaneRatio), Edit::Number(40))]
-#[case::preset(LayoutId::Column, preset(60), Edit::Press)]
 fn a_control_changes_the_monitor_the_page_shows_when_the_focus_has_moved(
     #[case] shown: LayoutId,
     #[case] node: NodeId,

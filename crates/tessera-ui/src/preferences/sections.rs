@@ -66,6 +66,9 @@ impl ShortcutSubject {
         if let Some((_, subject)) = FIXED_SUBJECTS.iter().find(|(fixed, _)| *fixed == id) {
             return Some(*subject);
         }
+        if tessera_core::actions::layout_selection_layout(id).is_some() {
+            return Some(Self::Layouts);
+        }
         match parse_indexed(id) {
             Some((IndexedFamily::ThrowSpace, _)) => Some(Self::Areas),
             Some((_, _)) => Some(Self::Monitors),

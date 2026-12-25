@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! What a start does about where the app and its configuration live: the move of the
-//! configuration a previous version kept in the XDG folder, and the notices for a
+//! configuration out of the former folder, and the notices for a
 //! disk-image launch (macOS) and for a start nobody can read the error of (macOS, Windows).
 
-use super::{ConfigMigration, dirs, fatal_alert_for, fatal_alert_title_id, migrate_config_dir};
+use super::{
+    ConfigMigration, dirs, fatal_alert_for, fatal_alert_title_id, layout_kept_in_both,
+    migrate_config_dir,
+};
 use crate::{AppError, ProcessLanguage, message_ids};
 
 /// Whether standard error is `/dev/null`: what LaunchServices hands an app started from
@@ -99,48 +102,74 @@ pub fn present_fatal(text: &str, language: &ProcessLanguage) {
     }
 }
 
-/// Moves the configuration a previous version kept in the XDG folder to the native one
-/// (macOS), once, deleting nothing the native folder already has. A move that fails is an
-/// error: starting on defaults would hide the user's configuration. With a configuration
-/// file in both folders the native one stays and a warning names both.
-pub fn migrate_legacy_config() -> Result<(), AppError> {
-    let dirs = dirs()?;
-    let Some(legacy) = dirs.legacy_config.as_deref() else {
+static DUPLICATE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+/// The warning of [`move_former_config`] about two configurations, for a start notice.
+pub fn duplicate_config_notice() -> Option<String> {
+    DUPLICATE.get().cloned()
+}
+
+/// Whether another Tessera holds the instance claim. A claim that cannot be read counts.
+fn instance_runs(dirs: &super::PlatformDirs) -> bool {
+    #[cfg(target_os = "macos")]
+    return dirs
+        .instance_lock()
+        .is_ok_and(|lock| !matches!(super::single_instance::running_pid(&lock), Ok(None)));
+    #[cfg(windows)]
+    {
+        let _ = dirs;
+        super::native::controller_present()
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
+    {
+        let _ = dirs;
+        false
+    }
+}
+
+/// For a start of the desktop program only. Moves the configuration and the custom layouts of the former folder (macOS and Windows) to
+/// `~/.config`, once, replacing nothing there. A move that fails is an error: starting on
+/// defaults would hide the user's configuration. With a configuration file in both folders the
+/// current one is used and a warning names both.
+pub fn move_former_config() -> Result<(), AppError> {
+    move_former(dirs()?)
+}
+
+fn move_former(dirs: &super::PlatformDirs) -> Result<(), AppError> {
+    // A running instance reads and writes the former folder: nothing moves from under it.
+    if instance_runs(dirs) {
+        return Ok(());
+    }
+    let Some(former) = dirs.former_config.as_deref() else {
         return Ok(());
     };
-    match migrate_config_dir(legacy, &dirs.config) {
-        Ok(ConfigMigration::NotNeeded) => Ok(()),
-        Ok(ConfigMigration::KeptNative) => {
-            let text = crate::resolve_locale_from_env()
-                .localizer()
-                .text_with_pairs(
-                    message_ids::CONFIG_DUPLICATE,
-                    &[
-                        ("legacy", crate::paths::path_for_log(legacy)),
-                        ("native", crate::paths::path_for_log(&dirs.config)),
-                    ],
-                );
-            tracing::warn!("{text}");
-            Ok(())
-        }
-        Ok(ConfigMigration::Moved(_)) => {
-            let text = crate::resolve_locale_from_env()
-                .localizer()
-                .text_with_pairs(
-                    message_ids::CONFIG_MIGRATED,
-                    &[
-                        ("from", crate::paths::path_for_log(legacy)),
-                        ("to", crate::paths::path_for_log(&dirs.config)),
-                    ],
-                );
-            tracing::info!("{text}");
-            Ok(())
-        }
-        Err(error) => Err(AppError::with_detail(
+    let moved = migrate_config_dir(former, &dirs.config).map_err(|error| {
+        AppError::with_detail(
             message_ids::CONFIG_MIGRATION,
-            format!("{} -> {}: {error}", legacy.display(), dirs.config.display()),
-        )),
+            format!("{} -> {}: {error}", former.display(), dirs.config.display()),
+        )
+    })?;
+    let say = |id, from, to| {
+        crate::resolve_locale_from_env()
+            .localizer()
+            .text_with_pairs(
+                id,
+                &[
+                    (from, crate::paths::path_for_log(former)),
+                    (to, crate::paths::path_for_log(&dirs.config)),
+                ],
+            )
+    };
+    if let ConfigMigration::Moved(_) = moved {
+        tracing::info!("{}", say(message_ids::CONFIG_MIGRATED, "from", "to"));
     }
+    if moved == ConfigMigration::KeptCurrent || layout_kept_in_both(former, &dirs.config) {
+        let warning = say(message_ids::CONFIG_DUPLICATE, "former", "current");
+        tracing::warn!("{warning}");
+        // Set once a start; a second set has nothing to add.
+        let _ = DUPLICATE.set(warning);
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -174,6 +203,33 @@ mod tests {
                 "{installed}"
             );
         }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn nothing_moves_while_an_instance_runs() {
+        use crate::platform::{BaseDirs, PlatformDirs, single_instance};
+        let temp = tempfile::tempdir().unwrap();
+        let home = temp.path().join("home");
+        let native = BaseDirs {
+            home: home.clone(),
+            config: home.join("Library/Preferences"),
+            data: home.join("Library/Application Support"),
+            state: None,
+            runtime: None,
+        };
+        let dirs = PlatformDirs::from_base(Some(tessera_ui::Platform::MacOs), native, |_| None);
+        let former = dirs.former_config.clone().unwrap().join(crate::CONFIG_FILE);
+        std::fs::create_dir_all(former.parent().unwrap()).unwrap();
+        std::fs::write(&former, "{}").unwrap();
+
+        let held = single_instance::lock_file(&dirs.instance_lock().unwrap()).unwrap();
+        super::move_former(&dirs).unwrap();
+        assert!(former.is_file() && !dirs.config.exists());
+
+        drop(held);
+        super::move_former(&dirs).unwrap();
+        assert!(dirs.config.join(crate::CONFIG_FILE).exists());
     }
 
     #[test]

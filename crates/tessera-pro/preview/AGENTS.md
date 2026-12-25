@@ -18,6 +18,7 @@
 |---|---|
 | `examples/` | One preview program per provider (see `examples/AGENTS.md`) |
 | `src/` | `lib.rs` only |
+| `tests/` | `qt_declared_nodes.rs` (needs `probe`), `winui_profiles_by_keyboard.rs` (Windows, real keys to its own window) |
 
 ## For AI Agents
 - The licensed state is the default fixture. The support, Profiles, Sync and Window sessions captures use the Free state and keep the rows visible.

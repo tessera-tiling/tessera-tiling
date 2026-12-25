@@ -8,16 +8,18 @@ mod native {
     use tessera_app_test_support::control_walk::layout_card::LayoutCard;
 
     use objc2::rc::Retained;
-    use objc2::{DowncastTarget, MainThreadMarker, Message};
+    use objc2::runtime::AnyObject;
+    use objc2::{DowncastTarget, MainThreadMarker, Message, msg_send};
     use objc2_app_kit::{
-        NSAccessibility, NSButton, NSControl, NSControlStateValueOn, NSPopUpButton, NSSlider,
-        NSStepper, NSTextField, NSView, NSWindow,
+        NSAccessibility, NSButton, NSControl, NSPopUpButton, NSSlider, NSStepper, NSTextField,
+        NSView, NSWindow,
     };
     use objc2_foundation::{NSString, ns_string};
     use tessera_core::layout::LayoutId;
     use tessera_ui::Platform;
+    use tessera_ui::preferences::PreferencesChange;
     use tessera_ui::preferences::navigation::SectionId;
-    use tessera_ui::preferences::pages::layouts::RATIO_PRESETS;
+    use tessera_ui::preferences::pages::layouts::MAIN_PANE_SIZES;
 
     use crate::common;
 
@@ -62,8 +64,83 @@ mod native {
             .to_string()
     }
 
+    /// How the reader moves the knob of the size by one step.
+    #[derive(Clone, Copy, Debug)]
+    enum Move {
+        /// The command an arrow key becomes. A window without the keyboard makes no command from a
+        /// key event, so the slider gets the command itself.
+        Right,
+        Left,
+        /// What VoiceOver asks for.
+        Increment,
+        Decrement,
+    }
+
+    /// From a saved size between two steps, one move goes to the next step that way.
+    fn a_move_from_57_goes_to_the_next_step(moved: Move, size: u32, mtm: MainThreadMarker) {
+        let held = LayoutCard::open(Platform::MacOs);
+        let names = held.names();
+        held.apply(&PreferencesChange::OnOutput {
+            output: held
+                .model()
+                .layout_output
+                .expect("the card shows a monitor"),
+            change: Box::new(PreferencesChange::SetMainPaneRatio(57)),
+        });
+        let (read, write) = (held.clone(), held.clone());
+        let (_adapter, window) = common::window_over(
+            Rc::new(move || read.model()),
+            Rc::new(move |change| {
+                write.apply(&change);
+                Ok(())
+            }),
+            SectionId::Layouts,
+            mtm,
+        );
+        common::settle(&window);
+        assert_eq!(
+            held.model().main_pane_ratio_percent,
+            57,
+            "opening changes nothing"
+        );
+        let slider: Retained<NSSlider> = named(&window, &names.size);
+        assert_eq!(slider.integerValue(), 57);
+        match moved {
+            // SAFETY: `NSSlider` answers both commands, and the sender may be nil.
+            Move::Right => unsafe {
+                let _: () = msg_send![&*slider, moveRight: std::ptr::null::<AnyObject>()];
+            },
+            // SAFETY: as above.
+            Move::Left => unsafe {
+                let _: () = msg_send![&*slider, moveLeft: std::ptr::null::<AnyObject>()];
+            },
+            // AppKit answers false although the knob moves, so the size alone is the check.
+            Move::Increment => {
+                slider.accessibilityPerformIncrement();
+            }
+            Move::Decrement => {
+                slider.accessibilityPerformDecrement();
+            }
+        }
+        common::settle(&window);
+        assert_eq!(
+            held.model().main_pane_ratio_percent,
+            size,
+            "{moved:?} from 57"
+        );
+        window.close();
+    }
+
     pub fn main() {
         let mtm = MainThreadMarker::new().expect("runner must own the main thread");
+        for (moved, size) in [
+            (Move::Right, 60),
+            (Move::Left, 50),
+            (Move::Increment, 60),
+            (Move::Decrement, 50),
+        ] {
+            a_move_from_57_goes_to_the_next_step(moved, size, mtm);
+        }
         let held = LayoutCard::open(Platform::MacOs);
         let names = held.names();
         let read = held.clone();
@@ -85,21 +162,18 @@ mod native {
         );
         common::settle(&window);
 
-        for percent in RATIO_PRESETS {
-            let title = format!("{percent}%");
-            press(&common::chip(&root(&window), &title).expect("the preset is shown"));
-            assert_eq!(held.model().main_pane_ratio_percent, percent);
+        for (knob, size) in MAIN_PANE_SIZES.map(|size| (size as isize, size)) {
             let slider: Retained<NSSlider> = named(&window, &names.size);
-            assert_eq!(slider.integerValue(), percent as isize);
-            let chip = common::chip(&root(&window), &title).expect("the preset is shown");
-            assert_eq!(chip.state(), NSControlStateValueOn, "{title}");
+            slider.setIntegerValue(knob);
+            send(&slider);
+            assert_eq!(
+                held.model().main_pane_ratio_percent,
+                size,
+                "the knob at {knob}"
+            );
+            let slider: Retained<NSSlider> = named(&window, &names.size);
+            assert_eq!(slider.integerValue(), size as isize);
         }
-
-        let slider: Retained<NSSlider> = named(&window, &names.size);
-        slider.setIntegerValue(40);
-        send(&slider);
-        assert_eq!(held.model().main_pane_ratio_percent, 40);
-        assert_eq!(named::<NSSlider>(&window, &names.size).integerValue(), 40);
 
         step_up(&window, &names.count);
         assert_eq!(held.model().main_pane_count, 2);

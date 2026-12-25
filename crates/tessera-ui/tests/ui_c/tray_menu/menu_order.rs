@@ -2,7 +2,7 @@
 use super::*;
 
 #[test]
-fn a_missing_permission_marks_organize_windows_and_sends_it_to_the_permissions_page() {
+fn a_missing_permission_marks_organize_windows_and_asks_for_it() {
     let localizer = Localizer::with_locale("pt-BR");
     let cycle = vec![LayoutId::Tall];
     let granted = TrayMenuModel::new(true, LayoutId::Tall, cycle.clone())
@@ -13,14 +13,22 @@ fn a_missing_permission_marks_organize_windows_and_sends_it_to_the_permissions_p
         .with_permission_missing(true)
         .tree_items(&localizer);
 
+    let mut unanswered =
+        TrayMenuModel::new(true, LayoutId::Tall, vec![]).with_permission_missing(true);
+    unanswered.waiting_for_answer = true;
+    entry(
+        &unanswered.tree_items(&localizer),
+        &TrayAction::AskPermission,
+    );
+
     assert_eq!(missing.len(), granted.len());
     let permission_text = localizer.text("ui-tray-state-permission");
     assert_eq!(state_line(&missing).label, permission_text);
     assert!(!state_line(&missing).is_enabled());
-    // The entry never reads as on: it offers the permission, says why, and only navigates.
+    // The entry never reads as on: it offers the permission, says why, and only asks.
     let organize = entry(&granted, &TrayAction::ToggleTiling);
     assert!(organize.is_checked() && organize.attention.is_none());
-    let paused = entry(&missing, &TrayAction::OpenPermissions);
+    let paused = entry(&missing, &TrayAction::AskPermission);
     assert_eq!(paused.label, localizer.text("ui-tray-give-permission"));
     assert!(paused.is_enabled() && !paused.is_checked());
     assert_eq!(paused.shortcut, None, "the shortcut does nothing either");
@@ -53,7 +61,7 @@ fn a_missing_permission_marks_organize_windows_and_sends_it_to_the_permissions_p
     assert!(
         granted
             .iter()
-            .all(|item| item.action != Some(TrayAction::OpenPermissions)),
+            .all(|item| item.action != Some(TrayAction::AskPermission)),
         "Linux and a granted macOS never show the entry"
     );
 }

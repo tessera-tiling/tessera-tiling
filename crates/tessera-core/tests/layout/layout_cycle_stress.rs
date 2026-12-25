@@ -471,14 +471,12 @@ fn window_movement_between_outputs_and_workspaces() {
         .expect("configured layouts");
 
     // Distribute 20 windows across outputs and workspaces.
-    let mut window_ids = Vec::new();
     for id in 1..=20 {
         let output = OutputId::new(((id - 1) % 5) as u32);
         let workspace = WorkspaceId::new(((id - 1) / 5) as u32);
         let area = state.output_work_area(output).unwrap();
         let window = sample_window(id, output, workspace, area);
         apply_command(&mut state, Command::AddWindow(Box::new(window))).unwrap();
-        window_ids.push(WindowId::new(id));
     }
 
     // Verify workspace 0 has exactly the 5 windows with workspace == 0.

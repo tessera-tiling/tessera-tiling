@@ -20,7 +20,6 @@ Scaffolding the Qt test binaries share, layered: `base` (plain-`main` table of t
 | `input.rs` | A real key press on Wayland through `ydotool`, confirmed by the target window |
 | `rerun.rs` | Re-run of a binary under another process environment (safe code only) |
 | `unrun.rs, unrun_binary.rs` | `Unrun` reason and the count of self-skipped tests; the binary-wide skip a host without Qt shares |
-| `test_env.rs` | `TESSERA_REQUIRE_TOOLS` parser: a required missing tool fails, never skips |
 
 ## For AI Agents
 

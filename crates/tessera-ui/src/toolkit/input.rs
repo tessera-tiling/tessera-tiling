@@ -20,6 +20,36 @@ pub struct CopyRequest {
     pub confirmation: tessera_i18n::Message,
 }
 
+/// `input` on `node` with a step of a number worked out. The step starts from the number in the
+/// box, so a number typed and not confirmed counts first; it ends at the limits of the range. A
+/// text that is no number of the range is not stepped from: it comes back as typed, to be refused
+/// with its reason. Any other input comes back as it is.
+#[must_use]
+pub fn stepped(node: &TreeNode, input: Edit) -> Edit {
+    let (Edit::Step { by, typed }, NodeState::Number(number)) = (&input, &node.state) else {
+        return input;
+    };
+    let from = if *typed == number.shown_text() && number.draft.is_none() {
+        Some(number.knob_value())
+    } else {
+        typed
+            .trim()
+            .parse()
+            .ok()
+            .filter(|value| (number.low..=number.high).contains(value))
+    };
+    let Some(from) = from else {
+        return Edit::Text(typed.clone());
+    };
+    let way = by.unsigned_abs().saturating_mul(number.step);
+    let to = if *by < 0 {
+        from.saturating_sub(way)
+    } else {
+        from.saturating_add(way)
+    };
+    Edit::Number(to.clamp(number.low, number.high))
+}
+
 /// The change that `input` on `node` asks for, or the rejection of the input. It is `None`
 /// when the node is disabled, is not a control of a Preferences row, or `input` does not fit
 /// its kind. A [`NodeKind::Switch`] takes a toggle, a [`NodeKind::Radio`] a toggle on, a

@@ -286,7 +286,15 @@ pub fn action_command(id: &str) -> Option<Command> {
     action_command_for(id, None)
 }
 
-/// Every chord-bindable action id, in display order: the table with the layout
+/// Layout selection keys without a default chord, in layout order.
+pub fn unbound_layout_ids() -> impl Iterator<Item = String> {
+    crate::layout::LayoutId::ALL
+        .into_iter()
+        .map(|layout| ShortcutAction::SelectLayout(layout).as_str())
+        .filter(|id| layout_selection_definition_for_id(id).is_none())
+}
+
+/// The standard action list in display order: the table with the default layout
 /// selection family right after the layout cycle, then the numbered screen
 /// families for `1..=MAX_SCREEN_ACTION`, then the numbered space family for
 /// `1..=MAX_SPACE_ACTION`.

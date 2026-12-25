@@ -3,31 +3,34 @@
 
 use crate::extensions::SyncFacts;
 
-use super::{App, ConflictRecord, SyncError, SyncLink, WAITING_AFTER, entries, to_json, unix_now};
+use super::{App, Records, SyncError, WAITING_AFTER, entries, to_json, unix_now};
 
 impl App {
     /// The conflicts with the value this computer has now, which an answer replaces. A file
     /// that cannot be read shows the value it had.
-    pub(super) fn sync_conflicts(&self) -> Vec<ConflictRecord> {
-        let link = self.sync.link.as_ref();
-        let mut records = link.map(SyncLink::conflicts).unwrap_or_default();
-        if let Some(base) = link.filter(|_| !records.is_empty()).map(SyncLink::recorded)
-            && let Ok(here) = self.local_sync_files(&base)
+    pub(super) fn sync_records(&self) -> Result<Option<Records>, SyncError> {
+        let Some(link) = self.sync.link.as_ref() else {
+            return Ok(None);
+        };
+        let mut records = link.read_records(super::records::Purpose::Display)?;
+        let base = &records.base;
+        if !records.conflicts.is_empty()
+            && let Ok(here) = self.local_sync_files(base)
             && let Ok(values) = entries(&here.known(&base.files), self.store.path())
         {
-            for record in &mut records {
+            for record in &mut records.conflicts {
                 if here.unread(&record.key).is_none() {
                     record.local = values.get(&record.key).and_then(to_json);
                 }
             }
         }
-        records
+        Ok(Some(records))
     }
 
     /// The user closed the notice about what came back.
     pub(crate) fn close_restored_notice(&self) -> Result<(), SyncError> {
         let link = self.sync.link.as_ref().ok_or(SyncError::Off)?;
-        let mut base = link.recorded();
+        let mut base = link.recorded()?.base;
         base.restored.clear();
         link.save_base(&base)
     }
@@ -37,6 +40,15 @@ impl App {
         let now = unix_now();
         let minutes = |at: Option<u64>| at.map(|at| now.saturating_sub(at) / 60);
         let link = self.sync.link.as_ref();
+        let records = self.sync_records();
+        let failure = records
+            .as_ref()
+            .err()
+            .map(|error| (error.message_id(), error.refused_file()));
+        let (conflicts, restored) = match records {
+            Ok(Some(records)) => (records.conflicts, records.base.restored),
+            Ok(None) | Err(_) => (Vec::new(), Default::default()),
+        };
         SyncFacts {
             enabled: self.sync.active(),
             folder: link
@@ -60,8 +72,7 @@ impl App {
                 .filter(|(_, polls)| **polls >= WAITING_AFTER)
                 .map(|(machine, _)| machine.clone())
                 .collect(),
-            conflicts: self
-                .sync_conflicts()
+            conflicts: conflicts
                 .into_iter()
                 .map(|record| crate::SyncConflict {
                     answer_key: record.answer_key(),
@@ -75,18 +86,17 @@ impl App {
                     },
                 })
                 .collect(),
-            restored: link
-                .map(|link| link.recorded().restored)
-                .unwrap_or_default()
-                .into_iter()
-                .collect(),
-            last_error: self.sync.last_error_shown.as_ref().map(|(id, file)| {
-                let text = self.localizer.text(*id);
-                match file {
-                    Some(file) => format!("{text}: {file}"),
-                    None => text,
-                }
-            }),
+            restored: restored.into_iter().collect(),
+            last_error: failure
+                .as_ref()
+                .or(self.sync.last_error_shown.as_ref())
+                .map(|(id, file)| {
+                    let text = self.localizer.text(*id);
+                    match file {
+                        Some(file) => format!("{text}: {file}"),
+                        None => text,
+                    }
+                }),
         }
     }
 }

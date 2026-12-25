@@ -557,12 +557,6 @@ impl ObservationTranslator {
             .or_else(|| outputs.first())
             .map_or(OutputId::new(0), |o| o.id)
     }
-
-    /// Returns a screen-space rectangle for `screen` if needed.
-    #[allow(dead_code)]
-    pub(in crate::wiring) fn screen_space(screen: Rect) -> CoordinateSpace {
-        CoordinateSpace::from_output_with_rotation(screen, RationalScale::ONE, None)
-    }
 }
 
 pub(super) fn output_failure_text(

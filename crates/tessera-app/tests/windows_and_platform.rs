@@ -29,9 +29,6 @@ mod service_json;
 #[cfg(target_os = "linux")]
 #[path = "windows_and_platform/service_status.rs"]
 mod service_status;
-#[cfg(target_os = "linux")]
-#[path = "windows_and_platform/service_systemctl_quiet.rs"]
-mod service_systemctl_quiet;
 #[path = "windows_and_platform/win_look_row.rs"]
 mod win_look_row;
 #[path = "windows_and_platform/windows_and_layouts_validation_parity.rs"]

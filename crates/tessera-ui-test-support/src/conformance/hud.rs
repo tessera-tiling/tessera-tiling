@@ -13,11 +13,14 @@ use tessera_core::layout::LayoutId;
 use tessera_i18n::Localizer;
 
 use crate::application::{Timers, UiRuntimeError};
-use crate::hud::{Hud, HudCard, HudDriver, HudMessage, HudNotice, HudTimeline, HudWindowLayer};
+use crate::hud::{
+    Hud, HudCard, HudColor, HudDriver, HudMessage, HudNotice, HudTimeline, HudWindowLayer,
+};
 use crate::hud::{hud_text, spoken_text, texts};
 use crate::toolkit::appearance::EnvironmentAppearance;
 use crate::toolkit::component::{Level, Symbol, Tree};
-use crate::toolkit::names::ColorScheme;
+use crate::toolkit::names::{ColorScheme, ColorSpec};
+use crate::wcag::{AA_NORMAL_TEXT_RATIO, contrast_ratio};
 
 /// A provider's live HUD surface.
 pub trait RealizedHud {
@@ -105,6 +108,35 @@ fn assert_symbols(hud: &impl RealizedHud, declared: &[(Symbol, u32)], card: &str
         drawn.len() == declared.len() && declared.iter().all(|one| drawn.contains(one)),
         "HUD conformance: {card} draws {drawn:?}, the core declares {declared:?}"
     );
+}
+
+/// Checks the provider's resolved HUD colors at full visibility, including alpha over the desktop.
+/// A solid high-contrast card goes through the same check with its own drawn values.
+pub fn assert_hud_notice_contrast(card: HudCard, resolve: impl Fn(ColorSpec) -> HudColor) {
+    fn over(ink: HudColor, ground: [f64; 3]) -> [f64; 3] {
+        let alpha = f64::from(ink.alpha_percent) / 100.0;
+        let rgb = [ink.red, ink.green, ink.blue].map(f64::from);
+        std::array::from_fn(|i| rgb[i] * alpha + ground[i] * (1.0 - alpha))
+    }
+
+    for desktop in [[0.0; 3], [255.0; 3]] {
+        let ground = over(resolve(card.background), desktop);
+        for (part, color) in [("title", card.text), ("detail", card.detail)] {
+            let ratio = contrast_ratio(over(resolve(color), ground), ground);
+            assert!(
+                ratio >= AA_NORMAL_TEXT_RATIO,
+                "HUD {part} over {desktop:?}: {ratio:.2}:1"
+            );
+        }
+        for level in [Level::Warning, Level::Failure] {
+            let sign = card.sign_color(level, &resolve).expect("notice sign");
+            let ratio = contrast_ratio(over(sign, ground), ground);
+            assert!(
+                ratio >= 3.0,
+                "HUD {level:?} sign over {desktop:?}: {ratio:.2}:1"
+            );
+        }
+    }
 }
 
 /// An injected clock: the callbacks the driver schedules run only when the test steps them.

@@ -410,7 +410,6 @@ fn add_to_cycle_sheet_adds_chosen_layout_and_returns_focus_to_cycle_row() {
         || {
             let model = Rc::new(RefCell::new(PreferencesModel::new(&english())));
             model.borrow_mut().layouts.active_cycle = LayoutId::ALL[..11].to_vec();
-            let recorded = Rc::new(RefCell::new(Vec::<PreferencesChange>::new()));
             let services = PreferencesServices::new(
                 Rc::new({
                     let model = Rc::clone(&model);
@@ -418,12 +417,10 @@ fn add_to_cycle_sheet_adds_chosen_layout_and_returns_focus_to_cycle_row() {
                 }),
                 Rc::new({
                     let model = Rc::clone(&model);
-                    let recorded = Rc::clone(&recorded);
                     move |change| {
                         if let PreferencesChange::SetLayoutCycle(cycle) = &change {
                             model.borrow_mut().layouts.active_cycle = cycle.clone();
                         }
-                        recorded.borrow_mut().push(change);
                         Ok(())
                     }
                 }),

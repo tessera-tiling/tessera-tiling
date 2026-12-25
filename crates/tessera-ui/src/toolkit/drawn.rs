@@ -113,6 +113,8 @@ pub struct DrawnValues {
     /// The row of a shortcut (`.sc-row`): its own padding, gap and least height, on every
     /// platform.
     pub shortcut_row: LookBox,
+    /// The row of a short list that is read and never set: its own padding, on every platform.
+    pub read_row: LookBox,
     /// The gap between the tabs of a segmented control, where the platform glues them into one
     /// bordered block (Xfce, GtkBox `.linked`: none); `None` keeps the gap the layout names.
     pub segmented_gap: Option<u32>,
@@ -433,6 +435,7 @@ impl DrawnValues {
                 min_height: None,
             }),
             Look::ShortcutRow => Some(self.shortcut_row),
+            Look::ReadRow => Some(self.read_row),
             // `.pad { padding: 14px 16px }` above, but inline it pads as the rows under it
             // (`--row-pad`) so their text starts on one edge.
             Look::Pad => Some(LookBox {

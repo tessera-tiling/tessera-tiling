@@ -18,12 +18,10 @@ impl WindowPicker for OwnerPicker {
 }
 
 /// Immediate-mode [`PageRenderer`] for WinUI: stores the latest core page tree for the next
-/// `windows-reactor` `view()` pass and records single-control refresh requests.
+/// `windows-reactor` `view()` pass.
 #[derive(Default)]
 pub struct WinUiRenderer {
     pub(super) tree: Option<Tree>,
-    pub(super) refreshed: Vec<NodeId>,
-    pub(super) revision: u64,
 }
 
 impl WinUiRenderer {
@@ -33,30 +31,19 @@ impl WinUiRenderer {
         self.tree.as_ref()
     }
 
-    /// Monotonic counter incremented on every `render` or `refresh`.
-    #[must_use]
-    pub const fn revision(&self) -> u64 {
-        self.revision
-    }
-
     /// Clears the rendered tree (when the window closes).
     pub fn clear(&mut self) {
         self.tree = None;
-        self.refreshed.clear();
     }
 }
 
 impl PageRenderer for WinUiRenderer {
     fn render(&mut self, tree: &Tree) -> Result<(), RealizeError> {
         self.tree = Some(tree.clone());
-        self.revision = self.revision.wrapping_add(1);
         Ok(())
     }
 
-    fn refresh(&mut self, node: &NodeId) {
-        self.refreshed.push(node.clone());
-        self.revision = self.revision.wrapping_add(1);
-    }
+    fn refresh(&mut self, _node: &NodeId) {}
 }
 
 /// Native command sink notified after [`WinUiHost`] records each [`WindowCommand`].
@@ -195,6 +182,7 @@ impl WindowHost for WinUiHost {
                 self.announce_seq = self.announce_seq.wrapping_add(1);
             }
             WindowCommand::Render
+            | WindowCommand::AskPermission
             | WindowCommand::Refresh(_)
             | WindowCommand::ClearSearch
             | WindowCommand::Retext

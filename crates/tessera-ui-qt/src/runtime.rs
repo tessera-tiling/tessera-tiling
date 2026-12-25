@@ -36,6 +36,8 @@ mod preferences;
 mod services;
 mod welcome;
 pub use preferences::*;
+#[doc(hidden)]
+pub use welcome::open_first_start;
 
 /// The actions and activation listeners; shared with the closure that serves the bus.
 #[derive(Default)]

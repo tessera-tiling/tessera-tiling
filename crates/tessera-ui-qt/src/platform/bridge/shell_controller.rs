@@ -119,14 +119,6 @@ impl qobject::ShellActions {
         }
     }
 
-    /// Runs recovery command action.
-    pub fn run_action(&self, name: &QString) {
-        let name = String::from(name);
-        if let Some(app) = app() {
-            app.run_action(&name);
-        }
-    }
-
     /// Whether the window is in compact form for the given width and threshold: the library
     /// reports both values and the core answers the form.
     pub fn is_compact(&self, width: i32, compact_width: i32) -> bool {

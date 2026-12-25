@@ -65,7 +65,7 @@ pub fn run_mode(
     overrides: &ConfigOverrides,
     selection: UiSelection,
 ) -> Result<(), AppError> {
-    let startup = StartupConfig::load(crate::platform::dirs()?.config_file()?, overrides)?;
+    let startup = StartupConfig::load(crate::platform::dirs()?.config_file(), overrides)?;
     run_mode_with_config(mode, selection, startup, crate::Extensions::none())
 }
 
@@ -156,7 +156,7 @@ pub(crate) fn run_mode_with_ui_config(
         // io::Error has no Tessera variant to map; its text is the technical detail.
         .map_err(|error| AppError::with_detail(RELAUNCH_CURRENT_EXE, error.to_string()))?;
 
-    let loaded = load_session(&choice, &localizer, mode, ui, startup_config, extensions)?;
+    let loaded = load_session(&choice, &localizer, ui, startup_config, extensions)?;
     let localizer = loaded.localizer;
     let locale = localizer.locale();
     let mut startup_feedback = loaded.startup_feedback;
@@ -169,6 +169,7 @@ pub(crate) fn run_mode_with_ui_config(
         open_preferences,
         crate::platform::restarted_after_loss(),
     ));
+    startup_feedback.extend(crate::platform::duplicate_config_notice().map(Into::into));
     let initial_style = session
         .config()
         .preferences()

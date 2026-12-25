@@ -88,9 +88,6 @@ impl WinUiPeer {
         &self.drawn_monitors
     }
 
-    pub const fn is_sheet(&self) -> bool {
-        false
-    }
     pub fn paint_with_accent(
         &mut self,
         node: &ResolvedNode,

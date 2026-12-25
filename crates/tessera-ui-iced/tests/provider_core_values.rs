@@ -275,17 +275,26 @@ fn the_tree_reaches_the_mirror_with_the_core_words(#[case] tree: Tree) {
         .nodes()
         .filter(|n| n.id.key("level").is_some() && n.kind == NodeKind::Chip)
     {
+        use tessera_ui::accent::AccentPaint;
         use tessera_ui::toolkit::names::Color;
-        let (track, fill, ink) = DrawnValues::DEFAULT.levels();
+        let (track, fill, _) = DrawnValues::DEFAULT.levels();
         let selected = node.state == NodeState::Checked(true);
         for dark in [false, true] {
             let style = view::button_style_at(&store, &node.id, dark).expect("level button");
-            let background = view::role(if selected { fill } else { track }, dark);
+            let (background, text_color) = if selected {
+                let [r, g, b, _] = view::role(fill, dark).into_rgba8();
+                let [cr, cg, cb, _] = view::role(track, dark).into_rgba8();
+                let (action_fill, action_ink) =
+                    AccentPaint::new([r, g, b], dark, [cr, cg, cb]).action(true);
+                (
+                    iced::Color::from_rgb8(action_fill[0], action_fill[1], action_fill[2]),
+                    iced::Color::from_rgb8(action_ink[0], action_ink[1], action_ink[2]),
+                )
+            } else {
+                (view::role(track, dark), view::role(Color::Text, dark))
+            };
             assert_eq!(style.background, Some(iced::Background::Color(background)));
-            assert_eq!(
-                style.text_color,
-                view::role(if selected { ink } else { Color::Text }, dark)
-            );
+            assert_eq!(style.text_color, text_color);
         }
     }
 }
@@ -330,6 +339,16 @@ fn integration_band_asks_before_delivering_exactly_one_change() {
 #[test]
 fn undo_notice_keyboard_and_long_question() {
     tessera_ui_test_support::conformance::assert_undo_conforms::<IcedProfile>();
+}
+
+#[test]
+fn hud_notice_text_and_signs_have_contrast() {
+    let card = DrawnValues::DEFAULT.hud;
+    for card in [card, card.with_more_contrast()] {
+        tessera_ui_test_support::conformance::hud::assert_hud_notice_contrast(card, |spec| {
+            spec.resolve(true)
+        });
+    }
 }
 
 #[test]

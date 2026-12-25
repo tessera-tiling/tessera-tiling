@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The small parts a control is drawn from: the title bar, a key cap and a shaped text.
 
-use iced::widget::column;
+use iced::widget::{column, slider};
 
 use super::*;
 
@@ -58,4 +58,21 @@ pub(super) fn keycap<'a>(
 /// A text shaped as `measure` shapes it: without the kerning it can wrap in its own width.
 pub(crate) fn words<'a>(content: impl text::IntoFragment<'a>) -> iced::widget::Text<'a> {
     text(content).shaping(text::Shaping::Advanced)
+}
+
+/// The slider of the number `id` with its value beside it; it stops at each `step` of `range`.
+pub(super) fn number_slider<'a>(
+    id: NodeId,
+    value: u32,
+    range: std::ops::RangeInclusive<u32>,
+    step: u32,
+) -> Element<'a, Msg> {
+    let track = *range.start() as f32..=*range.end() as f32;
+    let bar = slider(track, value as f32, move |value| {
+        Msg(id.clone(), IcedInput::Number(value.round() as u32))
+    });
+    row![bar.step(step as f32), words(value.to_string()).size(BODY)]
+        .spacing(8)
+        .align_y(iced::Alignment::Center)
+        .into()
 }

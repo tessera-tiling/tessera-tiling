@@ -190,6 +190,7 @@ fn layout_suggestions_hint_once_per_session_for_the_first_pending_output() {
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn output_facts_live_every_output_reports_its_physical_size_or_why_not() {
     admit_live_peer();
+    crate::platform::use_session_folders();
     crate::platform::serve_integrations(&crate::ProcessLanguage::default())
         .expect("the session integrations");
     crate::platform::wait_for_integrations();
@@ -223,6 +224,7 @@ fn output_facts_live_every_output_reports_its_physical_size_or_why_not() {
 fn layout_suggestions_live_offers_row_for_a_portrait_output_and_applies_nothing() {
     let dir = tempfile::tempdir().expect("temporary directory");
     admit_live_peer();
+    crate::platform::use_session_folders();
     crate::platform::serve_integrations(&crate::ProcessLanguage::default())
         .expect("the session integrations");
     crate::platform::wait_for_integrations();

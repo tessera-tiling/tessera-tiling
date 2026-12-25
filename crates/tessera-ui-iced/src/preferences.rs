@@ -335,12 +335,15 @@ impl Host {
         self.handle_input(WindowInput::Edit(node, input));
     }
 
-    pub(crate) fn undo(&mut self) {
+    pub(crate) fn undo(&mut self, focus: Option<NodeId>) {
         if !self
             .controller
             .page()
             .is_some_and(|page| page.tree().nodes().any(|node| node.recording))
         {
+            if let Some(node) = focus {
+                self.handle_input(WindowInput::Focused(node));
+            }
             self.handle_input(WindowInput::Undo);
         }
     }
@@ -536,6 +539,7 @@ impl WindowHost for Host {
             }
             WindowCommand::Focus(node) => (self.services.focus)(node),
             WindowCommand::Announce(_)
+            | WindowCommand::AskPermission
             | WindowCommand::ClearSearch
             | WindowCommand::About(_)
             | WindowCommand::Form { .. } => {}

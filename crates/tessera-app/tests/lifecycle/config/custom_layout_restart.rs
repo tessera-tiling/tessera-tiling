@@ -92,10 +92,15 @@ fn a_built_in_layout_picked_later_is_the_one_restored() {
 #[test]
 fn a_script_that_is_gone_leaves_the_built_in_layout_and_is_named_once() {
     let fx = saved_with_spiral("");
-    let mut restarted = restart(&fx, &[], pro());
+    let (mut restarted, log) = capture_logs("info", || restart(&fx, &[], pro()));
     assert_eq!(
         restarted.stored_custom_key(restarted.state().command_output()),
         None
+    );
+    assert!(log.contains("custom layout not restored"), "{log}");
+    assert!(
+        !log.contains("spiral"),
+        "the name of the file stays out: {log}"
     );
     let notices = notices(&mut restarted);
     assert_eq!(notices.len(), 1, "{notices:?}");

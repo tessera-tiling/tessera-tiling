@@ -8,6 +8,10 @@ from pathlib import Path
 WORKFLOWS = Path(__file__).resolve().parents[1] / "workflows"
 
 
+# The macOS files join a release that is already public.
+LATER = ["notarize-macos", "publish-macos"]
+
+
 def jobs(name):
     """Each job of a workflow: its name and its text."""
     text = (WORKFLOWS / name).read_text().split("\njobs:\n", 1)[1]
@@ -29,11 +33,17 @@ class Stages(unittest.TestCase):
         return direct.union(*(self.needs(job) for job in direct))
 
     def test_publish_needs_every_other_job(self):
-        self.assertEqual(self.needs("publish"), set(self.jobs) - {"publish"})
-        self.assertEqual(self.needs("green"), set(self.jobs) - {"publish", "green"})
+        self.assertEqual(self.needs("publish"), set(self.jobs) - {"publish", *LATER})
+        self.assertEqual(self.needs("green"), set(self.jobs) - {"publish", "green", *LATER})
+
+    def test_the_macos_files_come_only_after_the_release(self):
+        self.assertEqual(self.needs("notarize-macos"), self.needs("publish") | {"publish"})
+        self.assertEqual(self.needs("publish-macos"), self.needs("notarize-macos") | {"notarize-macos"})
+        for name in LATER:
+            self.assertEqual(key(self.jobs[name], "if"), "${{ !inputs.dry_run }}")
 
     def test_no_job_before_publish_can_be_skipped_or_run_after_a_red_one(self):
-        self.assertEqual([name for name, job in self.jobs.items() if key(job, "if")], ["publish"])
+        self.assertEqual([name for name, job in self.jobs.items() if key(job, "if")], ["publish", *LATER])
         self.assertIn("github.event_name != 'pull_request'", key(self.jobs["publish"], "if"))
         self.assertNotRegex(key(self.jobs["publish"], "if"), r"always|cancelled|failure")
         self.assertEqual([name for name, job in self.jobs.items() if key(job, "continue-on-error")], [])
@@ -42,7 +52,7 @@ class Stages(unittest.TestCase):
         groups = {}
         for name, job in self.jobs.items():
             group, cancel = re.search(r"^    concurrency:\n      group: (.*)\n      cancel-in-progress: (.*)$", job, re.M).groups()
-            self.assertEqual(cancel, "false" if name == "publish" else "true", name)
+            self.assertEqual(cancel, "false" if name in ("publish", *LATER) else "true", name)
             self.assertIn("${{ github.ref }}", group, name)
             # The parts of a matrix would cancel each other in one group.
             self.assertEqual("strategy.job-index" in group, "\n      matrix:" in job, name)
@@ -52,14 +62,14 @@ class Stages(unittest.TestCase):
         self.assertNotRegex(head, r"(?m)^concurrency:")
 
     def test_only_publish_writes(self):
-        self.assertEqual([name for name, job in self.jobs.items() if re.search(r"^      [\w-]+: write", job, re.M)], ["publish"])
+        self.assertEqual([name for name, job in self.jobs.items() if re.search(r"^      [\w-]+: write", job, re.M)], ["publish", "publish-macos"])
 
     def test_a_step_with_a_release_secret_is_off_in_a_pull_request(self):
         """The secrets belong to the organization: only the `if` of the step keeps them from a pull request."""
         secret = r"secrets\.(?!GITHUB_TOKEN\b)\w+"
         guarded = 0
         for name, job in self.jobs.items():
-            if name == "publish":
+            if name in ("publish", *LATER):
                 continue
             head, *steps = re.split(r"^      - ", job, flags=re.M)
             # A comparison with an empty text tells only whether the secret exists.
@@ -68,7 +78,7 @@ class Stages(unittest.TestCase):
                 if re.search(secret, step):
                     guarded += 1
                     self.assertRegex(step, r"(?m)^        if: github\.event_name != 'pull_request' && ", f"{name}: {step[:60]}")
-        self.assertEqual(guarded, 4)
+        self.assertEqual(guarded, 2)
 
     def test_every_job_reads_the_commit_of_the_run(self):
         refs = {name: re.findall(r"^          ref: (.*)$", job, re.M) for name, job in self.jobs.items()}
@@ -89,10 +99,6 @@ class Stages(unittest.TestCase):
             self.assertEqual([name for name, job in called_jobs.items() if key(job, "if")], [], path)
             self.assertNotRegex(text, r"(?m)^          ref: ")
         self.assertNotIn("secrets: inherit", "".join(self.jobs.values()))
-
-    def test_dependabot_waits_for_the_last_check(self):
-        name = key(self.jobs["green"], "name")
-        self.assertIn(f"LAST_CHECK: {name}\n", (WORKFLOWS / "dependabot-automerge.yml").read_text())
 
 
 if __name__ == "__main__":

@@ -15,6 +15,8 @@ RowLayout {
     property var node: null
     property string name: ""
     property string subject: ""
+    // What KDE's button says while it does not record, in place of the word before it.
+    property string buttonText: ""
     required property var controller
     readonly property string nodeId: node?.id ?? ""
 
@@ -24,11 +26,13 @@ RowLayout {
         textFormat: Text.PlainText
         objectName: root.name + "-label"
         text: Ui.text(root.node)
+        visible: root.buttonText === ""
         // The recorder says it.
         Accessible.ignored: true
     }
 
     KQuickControls.KeySequenceItem {
+        id: recorder
         objectName: root.name
         readonly property bool recording: !!(helper && helper.isRecording)
         readonly property string held: TextCatalog.sequence(root.node?.value ?? "")
@@ -48,6 +52,18 @@ RowLayout {
                     return data[i];
             }
             return null;
+        }
+
+        Binding {
+            target: root.buttonText === "" ? null : recorder.recordButton()
+            property: "objectName"
+            value: root.name + "-action"
+        }
+        Binding {
+            target: root.buttonText === "" ? null : recorder.recordButton()
+            property: "text"
+            value: root.buttonText
+            when: !recorder.recording
         }
 
         // KDE's button, which records while it is checked.

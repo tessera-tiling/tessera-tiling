@@ -30,7 +30,7 @@ fn modifier_message_id(id: tessera_i18n::Message, names: ModifierNames) -> tesse
 
 /// A localized modifier name or native glyph for a shortcut summary.
 pub fn modifier_label(key: &str, names: ModifierNames, localizer: &Localizer) -> String {
-    let name = BaseModifier::from_alias(key).map_or_else(|| key, |modifier| modifier.name());
+    let name = BaseModifier::from_alias(key).map_or(key, |modifier| modifier.name());
     if names == ModifierNames::Glyphs
         && let Some(glyph) = modifier_glyph(name)
     {
@@ -40,6 +40,15 @@ pub fn modifier_label(key: &str, names: ModifierNames, localizer: &Localizer) ->
         || key.to_owned(),
         |(_, id)| modifier_message_id(*id, names).text(localizer),
     )
+}
+
+/// The keys of a combination as one text: glyphs stand side by side, names are joined with `+`.
+pub(crate) fn joined(names: ModifierNames, keys: &[String]) -> String {
+    keys.join(if names == ModifierNames::Glyphs {
+        ""
+    } else {
+        super::KEY_JOIN
+    })
 }
 
 /// The sole glyph table for modifiers and special keys, keyed by its name in [`BASE_KEYS`] or

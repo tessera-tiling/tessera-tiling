@@ -16,8 +16,9 @@ QtObject {
     readonly property var page: panel?.page ?? null
     readonly property var units: Translation.units
 
-    // Reading the children and implicit sizes in a binding also catches a replacement
-    // delegate with the same ID, a changed font and a translated label.
+    // Reading the children in a binding also catches a replacement delegate with the same ID.
+    // The implicit sizes are watched by their signals: reading one here can change another, and
+    // QML drops the update of a binding that asks for itself, so a measurement was lost.
     readonly property var items: {
         const entries = [];
         function visit(item) {
@@ -27,7 +28,7 @@ QtObject {
             if (item.titleOf)
                 entries.push({ item, title: true, id: item.titleOf });
             if (item.nodeId)
-                entries.push({ item, whole, id: item.nodeId, size: [extent(item.implicitWidth), extent(item.implicitHeight)] });
+                entries.push({ item, whole, id: item.nodeId });
             // Its parts stand where the item puts them: the resolver places the item alone.
             if (whole)
                 return;
@@ -117,6 +118,9 @@ QtObject {
     function moved() {
         Qt.callLater(place);
     }
+    function resized() {
+        Qt.callLater(measure);
+    }
     function watch() {
         const next = new Set();
         for (const entry of items) {
@@ -124,10 +128,11 @@ QtObject {
                 next.add(item);
         }
         for (const item of watched) {
-            if (!item)
+            // A delegate that is gone has no signals left.
+            if (!item?.xChanged || next.has(item))
                 continue;
-            if (next.has(item))
-                continue;
+            item.implicitWidthChanged.disconnect(resized);
+            item.implicitHeightChanged.disconnect(resized);
             item.xChanged.disconnect(moved);
             item.yChanged.disconnect(moved);
             item.widthChanged.disconnect(moved);
@@ -138,6 +143,8 @@ QtObject {
         for (const item of watched) {
             if (old.has(item))
                 continue;
+            item.implicitWidthChanged.connect(resized);
+            item.implicitHeightChanged.connect(resized);
             item.xChanged.connect(moved);
             item.yChanged.connect(moved);
             item.widthChanged.connect(moved);

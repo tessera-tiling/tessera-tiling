@@ -111,12 +111,35 @@ pub fn set_shown_window_policy(policy: NSApplicationActivationPolicy) {
     SHOWN_POLICY.set(policy);
 }
 
+/// Brings the window to the front for the user: the app becomes a regular one, the window
+/// is ordered front and made key, then the app activates.
+///
+/// AppKit needs this order. A menu-bar agent ignores the activation, a change of the policy
+/// after the window was ordered front lowers the window again, and the window server
+/// refuses to bring forward a regular app that shows no window yet.
+pub(crate) fn bring_to_front(window: &NSWindow) {
+    sync_activation_policy(window.mtm(), None, Some(window));
+    window.makeKeyAndOrderFront(None);
+    // Still raise it if the system refuses the activation below.
+    window.orderFrontRegardless();
+    FRONT_TAP.with_borrow(|tap| {
+        if let Some(tap) = tap {
+            let app = NSApplication::sharedApplication(window.mtm());
+            tap(FrontOrdered {
+                policy: app.activationPolicy(),
+                on_screen: window.isVisible(),
+            });
+        }
+    });
+    crate::platform::runloop::activate();
+}
+
 /// Makes the app a regular one (Dock icon, ⌘-Tab, app menu) while a titled window is on screen
 /// or in the Dock, and a menu-bar agent otherwise. `closing` is still visible while its
 /// `windowWillClose:` runs, so it is left out of the count. `showing` is the window that is
 /// about to be ordered front: it counts as on screen, so the policy changes before the window
 /// is ordered front.
-fn sync_activation_policy(
+pub(crate) fn sync_activation_policy(
     mtm: MainThreadMarker,
     closing: Option<&NSWindow>,
     showing: Option<&NSWindow>,
@@ -322,27 +345,8 @@ impl Window {
         sync_activation_policy(self.window.mtm(), None, None);
     }
 
-    /// Brings the window to the front for the user: the app becomes a regular one, the window
-    /// is ordered front and made key, then the app activates.
-    ///
-    /// AppKit needs this order. A menu-bar agent ignores the activation, a change of the policy
-    /// after the window was ordered front lowers the window again, and the window server
-    /// refuses to bring forward a regular app that shows no window yet.
     pub fn show_in_front(&self) {
-        sync_activation_policy(self.window.mtm(), None, Some(&self.window));
-        self.window.makeKeyAndOrderFront(None);
-        // Still raise it if the system refuses the activation below.
-        self.window.orderFrontRegardless();
-        FRONT_TAP.with_borrow(|tap| {
-            if let Some(tap) = tap {
-                let app = NSApplication::sharedApplication(self.window.mtm());
-                tap(FrontOrdered {
-                    policy: app.activationPolicy(),
-                    on_screen: self.window.isVisible(),
-                });
-            }
-        });
-        crate::platform::runloop::activate();
+        bring_to_front(&self.window);
     }
 
     /// Sets the title of the window.

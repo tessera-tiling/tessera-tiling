@@ -78,6 +78,56 @@ crate::support::qt_tests! {
         }
     }
 
+    /// A row that stands at an end of the cycle box takes its corners, in its fill and in its
+    /// ring; a row away from both ends takes none, and only the row that a key reached has a ring.
+    fn the_ring_of_a_cycle_row_follows_the_corners_of_its_box() {
+        use tessera_ui::toolkit::focus_ring::{Ringed, WIDTH};
+
+        let open = OpenWindow::open();
+        open.show(SectionId::Layouts);
+        let cards: Vec<_> = open.held.borrow().layouts.active_cycle.iter()
+            .map(|id| format!("layout-card-{}", id.key())).collect();
+        assert!(cards.len() > 1, "a cycle with a row under the first one");
+        let [first, second] = [&cards[0], &cards[1]];
+        let ringed = |row: &str| open.text(&format!("{row}-ring"), "visible") == "true";
+        let corner = |row: &str, part: &str, side: &str| open.number(&format!("{row}-{part}"), side);
+        assert!(!ringed(first) && !ringed(second), "no key was pressed");
+
+        assert!(open.root.emit(first, "forceActiveFocus"));
+        for (key, modifiers, reached, left) in [(KEY_TAB, 0, second, first), (KEY_BACKTAB, SHIFT, first, second)] {
+            open.root.press_key("", key, modifiers, "");
+            assert!(support::until(|| ringed(reached)), "no ring at {reached}");
+            assert!(!ringed(left), "{left} kept its ring");
+        }
+
+        let round = corner(first, "ground", "boxRadius");
+        assert!(round > 0.0, "the box is round");
+        let room = |row: &str, side: &str| open.number(&format!("{row}-ground"), side);
+        // The core places the rows from the upper end of the box, and the box is as tall as the
+        // column beside the card: the row that adds a layout follows the last row, away from
+        // both ends.
+        assert_eq!(room(first, "above"), 0.0);
+        assert!(
+            support::until(|| room("layouts-add", "above") > WIDTH
+                && room("layouts-add", "below") > WIDTH),
+            "add: above={} below={}; scroll: contentHeight={} height={}",
+            room("layouts-add", "above"),
+            room("layouts-add", "below"),
+            open.number("layouts-cycle-scroll", "contentHeight"),
+            open.number("layouts-cycle-scroll", "height"),
+        );
+        assert_eq!(corner(first, "ground", "topLeftRadius"), round);
+        assert_eq!(corner(first, "ring", "radius"), round);
+        assert_eq!(corner(first, "ground", "bottomLeftRadius"), 0.0);
+        assert_eq!(corner(second, "ground", "topLeftRadius"), 0.0);
+        assert_eq!(corner("layouts-add", "ground", "topLeftRadius"), 0.0);
+        assert_eq!(corner("layouts-add", "ground", "bottomLeftRadius"), 0.0);
+        assert_eq!(
+            corner("layouts-add", "ring", "radius"),
+            Ringed::ListRow.corner(0.0, open.number("layouts-add", "height"), None),
+        );
+    }
+
     fn a_fold_keeps_the_focus_when_it_opens_and_closes() {
         let open = OpenWindow::open();
         open.show(SectionId::Spacing);

@@ -110,16 +110,6 @@ impl SearchAnchor {
         }
     }
 
-    /// How the page names the control.
-    #[must_use]
-    pub const fn caption(&self) -> Caption {
-        if self.control_label_id.is_some() {
-            Caption::NameOnly
-        } else {
-            Caption::Shown
-        }
-    }
-
     /// The same entry, the search wording of the row of `control`: the focus moves to that row.
     pub const fn of(self, control: ControlId) -> Self {
         Self {

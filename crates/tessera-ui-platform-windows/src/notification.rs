@@ -62,10 +62,6 @@ impl AppNotificationPayload {
             xml_text(&self.body)
         )
     }
-
-    pub fn into_parts(self) -> (String, String) {
-        (self.title, self.body)
-    }
 }
 
 /// `text` as XML element content.

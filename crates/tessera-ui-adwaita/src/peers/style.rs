@@ -106,7 +106,7 @@ pub(super) fn overrides_css(drawn: &tessera_ui::toolkit::drawn::DrawnValues) -> 
              window.tessera-adw row.tessera-stacked > box.header > box.suffixes { margin-top: %STACKED_SUFFIX_GAP%; }\n\
              window.tessera-adw scale > trough > slider \
              { border: none; box-shadow: none; \
-             min-width: %KNOB_SIZE%; min-height: %KNOB_SIZE%; }\n\
+             min-width: %KNOB_SIZE%; min-height: %KNOB_SIZE%; margin: %KNOB_MARGIN%; }\n\
              window.tessera-adw scale > trough \
              { background-color: alpha(currentColor, 0.12); min-height: %TRACK_HEIGHT%; border-radius: %PILL_RADIUS%; }\n\
              window.tessera-adw scale > trough > highlight \

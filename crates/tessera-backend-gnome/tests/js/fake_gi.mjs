@@ -258,7 +258,6 @@ export function installShell() {
             build_filenamev: parts => parts.join('/'),
             chmod: (path, mode) => { log.push(`chmod ${path} ${mode}`); chmods.push({ path, mode }); return 0; },
             rename: (from, to) => { log.push(`rename ${from} ${to}`); renames.push({ from, to }); return 0; },
-            get_real_time: () => 1000,
             get_monotonic_time: () => clock.mono,
             PRIORITY_DEFAULT: 0,
             SOURCE_REMOVE: false,
@@ -414,15 +413,6 @@ export function installShell() {
         advanceMs, gi, state, display, workspaces, manager, monitors, makeWindow, advance, attach, boot,
         incoming: conn => gnome.service.handlers.incoming(gnome.service, conn),
         resetTimers: () => { timers.clear(); timerDue.clear(); },
-        fireTimers: () => {
-            const next = [...timerDue.entries()].sort((a, b) => a[1] - b[1])[0];
-            if (!next) return;
-            const [id] = next;
-            const fn = timers.get(id);
-            timers.delete(id);
-            timerDue.delete(id);
-            fn?.();
-        },
         // End of a run: the Shell's main loop never wrote to any peer synchronously.
         done(name) {
             assert.equal(connections.filter(c => c.out.syncWrites > 0).length, 0, 'the Shell main loop never wrote synchronously');

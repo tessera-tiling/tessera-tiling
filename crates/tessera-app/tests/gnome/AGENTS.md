@@ -9,7 +9,7 @@ GNOME integration tests: extension handling, indicator channel, wiring, degraded
 ## Key Files
 | File | Description |
 |---|---|
-| `gnome_extension.rs, gnome_contracts.rs, gnome_wiring.rs, gnome_integration.rs, gnome_indicator_channel.rs, gnome_debug_info.rs` | Extension and indicator contracts, wiring and debug info. |
+| `gnome_extension.rs, gnome_contracts.rs, gnome_wiring.rs, gnome_integration.rs, gnome_indicator_channel.rs` | Extension and indicator contracts, wiring and debug info. |
 | `gnome_degraded_preferences.rs` | Degraded preferences. |
 | `rerun.rs` | Helper: runs a test again in a child process with a fake Shell socket and the shipped extension in private directories. |
 

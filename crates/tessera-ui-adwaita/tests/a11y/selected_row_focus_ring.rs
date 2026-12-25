@@ -196,15 +196,14 @@ fn app(name: &str) -> gtk4::Application {
 }
 
 /// Measures the ring once the scheme has settled; a ring below the minimum is added to
-/// `weak`, so one run reports every look. Returns the ring colour.
-fn check(label: &str, window: &gtk4::ApplicationWindow, weak: &mut Vec<String>) -> [f64; 3] {
+/// `weak`, so one run reports every look.
+fn check(label: &str, window: &gtk4::ApplicationWindow, weak: &mut Vec<String>) {
     settle_for(20, Duration::from_millis(10));
     let (ratio, ring) = ring_contrast(window, label);
     eprintln!("{label}: focus ring = {ratio:.2}:1 {ring:?}");
     if ratio < MIN_RATIO {
         weak.push(format!("{label} {ratio:.2}:1"));
     }
-    ring
 }
 
 #[test]

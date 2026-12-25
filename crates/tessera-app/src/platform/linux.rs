@@ -25,7 +25,7 @@ use tessera_ui::autostart::AutostartProvider;
 use tessera_ui::tray::TrayProvider;
 use tessera_ui::{Platform, UiRegistry};
 
-use super::NativePlatform;
+use super::{NativePlatform, PlatformDirs};
 use crate::cli::service_cli;
 use crate::{AppError, ServiceCommand};
 
@@ -217,6 +217,7 @@ fn serve_kwin(facts: &SessionFacts<'_>, language: &crate::ProcessLanguage) -> Re
             }
             other => AppError::backend_start(other),
         })?;
+    PROCESS.kwin.follow_layout(connection.clone());
     *served_kwin() = Some(connection);
     if data_home().is_some_and(|home| kwin_script(home).state() != IntegrationState::Absent) {
         begin_wait(true);
@@ -305,20 +306,21 @@ fn wait_for_hello(adapter: &KWinWaylandAdapter) {
 fn desktop_integration(
     facts: SessionFacts<'_>,
     sandbox: bool,
+    dirs: Option<&PlatformDirs>,
 ) -> Option<Arc<dyn tessera_ui::IntegrationProvider>> {
     if sandbox {
         return None;
     }
     if PROCESS.kwin.serves(&facts) {
         return Some(Arc::new(crate::platform::gnome::DesktopIntegration::new(
-            kwin_script(data_home()?),
+            kwin_script(dirs?.data_home.clone()),
             Box::new(|| PROCESS.kwin.probe().is_available()),
         )));
     }
     if !PROCESS.gnome.serves(&facts) {
         return None;
     }
-    let dirs = super::dirs().ok()?;
+    let dirs = dirs?;
     Some(Arc::new(crate::platform::gnome::DesktopIntegration::new(
         gnome_extension(dirs.data_home.clone(), dirs.home.clone()),
         Box::new(|| PROCESS.gnome.probe().is_available()),
@@ -366,7 +368,7 @@ impl NativePlatform for Native {
     }
 
     fn integration(facts: SessionFacts<'_>) -> Option<Arc<dyn tessera_ui::IntegrationProvider>> {
-        desktop_integration(facts, super::in_flatpak_sandbox())
+        desktop_integration(facts, super::in_flatpak_sandbox(), super::dirs().ok())
     }
 
     /// What the UI plugins provide: GTK and libadwaita from `libtessera_ui_plugin_gtk.so`, Qt from
@@ -540,6 +542,15 @@ mod integration_tests {
     #[test]
     fn integration_provider_selects_the_desktop_and_excludes_flatpak() {
         use tessera_i18n::ids as m;
+        let home = tempfile::tempdir().expect("a home of its own");
+        let base = crate::platform::BaseDirs {
+            home: home.path().to_path_buf(),
+            config: home.path().join("config"),
+            data: home.path().join("data"),
+            state: None,
+            runtime: None,
+        };
+        let dirs = PlatformDirs::from_base(Some(Platform::Linux), base, |_| None);
         for (desktop, protocol, expected) in [
             ("GNOME", "wayland", Some(m::UI_INTEGRATION_GNOME_TITLE)),
             ("KDE", "wayland", Some(m::UI_INTEGRATION_SCRIPT_TITLE)),
@@ -552,10 +563,11 @@ mod integration_tests {
                     .with_session_type(Some(protocol))
             };
             assert_eq!(
-                desktop_integration(facts(), false).map(|p| p.status().kind.title_id()),
+                desktop_integration(facts(), false, Some(&dirs))
+                    .map(|p| p.status().kind.title_id()),
                 expected
             );
-            assert!(desktop_integration(facts(), true).is_none());
+            assert!(desktop_integration(facts(), true, Some(&dirs)).is_none());
         }
     }
 }

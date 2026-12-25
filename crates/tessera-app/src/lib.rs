@@ -125,13 +125,31 @@ pub const fn default_log_filter(verbose: bool) -> &'static str {
     if verbose { "debug" } else { "info" }
 }
 
+/// A log that leaves out of each line what is the person's own
+/// ([`tessera_ui::redact::log_line`]). The subscriber writes one whole line at a time.
+pub struct PrivateLog<W>(pub W);
+
+impl<W: std::io::Write> std::io::Write for PrivateLog<W> {
+    fn write(&mut self, line: &[u8]) -> std::io::Result<usize> {
+        let text = String::from_utf8_lossy(line);
+        self.0
+            .write_all(tessera_ui::redact::log_line(&text).as_bytes())?;
+        Ok(line.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.0.flush()
+    }
+}
+
 /// Installs the global `tracing` subscriber, writing to standard error so
 /// that standard output stays clean for `--json`.
 ///
 /// Honours `RUST_LOG`; without it the level is [`default_log_filter`], so the
 /// localized `warn`/`error` diagnostics reach stderr with or without `--log`
 /// (one subscriber, no duplicate lines). A second installation is reported
-/// instead of panicking.
+/// instead of panicking. Every line that is kept (a file, or the journal that reads
+/// standard error) passes [`PrivateLog`]; a terminal shows the whole line to its reader.
 pub fn init_logging(verbose: bool) -> Result<(), AppError> {
     let filter = tracing_subscriber::EnvFilter::try_from_default_env()
         .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new(default_log_filter(verbose)));
@@ -147,9 +165,15 @@ pub fn init_logging(verbose: bool) -> Result<(), AppError> {
     ) {
         Some(tee) => builder
             .with_ansi(false)
-            .with_writer(move || tee.clone())
+            .with_writer(move || PrivateLog(tee.clone()))
             .try_init(),
-        None => builder.with_writer(std::io::stderr).try_init(),
+        None if std::io::IsTerminal::is_terminal(&std::io::stderr()) => {
+            builder.with_writer(std::io::stderr).try_init()
+        }
+        None => builder
+            .with_ansi(false)
+            .with_writer(|| PrivateLog(std::io::stderr()))
+            .try_init(),
     };
     installed
         // The tracing subscriber's error is foreign (no Tessera variant); its text is the technical detail.
@@ -231,10 +255,10 @@ pub fn run_gui(
 ) -> Result<(), AppError> {
     language.follow_switches();
     let ended = start_gui(
-        platform::migrate_legacy_config,
+        platform::move_former_config,
         || {
             extensions.register_ui()?;
-            let startup = wiring::StartupConfig::load(platform::dirs()?.config_file()?, overrides)?;
+            let startup = wiring::StartupConfig::load(platform::dirs()?.config_file(), overrides)?;
             platform::align_toolkit_language(startup.config());
             platform::notice_transient_location();
             platform::select_ui(startup.config(), mode).and_then(|selection| {
@@ -331,7 +355,6 @@ mod tests {
                 state: None,
                 runtime: None,
             },
-            home.join(".config"),
             |_| None,
         );
         assert_eq!(
@@ -355,7 +378,6 @@ mod tests {
                 state: None,
                 runtime: None,
             },
-            home.join(".config"),
             |name| (name == "LOCALAPPDATA").then(|| local.clone().into_os_string()),
         );
         assert_eq!(

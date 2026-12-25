@@ -12,7 +12,7 @@ use super::diagnostics::entry_diagnostics;
 use super::encode::{parse_document, parse_raw, validate_extensions};
 use super::retired::{migrate_retired, stored_layout};
 use super::wire::FloatingWire;
-use crate::error::InvalidReason;
+use crate::error::{GLOB_TITLE_ID, INVALID_TITLE_ID, InvalidReason, UNKNOWN_LAYOUT_ID};
 use crate::layouts::workspace_layouts::drop_strip_weights;
 use crate::persistence::WireConfig;
 use crate::schema::is_known_key;
@@ -145,6 +145,16 @@ pub fn decode_config(
         entry_diagnostics(&key, &value, &mut diagnostics);
         config.extra.insert(key, value);
     }
+    diagnostics.extend(config.unknown_layout_shortcuts().map(|key| {
+        ConfigDiagnostic {
+            code: tessera_i18n::ids::ERROR_CONFIG_UNKNOWN_LAYOUT_SHORTCUT
+                .as_str()
+                .to_owned(),
+            field: Some(key.to_owned()),
+            detail: key.to_owned(),
+            args: vec![("field", key.to_owned())],
+        }
+    }));
     diagnostics.extend(config.bindings()?.diagnostics());
 
     Ok((config, diagnostics))
@@ -184,7 +194,7 @@ pub(crate) fn apply_layouts(
             }
             None => {
                 diagnostics.push(ConfigDiagnostic::new(
-                    "error-config-unknown-layout",
+                    UNKNOWN_LAYOUT_ID,
                     "layouts",
                     key.clone(),
                 ));
@@ -212,14 +222,10 @@ fn floating_title_diagnostics(
         for (title_idx, title) in bundle.window_titles.iter().enumerate() {
             let field = format!("floating[{bundle_idx}].window-titles[{title_idx}]");
             if title.contains('*') {
-                diagnostics.push(ConfigDiagnostic::new(
-                    "error-config-legacy-glob-window-title",
-                    field,
-                    title.clone(),
-                ));
+                diagnostics.push(ConfigDiagnostic::new(GLOB_TITLE_ID, field, title.clone()));
             } else if let Err(_err) = regex::Regex::new(title) {
                 diagnostics.push(ConfigDiagnostic::new(
-                    "error-config-invalid-regex",
+                    INVALID_TITLE_ID,
                     field,
                     title.clone(),
                 ));

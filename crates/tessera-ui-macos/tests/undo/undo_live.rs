@@ -11,11 +11,13 @@
 use std::rc::Rc;
 
 use objc2::rc::Retained;
-use objc2::{MainThreadMarker, Message};
+use objc2::{MainThreadMarker, Message, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSApplication, NSApplicationActivationPolicy, NSButton, NSSlider, NSView,
-    NSWindow,
+    NSAccessibility, NSApplication, NSApplicationActivationPolicy, NSButton, NSEvent,
+    NSEventModifierFlags, NSEventType, NSSlider, NSView, NSWindow,
 };
+use objc2_foundation::{NSObjectProtocol, NSPoint, NSString};
+use tessera_app_test_support::undo_input::{Check, InputPage, check_input};
 use tessera_app_test_support::undo_live::{
     Desk, GapPage, mac_windows, undo_moves_the_windows_back,
 };
@@ -111,13 +113,76 @@ impl GapPage for AppKitPage {
     }
 }
 
-pub fn run() {
+impl InputPage for AppKitPage {
+    type Pointer = ();
+
+    /// The pointer belongs to the logged-in person.
+    fn move_to_undo(&self, (): &mut (), _: Option<(i32, i32)>) -> bool {
+        false
+    }
+
+    fn hovering_without_focus(&self) -> bool {
+        false
+    }
+
+    /// Hands Command+Z to the main menu of this program, where AppKit sends it too.
+    fn undo_key(&self) {
+        let window = self
+            .slider()
+            .and_then(|slider| slider.window())
+            .expect("the gap window");
+        let menu = NSApplication::sharedApplication(self.main)
+            .mainMenu()
+            .expect("the main menu");
+        let undo = menu
+            .itemArray()
+            .iter()
+            .filter_map(|holder| holder.submenu())
+            .flat_map(|submenu| submenu.itemArray())
+            .find(|item| item.action() == Some(sel!(undo:)))
+            .expect("the menu has Undo");
+        // AppKit looks for the target from the first responder of the key window. This program is
+        // not in front and has no key window, so the test walks that chain.
+        let target = std::iter::successors(window.firstResponder(), |responder| {
+            // SAFETY: reading the responder chain of a live window, on the main thread.
+            unsafe { responder.nextResponder() }
+        })
+        .find(|responder| responder.respondsToSelector(sel!(undo:)));
+        // SAFETY: the target outlives the press that follows at once.
+        unsafe { undo.setTarget(target.as_deref().map(AsRef::as_ref)) };
+        let z = NSString::from_str("z");
+        let press = NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
+            NSEventType::KeyDown,
+            NSPoint::ZERO,
+            NSEventModifierFlags::Command,
+            0.0,
+            window.windowNumber(),
+            None,
+            &z,
+            &z,
+            false,
+            6,
+        )
+        .expect("the key event");
+        assert!(menu.performKeyEquivalent(&press), "the menu takes the key");
+    }
+}
+
+/// The program as a menu-bar agent, and the controls of the window it will open.
+fn start() -> (Rc<tessera_ui_macos::AppKitRuntimeAdapter>, AppKitPage) {
     let words = Localizer::with_locale("en");
     let main = MainThreadMarker::new().expect("the process main thread");
     // A menu-bar agent takes no focus from the program in front.
     let agent = NSApplicationActivationPolicy::Accessory;
     NSApplication::sharedApplication(main).setActivationPolicy(agent);
     tessera_ui_macos::set_shown_window_policy(agent);
+    // Hidden in the turn of the loop that opens it: the person never sees it.
+    tessera_ui_macos::set_front_tap(Some(Rc::new(move |_| {
+        for window in NSApplication::sharedApplication(main).windows() {
+            window.setAlphaValue(0.0);
+            window.setIgnoresMouseEvents(true);
+        }
+    })));
     let page = AppKitPage {
         main,
         gap: words.text("ui-label-window-margin-size"),
@@ -125,6 +190,21 @@ pub fn run() {
     };
     let runtime = Rc::new(tessera_ui_macos::AppKitRuntimeAdapter::new());
     crate::common::grant(&runtime);
+    (runtime, page)
+}
+
+/// Two changes of the gap, then Command+Z twice: both go back, the newest first.
+pub fn two_undo_keys() {
+    let (runtime, page) = start();
+    let (desk, frames) = Desk::fake();
+    assert_eq!(
+        check_input(runtime, &desk, page, Check::Keys, frames),
+        Ok(())
+    );
+}
+
+pub fn run() {
+    let (runtime, page) = start();
     if std::env::var("TESSERA_DISPOSABLE_DESKTOP").as_deref() == Ok("1") {
         let (own, frames) = mac_windows().expect("two windows of the test");
         let desk = Desk::live().expect("the macOS session");

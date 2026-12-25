@@ -15,6 +15,8 @@ fn tessera(home: &std::path::Path, arguments: &[&str]) -> Output {
         .env("XDG_RUNTIME_DIR", home.join("runtime"))
         // Windows keeps the licence key under LOCALAPPDATA, which every real session sets.
         .env("LOCALAPPDATA", home.join("local"))
+        .env("APPDATA", home.join("roaming"))
+        .env("USERPROFILE", home)
         .env("TESSERA_LANG", "en")
         .output()
         .expect("launch the official tessera")

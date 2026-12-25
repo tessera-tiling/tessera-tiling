@@ -23,24 +23,12 @@ use tessera_i18n::Localizer;
 #[derive(Clone, Debug, PartialEq)]
 pub struct PreferencesDraft {
     pub model: UiModel,
-    pub float_rules_text: String,
 }
 
 impl PreferencesDraft {
     /// Creates a draft from an initial [`UiModel`].
     pub fn from_model(model: UiModel) -> Self {
-        let float_rules_text = model
-            .preferences
-            .floating
-            .applications
-            .iter()
-            .map(|app| app.bundle_id.as_str())
-            .collect::<Vec<_>>()
-            .join(", ");
-        Self {
-            model,
-            float_rules_text,
-        }
+        Self { model }
     }
 
     pub fn for_locale(locale: &str) -> Self {

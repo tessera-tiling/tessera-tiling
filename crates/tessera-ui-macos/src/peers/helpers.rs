@@ -47,9 +47,9 @@ pub(super) fn priority(table: &AppKitTable, name: Measure) -> f32 {
 /// The colour of a text whose ink is `color`: the core shades the accent until small text reads.
 pub(crate) fn text_color(color: Color) -> Retained<NSColor> {
     match color {
-        Color::Accent => {
-            declared_color(|dark| tessera_ui::accent::accent_text(super::accent_rgb(dark), dark))
-        }
+        Color::Accent => declared_color(|dark| {
+            super::controls::accent_paint(dark, super::controls::card_rgb(dark)).text()
+        }),
         other => system_color(other),
     }
 }

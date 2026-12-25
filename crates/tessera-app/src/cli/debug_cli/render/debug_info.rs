@@ -331,13 +331,15 @@ fn push_inventory_lines(lines: &mut Vec<String>, report: &DebugInfoReport) {
 }
 
 /// A rendered configuration error as the pasted report shows it: the home directory collapsed to
-/// `~` wherever the message embeds a path, like [`plugin_path_text`], and the Bidi, line-separator,
+/// `~` wherever the message embeds a path, like [`plugin_path_text`], a value of the file that the
+/// parser quotes left out, and the Bidi, line-separator,
 /// DEL and C1 characters neutralized without cutting the message. Only the C0 control characters
 /// stay: the text renderer folds them with `single_line` and the JSON renderer escapes every one
 /// of them, so a multi-line YAML error keeps its line breaks in JSON.
 fn config_error_text(error: &str) -> String {
     let home = crate::platform::dirs().ok().map(|dirs| dirs.home.as_path());
-    let redacted = tessera_ui::plugin::redact_home_in_text(error, home);
+    let redacted =
+        tessera_ui::redact::redact_quoted(&tessera_ui::plugin::redact_home_in_text(error, home));
     let clean = tessera_ui::redact::sanitize_chars(&redacted);
     redacted
         .chars()

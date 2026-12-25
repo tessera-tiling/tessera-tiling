@@ -3,6 +3,7 @@
 
 pub mod context_profiles;
 pub mod control_walk;
+pub mod count_live;
 pub mod custom_layouts;
 pub mod extension;
 pub mod harness;
@@ -14,7 +15,7 @@ pub mod network_source;
 pub mod recording_adapter;
 pub mod sync_folder;
 pub mod test_env;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 pub mod undo_input;
 pub mod undo_live;
 pub mod wall_clock;
@@ -61,4 +62,12 @@ pub fn settle_tracing() {
 /// Directory-flush callback double that simulates an fsync failure after an atomic rename.
 pub fn failing_directory_flush(_: &std::path::Path) -> std::io::Result<()> {
     Err(std::io::Error::other("fsync failed"))
+}
+
+/// Makes `link` a symbolic link to a file, as the system of the test does it.
+pub fn link_file(target: &std::path::Path, link: &std::path::Path) -> std::io::Result<()> {
+    #[cfg(unix)]
+    return std::os::unix::fs::symlink(target, link);
+    #[cfg(windows)]
+    return std::os::windows::fs::symlink_file(target, link);
 }

@@ -300,10 +300,6 @@ impl Painter<'_, '_> {
         text_on_windows(text, self.localizer)
     }
 
-    fn send(&self, id: &NodeId, edit: Edit) -> Message {
-        Message::Control(id.clone(), edit)
-    }
-
     fn unit(&self, id: &NodeId, edit: Edit) -> windows_reactor::Callback<()> {
         let id = id.clone();
         self.context
@@ -318,17 +314,18 @@ impl Painter<'_, '_> {
         let mut view = if node.kind == NodeKind::ListRow
             && matches!(
                 node.look,
-                Look::FormRow | Look::WindowRow | Look::ShortcutRow | Look::RuleRow
+                Look::FormRow | Look::ReadRow | Look::WindowRow | Look::ShortcutRow | Look::RuleRow
             ) {
             self.responsive_row(node)
         } else {
             self.inner(node)
         };
-        // A form row pads itself inside the card, which leaves its rows flush (`.list.form`).
+        // A form row and a row to read pad themselves inside the card, which leaves its
+        // rows flush (`.list.form`).
         if node.kind == NodeKind::ListRow
-            && matches!(node.look, Look::FormRow)
+            && matches!(node.look, Look::FormRow | Look::ReadRow)
             && self.in_card.get()
-            && let Some(inset) = DrawnValues::for_design(Design::Windows).look_box(Look::FormRow)
+            && let Some(inset) = DrawnValues::for_design(Design::Windows).look_box(node.look)
         {
             view = Border::new()
                 .padding(Thickness::xy(

@@ -2,7 +2,6 @@
 #![allow(dead_code)]
 pub(crate) mod fake_provider;
 pub(crate) mod rules;
-pub(crate) mod translation;
 pub(crate) mod tray_tree;
 
 use std::collections::{BTreeMap, BTreeSet};

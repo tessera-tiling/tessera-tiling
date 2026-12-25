@@ -71,7 +71,6 @@ impl qobject::RowsModel {
         match role {
             RowRole::NodeId => variant(&row.node.to_string()),
             RowRole::Kind => variant(QtProfile::role(row.kind).qml),
-            RowRole::Anchor => variant(row.anchor.as_deref().unwrap_or_default()),
             RowRole::DisabledReason => variant(
                 &control
                     .and_then(|control| control.disabled_reason.as_ref())

@@ -27,13 +27,6 @@ impl NotificationAvailability {
     pub fn is_unavailable(&self) -> bool {
         matches!(self, Self::Unavailable { .. })
     }
-
-    pub fn reason(&self) -> Option<&NotificationError> {
-        match self {
-            Self::Unavailable { reason } => Some(reason),
-            Self::Available => None,
-        }
-    }
 }
 
 /// What the user has allowed Tessera to do with system notifications.
@@ -56,11 +49,10 @@ pub enum NotificationAccess {
 }
 
 impl NotificationAccess {
-    /// The catalog id of the status line, or `None` when there is nothing to say.
+    /// The catalog id of the status line, or `None` when access is already allowed or inapplicable.
     pub const fn status_message_id(self) -> Option<tessera_i18n::Message> {
         match self {
-            Self::NotApplicable => None,
-            Self::Granted => Some(tessera_i18n::ids::UI_NOTIFICATION_ACCESS_GRANTED),
+            Self::NotApplicable | Self::Granted => None,
             Self::NotDetermined => Some(tessera_i18n::ids::UI_NOTIFICATION_ACCESS_NOT_DETERMINED),
             Self::Denied => Some(tessera_i18n::ids::UI_NOTIFICATION_ACCESS_DENIED),
             Self::AlertsOff => Some(tessera_i18n::ids::UI_NOTIFICATION_ACCESS_ALERTS_OFF),
@@ -196,15 +188,6 @@ pub struct InMemoryNotificationBackend {
 
 #[cfg(test)]
 impl InMemoryNotificationBackend {
-    pub fn new() -> Self {
-        Self {
-            availability: std::sync::Arc::new(std::sync::Mutex::new(
-                NotificationAvailability::Available,
-            )),
-            delivered: std::sync::Arc::new(std::sync::Mutex::new(Vec::new())),
-        }
-    }
-
     pub fn unavailable(reason: NotificationError) -> Self {
         Self {
             availability: std::sync::Arc::new(std::sync::Mutex::new(
@@ -212,20 +195,6 @@ impl InMemoryNotificationBackend {
             )),
             delivered: std::sync::Arc::new(std::sync::Mutex::new(Vec::new())),
         }
-    }
-
-    pub fn set_availability(&self, availability: NotificationAvailability) {
-        *self
-            .availability
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = availability;
-    }
-
-    pub fn delivered(&self) -> Vec<(String, String)> {
-        self.delivered
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clone()
     }
 }
 
@@ -281,13 +250,6 @@ impl NativeNotificationProvider {
     pub fn with_callback(mut self, callback: crate::tray::TrayActionCallback) -> Self {
         self.callback = callback;
         self
-    }
-
-    #[cfg(test)]
-    pub fn in_memory() -> (Self, InMemoryNotificationBackend) {
-        let backend = InMemoryNotificationBackend::new();
-        let provider = Self::with_backend(std::sync::Arc::new(backend.clone()));
-        (provider, backend)
     }
 
     #[cfg(test)]

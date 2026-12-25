@@ -983,13 +983,10 @@ fn the_quit_button_reports_the_quit_change() {
 
 /// Where the window answers a tray action.
 enum Route {
-    /// A control of a page, the command action it runs when clicked and the change it reports
-    /// (`None`: the control is only looked up, because clicking it has an effect outside the
-    /// window).
+    /// A control of a page and the change it reports when clicked, if exercised here.
     Control {
         page: SectionId,
         anchor: &'static str,
-        command: Option<&'static str>,
         change: Option<PreferencesChange>,
     },
     /// A page the window opens on its own: the item brings the reader to it.
@@ -1015,19 +1012,16 @@ fn route(action: TrayAction) -> Route {
         TrayAction::Relaunch => Route::Control {
             page: SectionId::About,
             anchor: "debug.recovery-relaunch",
-            command: None,
             change: None,
         },
         TrayAction::CopyReport => Route::Control {
             page: SectionId::About,
             anchor: tessera_ui::preferences::pages::about::DEBUG_COPY,
-            command: None,
             change: None,
         },
         TrayAction::SelectLayout(_) => Route::Control {
             page: SectionId::Layouts,
             anchor: "tiling.layout",
-            command: None,
             change: None,
         },
         TrayAction::SelectCustomLayout(_) => {
@@ -1040,9 +1034,7 @@ fn route(action: TrayAction) -> Route {
             Route::Exempt("it opens this window")
         }
         TrayAction::OpenWelcome => Route::Exempt("it opens the welcome window"),
-        TrayAction::OpenPermissions => {
-            Route::Exempt("it opens this window on its permissions page")
-        }
+        TrayAction::AskPermission => Route::Exempt("it opens this window on its permissions page"),
         TrayAction::OpenPage(section) => Route::Page(section),
         TrayAction::SessionCard(_) | TrayAction::RestoreSession(_) => {
             Route::Exempt("the Window sessions page is contributed by Pro, not the core window")
@@ -1050,13 +1042,11 @@ fn route(action: TrayAction) -> Route {
         TrayAction::Quit => Route::Control {
             page: SectionId::About,
             anchor: "debug.recovery-quit",
-            command: None,
             change: None,
         },
         TrayAction::ResetLayouts => Route::Control {
             page: SectionId::About,
             anchor: tessera_ui::preferences::pages::about::DEBUG_RESET_LAYOUTS,
-            command: None,
             change: Some(PreferencesChange::ResetLayouts),
         },
     }
@@ -1126,7 +1116,6 @@ fn every_tray_action_has_a_route_in_the_window() {
                     Route::Control {
                         page,
                         anchor,
-                        command,
                         change,
                     } => {
                         session.navigate(page, "en");
@@ -1135,17 +1124,6 @@ fn every_tray_action_has_a_route_in_the_window() {
                             control.is_sensitive(),
                             "{style}: {action:?}: {anchor} is not usable"
                         );
-                        if let Some(command) = command {
-                            let button: gtk4::Button = session.named(anchor);
-                            let before = session.actions.borrow().len();
-                            button.emit_clicked();
-                            settle();
-                            assert_eq!(
-                                session.actions.borrow().get(before).map(String::as_str),
-                                Some(command),
-                                "{style}: {action:?}: {anchor} does not run {command}"
-                            );
-                        }
                         if let Some(change) = change {
                             let button: gtk4::Button = session.named(anchor);
                             button.emit_clicked();

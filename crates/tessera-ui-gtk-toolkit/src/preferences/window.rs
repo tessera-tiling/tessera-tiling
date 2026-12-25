@@ -240,7 +240,6 @@ impl App {
         .with_click_picker(services.click_picker.clone())
         .with_opener(Rc::clone(&services.opener))
         .with_sections(services.sections.clone());
-        session.offer_layout_suggestion();
         let general = model.general.clone();
         let window = Rc::new_cyclic(|me: &Weak<App>| {
             let pages = PageSet::<GtkProfile>::new(session.clone(), window_id(), content_id());
@@ -453,7 +452,11 @@ fn search_shortcut(shell: &NavigationShell) -> gtk4::EventControllerKey {
 /// (the question, the page, the search, the window). A controller of its own keeps the key from
 /// the Ctrl+K search shortcut; both ride the default bubble phase, so a focused popover consumes
 /// Escape first, and a sheet over the window answers its own Escape.
-fn escape_key(window: &gtk4::ApplicationWindow, post: &Post) -> gtk4::EventControllerKey {
+fn escape_key(
+    window: &gtk4::ApplicationWindow,
+    post: &Post,
+    toasts: Option<std::rc::Weak<Toasts>>,
+) -> gtk4::EventControllerKey {
     let escape_controller = gtk4::EventControllerKey::new();
     escape_controller.connect_key_pressed({
         let window = window.downgrade();
@@ -468,7 +471,12 @@ fn escape_key(window: &gtk4::ApplicationWindow, post: &Post) -> gtk4::EventContr
                     .is_some_and(|w| w.is::<gtk4::Editable>() || w.is::<gtk4::TextView>())
                 && open_layer(window.upcast_ref()).is_none()
             {
-                post(WindowInput::Undo);
+                post(WindowInput::UndoKey {
+                    button_focused: toasts
+                        .as_ref()
+                        .and_then(std::rc::Weak::upgrade)
+                        .is_some_and(|t| t.has_focus()),
+                });
                 return gtk4::glib::Propagation::Stop;
             }
             if keyval == gtk4::gdk::Key::Escape {

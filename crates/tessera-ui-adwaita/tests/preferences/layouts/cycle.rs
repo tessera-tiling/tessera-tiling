@@ -223,10 +223,23 @@ fn the_cycle_draws_one_line_between_its_rows_and_none_around_them() {
     // `.cycle-row { border-top }`, `.cycle-row:first-child { border-top: 0 }`: the line the core
     // declares between two rows is the only one, one hairline thick.
     each_page(|page| {
-        let lines = support::lines_across(&page.cards());
+        let cards = page.cards();
+        let lines = support::lines_across(&cards);
         let mut expected = vec![vec![0]; lines.len()];
         expected[0].clear();
-        assert_eq!(lines, expected, "{}: the lines of each row", page.style);
+        assert_eq!(
+            lines,
+            expected,
+            "{}: the lines of each row; list={:?}; rows={:?}",
+            page.style,
+            cards[0]
+                .parent()
+                .and_then(|list| list.compute_bounds(&list)),
+            cards
+                .iter()
+                .map(|row| (row.height(), row.css_classes()))
+                .collect::<Vec<_>>()
+        );
     });
 }
 

@@ -103,20 +103,13 @@ pub(super) fn focus_underline() -> ResourceOverrides {
     )
 }
 
-/// The pointer-over and pressed fills of a primary button: Fluent's 90% and 80% of the accent
-/// in force, where the stock accent button paints the system accent. The rest fill is the
-/// button's own background, a local value that wins over the style's setter.
-pub(super) fn accent_fill() -> ResourceOverrides {
-    let accent = accent();
+/// Opaque state brushes keep the label readable over either card.
+pub(super) fn primary_resources() -> ResourceOverrides {
+    let fill = primary_pair(true).0;
     ResourceOverrides::new()
-        .set(
-            "AccentButtonBackgroundPointerOver",
-            Color::argb(0xe6, accent.0, accent.1, accent.2),
-        )
-        .set(
-            "AccentButtonBackgroundPressed",
-            Color::argb(0xcc, accent.0, accent.1, accent.2),
-        )
+        .set("AccentButtonBackgroundPointerOver", fill)
+        .set("AccentButtonBackgroundPressed", fill)
+        .set("AccentButtonBackgroundDisabled", primary_pair(false).0)
 }
 
 pub(super) fn rgb(bgr: u32) -> Color {
@@ -161,17 +154,33 @@ pub(crate) fn accent() -> tessera_ui::preview::PreviewColor {
 /// the ink is that of the window.
 pub(super) fn accent_ink() -> Color {
     theme::contrast().map_or_else(
-        || brand_color(accent()),
+        || native_color(accent_paint(is_dark(), Role::WindowBackground).text()),
         |contrast| rgb(contrast.window_text),
     )
 }
 
-/// The ink of the text on the accent.
-pub(super) fn on_accent() -> tessera_ui::preview::PreviewColor {
-    theme::contrast().map_or_else(
-        || on_accent_ink(accent()),
-        |contrast| preview(contrast.highlight_text),
-    )
+fn native_color([r, g, b]: [u8; 3]) -> Color {
+    Color::rgb(r, g, b)
+}
+
+fn accent_paint(dark: bool, role: Role) -> tessera_ui::accent::AccentPaint {
+    let [r, g, b, _] = Win32Translation::role(role, dark).to_le_bytes();
+    tessera_ui::accent::AccentPaint::new(accent_bytes(dark), dark, [r, g, b])
+}
+
+pub(super) fn primary_pair(enabled: bool) -> (Color, Color) {
+    if let Some(contrast) = theme::contrast() {
+        return (rgb(contrast.highlight), rgb(contrast.highlight_text));
+    }
+    let (fill, ink) = accent_paint(is_dark(), Role::Card).action(enabled);
+    (native_color(fill), native_color(ink))
+}
+
+fn accent_bytes(dark: bool) -> [u8; 3] {
+    tessera_ui::accent::accent_in_force(dark).unwrap_or_else(|| {
+        let colour = tessera_ui_platform_windows::system_accent();
+        [colour.0, colour.1, colour.2]
+    })
 }
 
 const fn preview(bgr: u32) -> tessera_ui::preview::PreviewColor {
@@ -258,7 +267,7 @@ pub(super) fn notice_fill(level_ink: Color, dark: bool) -> Color {
 /// border; the outlined pills (`.tag`, `.here`) take a border and no fill.
 pub(super) fn tag_paint(look: Look, dark: bool) -> TagPaint {
     let drawn = DrawnValues::for_design(Design::Windows);
-    let brand = accent_ink();
+    let brand = native_color(accent_paint(dark, Role::Card).text());
     let (values, outline, ink, fill) = match look {
         Look::Tag(TagTone::Muted) => (
             drawn.areas.tag,
@@ -280,12 +289,17 @@ pub(super) fn tag_paint(look: Look, dark: bool) -> TagPaint {
         }
         Look::Effect => {
             let scheme = if dark { drawn.dark } else { drawn.light };
+            let ground = rgb(Win32Translation::color(scheme.accent_soft, dark));
+            let paint = tessera_ui::accent::AccentPaint::new(
+                accent_bytes(dark),
+                dark,
+                [ground.r, ground.g, ground.b],
+            );
             (
                 drawn.areas.tag,
                 brand,
-                // The accent drawn to 4.5:1 on its own soft fill (`accent_soft_ink`).
-                rgb(Win32Translation::color(scheme.accent_soft_ink, dark)),
-                Some(rgb(Win32Translation::color(scheme.accent_soft, dark))),
+                native_color(paint.text()),
+                Some(ground),
             )
         }
         _ => (drawn.areas.here, brand, brand, None),
@@ -321,25 +335,6 @@ pub(super) struct TagPaint {
     pub(super) fill: Option<Color>,
     pub(super) outline: Color,
     pub(super) ink: Color,
-}
-
-/// The ink of the text on the accent fill: black or white, whichever the fill contrasts
-/// more. The better of the two always reaches the 4.5:1 the accent button text needs.
-pub(super) fn on_accent_ink(
-    accent: tessera_ui::preview::PreviewColor,
-) -> tessera_ui::preview::PreviewColor {
-    let fill = [
-        f64::from(accent.0),
-        f64::from(accent.1),
-        f64::from(accent.2),
-    ];
-    let white = tessera_ui::wcag::contrast_ratio([255.0; 3], fill);
-    let black = tessera_ui::wcag::contrast_ratio([0.0; 3], fill);
-    if white >= black {
-        tessera_ui::preview::PreviewColor(0xff, 0xff, 0xff)
-    } else {
-        tessera_ui::preview::PreviewColor(0x00, 0x00, 0x00)
-    }
 }
 
 /// The scheme a picture is drawn in: that of the ground under it.

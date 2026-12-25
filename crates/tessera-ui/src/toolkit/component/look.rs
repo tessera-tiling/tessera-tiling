@@ -191,6 +191,9 @@ pub enum Look {
     /// A row of the list of shortcuts (`.sc-row`): tighter than a row of settings, with a padding
     /// and a least height of its own.
     ShortcutRow,
+    /// A row of a short list that is read and never set (`.welcome-body .list .row`): the least
+    /// padding of a row, and no higher than a key cap asks for.
+    ReadRow,
     /// The card of the identity of the app on the About page (`.about`): a padding of its own,
     /// wider than a card of rows.
     Identity,

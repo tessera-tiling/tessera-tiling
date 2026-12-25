@@ -194,7 +194,7 @@ fn sync_makes_the_path_of_a_received_name_in_one_place() {
     // The name of its own record.
     assert_eq!(
         in_sync("join(BASE_FILE)"),
-        set(&["wiring/sync.rs::recorded"])
+        set(&["wiring/sync/records.rs::read_records"])
     );
 }
 
@@ -233,9 +233,9 @@ fn the_exported_files_come_only_from_the_classification() {
             "wiring/sync.rs::resolve_sync_conflict",
             "wiring/sync/export.rs::sync_export",
             "wiring/sync/import.rs::sync_import",
-            "wiring/sync/local.rs::record_removed_files",
             "wiring/sync/local.rs::restore_lost",
-            "wiring/sync/pane.rs::sync_conflicts",
+            "wiring/sync/local.rs::save_removed_files",
+            "wiring/sync/pane.rs::sync_records",
         ])
     );
 }

@@ -39,7 +39,7 @@ Sign test keys only with the `test1` seed or another fixed test seed from `commo
 `tessera-license`.
 
 ### External
-`base64`, `serde_json`, `sha2`, `ed25519-dalek` (dev-dependency).
+`base64`, `serde_json`, `sha2`, `ed25519-dalek`.
 
 ## Manual Notes
 

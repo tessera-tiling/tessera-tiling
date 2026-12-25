@@ -72,14 +72,16 @@ base64 = "0.23.1"
 tracing-subscriber.workspace = true
 fluent-syntax = "0.12.0"
 
-# The test support drives `MockAxClient` on every host, as in `tessera-app`.
-tessera-backend-macos = { workspace = true, features = ["test-doubles"] }
 
 # The test support uses the GNOME Shell extension doubles on Linux.
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 tessera-backend-gnome = { workspace = true, features = ["test-doubles"] }
 # The live restore waits on the backend's wake descriptor.
 rustix = { workspace = true, features = ["event"] }
+
+# The live restore on macOS reads and moves the windows of the test through the system.
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+tessera-backend-macos.workspace = true
 
 # The live restore on Windows reads the frames from the system, not from Tessera.
 [target.'cfg(windows)'.dev-dependencies]

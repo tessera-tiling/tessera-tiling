@@ -212,20 +212,6 @@ impl AreasState {
             .map(|(_, name)| name.as_str())
     }
 
-    /// The name of `area`, or the catalog's numbered name for one the list does not name.
-    pub fn area_label(&self, area: u32, localizer: &tessera_i18n::Localizer) -> String {
-        self.area_name(area).map_or_else(
-            || {
-                tessera_i18n::workspace_name(
-                    localizer,
-                    u32::try_from(crate::preferences::labels::display_ordinal(area))
-                        .unwrap_or(u32::MAX),
-                )
-            },
-            str::to_owned,
-        )
-    }
-
     /// The named areas, in order.
     pub fn areas(&self) -> &[(u32, String)] {
         &self.areas
@@ -307,10 +293,6 @@ impl AreasState {
     /// Drops every window from the selection.
     pub fn clear_selection(&mut self) {
         self.selected.clear();
-    }
-
-    pub fn destination(&self) -> Option<u32> {
-        self.destination
     }
 
     pub fn set_destination(&mut self, destination: Option<u32>) {
