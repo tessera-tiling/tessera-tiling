@@ -14,7 +14,7 @@ use tessera_ui_gtk_toolkit::preferences::{GtkLook, PlainLook, show_section};
 use tessera_ui_linux_test_support::adwaita::{adwaita_look, libadwaita_or_unrun};
 use tessera_ui_linux_test_support::gtk::{
     OpenPreferences, ancestors, button_label, click_widget, find_named, find_widget, is_shown,
-    settle, settle_page_layout, synced, widgets_under,
+    press_keys, settle, settle_page_layout, synced, widgets_under,
 };
 
 const NAME: &str = "Quarterly planning with the finance team";
@@ -91,33 +91,66 @@ fn every_control_beside_the_longest_session_is_inside_the_window() {
                         settle_page_layout();
                         let localizer = tessera_i18n::Localizer::with_locale(locale);
                         if selected == 6 {
+                            let switches: Vec<gtk4::Switch> =
+                                widgets_under(open.window.upcast_ref())
+                                    .into_iter()
+                                    .filter_map(|widget| widget.downcast::<gtk4::Switch>().ok())
+                                    .filter(|switch| is_shown(switch.upcast_ref()))
+                                    .collect();
+                            assert!(
+                                !switches.is_empty(),
+                                "{style} {locale} {width}: no switch on the page"
+                            );
+                            for switch in &switches {
+                                if let Some(scroller) = switch
+                                    .ancestor(gtk4::ScrolledWindow::static_type())
+                                    .and_downcast::<gtk4::ScrolledWindow>()
+                                {
+                                    let rect = switch
+                                        .compute_bounds(&scroller)
+                                        .expect("switch in scroller");
+                                    let adjustment = scroller.vadjustment();
+                                    adjustment.set_value(
+                                        adjustment.value() + f64::from(rect.y())
+                                            - f64::from(scroller.height()) / 2.0,
+                                    );
+                                    settle_page_layout();
+                                }
+                                assert!(
+                                    switch.is_sensitive(),
+                                    "{style} {locale} {width}: switch is not sensitive"
+                                );
+                                assert_inside(switch, &open.window, width);
+                                let bounds =
+                                    switch.compute_bounds(&open.window).expect("switch bounds");
+                                let hit = open
+                                    .window
+                                    .pick(
+                                        f64::from(bounds.x() + bounds.width() / 2.0),
+                                        f64::from(bounds.y() + bounds.height() / 2.0),
+                                        gtk4::PickFlags::DEFAULT,
+                                    )
+                                    .expect("a widget under the centre of the switch");
+                                assert!(
+                                    hit == *switch.upcast_ref::<gtk4::Widget>()
+                                        || hit.is_ancestor(switch),
+                                    "{style} {locale} {width}: another widget covers the switch"
+                                );
+                            }
                             let switch = find_named(open.window.upcast_ref(), "launch")
                                 .and_downcast::<gtk4::Switch>()
                                 .expect("the launch missing applications switch");
-                            if let Some(scroller) = switch
-                                .ancestor(gtk4::ScrolledWindow::static_type())
-                                .and_downcast::<gtk4::ScrolledWindow>()
-                            {
-                                let rect = switch
-                                    .compute_bounds(&scroller)
-                                    .expect("switch in scroller");
-                                let adjustment = scroller.vadjustment();
-                                adjustment.set_value(
-                                    adjustment.value() + f64::from(rect.y())
-                                        - f64::from(scroller.height()) / 2.0,
-                                );
-                                settle_page_layout();
-                            }
-                            assert_inside(&switch, &open.window, width);
+                            switch.grab_focus();
+                            settle();
                             let before = switch.is_active();
-                            click_widget(&open.window, &switch);
+                            press_keys(&open.window, &["space"]);
                             assert!(
                                 open.changes.borrow().contains(
                                     &tessera_ui::PreferencesChange::SetWindowSessionsLaunch(
                                         !before
                                     )
                                 ),
-                                "{style} {locale} {width}: switch press did not reach the page"
+                                "{style} {locale} {width}: the keyboard did not reach the page"
                             );
                             continue;
                         }
