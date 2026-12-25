@@ -48,22 +48,22 @@ fn main() -> ExitCode {
     });
     show(
         placement,
-        Box::new(move |_surface| {
+        Box::new(move |_runtime, _surface| {
             let checks = session::checks(&before);
             #[cfg(target_os = "linux")]
-            session::press(_surface, before, checks);
+            session::press(_runtime, _surface, before, checks);
             #[cfg(not(target_os = "linux"))]
             std::process::exit(report(&checks));
         }),
     )
 }
 
-type AfterShown = Box<dyn FnOnce(&dyn HudSurface)>;
+type AfterShown = Box<dyn FnOnce(&IcedRuntime, &dyn HudSurface)>;
 
 /// Shows one card through the real daemon and runs `after` on the daemon's thread once the
 /// window had time to open and be dressed. Only returns when the daemon fails.
 fn show(placement: HudPlacement, after: AfterShown) -> ExitCode {
-    let runtime = IcedRuntime::new(IcedRenderer::Wgpu, placement);
+    let runtime = Rc::new(IcedRuntime::new(IcedRenderer::Wgpu, placement));
     let localizer = Arc::new(Localizer::with_locale("en"));
     let surface: Rc<dyn HudSurface> = Rc::from(runtime.create_hud(
         Duration::from_secs(60),
@@ -74,7 +74,8 @@ fn show(placement: HudPlacement, after: AfterShown) -> ExitCode {
     surface.place_within(Rect::new(0, 0, 1024, 768).expect("work area"));
     surface.show(&hud(&notice));
     let shown = Rc::clone(&surface);
-    runtime.once_after(SETTLE, Box::new(move || after(&*shown)));
+    let running = Rc::clone(&runtime);
+    runtime.once_after(SETTLE, Box::new(move || after(&running, &*shown)));
     let code = runtime.run(&[]);
     println!("FAIL hud_live: the daemon exited ({code}) before the check ran");
     ExitCode::FAILURE
@@ -125,7 +126,7 @@ mod wayland {
     pub fn main() -> ExitCode {
         if std::env::var_os("WAYLAND_DEBUG").is_some() {
             // The traced child: show the card, then leave.
-            return super::show(placement(), Box::new(|_| std::process::exit(0)));
+            return super::show(placement(), Box::new(|_, _| std::process::exit(0)));
         }
         let exe = std::env::current_exe().expect("this test binary");
         let child = Command::new(exe)
@@ -213,9 +214,11 @@ mod wayland {
 mod session {
     use std::sync::Arc;
 
+    use tessera_ui::Timers as _;
     use tessera_ui::hud::HudSurface;
     use tessera_ui::tray::TrayAction;
     use tessera_ui::working_set::{Card, CardEvent};
+    use tessera_ui_iced::IcedRuntime;
     use x11rb::connection::Connection as _;
     use x11rb::protocol::shape::{ConnectionExt as _, SK};
     use x11rb::protocol::xproto::{
@@ -262,8 +265,14 @@ mod session {
     }
 
     /// Shows a card with an action and holds the pointer button on it, from a thread of its own so
-    /// the daemon goes on drawing. Ends the run with `checks` and what the press did.
-    pub fn press(surface: &dyn HudSurface, before: Before, mut checks: Vec<(&'static str, bool)>) {
+    /// the daemon goes on drawing. Ends the run with `checks` and what the press did, on the
+    /// daemon's own thread: an exit from another one takes the graphics driver away while it draws.
+    pub fn press(
+        runtime: &IcedRuntime,
+        surface: &dyn HudSurface,
+        before: Before,
+        mut checks: Vec<(&'static str, bool)>,
+    ) {
         let progress = Card {
             title: "Desk".into(),
             placed: 0,
@@ -279,6 +288,7 @@ mod session {
             let _ = pressed.send(action);
         }));
         surface.show(&progress.tree());
+        let (done, finished) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             std::thread::sleep(super::SETTLE);
             checks.extend(held_press(&before));
@@ -287,8 +297,17 @@ mod session {
                 actions.recv_timeout(super::SETTLE)
                     == Ok(TrayAction::SessionCard(CardEvent::Cancel)),
             ));
-            std::process::exit(super::report(&checks));
+            let _ = done.send(checks);
         });
+        runtime.every(
+            std::time::Duration::from_millis(50),
+            Box::new(move || {
+                if let Ok(checks) = finished.try_recv() {
+                    std::process::exit(super::report(&checks));
+                }
+                true
+            }),
+        );
     }
 
     fn held_press(before: &Before) -> Vec<(&'static str, bool)> {
@@ -308,10 +327,12 @@ mod session {
         };
         let card_style = tessera_ui::toolkit::drawn::DrawnValues::DEFAULT.hud;
         let inset = card_style.padding_bottom + card_style.title_font_size + 6;
+        // The button reaches the right padding, with or without a picture at the left of the card.
+        let aside = card_style.padding_right + card_style.title_font_size;
         let focus = || conn.get_input_focus().unwrap().reply().unwrap().focus;
         xdotool(&[
             "mousemove",
-            &(i32::from(origin.dst_x) + i32::from(size.width) / 2).to_string(),
+            &(i32::from(origin.dst_x) + i32::from(size.width) - aside as i32).to_string(),
             &(i32::from(origin.dst_y) + i32::from(size.height) - inset as i32).to_string(),
         ]);
         xdotool(&["mousedown", "1"]);
