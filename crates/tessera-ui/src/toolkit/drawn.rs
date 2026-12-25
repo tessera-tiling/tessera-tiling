@@ -237,6 +237,16 @@ impl DrawnValues {
         self
     }
 
+    /// The role of the outline of a badge on the selected row: the text of that row. An
+    /// emphasized selection (the accent of the focused window) takes the text over it.
+    pub const fn badge_outline_ink(&self, emphasized: bool) -> Color {
+        if emphasized {
+            Color::OnSelection
+        } else {
+            self.sidebar_selection.text
+        }
+    }
+
     /// Selector field of a menu button. A library paints this, not a pill.
     pub const SELECTOR: SelectorValues = SelectorValues {
         radius: CONTROL_RADIUS,

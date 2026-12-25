@@ -14,6 +14,8 @@ mod problems;
 pub use problems::problem_trees;
 mod accent;
 mod announcements;
+mod badge;
+pub use badge::{BadgeDrawn, assert_badge_is_core};
 mod chord;
 mod cycle_rows;
 mod disabled_reason;
