@@ -61,28 +61,27 @@ pub(super) fn paint(
     let (Some(miniature), Some(view)) = (&node.miniature, factory.view_of(&node.id)) else {
         return;
     };
-    if let Some(holder) = view.downcast_ref::<NSStackView>() {
-        // The title names the layout: the picture is decoration, and so is its holder.
-        view.setAccessibilityElement(false);
-        let picture = holder
+    if let Some(holder) = view.downcast_ref::<NSStackView>()
+        && let Some(picture) = holder
             .arrangedSubviews()
             .iter()
             .find_map(|view| view.downcast::<NSImageView>().ok())
-            .unwrap_or_else(|| {
-                let picture = picture(mtm);
-                holder.addArrangedSubview(&picture);
-                let mark = self::picture(mtm);
-                mark.setImage(crate::peers::tessera_icon(mtm).as_deref());
-                let out = -f64::from(drawn.hud.thumbnail_mark_offset);
-                pin_over(
-                    &mark,
-                    holder,
-                    &picture,
-                    (out, out),
-                    drawn.hud.thumbnail_mark,
-                );
-                picture
-            });
+    {
+        // The title names the layout: the picture is decoration, and so is its holder.
+        view.setAccessibilityElement(false);
+        // The factory made the picture alone; the mark over it stays for the next notice.
+        if holder.subviews().len() == 1 {
+            let mark = self::picture(mtm);
+            mark.setImage(crate::peers::tessera_icon(mtm).as_deref());
+            let out = -f64::from(drawn.hud.thumbnail_mark_offset);
+            pin_over(
+                &mark,
+                holder,
+                &picture,
+                (out, out),
+                drawn.hud.thumbnail_mark,
+            );
+        }
         picture.setImage(miniature_image(miniature, drawn).as_deref());
     }
 }

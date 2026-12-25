@@ -69,10 +69,14 @@ mod native {
             sizes.contains(&f64::from(DRAWN.hud.detail_font_size)),
             "{sizes:?}"
         );
-        let thumbnail = visible::<NSImageView>(&card);
-        assert_eq!(thumbnail.len(), 1, "the layout thumbnail shows");
+        let pictures = visible::<NSImageView>(&card);
         assert_eq!(
-            thumbnail[0].frame().size.width,
+            pictures.len(),
+            2,
+            "the layout thumbnail and the mark of Tessera"
+        );
+        assert_eq!(
+            pictures[0].frame().size.width,
             f64::from(DRAWN.hud.thumbnail_width)
         );
 
