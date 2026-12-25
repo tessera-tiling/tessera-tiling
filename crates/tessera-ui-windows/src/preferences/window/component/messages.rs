@@ -2,6 +2,8 @@
 //! How the window handles a reactor message, an external ask and a key of the shortcut recorder: each becomes a neutral input of the core.
 
 use super::*;
+use crate::preferences::window::SearchSuggestion;
+use tessera_ui::preferences::navigation::result_to_open;
 use tessera_ui::preferences::pages::areas::drop_edit;
 
 impl PreferencesWindow {
@@ -77,16 +79,27 @@ impl PreferencesWindow {
                 self.handle_message(Message::Section(slug));
             }
             Message::Search(text) => {
-                if text == self.app.search_query() {
+                // An arrow in the list writes the result into the field: the query stays.
+                let marks = |hit: &SearchSuggestion| hit.label == text;
+                if self.app.search_suggestions().iter().any(marks) {
+                    self.marked = Some(text);
                     return;
                 }
-                let chosen = self
-                    .app
-                    .search_suggestions()
-                    .into_iter()
-                    .find(|hit| hit.label == text);
-                self.app.post(WindowInput::Search(text));
-                if let Some(hit) = chosen {
+                self.marked = None;
+                if text != self.app.search_query() {
+                    self.app.post(WindowInput::Search(text));
+                }
+            }
+            Message::FocusSearch => self.pending.focus_search.set(true),
+            Message::SearchSubmitted(text) => {
+                let mut hits = self.app.search_suggestions();
+                let marked = hits.iter().position(|hit| hit.label == text);
+                // Return can come before the report of the last typed letters.
+                if marked.is_none() && text != self.app.search_query() {
+                    self.app.post(WindowInput::Search(text));
+                    hits = self.app.search_suggestions();
+                }
+                if let Some(hit) = result_to_open(&hits, marked).cloned() {
                     self.app.post(WindowInput::SearchHit {
                         section: hit.section,
                         anchor: hit.anchor,

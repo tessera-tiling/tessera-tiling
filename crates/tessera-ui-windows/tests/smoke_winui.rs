@@ -52,5 +52,7 @@ mod winui_reload_live;
 mod winui_reorder_live;
 #[path = "smoke_winui/winui_rules_no_areas.rs"]
 mod winui_rules_no_areas;
+#[path = "smoke_winui/winui_search_keys.rs"]
+mod winui_search_keys;
 #[path = "smoke_winui/winui_smoke.rs"]
 mod winui_smoke;

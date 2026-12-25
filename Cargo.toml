@@ -158,7 +158,7 @@ tessera-ui-linux-test-support = { version = "0.1.0-alpha.4", path = "crates/tess
 # `ListView` whose drag reorder no longer puts one row's content in two containers (WinUI fails
 # fast with E_INVALIDARG in `CContentPresenter::ApplyTemplate`), and a shown overlay that moves to
 # its new bounds, and resource overrides on `NavigationView`, and resource overrides that XAML
-# boxes itself for `CornerRadius` and `Thickness`, which a control reads as zero otherwise; drop the patch when upstream has
-# all seven.
+# boxes itself for `CornerRadius` and `Thickness`, which a control reads as zero otherwise, and
+# the `QuerySubmitted` event of `AutoSuggestBox`; drop the patch when upstream has all eight.
 [patch.crates-io]
 windows-reactor-pre = { path = "crates/tessera-ui-platform-windows/vendor/windows-reactor-pre" }
