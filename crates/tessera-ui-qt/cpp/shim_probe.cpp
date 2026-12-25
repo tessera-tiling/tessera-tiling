@@ -365,6 +365,20 @@ int tessera_qt_point_at(void *root, const char *object_name, int down) {
     return 1;
 }
 
+int tessera_qt_leave_pointer(void *root) {
+    auto *window = qobject_cast<QQuickWindow *>(static_cast<QObject *>(root));
+    if (!window) {
+        return 0;
+    }
+    const QPointF outside(-1, -1);
+    const QPointF global = window->mapToGlobal(outside);
+    QMouseEvent move(QEvent::MouseMove, outside, global, Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+    QCoreApplication::sendEvent(window, &move);
+    QEvent leave(QEvent::Leave);
+    QCoreApplication::sendEvent(window, &leave);
+    return 1;
+}
+
 int tessera_qt_type_of(void *root, const char *object_name, char *out, int capacity) {
     auto *object = find(root, object_name);
     if (!object) {

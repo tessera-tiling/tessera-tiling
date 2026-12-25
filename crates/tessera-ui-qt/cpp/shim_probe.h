@@ -58,6 +58,9 @@ int tessera_qt_activate(void *root, const char *object_name, int index);
 // Puts the pointer over the middle of the item `object_name` and, with `down`, holds the left button;
 // 0 when the root is no window or the item is not in it.
 int tessera_qt_point_at(void *root, const char *object_name, int down);
+// Moves the pointer outside the window `root` and sends a leave event so hover ends;
+// 0 when the root is no window.
+int tessera_qt_leave_pointer(void *root);
 // Opaque identity, including unnamed delegates. Region 1 is navigation and 2 is content.
 uintptr_t tessera_qt_tab_focus(void *root, int start, int *region);
 int tessera_qt_key(void *root, const char *object_name, int key, int modifiers, const char *text);
