@@ -96,6 +96,14 @@ pub(crate) fn adjust(ink: [u8; 3], grounds: &[[u8; 3]], ratio: f64, light_ink: b
     mix(high)
 }
 
+/// Composite a native label over its actual ground before measuring contrast.
+#[must_use]
+pub fn composite(ink: [u8; 3], ground: [u8; 3], opacity: f64) -> [u8; 3] {
+    std::array::from_fn(|i| {
+        (f64::from(ink[i]) * opacity + f64::from(ground[i]) * (1.0 - opacity)).round() as u8
+    })
+}
+
 /// Resolve foreground roles against the surfaces on which the provider paints them.
 #[must_use]
 pub fn readable(role: Color, ink: [u8; 3], grounds: &[[u8; 3]], high: bool) -> [u8; 3] {
@@ -117,6 +125,56 @@ pub fn minimum_contrast(role: Color, high: bool) -> Option<f64> {
         Color::SecondaryText if high => Some(7.0),
         Color::Outline | Color::Separator | Color::Focus | Color::Success => Some(3.0),
         _ => Some(AA_NORMAL_TEXT_RATIO),
+    }
+}
+
+/// Native palette used to paint the preferences surface.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PreferencesPalette {
+    Windows,
+    Iced,
+}
+
+impl PreferencesPalette {
+    /// Resolve a foreground against the backgrounds the preferences painter may put it on.
+    /// The lookup supplies the colour the native palette paints for each requested role.
+    #[must_use]
+    pub fn ink(
+        self,
+        role: Color,
+        ink: [u8; 3],
+        high: bool,
+        mut background: impl FnMut(Color) -> [u8; 3],
+    ) -> [u8; 3] {
+        match self {
+            Self::Windows => theme_ink(
+                role,
+                ink,
+                &[Color::Card, Color::WindowBackground, Color::Sidebar].map(background),
+                high,
+            ),
+            Self::Iced if role == Color::SecondaryText => readable(
+                role,
+                ink,
+                &[background(Color::Card), background(Color::WindowBackground)],
+                high,
+            ),
+            Self::Iced => ink,
+        }
+    }
+}
+
+/// Apply contrast to theme foregrounds only. Fills and paired accent roles
+/// must retain the colours used to resolve their own labels.
+#[must_use]
+fn theme_ink(role: Color, ink: [u8; 3], grounds: &[[u8; 3]], high: bool) -> [u8; 3] {
+    match role {
+        Color::SecondaryText
+        | Color::DisabledText
+        | Color::Outline
+        | Color::Separator
+        | Color::Focus => readable(role, ink, grounds, high),
+        _ => ink,
     }
 }
 

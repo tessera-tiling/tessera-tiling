@@ -9,6 +9,11 @@ fn every_preferences_pair_meets_its_contrast() {
     for &design in Design::ALL {
         let drawn = DrawnValues::for_design(design);
         for dark in [false, true] {
+            let values = if dark { drawn.dark } else { drawn.light };
+            let rgb = |spec: crate::toolkit::names::ColorSpec| {
+                let color = spec.resolve(dark);
+                [color.red, color.green, color.blue]
+            };
             let card = drawn.levels().0.srgb(dark);
             for high in [false, true] {
                 let check = |part: &str, ink: [u8; 3], ground: [u8; 3], wanted| {
@@ -81,6 +86,29 @@ fn every_preferences_pair_meets_its_contrast() {
                         }
                     }
                 }
+                for (name, ground) in [
+                    ("page", values.page.map_or(WindowBackground.srgb(dark), rgb)),
+                    ("field", rgb(values.field)),
+                    ("inset", rgb(values.inset_fill)),
+                    ("button", rgb(values.button_face.fill)),
+                    ("checkbox", rgb(values.checkbox_face.fill)),
+                ] {
+                    for (role, wanted) in [
+                        (Outline, 3.),
+                        (Separator, 3.),
+                        (DisabledText, 4.5),
+                        (Focus, 3.),
+                        (SecondaryText, if high { 7. } else { 4.5 }),
+                    ] {
+                        let original = role.srgb(dark);
+                        let ink = theme_ink(role, original, &[ground], high);
+                        if !high && matches!(role, Outline | Separator | DisabledText) {
+                            assert_eq!(ink, original, "{design:?} {name} {role:?}");
+                        } else {
+                            check(&format!("{name} {role:?}"), ink, ground, wanted);
+                        }
+                    }
+                }
                 for accent in [
                     Accent.srgb(dark),
                     [53, 132, 228],
@@ -114,6 +142,37 @@ fn every_preferences_pair_meets_its_contrast() {
                     }
                 }
             }
+        }
+    }
+}
+
+#[test]
+fn preferences_ink_uses_each_painters_backgrounds() {
+    let ink = [118; 3];
+    let background = |role| match role {
+        Card | WindowBackground => [255; 3],
+        Sidebar => [200; 3],
+        _ => panic!("unexpected background {role:?}"),
+    };
+    let windows = PreferencesPalette::Windows.ink(SecondaryText, ink, false, background);
+    let iced = PreferencesPalette::Iced.ink(SecondaryText, ink, false, background);
+
+    assert_eq!(iced, ink);
+    assert_ne!(windows, ink);
+    assert!(contrast_ratio(windows.map(f64::from), background(Sidebar).map(f64::from)) >= 4.5);
+}
+
+#[test]
+fn preferences_secondary_ink_meets_the_requested_contrast() {
+    for palette in [PreferencesPalette::Windows, PreferencesPalette::Iced] {
+        for background in [[255; 3], [0; 3]] {
+            let ordinary = palette.ink(SecondaryText, [118; 3], false, |_| background);
+            let high = palette.ink(SecondaryText, [118; 3], true, |_| background);
+            let ratio =
+                |ink: [u8; 3]| contrast_ratio(ink.map(f64::from), background.map(f64::from));
+
+            assert!((4.5..7.0).contains(&ratio(ordinary)));
+            assert!(ratio(high) >= 7.0);
         }
     }
 }
