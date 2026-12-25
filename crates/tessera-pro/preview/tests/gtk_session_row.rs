@@ -13,7 +13,8 @@ use tessera_ui::toolkit::layout::WindowSpec;
 use tessera_ui_gtk_toolkit::preferences::{GtkLook, PlainLook, show_section};
 use tessera_ui_linux_test_support::adwaita::{adwaita_look, libadwaita_or_unrun};
 use tessera_ui_linux_test_support::gtk::{
-    OpenPreferences, ancestors, button_label, click_widget, is_shown, settle, synced, widgets_under,
+    OpenPreferences, ancestors, button_label, click_widget, find_named, find_widget, is_shown,
+    settle, synced, widgets_under,
 };
 
 const NAME: &str = "Quarterly planning with the finance team";
@@ -159,5 +160,49 @@ fn every_control_beside_the_longest_session_is_inside_the_window() {
             }
         }
         assert!(outside.is_empty(), "{}", outside.join("\n"));
+    });
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn slider_row_wraps_below_its_title_in_a_narrow_wide_window() {
+    synced(|| {
+        gtk4::init().expect("GTK display is available");
+        if !libadwaita_or_unrun("slider_row_wraps_below_its_title_in_a_narrow_wide_window") {
+            return;
+        }
+        let looks: [(&str, Rc<dyn GtkLook>); 2] =
+            [("gtk", Rc::new(PlainLook)), ("adwaita", adwaita_look())];
+        for (style, look) in looks {
+            let open = OpenPreferences::builder(look)
+                .id(&format!("slider-wrap.{style}"))
+                .model(|model| {
+                    model.general.notification_style = tessera_settings::NotificationStyle::Hud;
+                })
+                .size(700, 900)
+                .open();
+            assert!(show_section(
+                &open.window,
+                tessera_ui::preferences::navigation::SectionId::Application
+            ));
+            settle();
+            let root = open.window.upcast_ref::<gtk4::Widget>();
+            let slider =
+                find_named(root, "application.hud-duration-slider").expect("duration slider");
+            let title = find_widget(root, &|widget| {
+                widget
+                    .downcast_ref::<gtk4::Label>()
+                    .is_some_and(|label| label.text() == "Display duration")
+            })
+            .expect("duration title");
+            let slider = slider
+                .compute_bounds(&open.window)
+                .expect("slider position");
+            let title = title.compute_bounds(&open.window).expect("title position");
+            assert!(
+                slider.y() >= title.y() + title.height(),
+                "{style}: slider must wrap below its title at 700 px"
+            );
+        }
     });
 }
