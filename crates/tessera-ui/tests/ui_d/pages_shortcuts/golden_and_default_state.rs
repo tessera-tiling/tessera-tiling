@@ -312,9 +312,11 @@ fn a_recorder_shows_the_accelerator_the_model_holds_and_empty_when_the_command_i
         recorder_of(&page, "focus-main").state,
         NodeState::Text(accelerator)
     );
+    let disabled = recorder_of(&page, "swap-cw");
+    assert_eq!(disabled.state, NodeState::Text(String::new()));
     assert_eq!(
-        recorder_of(&page, "swap-cw").state,
-        NodeState::Text(String::new())
+        disabled.shortcut_empty_text(&Localizer::with_locale("en")),
+        "Disabled"
     );
 }
 
