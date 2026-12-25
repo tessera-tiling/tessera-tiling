@@ -29,9 +29,8 @@ pub enum TrayAction {
     /// Open the Preferences window on this page; one already open comes
     /// forward on it.
     OpenPage(SectionId),
-    /// Open the Preferences window on the permissions page (the tray's route
-    /// when the OS withholds a grant tiling needs).
-    OpenPermissions,
+    /// Ask the system for the permission tiling needs, without a window of Tessera between.
+    AskPermission,
     /// Open the release advertised by a notification, even after another check.
     NewVersionNotes(String),
     /// Reevaluate the open windows against the current rules and layout,

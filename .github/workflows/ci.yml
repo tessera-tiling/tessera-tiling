@@ -18,11 +18,8 @@ env:
 
 # A red check hides no later one: the later steps run with `!cancelled()`, and the job still ends red.
 #
-# Each system is a matrix of parts that start together: the lint, slices of the tests, and on Linux
-# the Qt programs. Each slice builds the test programs itself (3 to 6 minutes), so no slice waits for another job.
-# No system job uses a cache. In run 51474731298 most of the build went into the crates of the workspace
-# and their test programs, which rust-cache does not keep, and sccache answered 16 % of the Rust crates
-# on Debian and none on macOS, while the store stood above its 10 GB, which the release needs.
+# The macOS and Windows jobs share a dependency cache within each system.
+# One beta test slice per system may save; Linux stays uncached to limit storage.
 jobs:
   linux:
     name: Linux (Debian 13), ${{ matrix.part }} ${{ matrix.slice }}
@@ -164,7 +161,9 @@ jobs:
         uses: ./.github/actions/setup-rust # zizmor: ignore[self-repository]
         with:
           targets: aarch64-apple-darwin
-          cache: "false"
+          cache: "true"
+          cache-key: ci-test-deps-v1
+          cache-save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/beta' && matrix.part == 'tests' && matrix.slice == '1/2' }}
 
       - name: Install cargo-nextest (pinned in mise.toml)
         if: ${{ matrix.slice }}
@@ -231,7 +230,9 @@ jobs:
         uses: ./.github/actions/setup-rust # zizmor: ignore[self-repository]
         with:
           targets: x86_64-pc-windows-msvc
-          cache: "false"
+          cache-key: ci-test-deps-v1
+          cache: "true"
+          cache-save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/beta' && matrix.part == 'tests' && matrix.slice == '1/3' }}
 
       - name: Install cargo-nextest (pinned in mise.toml)
         if: ${{ matrix.slice }}

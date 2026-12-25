@@ -133,7 +133,7 @@ fn welcome_window_events_and_unavailable_login() {
     state.needs_permission = true;
     assert_eq!(
         welcome::event(state, &main, Edit::Press),
-        Some(welcome::Action::Permissions)
+        Some(welcome::Action::AskPermission)
     );
     state.needs_permission = false;
     state.can_arrange = true;
@@ -444,5 +444,41 @@ fn welcome_window_says_what_is_missing_on_a_notice_card() {
     assert_eq!(
         card.accessible_name.as_ref().unwrap().resolve(&l),
         "The Accessibility permission is missing\nWithout it, Tessera cannot move windows."
+    );
+}
+
+#[test]
+fn welcome_window_says_where_to_turn_tessera_on_until_the_grant_arrives() {
+    use tessera_ui::preferences::pages::permission::PermissionPane;
+    let l = Localizer::with_locale("en");
+    let mut model = pending("en");
+    model.welcome.as_mut().unwrap().needs_permission = true;
+    for (pane, name) in [
+        (PermissionPane::Accessibility, "Accessibility"),
+        (
+            PermissionPane::AppProtectionOverride,
+            "System & App Protection Override",
+        ),
+    ] {
+        model.permission_pane = pane;
+        let page = welcome::permission_tree(&model, true).unwrap();
+        let card = part(&page, &welcome::id().child("missing")).unwrap();
+        assert_eq!(
+            card.accessible_name.as_ref().unwrap().resolve(&l),
+            format!(
+                "The Accessibility permission is missing\nIn System Settings, turn on Tessera \
+                 under Privacy & Security → {name}."
+            )
+        );
+    }
+    let state = model.welcome.as_mut().unwrap();
+    (state.needs_permission, state.can_arrange) = (false, true);
+    let page = welcome::permission_tree(&model, true).unwrap();
+    assert!(part(&page, &welcome::id().child("missing")).is_none());
+    let main = part(&page, &welcome::main_button()).unwrap();
+    assert!(main.enabled);
+    assert_eq!(
+        main.text.as_ref().unwrap().resolve(&l),
+        "Arrange my windows"
     );
 }

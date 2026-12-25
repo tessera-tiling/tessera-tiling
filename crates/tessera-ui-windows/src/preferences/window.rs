@@ -412,6 +412,7 @@ impl WinUiApp {
             WindowCommand::ChooseFolder(id, initial) => self.choose_folder(*id, initial.clone()),
             WindowCommand::Present
             | WindowCommand::ShowPermissions
+            | WindowCommand::AskPermission
             | WindowCommand::Form { .. }
             | WindowCommand::ShowToast(_)
             | WindowCommand::HideToast

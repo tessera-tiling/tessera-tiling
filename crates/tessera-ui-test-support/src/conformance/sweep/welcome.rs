@@ -92,7 +92,7 @@ fn assert_welcome(root: &TreeNode, model: &PreferencesModel) {
         Some(welcome::Action::Change(C::PressWelcome(P::NotNow)))
     );
     let action = if state.needs_permission {
-        Some(welcome::Action::Permissions)
+        Some(welcome::Action::AskPermission)
     } else if state.can_arrange {
         Some(welcome::Action::Change(C::PressWelcome(P::Arrange)))
     } else {

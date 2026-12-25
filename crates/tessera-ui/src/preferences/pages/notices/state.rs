@@ -25,8 +25,8 @@ use crate::toolkit::id::NodeId;
 /// What the notices ask the window for, beyond showing themselves.
 #[derive(Clone, Debug, PartialEq)]
 pub enum NoticesRequest {
-    /// Open the permissions page: the refused change waits on a permission.
-    OpenPermissions,
+    /// Ask the system for the permission the refused change waits on.
+    AskPermission,
     /// Send the changes through the window's own `OnChange`: what was not taken again, or the
     /// answer to the layout suggestion; each result reaches [`NoticesState::record`] like any
     /// other.
@@ -438,7 +438,7 @@ impl NoticesState {
             .as_ref()
             .map(|fault| super::configuration_band(parent, fault));
         let mut refused = self.refused_band(parent);
-        // Nothing can be written into a broken file; the permissions page still opens.
+        // Nothing can be written into a broken file; the permission can still be asked for.
         if fault.is_some() && !self.permission_remedy() {
             refused.iter_mut().for_each(super::lock_while_broken);
         }
@@ -541,7 +541,7 @@ impl NoticesState {
             return None;
         }
         if self.permission_remedy() {
-            return Some(NoticesRequest::OpenPermissions);
+            return Some(NoticesRequest::AskPermission);
         }
         // The changes the write failed for, else the last refused one.
         let mut again = Vec::new();

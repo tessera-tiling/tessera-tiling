@@ -85,10 +85,9 @@ fn status(
             Err(error) => return refused(refusal(error).as_str().to_owned()),
         },
     };
-    let lease = seats.map_or_else(
-        || Err(pro_ids::ERROR_LEASE_PENDING),
-        |seats| seats.lease(license.id()),
-    );
+    let lease = seats.map_or(Err(pro_ids::ERROR_LEASE_PENDING), |seats| {
+        seats.lease(license.id())
+    });
     match lease {
         Ok(end) => (
             ProStatus::Licensed {

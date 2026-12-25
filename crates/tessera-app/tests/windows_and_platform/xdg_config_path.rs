@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 
 use rstest::rstest;
 use tessera_app::platform::{BaseDirs, ConfigMigration, PlatformDirs, migrate_config_dir};
-use tessera_app_test_support::assert_eq;
+use tessera_app_test_support::{assert_eq, link_file};
 use tessera_ui::Platform;
 
 /// The directories of `os` in a home at `root`, with `xdg` as `XDG_CONFIG_HOME`.
@@ -193,10 +193,7 @@ fn a_linked_file_stays_a_link(#[values("absolute", "relative", "kept-here.yml")]
         ),
     };
     write(&target, "linked");
-    #[cfg(unix)]
-    std::os::unix::fs::symlink(&link, former.join("tessera.yml")).expect("link");
-    #[cfg(windows)]
-    std::os::windows::fs::symlink_file(&link, former.join("tessera.yml")).expect("link");
+    link_file(&link, &former.join("tessera.yml")).expect("link");
 
     assert!(matches!(start(&dirs), Ok(ConfigMigration::Moved(_))));
 

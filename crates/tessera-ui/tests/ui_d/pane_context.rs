@@ -114,12 +114,15 @@ fn a_write_failure_keeps_its_lines_until_a_retry_succeeds() {
 }
 
 #[test]
-fn a_permission_refusal_navigates_without_resubmitting() {
+fn a_permission_refusal_asks_for_the_permission_without_leaving_the_page() {
     let (mut window, locale) = refused(ChangeFailure::NeedsPermission("Needs access.".into()));
     window.set_permission_listed(true);
     let button = action(&window, &locale, "ui-feedback-open-permissions");
     let mut host = Vec::new();
     window.handle(WindowInput::Edit(button, Edit::Press), &mut host);
-    assert!(!host.contains(&WindowCommand::Submit(change())));
-    assert!(host.contains(&WindowCommand::ShowPermissions));
+    assert_eq!(
+        host,
+        [WindowCommand::AskPermission],
+        "one press asks, and the page shown stays"
+    );
 }

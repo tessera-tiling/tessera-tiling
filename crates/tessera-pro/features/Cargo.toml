@@ -79,6 +79,10 @@ tessera-backend-gnome = { workspace = true, features = ["test-doubles"] }
 # The live restore waits on the backend's wake descriptor.
 rustix = { workspace = true, features = ["event"] }
 
+# The live restore on macOS reads and moves the windows of the test through the system.
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+tessera-backend-macos.workspace = true
+
 # The live restore on Windows reads the frames from the system, not from Tessera.
 [target.'cfg(windows)'.dev-dependencies]
 windows = { workspace = true, features = ["Win32_Foundation", "Win32_System_Threading", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }

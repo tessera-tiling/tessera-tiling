@@ -126,7 +126,9 @@ jobs:
           cargo deny --all-features check || status=1
           for target in {x86_64,aarch64}-{unknown-linux-gnu,pc-windows-msvc,apple-darwin}; do
             echo "licenses, $target"
-            cargo deny --all-features --target "$target" check licenses || status=1
+            # One target never holds every listed licence; the union graph above still reports a dead entry.
+            cargo deny --all-features --target "$target" check \
+              -A license-not-encountered -A license-exception-not-encountered licenses || status=1
           done
           exit "$status"
 
@@ -686,8 +688,7 @@ jobs:
       images: ${{ needs.images.outputs.images }}
       version: ${{ needs.version.outputs.version }}
 
-  # One name for "every check is green". A check shows on GitHub only when its stage starts, so
-  # dependabot-automerge.yml waits for this one.
+  # One name for "every check is green". A check shows on GitHub only when its stage starts.
   green:
     name: All stages are green
     needs: [commits, lint, version, images, tests, build, build-arch, build-macos, build-windows, verify-binary-version, installation]

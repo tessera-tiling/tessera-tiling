@@ -149,6 +149,10 @@ pub const PREFERENCES_ACTION: &str = "preferences";
 /// the page [`PERMISSIONS_PAGE`] names.
 pub const PERMISSIONS_ACTION: &str = "preferences-permissions";
 
+/// Named action that asks the system for the permission it withholds: one press, and no
+/// window of Tessera opens. A provider registers it where the system has such a permission.
+pub const ASK_PERMISSION_ACTION: &str = "ask-permission";
+
 /// Named action that presents the preferences window on the About page with the
 /// restore prompt open. The tray asks before it acts.
 pub const RESET_LAYOUTS_ACTION: &str = "preferences-reset-layouts";

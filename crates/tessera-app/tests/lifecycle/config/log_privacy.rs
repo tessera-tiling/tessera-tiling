@@ -78,13 +78,9 @@ fn no_line_of_the_log_holds_a_title_a_pattern_or_a_name_of_the_person() {
         }),
         "expected the raw workspace layout diagnostic to carry the marker in its layout arg"
     );
-    let not_a_list = load(&format!("floating: \"{MARK}\"\n"))
-        .err()
-        .expect("a text is no list");
+    let not_a_list = load(&format!("floating: \"{MARK}\"\n")).expect_err("a text is no list");
     std::fs::remove_file(&file).expect("the file goes");
-    let missing = tessera_config::load_config(&file)
-        .err()
-        .expect("the file is away");
+    let missing = tessera_config::load_config(&file).expect_err("the file is away");
 
     let log = kept_log(|| {
         for found in &patterns {

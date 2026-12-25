@@ -142,6 +142,14 @@ mod tests {
         std::fs::write(former.join("autostart-default"), "").unwrap();
         crate::platform::migrate_config_dir(&former, &current).unwrap();
         assert!(!ask(&current.join("tessera.yml"), None));
+
+        // An unanswered question stays unanswered after the move.
+        let (former, current) = (dir.path().join("asked"), dir.path().join("moved"));
+        std::fs::create_dir_all(&former).unwrap();
+        assert!(ask(&former.join("tessera.yml"), None));
+        std::fs::write(former.join("tessera.yml"), "{}").unwrap();
+        crate::platform::migrate_config_dir(&former, &current).unwrap();
+        assert!(ask(&current.join("tessera.yml"), None));
     }
 
     #[test]

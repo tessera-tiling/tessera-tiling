@@ -11,8 +11,8 @@ mod native {
     use objc2::runtime::AnyObject;
     use objc2::{DowncastTarget, MainThreadMarker, Message, msg_send};
     use objc2_app_kit::{
-        NSAccessibility, NSButton, NSControl, NSControlStateValueOn, NSPopUpButton, NSSlider,
-        NSStepper, NSTextField, NSView, NSWindow,
+        NSAccessibility, NSButton, NSControl, NSPopUpButton, NSSlider, NSStepper, NSTextField,
+        NSView, NSWindow,
     };
     use objc2_foundation::{NSString, ns_string};
     use tessera_core::layout::LayoutId;

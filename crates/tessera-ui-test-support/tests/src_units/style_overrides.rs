@@ -201,7 +201,6 @@ fn appkit_overrides() {
             (
                 "AppKit — Match the native font and line metrics",
                 &[
-                    "Text::Title",
                     "Text::Brand",
                     "Text::Heading",
                     "Text::Body",

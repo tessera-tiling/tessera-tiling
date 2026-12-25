@@ -226,8 +226,8 @@ pub fn open_notification_settings() -> Result<(), tessera_ui::NotificationError>
     Err(tessera_ui::NotificationError::UnsupportedPlatform)
 }
 pub use dirs::{
-    BaseDirs, ConfigMigration, PlatformDirError, PlatformDirs, dirs, migrate_config_dir,
-    use_session_folders,
+    BaseDirs, ConfigMigration, PlatformDirError, PlatformDirs, dirs, layout_kept_in_both,
+    migrate_config_dir, use_session_folders,
 };
 pub(crate) use entry::loaded_ui_plugins;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -248,7 +248,9 @@ pub use env::{
     host_platform, locale_env, operation_trace_request, relaunched, runtime_dir, runtime_dir_from,
     user_arguments,
 };
-pub use former_config::{move_former_config, notice_transient_location, present_fatal};
+pub use former_config::{
+    duplicate_config_notice, move_former_config, notice_transient_location, present_fatal,
+};
 pub use ui::{
     HEADLESS_UI, HeadlessRuntime, SessionEnvironment, UiEnvironment, configured_accent,
     configured_ui_style, look_to_provider, marked, or_headless, preview_ui, publish_accent,

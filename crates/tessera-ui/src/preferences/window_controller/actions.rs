@@ -97,10 +97,7 @@ impl WindowController {
                 self.resend = changes.into();
                 self.resend_next(host);
             }
-            NoticesRequest::OpenPermissions => {
-                self.shell.open_page(PERMISSIONS_PAGE);
-                self.show_current(host);
-            }
+            NoticesRequest::AskPermission => host.apply(WindowCommand::AskPermission),
         }
     }
 

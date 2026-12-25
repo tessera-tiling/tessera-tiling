@@ -197,16 +197,12 @@ pub fn tray_menu(model: &TrayMenuModel) -> Tree {
         hidden: 0,
         picture_aspect: None,
     };
-    // Without the grant the entry only opens the page that gives it: it shows the reason and no
-    // shortcut, which would toggle nothing.
+    // Without the grant the entry only asks for it: it shows the reason and no shortcut, which
+    // would toggle nothing.
     let (text, action) = if model.permission_missing {
         (
             tessera_i18n::ids::UI_TRAY_GIVE_PERMISSION,
-            if model.waiting_for_answer {
-                TrayAction::OpenWelcome
-            } else {
-                TrayAction::OpenPermissions
-            },
+            TrayAction::AskPermission,
         )
     } else {
         (

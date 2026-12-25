@@ -19,7 +19,7 @@ pub(super) const SETTINGS: &[ConfigKey] = &[
             max: Some(u32::MAX as u64),
         },
         default: Some(decimal_text!(WINDOW_MAX_COUNT_DEFAULT)),
-        doc: "Maximum number of windows to tile per workspace; 0 means unlimited.",
+        doc: "Maximum number of windows on each monitor of a workspace; 0 means unlimited.",
     },
     ConfigKey {
         key: "tiling-enabled",

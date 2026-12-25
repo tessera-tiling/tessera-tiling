@@ -420,7 +420,7 @@ fn a_refusal_that_waits_on_a_permission_changes_the_action_and_asks_to_open_the_
     );
     assert_eq!(
         notices.on_event(&action(), Edit::Press),
-        Some(NoticesRequest::OpenPermissions)
+        Some(NoticesRequest::AskPermission)
     );
     assert_eq!(notices.announcement(), None);
 

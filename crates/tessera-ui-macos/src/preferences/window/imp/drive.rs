@@ -11,6 +11,7 @@ impl App {
             WindowCommand::Present => self.present(),
             WindowCommand::Show(section) => self.show(Some(section)),
             WindowCommand::ShowPermissions => self.show(None),
+            WindowCommand::AskPermission => self.ask_permission(),
             WindowCommand::Render => self.render(),
             WindowCommand::Refresh(node) => {
                 self.with_prefs(|prefs| {

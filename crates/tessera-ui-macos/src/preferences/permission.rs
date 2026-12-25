@@ -91,6 +91,11 @@ impl Grant {
     pub fn request(&mut self) -> bool {
         self.state().can_request() && self.page.observe(self.probe.is_trusted_prompting())
     }
+
+    /// One press of a "Give permission…" button outside the page, as the core orders it.
+    pub fn ask(&mut self, open_settings: impl FnOnce()) {
+        self.page.ask(&*self.probe, open_settings);
+    }
 }
 
 /// The one grant the preferences page shows and asks for, shared by the host and the
@@ -154,6 +159,21 @@ mod tests {
         assert!(!permission.borrow_mut().request());
         assert_eq!(probe.prompts.get(), 1);
         assert_eq!(permission.borrow().state(), PermissionState::Denied);
+    }
+
+    #[test]
+    fn a_press_outside_the_page_prompts_once_and_opens_the_settings() {
+        let probe = fake(false);
+        let permission = permission_with(probe.clone());
+        let panes = Cell::new(0);
+        for press in 1..=2 {
+            permission.borrow_mut().ask(|| panes.set(panes.get() + 1));
+            assert_eq!((probe.prompts.get(), panes.get()), (1, press));
+            assert!(permission.borrow().page().asked());
+        }
+        probe.trusted.set(true);
+        permission.borrow_mut().refresh();
+        assert!(!permission.borrow().page().asked());
     }
 
     #[test]

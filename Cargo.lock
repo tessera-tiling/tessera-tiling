@@ -6121,6 +6121,7 @@ dependencies = [
  "tessera-app-test-support",
  "tessera-backend",
  "tessera-backend-gnome",
+ "tessera-backend-macos",
  "tessera-backend-test-support",
  "tessera-config",
  "tessera-control",

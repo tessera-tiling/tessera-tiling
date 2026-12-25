@@ -148,7 +148,7 @@ fn restart_gui() -> Result<(), AppError> {
 
 /// A silent controller still owns the session mutex. Never try to terminate an unknown PID.
 #[allow(unsafe_code)]
-fn controller_present() -> bool {
+pub(super) fn controller_present() -> bool {
     use windows::Win32::Foundation::{CloseHandle, ERROR_FILE_NOT_FOUND};
     use windows::Win32::System::Threading::{OpenMutexW, SYNCHRONIZATION_SYNCHRONIZE};
     use windows::core::HSTRING;

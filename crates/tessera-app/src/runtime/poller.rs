@@ -166,7 +166,7 @@ pub fn apply_reload(
             | Reply::Ticked { .. }
             | Reply::Announce(_)
             | Reply::OpenPage(_)
-            | Reply::OpenPermissions
+            | Reply::AskPermission
             | Reply::ConfirmResetLayouts
             | Reply::CopyReport(_)
             | Reply::Quit

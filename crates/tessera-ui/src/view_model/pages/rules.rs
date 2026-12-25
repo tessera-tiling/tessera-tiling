@@ -26,6 +26,53 @@ pub use row::{
 pub use state::{RuleAsk, RulesState};
 pub use tester::{FloatCause, RuleTester, RuleVerdict, VerdictLine, app_display_name};
 
+use crate::preferences::PreferencesModel;
+use crate::preferences::rule_form::RuleForm;
+use crate::toolkit::component::{Level, TextRef};
+use crate::toolkit::id::NodeId;
+
+/// Reads the session's confirmed model.
+pub type RulesSnapshot = Box<dyn Fn() -> PreferencesModel>;
+
+/// What the page asks the window for, beyond a change of the configuration.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum RulesRequest {
+    /// Wait for the reader to click a window: the window calls
+    /// `begin_pick` of the page state and answers with its `pick_ended`.
+    PickWindow,
+}
+
+/// The rule editor while it is open: the form, the rule it rewrites (`None` for a new one)
+/// and what its footer and fields say besides.
+pub(crate) struct RuleEditor {
+    pub(crate) form: RuleForm,
+    pub(crate) app_display: Option<String>,
+    pub(crate) position: Option<usize>,
+    /// The control that opened the editor: the focus goes back to it when the editor closes.
+    pub(crate) opener: NodeId,
+    pub(crate) error: Option<TextRef>,
+    pub(crate) pick: Option<TextRef>,
+    /// How the pick says it: a failed pick is a failure, any other is a note.
+    pub(crate) pick_level: Level,
+    /// Whether a pick by click is running.
+    pub(crate) picking: bool,
+}
+
+impl RuleEditor {
+    pub(crate) const fn new(form: RuleForm, position: Option<usize>, opener: NodeId) -> Self {
+        Self {
+            form,
+            app_display: None,
+            position,
+            opener,
+            error: None,
+            pick: None,
+            pick_level: Level::Info,
+            picking: false,
+        }
+    }
+}
+
 #[cfg(test)]
 mod test_support {
     use std::rc::Rc;
@@ -90,52 +137,5 @@ mod test_support {
 
     pub(super) fn english() -> Rc<Localizer> {
         Rc::new(Localizer::with_locale("en"))
-    }
-}
-
-use crate::preferences::PreferencesModel;
-use crate::preferences::rule_form::RuleForm;
-use crate::toolkit::component::{Level, TextRef};
-use crate::toolkit::id::NodeId;
-
-/// Reads the session's confirmed model.
-pub type RulesSnapshot = Box<dyn Fn() -> PreferencesModel>;
-
-/// What the page asks the window for, beyond a change of the configuration.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum RulesRequest {
-    /// Wait for the reader to click a window: the window calls
-    /// `begin_pick` of the page state and answers with its `pick_ended`.
-    PickWindow,
-}
-
-/// The rule editor while it is open: the form, the rule it rewrites (`None` for a new one)
-/// and what its footer and fields say besides.
-pub(crate) struct RuleEditor {
-    pub(crate) form: RuleForm,
-    pub(crate) app_display: Option<String>,
-    pub(crate) position: Option<usize>,
-    /// The control that opened the editor: the focus goes back to it when the editor closes.
-    pub(crate) opener: NodeId,
-    pub(crate) error: Option<TextRef>,
-    pub(crate) pick: Option<TextRef>,
-    /// How the pick says it: a failed pick is a failure, any other is a note.
-    pub(crate) pick_level: Level,
-    /// Whether a pick by click is running.
-    pub(crate) picking: bool,
-}
-
-impl RuleEditor {
-    pub(crate) const fn new(form: RuleForm, position: Option<usize>, opener: NodeId) -> Self {
-        Self {
-            form,
-            app_display: None,
-            position,
-            opener,
-            error: None,
-            pick: None,
-            pick_level: Level::Info,
-            picking: false,
-        }
     }
 }

@@ -5,7 +5,7 @@ oversized-unit:crates/tessera-ui-iced/src/view.rs 1
 sleep:crates/tessera-app/tests/preferences_window_process_live.rs 2
 sleep:crates/tessera-ui-iced/tests/preferences_live.rs 1
 sleep:crates/tessera-ui-iced/tests/preferences_tour.rs 1
-os-gate:crates/tessera-app/tests/cli/cli/cli_args.rs 5
+os-gate:crates/tessera-app/tests/cli/cli/cli_args.rs 3
 os-gate:crates/tessera-app/tests/cli/cli/cli_flags.rs 1
 os-gate:crates/tessera-app/tests/cli/cli.rs 1
 os-gate:crates/tessera-app/tests/cli/cli_debug/spawn.rs 3
@@ -22,7 +22,7 @@ os-gate:crates/tessera-app/tests/layouts/workspace_layouts/persistence.rs 2
 os-gate:crates/tessera-app/tests/lifecycle/config.rs 1
 os-gate:crates/tessera-app/tests/lifecycle/fullscreen_listed_live.rs 4
 os-gate:crates/tessera-app/tests/lifecycle/main.rs 3
-os-gate:crates/tessera-app/tests/lifecycle/platform_dirs/migration.rs 29
+os-gate:crates/tessera-app/tests/lifecycle/platform_dirs/migration.rs 22
 os-gate:crates/tessera-app/tests/lifecycle/platform_macos.rs 1
 os-gate:crates/tessera-app/tests/macos.rs 5
 os-gate:crates/tessera-app/tests/mcp/mcp.rs 2

@@ -7,7 +7,6 @@ use std::{rc::Rc, sync::Arc};
 use tessera_ui::preferences::{
     PreferencesChange as Change, WelcomePress, pages::state::Escape, welcome,
 };
-use tessera_ui::stacking::Presentation;
 use tessera_ui::toolkit::{
     component::{Tree, TreeNode},
     event::UiEvent,
@@ -21,13 +20,27 @@ pub(super) struct Surface {
 }
 
 impl PrefsController {
+    /// One press asks the system for the permission. An open first window then says what to do
+    /// in System Settings; it is drawn after the press, which one of its buttons can hold.
+    pub(crate) fn ask_permission(self: &Rc<Self>) {
+        self.app.ask_permission();
+        let this = Rc::clone(self);
+        crate::platform::runloop::once_after(
+            std::time::Duration::ZERO,
+            Box::new(move || {
+                this.welcome(false);
+            }),
+        );
+    }
+
     pub(crate) fn welcome(self: &Rc<Self>, open: bool) -> bool {
         let model = (self.host.snapshot)();
-        self.host
-            .permission
-            .borrow_mut()
-            .set_waiting(model.welcome.is_some());
-        let Some(root) = welcome::tree(&model) else {
+        let asked = {
+            let mut permission = self.host.permission.borrow_mut();
+            permission.set_waiting(model.welcome.is_some());
+            permission.page().asked()
+        };
+        let Some(root) = welcome::permission_tree(&model, asked) else {
             if let Some(shown) = self.welcome.borrow_mut().take() {
                 shown.window.orderOut(None);
                 crate::preferences::widgets::sync_activation_policy(
@@ -62,10 +75,7 @@ impl PrefsController {
                             welcome::Action::Change(c) => {
                                 let _ = (this.host.on_change)(c);
                             }
-                            welcome::Action::Permissions => this.open(
-                                Some(tessera_ui::PERMISSIONS_PAGE),
-                                Presentation::user_requested(),
-                            ),
+                            welcome::Action::AskPermission => this.ask_permission(),
                         }
                     }
                 }),

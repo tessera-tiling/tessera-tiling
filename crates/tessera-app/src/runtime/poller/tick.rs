@@ -266,7 +266,7 @@ impl TickState {
             | Reply::Reloaded(_)
             | Reply::Announce(_)
             | Reply::OpenPage(_)
-            | Reply::OpenPermissions
+            | Reply::AskPermission
             | Reply::ConfirmResetLayouts
             | Reply::CopyReport(_)
             | Reply::Quit
@@ -336,14 +336,14 @@ impl TickState {
                 Ok(Reply::OpenPage(section)) => {
                     show_page(&self.control, &self.application, section);
                 }
-                Ok(Reply::OpenPermissions) => {
-                    // A provider without a permissions page opens Preferences.
+                Ok(Reply::AskPermission) => {
+                    // A provider with no permission to ask for opens Preferences.
                     let action = if self
                         .application
                         .actions()
-                        .has_action(tessera_ui::PERMISSIONS_ACTION)
+                        .has_action(tessera_ui::ASK_PERMISSION_ACTION)
                     {
-                        tessera_ui::PERMISSIONS_ACTION
+                        tessera_ui::ASK_PERMISSION_ACTION
                     } else {
                         PREFERENCES_ACTION
                     };

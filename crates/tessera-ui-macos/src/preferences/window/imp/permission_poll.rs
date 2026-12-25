@@ -103,6 +103,17 @@ pub(super) fn request_access() {
     start_permission_poll();
 }
 
+impl App {
+    /// A "Give permission…" button outside the permissions page: the core orders the steps and
+    /// no page opens. An open window follows the grant.
+    pub(crate) fn ask_permission(&self) {
+        let permission = Rc::clone(&self.host.permission);
+        permission.borrow_mut().ask(open_system_settings);
+        self.with_prefs(refresh_permission_page);
+        start_permission_poll();
+    }
+}
+
 pub(super) fn open_system_settings() {
     // A failure only leaves the pane closed.
     if let Some(opener) = APP.with_borrow(|app| app.as_ref().map(|app| app.host.opener.clone())) {

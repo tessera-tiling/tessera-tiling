@@ -154,6 +154,9 @@ fn pictures(root: &NodeId, model: &PreferencesModel) -> TreeNode {
         ])
 }
 
+/// The size of the mark at the head of the page.
+pub const MARK_SIZE: SizeRule = SizeRule::Metric(Measure::BrandMarkSize);
+
 /// The icon of Tessera beside the title and the sentence that says what Tessera does.
 fn head(root: &NodeId) -> TreeNode {
     let id = root.child("head");
@@ -161,7 +164,7 @@ fn head(root: &NodeId) -> TreeNode {
         .with_symbol(Symbol::OwnApplication)
         .with_decorative(true)
         .with_layout(LayoutSpec {
-            size: SizeRule::Metric(Measure::BrandMarkSize),
+            size: MARK_SIZE,
             ..LayoutSpec::of(Kind::Diagram)
         });
     let text = id.child("text");
@@ -207,7 +210,13 @@ pub fn tree(model: &PreferencesModel) -> Option<TreeNode> {
     Install::default().tree(model)
 }
 
-fn build(model: &PreferencesModel) -> Option<TreeNode> {
+/// The page where the system holds a permission; `asked` says that the reader asked for it and
+/// it has not arrived, so the card says what to do in the settings of the system.
+pub fn permission_tree(model: &PreferencesModel, asked: bool) -> Option<TreeNode> {
+    build(model, asked)
+}
+
+fn build(model: &PreferencesModel, asked: bool) -> Option<TreeNode> {
     let welcome = model.welcome?;
     let root = id();
     let l = model.localizer();
@@ -280,11 +289,15 @@ fn build(model: &PreferencesModel) -> Option<TreeNode> {
         );
     }
     if welcome.needs_permission {
-        body = body.with_child(missing(
-            root.child("missing"),
-            Level::Warning,
-            [UI_WELCOME_MISSING, UI_WELCOME_MISSING_DETAIL].map(TextRef::new),
-        ));
+        let detail = if asked {
+            model.permission_pane.turn_on_id()
+        } else {
+            UI_WELCOME_MISSING_DETAIL
+        };
+        let lines = [UI_WELCOME_MISSING, detail].map(TextRef::new);
+        body = body.with_child(
+            missing(root.child("missing"), Level::Warning, lines).with_live(Live::Polite),
+        );
     }
     let login = TreeNode::new(login(), Kind::Switch)
         .with_look(Look::CaptionedCheckbox)
@@ -354,7 +367,8 @@ pub const COMPACT_WIDTH: u32 = 460;
 #[derive(Debug, PartialEq)]
 pub enum Action {
     Change(crate::preferences::PreferencesChange),
-    Permissions,
+    /// Ask the system for the permission; the window stays open.
+    AskPermission,
 }
 
 /// The primary action may be unavailable while reconnecting or awaiting login. `answers` is the
@@ -411,7 +425,7 @@ pub fn event(
         }
         Edit::Press if *node == later_button() => Some(Action::Change(C::PressWelcome(P::NotNow))),
         Edit::Press if *node == main_button() && state.needs_permission => {
-            Some(Action::Permissions)
+            Some(Action::AskPermission)
         }
         Edit::Press if *node == main_button() && state.can_arrange => {
             Some(Action::Change(C::PressWelcome(P::Arrange)))
@@ -434,7 +448,7 @@ pub struct Install {
 
 impl Install {
     pub fn tree(&self, model: &PreferencesModel) -> Option<TreeNode> {
-        let mut root = build(model)?;
+        let mut root = build(model, false)?;
         let Some(handle) = model
             .debug
             .integration

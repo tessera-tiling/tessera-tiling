@@ -735,9 +735,10 @@ impl RealizedAccent for LayoutsWindow<'_> {
                             .map(objc2::Message::retain)
                             .or_else(|| common::first_of::<objc2_app_kit::NSSlider>(&view))?
                             .trackFillColor(),
-                        AccentPart::PrimaryButton => objc2_app_kit::NSColor::colorWithCGColor(
-                            &view.layer()?.backgroundColor()?,
-                        ),
+                        AccentPart::PrimaryButton => {
+                            let fill = view.layer()?.backgroundColor()?;
+                            objc2_app_kit::NSColor::colorWithCGColor(&fill)
+                        }
                         _ => None,
                     }
                 });

@@ -89,7 +89,7 @@ fn a_missing_grant_turns_organize_into_the_way_to_the_permissions_page() {
     let tree = tray_menu(&model().with_permission_missing(true));
     assert_eq!(
         node(&tree, "tray/menu/organize").action,
-        Some(TrayAction::OpenPermissions)
+        Some(TrayAction::AskPermission)
     );
 }
 

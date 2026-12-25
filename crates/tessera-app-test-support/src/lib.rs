@@ -63,3 +63,11 @@ pub fn settle_tracing() {
 pub fn failing_directory_flush(_: &std::path::Path) -> std::io::Result<()> {
     Err(std::io::Error::other("fsync failed"))
 }
+
+/// Makes `link` a symbolic link to a file, as the system of the test does it.
+pub fn link_file(target: &std::path::Path, link: &std::path::Path) -> std::io::Result<()> {
+    #[cfg(unix)]
+    return std::os::unix::fs::symlink(target, link);
+    #[cfg(windows)]
+    return std::os::windows::fs::symlink_file(target, link);
+}

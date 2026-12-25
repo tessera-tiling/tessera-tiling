@@ -918,13 +918,13 @@ fn failure_band_try_again_sends_the_change_and_waits_for_its_answer() {
 }
 
 #[test]
-fn failure_band_permissions_button_opens_the_permissions_page() {
+fn failure_band_permission_button_keeps_the_page_and_sends_nothing() {
     let mut band = FailureBand::after(tessera_ui::ChangeFailure::NeedsPermission(
         "Tessera has no access".into(),
     ));
     assert_eq!(band.host.state.section(), Some(SectionId::Spacing));
     band.press();
-    assert_eq!(band.host.state.section(), None);
+    assert_eq!(band.host.state.section(), Some(SectionId::Spacing));
     assert_eq!(*band.sent.borrow(), [FailureBand::CHANGE]);
 }
 
