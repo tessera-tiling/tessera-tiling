@@ -23,11 +23,13 @@ pub(super) fn layout_card() -> String {
 }
 
 /// The key cap, the recording look of a row, the segmented filter strip and the boxes of a base
-/// combination.
+/// combination. A theme may give every key cap a margin (Greybird: 2 px above), which would push
+/// the cap below the words beside it.
 pub(super) fn shortcut_controls() -> String {
     let hairline = hairline();
     format!(
         ".keycap {{\
+    margin: {NO_MARGIN};\
     padding: {KEYCAP_PADDING};\
     border: {hairline} solid alpha(currentColor, {TINT_KEY});\
     border-bottom-width: {KEYCAP_BASE};\
