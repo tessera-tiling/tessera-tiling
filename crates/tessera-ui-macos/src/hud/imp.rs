@@ -11,7 +11,7 @@ use crate::preferences::widgets::window_level;
 use crate::preferences::widgets::{decorative, pin_all, weighted_font};
 use crate::thumbnail;
 use objc2::rc::Retained;
-use objc2::{MainThreadMarker, MainThreadOnly};
+use objc2::{MainThreadMarker, MainThreadOnly, Message};
 use objc2_app_kit::{
     NSAccessibility, NSAppearance, NSAppearanceCustomization, NSAppearanceNameVibrantDark,
     NSBackingStoreType, NSBox, NSBoxType, NSColor, NSImage, NSImageResizingMode, NSImageView,
@@ -235,6 +235,8 @@ impl NativeHud {
         // The core says how much room a line of text has; AppKit wraps it there.
         let room = fit_card(&look, work, thumbnail, None).text_room;
         wrap_text_at(&self.content, f64::from(room));
+        let indent = f64::from(look.sign + look.sign_gap);
+        size_signed_title(&self.content, indent, f64::from(room));
         // AppKit lays the lines out once, so they can be measured; the core then sizes
         // and places the card around what it measured.
         self.content.setAlignment(NSLayoutAttribute::CenterY);
@@ -493,4 +495,42 @@ impl Realized {
             .with_layer(|native| draw_buttons(&native.content, &self.drawn));
         show_with_driver(&self.driver, tree);
     }
+}
+
+/// The title label of the card `tree` draws, laid out as the panel is shown, the panel left off
+/// screen. `None` off the main thread or where the card draws no sign.
+#[doc(hidden)]
+pub fn notice_title_for_test(
+    tree: &Tree,
+    localizer: &Localizer,
+    drawn: DrawnValues,
+    screen: u32,
+) -> Option<Retained<NSTextField>> {
+    fn signed(view: &NSView) -> Option<Retained<NSTextField>> {
+        view.subviews().iter().find_map(|child| {
+            child
+                .downcast_ref::<NSTextField>()
+                .filter(|label| {
+                    label
+                        .subviews()
+                        .iter()
+                        .any(|sign| sign.downcast_ref::<NSImageView>().is_some())
+                })
+                .map(|label| label.retain())
+                .or_else(|| signed(&child))
+        })
+    }
+    let card = Realized::new(Duration::ZERO, localizer, drawn)?;
+    card.place_at(Area::new(0, 0, screen, 900)?);
+    realize(
+        &mut card.realizer.borrow_mut(),
+        tree,
+        &card.drawn,
+        &card.localizer,
+        card.mtm,
+    );
+    card.driver.with_layer(|native| {
+        native.prepare_card(tree);
+        signed(&native.content)
+    })
 }

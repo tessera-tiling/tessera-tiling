@@ -19,6 +19,7 @@ use tessera_ui::preferences::{
     CycleState, OpenWindowRow, OpenWindows, PreferencesModel, RulesState, WorkspaceAssignmentRow,
 };
 use tessera_ui::preview::{PreviewColor, PreviewPalette, WindowColors, spacing_plan};
+use tessera_ui::provider::Design;
 use tessera_ui::toolkit::component::{NodeKind, PreviewSpacing, SpacingHighlight, TreeNode};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::id::{NodeId, Surface};
@@ -491,7 +492,8 @@ fn shell_badges_paused_banner_and_enriched_search() {
         SectionId::Shortcuts,
         NavBadge {
             text: TextRef::verbatim("2"),
-            level: Level::Warning,
+            spoken: TextRef::verbatim("2"),
+            level: Level::Failure,
         },
     );
     let entries: Vec<SearchEntry> = (0..12)
@@ -537,7 +539,7 @@ fn shell_badges_paused_banner_and_enriched_search() {
             .child("badge")
     })
     .expect("shortcuts nav badge");
-    assert_eq!(badge.look, Look::NavBadge(Level::Warning));
+    assert_eq!(badge.look, Look::NavBadge(Level::Failure));
 
     let more = find_node(root, &|n| n.id.to_string().ends_with("popup/more"))
         .expect("showing 8 of N footer");
@@ -694,9 +696,12 @@ fn the_shortcuts_row_badge_counts_the_conflicts_the_page_shows() {
     let badges = section_badges(&model);
     assert_eq!(badges.len(), 1);
     let badge = &badges[&SectionId::Shortcuts];
-    assert_eq!(badge.text, TextRef::verbatim("1"));
-    // `.nav-badge.warn`: a conflict is a warning, as the prototype marks it.
-    assert_eq!(badge.level, tessera_ui::toolkit::component::Level::Warning);
+    assert_eq!(badge.text, TextRef::verbatim("! 1"));
+    // `.nav-badge.error`: a conflict is an error.
+    assert_eq!(badge.level, tessera_ui::toolkit::component::Level::Failure);
+    let spoken = badge.spoken.resolve(&Localizer::with_locale("en"));
+    assert!(spoken.ends_with("shortcut conflict"), "{spoken}");
+    assert!(!spoken.contains('!'), "{spoken}");
 }
 
 /// `.nav-badge`: `padding: 1px 6px`, `border-radius: 99px`, `font-size: .74em`,
@@ -728,4 +733,130 @@ fn the_nav_badge_is_the_filled_pill_of_the_prototype() {
         assert_eq!(badge.fill(Level::Info).alpha, 100);
         assert_eq!(NavBadgeValues::ink(Level::Warning), Color::Warning);
     }
+}
+
+/// The error pill reads on itself and stands out from a normal, hovered and selected row,
+/// also when the accent is the pill's own red (`.nav-badge.error`).
+#[test]
+fn the_error_pill_stands_out_from_every_row() {
+    use tessera_ui::toolkit::component::Level;
+    use tessera_ui::toolkit::names::Color;
+    use tessera_ui::wcag::contrast_ratio;
+    let designs = Design::ALL.iter().map(|&d| Some(d)).chain([None]);
+    for design in designs {
+        let drawn = design.map_or(DrawnValues::DEFAULT, DrawnValues::for_design);
+        let badge = drawn.nav_badge;
+        let selection = drawn.sidebar_selection;
+        assert_eq!(badge.outline(Level::Failure), Some(1), "{design:?}");
+        assert_eq!(badge.outline(Level::Success), None, "{design:?}");
+        for dark in [false, true] {
+            let (fill, ink) = badge.colors(Level::Failure, dark);
+            let ratio = |a: [u8; 3], b: [u8; 3]| contrast_ratio(a.map(f64::from), b.map(f64::from));
+            assert!(ratio(fill, ink) >= 4.5, "{design:?} {dark}");
+            let side = Color::Sidebar.srgb(dark);
+            for row in [side, Color::Hover.srgb(dark)] {
+                assert!(ratio(fill, row) >= 3.0, "{design:?} {dark}: {row:?}");
+            }
+            let alpha = u16::from(if dark {
+                selection.fill_alpha_dark
+            } else {
+                selection.fill_alpha_light
+            });
+            for over in [selection.fill.srgb(dark), fill] {
+                let row: [u8; 3] = std::array::from_fn(|i| {
+                    ((u16::from(over[i]) * alpha + u16::from(side[i]) * (255 - alpha)) / 255) as u8
+                });
+                // The text of a row reads on its row, so the outline in that colour does too.
+                let text = match selection.text {
+                    Color::OnSelection | Color::OnAccent => [[255; 3], [0; 3]]
+                        .into_iter()
+                        .max_by(|a, b| ratio(*a, row).total_cmp(&ratio(*b, row))),
+                    role => Some(role.srgb(dark)),
+                }
+                .unwrap();
+                assert!(
+                    ratio(fill, row) >= 3.0 || ratio(text, row) >= 3.0,
+                    "{design:?} {dark}: selected {row:?}"
+                );
+            }
+        }
+    }
+}
+
+/// The fills of the design's table, one per system; [`DrawnValues::DEFAULT`] is iced's.
+#[test]
+fn the_error_pill_takes_the_red_of_its_system() {
+    use tessera_ui::toolkit::component::Level;
+    let hex = |[r, g, b]: [u8; 3]| format!("#{r:02x}{g:02x}{b:02x}");
+    for (design, light, dark) in [
+        (Some(Design::MacOs), "#d70015", "#ff6961"),
+        (Some(Design::Gnome), "#c01c28", "#ff7b63"),
+        (Some(Design::Kde), "#c0392b", "#ed6a76"),
+        (Some(Design::Windows), "#c42b1c", "#ff99a4"),
+        (Some(Design::Xfce), "#cc0000", "#ff6b6b"),
+        (None, "#c3423f", "#e5807d"),
+    ] {
+        let badge = design
+            .map_or(DrawnValues::DEFAULT, DrawnValues::for_design)
+            .nav_badge;
+        assert_eq!(hex(badge.colors(Level::Failure, false).0), light);
+        assert_eq!(hex(badge.colors(Level::Failure, true).0), dark);
+        assert_eq!(hex(badge.colors(Level::Failure, false).1), "#ffffff");
+        assert_eq!(hex(badge.colors(Level::Failure, true).1), "#1c1c1f");
+    }
+}
+
+/// The state of the row and of the system picks the role; an adapter only resolves it.
+#[test]
+fn the_core_names_the_badge_roles_for_each_native_state() {
+    use tessera_ui::toolkit::drawn::NavBadgeValues;
+    use tessera_ui::toolkit::names::Color;
+    for &design in Design::ALL {
+        let drawn = DrawnValues::for_design(design);
+        assert_eq!(drawn.badge_outline_ink(false), drawn.sidebar_selection.text);
+        assert_eq!(drawn.badge_outline_ink(true), Color::OnSelection);
+    }
+    assert_eq!(NavBadgeValues::theme_roles(false), None);
+    assert_eq!(
+        NavBadgeValues::theme_roles(true),
+        Some((Color::Card, Color::Text))
+    );
+}
+
+/// One severity: the card in About and the note on the Shortcuts row are errors, as the count is.
+#[test]
+fn a_conflict_is_an_error_in_about_and_on_the_shortcuts_row() {
+    use tessera_ui::preferences::pages::about;
+    use tessera_ui::preferences::{AboutState, ShortcutRegistration};
+    use tessera_ui::toolkit::component::{Level, Symbol};
+    use tessera_ui::{ShortcutAction, ShortcutCollisionRow};
+    let localizer = Rc::new(Localizer::with_locale("en"));
+    let mut model = PreferencesModel::new(&localizer);
+    model.shortcuts.registration = ShortcutRegistration::Registered;
+    model.shortcuts.collisions.push(ShortcutCollisionRow {
+        command: ShortcutAction::CycleLayoutForward.action_id().into(),
+        accelerator: "<Super>space".to_owned(),
+        owner: "org.example.Owner".to_owned(),
+    });
+    let content = NodeId::root(Surface::Preferences).child("content");
+    let state = AboutState::new(model.clone(), Rc::clone(&localizer));
+    let page = about::page(&content, &state, &model);
+    let card = find_node(&page, &|n| n.id.to_string().ends_with("card:shortcuts"))
+        .expect("the card of the global shortcuts");
+    assert_eq!(card.level, Level::Failure);
+    assert_eq!(card.symbol, Some(Symbol::StatusDenied));
+
+    let rows = vec![CommandShortcutRow {
+        command: "cycle-layout".to_string(),
+        label: "Cycle Layout".to_string(),
+        accelerator: "<Super>space".to_string(),
+        primary: true,
+        subject: ShortcutSubject::Layouts,
+        conflict: Some("org.example.Owner".to_string()),
+    }];
+    let tree = shortcuts::page(&content, &model, &rows, &ShortcutsState::default());
+    let note = find_node(&tree, &|n| n.id.to_string().ends_with("/conflict"))
+        .expect("the note of the conflict");
+    assert_eq!(note.level, Level::Failure);
+    assert_eq!(note.symbol, Some(Symbol::Level(Level::Failure)));
 }

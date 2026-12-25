@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use super::{Level, PreferencesModel, SectionId, TextRef};
+use super::{Level, PreferencesModel, SectionId, TextArg, TextRef};
 use crate::preferences::sections::shown_collisions;
 
 /// A count or status badge rendered as a [`crate::toolkit::component::Look::NavBadge`] on a sidebar [`crate::toolkit::component::NodeKind::NavItem`].
@@ -11,6 +11,8 @@ use crate::preferences::sections::shown_collisions;
 pub struct NavBadge {
     pub text: TextRef,
     pub level: Level,
+    /// What a screen reader says for the badge, in place of its text.
+    pub spoken: TextRef,
 }
 
 /// Show the active agent listener and the number of shortcut conflicts in the sidebar.
@@ -19,10 +21,12 @@ pub fn section_badges(model: &PreferencesModel) -> BTreeMap<SectionId, NavBadge>
     if model.general.mcp_listener == crate::preferences::McpListenerState::Running
         && let Some(section) = SectionId::by_slug("agents")
     {
+        let active = TextRef::new(tessera_i18n::Message::from_bundle("ui-mcp-active"));
         badges.insert(
             section,
             NavBadge {
-                text: TextRef::new(tessera_i18n::Message::from_bundle("ui-mcp-active")),
+                spoken: active.clone(),
+                text: active,
                 level: Level::Success,
             },
         );
@@ -32,8 +36,16 @@ pub fn section_badges(model: &PreferencesModel) -> BTreeMap<SectionId, NavBadge>
         badges.insert(
             SectionId::Shortcuts,
             NavBadge {
-                text: TextRef::verbatim(conflicts.to_string()),
-                level: Level::Warning,
+                // The "!" says error without the colour; it is not spoken.
+                text: TextRef::verbatim(format!("! {conflicts}")),
+                level: Level::Failure,
+                spoken: TextRef::new(tessera_i18n::Message::from_bundle(
+                    "ui-debug-conflicts-count",
+                ))
+                .arg(
+                    "count",
+                    TextArg::Count(i64::try_from(conflicts).unwrap_or(i64::MAX)),
+                ),
             },
         );
     }

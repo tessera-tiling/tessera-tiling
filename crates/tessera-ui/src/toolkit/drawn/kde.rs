@@ -97,6 +97,13 @@ impl DrawnValues {
                 border_bottom_width: 1,
                 ..base.window_bar
             },
+            nav_badge: NavBadgeValues {
+                failure_fill: [
+                    PreviewColor(0xc0, 0x39, 0x2b),
+                    PreviewColor(0xed, 0x6a, 0x76),
+                ],
+                ..base.nav_badge
+            },
             ..base
         }
     };

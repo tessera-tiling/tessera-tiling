@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The conflict count on the Shortcuts row of the sidebar is the core's `.nav-badge.warn`: a
 //! pill at the end of the row, as round, as padded and as filled as `DrawnValues::nav_badge`
-//! declares, in the warning colour, with no outline. The row's name stays the page's name, and
-//! its accessible name still carries the count.
+//! declares, in the error colour, with the outline the core names. The row's name stays the
+//! page's name, and its accessible name still carries the count.
 //!
 //! `harness = false`: the views only exist on the process main thread. Needs a macOS session
 //! with a window server.
@@ -18,7 +18,8 @@ mod native {
     use objc2::{MainThreadMarker, Message, msg_send};
     use objc2_app_kit::{
         NSAccessibility, NSApplication, NSApplicationActivationPolicy, NSBitmapImageRep, NSBox,
-        NSColor, NSColorSpace, NSStackView, NSTableCellView, NSTableRowView, NSTableView, NSView,
+        NSColor, NSColorSpace, NSStackView, NSTableCellView, NSTableRowView, NSTableView,
+        NSTextField, NSUserInterfaceItemIdentification, NSView,
     };
     use tessera_i18n::Localizer;
     use tessera_ui::preferences::navigation::{SectionId, preferences_page_action};
@@ -31,6 +32,7 @@ mod native {
     use tessera_ui::{ActionBus, AppLifecycle, PreferencesHost, ShortcutCollisionRow};
     use tessera_ui_macos::AppKitRuntimeAdapter;
     use tessera_ui_tables::macos::AppKitTable;
+    use tessera_ui_test_support::conformance::{BadgeDrawn, assert_badge_is_core};
 
     fn table(view: &NSView) -> Option<Retained<NSTableView>> {
         if let Some(table) = view.downcast_ref::<NSTableView>() {
@@ -135,7 +137,7 @@ mod native {
         let drawn = DrawnValues::for_design(Design::MacOs).nav_badge;
         let pill = first_of::<NSStackView>(&cell).expect("the badge pill");
         let surface = first_of::<NSBox>(&pill).expect("the pill's surface");
-        let text = crate::common::find_text(&pill, "1").expect("the badge shows the count");
+        let text = crate::common::find_text(&pill, "! 1").expect("the badge shows the count");
         // The box draws the radius the core asks for, within what the box can show: a radius
         // wider than half the box's height leaves the rounded path empty and the fill unpainted.
         let height = surface.frame().size.height;
@@ -149,7 +151,72 @@ mod native {
             (rounded - declared.min(height / 2.0)).abs() <= 0.5,
             "the pill rounds {rounded} pt, of the {declared} pt the core asks for on a {height} pt tall surface"
         );
-        assert_eq!(surface.borderWidth(), 0.0, "the badge has no outline");
+        assert_eq!(
+            surface.borderWidth(),
+            0.0,
+            "the pill has no border of its own"
+        );
+        let outline = cell
+            .subviews()
+            .iter()
+            .find(|view| {
+                view.identifier()
+                    .is_some_and(|id| id.to_string() == "TesseraBadgeOutline")
+            })
+            .and_then(|view| view.downcast::<NSBox>().ok())
+            .expect("the badge of a failure has an outline");
+        assert!(!outline.isHidden(), "the selected row shows the outline");
+        assert_eq!(
+            Some(outline.borderWidth() as u32),
+            drawn.outline(Level::Failure)
+        );
+        // The shared check. Not run: it needs the visible window.
+        let values = DrawnValues::for_design(Design::MacOs);
+        // SAFETY: a plain property getter of a view on the main thread.
+        let emphasized = unsafe { cell.superview() }
+            .and_then(|row| row.downcast::<NSTableRowView>().ok())
+            .is_some_and(|row| row.isEmphasized());
+        let bytes = |color: &NSColor| {
+            let [r, g, b, _] = rgba(color);
+            [r, g, b].map(|c| (c * 255.0).round() as u8)
+        };
+        let fill = bytes(&surface.fillColor());
+        let dark = drawn.colors(Level::Failure, true).0 == fill;
+        let ink = first_of::<NSTextField>(&pill)
+            .and_then(|label| label.textColor())
+            .map(|color| bytes(&color))
+            .expect("the pill has its ink");
+        let own = if emphasized {
+            NSColor::alternateSelectedControlTextColor()
+        } else {
+            NSColor::labelColor()
+        };
+        let role = if bytes(&outline.borderColor()) == bytes(&own) {
+            values.badge_outline_ink(emphasized)
+        } else {
+            tessera_ui::toolkit::names::Color::Danger
+        };
+        let localizer = Localizer::with_locale("en");
+        let spoken = tessera_ui::preferences::pages::shell::section_badges(&conflicted())
+            [&SectionId::Shortcuts]
+            .spoken
+            .resolve(&localizer);
+        assert_badge_is_core(
+            &values,
+            dark,
+            &spoken,
+            &BadgeDrawn {
+                fill,
+                ink,
+                outline: Some((outline.borderWidth() as u32, role)),
+                spoken: label
+                    .rsplit(" \u{2014} ")
+                    .next()
+                    .unwrap_or_default()
+                    .to_owned(),
+                emphasized,
+            },
+        );
         let (frame, text) = (pill.frame(), text.alignmentRectForFrame(text.frame()));
         let inline = text.origin.x;
         let block = frame.size.height - text.size.height;
@@ -165,7 +232,7 @@ mod native {
         );
         let fill = rgba(&surface.fillColor());
         assert!([false, true].into_iter().any(|dark| {
-            let expected = drawn.colors(Level::Warning, dark).0;
+            let expected = drawn.colors(Level::Failure, dark).0;
             fill.iter()
                 .zip(expected)
                 .all(|(got, want)| (got - f64::from(want) / 255.0).abs() < 0.01)
