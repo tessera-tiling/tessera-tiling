@@ -38,12 +38,16 @@ struct Open {
 }
 
 fn open(page: SectionId) -> Open {
+    open_with(page, true)
+}
+
+/// With the margins off the gap controls are disabled.
+fn open_with(page: SectionId, margins: bool) -> Open {
     let adapter = Win32RuntimeAdapter::new();
     let texts = Localizer::with_locale("en");
     let mut model = PreferencesModel::new(&texts);
     model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
-    // With the margins off the gap controls are disabled, and no disabled control takes the focus.
-    model.general.window_margins = true;
+    model.general.window_margins = margins;
     let hits = build_search_index(&texts).offered(&model).search(QUERY);
     let snapshot = model.clone();
     let sent: Rc<RefCell<Vec<PreferencesChange>>> = Rc::default();
@@ -213,6 +217,30 @@ fn a_result_opens_by_the_keyboard_in_the_narrow_window() {
     let _live = uia::live_window();
     let _restore = crate::common::work_area::narrow_work_area();
     a_result_opens_by_the_keyboard();
+}
+
+/// A result can name a disabled control: its page opens, and the focus stays in the search field
+/// instead of moving to a neighbour.
+#[test]
+#[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
+fn a_disabled_result_opens_its_page_and_keeps_the_focus_in_the_field() {
+    let _live = uia::live_window();
+    let open = open_with(SectionId::Rules, false);
+    open.wait_for("the page is shown", || {
+        uia::has_named_element(open.window, &open.texts.text("ui-rules-new"))
+    });
+    open.search();
+    open.press(&[VK_RETURN], false);
+    let group = open.texts.text("ui-section-spacing-between-windows");
+    open.wait_for("Return opens the page of the result", || {
+        uia::has_named_element(open.window, &group)
+    });
+    uia::pump_for(Duration::from_secs(1));
+    assert!(
+        open.in_search(),
+        "a disabled control takes no focus; the focus is on {:?}",
+        open.focused()
+    );
 }
 
 #[test]
