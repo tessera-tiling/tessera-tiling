@@ -10,7 +10,7 @@
 pub(crate) mod factory;
 pub(crate) mod hud;
 pub(crate) use inline_flow::INLINE_RUN;
-mod card_box;
+pub(crate) mod card_box;
 mod inline_flow;
 mod least_width;
 mod recorder;
