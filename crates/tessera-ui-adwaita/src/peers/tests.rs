@@ -529,3 +529,52 @@ fn a_wrapping_line_of_text_in_a_list_row_takes_no_focus() {
         window.destroy();
     });
 }
+
+/// The keyboard reaches each card of the add-layout catalog once, and Return and Space add it.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn each_layout_card_is_one_stop_that_adds_the_layout() {
+    use tessera_ui_linux_test_support::gtk::audit::{add_layout_catalog, press_card_stops};
+
+    let test = "each_layout_card_is_one_stop_that_adds_the_layout";
+    if !crate::test_env::require_profile(test, crate::DISPLAY_PROFILES) {
+        return;
+    }
+    gtk4::test_synced(|| {
+        let Some(adw) = initialized() else {
+            return;
+        };
+        let localizer = Rc::new(Localizer::with_locale("en"));
+        let (tree, cards) = add_layout_catalog();
+        let app = test_app("CardStops");
+        let presses = Rc::new(std::cell::Cell::new(0));
+        let counted = Rc::clone(&presses);
+        let sink = Rc::new(move |_| counted.set(counted.get() + 1));
+        let mut realizer = Realizer::new(
+            AdwFactory::new(adw, &app, Rc::clone(&localizer), sink)
+                .expect("libadwaita initializes"),
+        );
+        realizer
+            .realize(
+                &tree,
+                &DrawnValues::for_design(Design::Gnome),
+                &localizer,
+                Placement::Containers,
+            )
+            .expect("realize succeeds");
+        let window = gtk4::Window::builder()
+            .child(&realizer.factory().native(&tree.root().id).expect("root"))
+            .default_width(900)
+            .build();
+        window.present();
+        while gtk4::glib::MainContext::default().iteration(false) {}
+        assert_eq!(press_card_stops(&window), cards, "each card is a stop");
+        assert_eq!(presses.get(), 2 * cards, "Return and Space each press");
+        let stops = tessera_ui_linux_test_support::gtk::audit::tab_stops(
+            &window,
+            gtk4::DirectionType::TabForward,
+        );
+        assert_eq!(stops.len(), cards, "no other stop beside a card");
+        window.destroy();
+    });
+}

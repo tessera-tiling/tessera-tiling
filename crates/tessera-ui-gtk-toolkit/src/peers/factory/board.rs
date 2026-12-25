@@ -310,15 +310,19 @@ pub(super) fn board(read: &Rc<RefCell<Option<BoardRead>>>) -> (Built, gtk4::Flow
 /// the card is one drawn node, so its children sit in the card itself,
 /// never in a native list.
 pub(super) fn card(interactive: bool) -> Built {
-    let root = gtk4::Box::builder()
-        .focusable(interactive)
-        .accessible_role(if interactive {
-            gtk4::AccessibleRole::ToggleButton
-        } else {
-            gtk4::AccessibleRole::Group
-        })
-        .valign(gtk4::Align::Fill)
-        .build();
+    let root = gtk4::glib::Object::builder::<super::super::card_box::CardBox>()
+        .property("focusable", interactive)
+        .property(
+            "accessible-role",
+            if interactive {
+                gtk4::AccessibleRole::ToggleButton
+            } else {
+                gtk4::AccessibleRole::Group
+            },
+        )
+        .property("valign", gtk4::Align::Fill)
+        .build()
+        .upcast::<gtk4::Box>();
     root.add_css_class(CARD_CLASS);
     let content = flow(gtk4::Orientation::Vertical);
     content.set_hexpand(true);

@@ -254,6 +254,52 @@ pub fn text_flow_in_a_row() -> Tree {
     ]))
 }
 
+/// Puts the focus on each catalog card Tab stops on, presses Return and Space there, and
+/// answers how many cards were stops.
+pub fn press_card_stops(window: &gtk4::Window) -> usize {
+    use gtk4::glib::translate::IntoGlib;
+    let cards: Vec<_> = tab_stops(window, gtk4::DirectionType::TabForward)
+        .into_iter()
+        .filter(|stop| stop.has_css_class("tessera-catalog-card"))
+        .collect();
+    for card in &cards {
+        gtk4::prelude::GtkWindowExt::set_focus(window, Some(card));
+        let controllers = card.observe_controllers();
+        for keys in (0..controllers.n_items())
+            .filter_map(|at| controllers.item(at))
+            .filter_map(|item| item.downcast::<gtk4::EventControllerKey>().ok())
+        {
+            for key in [gtk4::gdk::Key::Return, gtk4::gdk::Key::space] {
+                keys.emit_by_name::<bool>(
+                    "key-pressed",
+                    &[&key.into_glib(), &0u32, &gtk4::gdk::ModifierType::empty()],
+                );
+            }
+        }
+    }
+    cards.len()
+}
+
+/// The grid of cards of the sheet that adds a layout.
+pub fn add_layout_catalog() -> (Tree, usize) {
+    let outside = &tessera_core::layout::LayoutId::ALL[..5];
+    let sheet = tessera_ui::preferences::pages::dialogs::add_to_cycle(
+        &NodeId::root(Surface::Preferences),
+        outside,
+        &tessera_ui::toolkit::drawn::DrawnValues::DEFAULT,
+    );
+    fn has_card(node: &TreeNode) -> bool {
+        node.look == tessera_ui::toolkit::component::Look::CatalogCard
+            || node.children.iter().any(has_card)
+    }
+    let catalog = sheet
+        .children
+        .into_iter()
+        .find(has_card)
+        .expect("the catalog of the sheet");
+    (Tree::of(catalog), outside.len())
+}
+
 /// Whether `widget`, or something inside it, can take the focus.
 fn takes_focus(widget: &gtk4::Widget) -> bool {
     let mut focusable = false;

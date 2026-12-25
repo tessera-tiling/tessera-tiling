@@ -85,9 +85,13 @@ fn takes_tab(widget: &gtk4::Widget) -> bool {
     widget.get_visible()
         && widget.get_sensitive()
         && widget.can_focus()
-        // A focusable box is a card: GTK gives a box no focus, so its cell carries Tab.
-        && ((widget.is_focusable() && !widget.is::<gtk4::Box>())
+        && ((widget.is_focusable() && takes_focus(widget))
             || children(widget).any(|child| takes_tab(&child)))
+}
+
+/// A plain box gets no focus from GTK; the box of a card takes it.
+fn takes_focus(widget: &gtk4::Widget) -> bool {
+    !widget.is::<gtk4::Box>() || widget.is::<card_box::CardBox>()
 }
 
 fn children(widget: &gtk4::Widget) -> impl Iterator<Item = gtk4::Widget> {
@@ -99,7 +103,7 @@ fn children(widget: &gtk4::Widget) -> impl Iterator<Item = gtk4::Widget> {
 fn holds_control(widget: &gtk4::Widget) -> bool {
     widget.get_visible()
         && ((widget.is_focusable()
-            && !widget.is::<gtk4::Box>()
+            && takes_focus(widget)
             && !widget.is::<gtk4::ListBox>()
             && !widget.is::<gtk4::ListBoxRow>()
             && !widget.is::<gtk4::FlowBox>()

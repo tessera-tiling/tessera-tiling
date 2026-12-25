@@ -142,21 +142,6 @@ fn a_nested_wrapping_box_adds_no_stop() {
     });
 }
 
-/// A card the user presses is a focusable box: one stop, and Tab leaves it.
-#[test]
-#[ignore = "live session: run with --ignored under the live-session harness"]
-fn a_card_in_a_wrapping_box_is_one_stop() {
-    live("a_card_in_a_wrapping_box_is_one_stop", || {
-        let (flow, items) = wrap();
-        let card = gtk4::Box::builder().focusable(true).build();
-        card.append(&gtk4::Label::new(Some("card")));
-        put(&items, &card);
-        let window = window_around(&flow);
-        assert_stops(&window, &["before", "card", "after"], "a card");
-        window.destroy();
-    });
-}
-
 /// A list row moves Tab on only when it takes the focus or a control in it does.
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
