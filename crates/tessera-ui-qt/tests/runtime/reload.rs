@@ -556,8 +556,16 @@ crate::support::qt_tests! {
         shim::set_window_background(face);
         let first = shim::scheme_path();
         let folder = first.parent().expect("scheme folder");
-        let runtime = std::env::var_os("XDG_RUNTIME_DIR").expect("desktop runtime folder");
-        assert_eq!(folder.parent(), Some(std::path::Path::new(&runtime)));
+        let parent = folder.parent().expect("runtime folder");
+        match std::env::var_os("XDG_RUNTIME_DIR") {
+            Some(runtime) => assert_eq!(parent, std::path::Path::new(&runtime)),
+            // Without a login session, as in a container, Qt makes a folder for the user.
+            None => {
+                let name = parent.file_name().expect("folder name").to_string_lossy();
+                assert!(name.starts_with("runtime-"), "{parent:?}");
+                assert_eq!(parent.metadata().expect("runtime folder").uid(), folder.metadata().expect("folder").uid());
+            }
+        }
         let metadata = folder.symlink_metadata().expect("private folder");
         assert!(metadata.is_dir());
         assert_eq!(metadata.permissions().mode() & 0o777, 0o700);

@@ -379,6 +379,12 @@ Rectangle {
             event.accepted = false;
         }
 
+        // Makes `position` the row that Enter opens. `Qt.callLater` takes this function: a function
+        // written in a row no longer finds the list when it is called later.
+        function stopAt(position) {
+            list.currentIndex = position;
+        }
+
         // Opens the row the arrows stopped on.
         function openCurrent() {
             if (list.currentItem) {
@@ -424,11 +430,15 @@ Rectangle {
             // as the one that Enter opens.
             onActiveFocusChanged: {
                 if (activeFocus) {
-                    const at = item.index;
+                    // The list goes to the open page in this same change of the focus, and its view
+                    // then focuses the row of that page too. That row must not take the place of the
+                    // row that the reader chose, so only another row comes after the list.
+                    if (item.index === root.current)
+                        list.currentIndex = item.index;
+                    else
+                        Qt.callLater(list.stopAt, item.index);
                     // The list is a focus scope: without this the row would keep the focus in it.
                     item.focus = false;
-                    // The list goes to the open page in this same change of the focus, after this.
-                    Qt.callLater(() => { list.currentIndex = at; });
                 }
             }
 

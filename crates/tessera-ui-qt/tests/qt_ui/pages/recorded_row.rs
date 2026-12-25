@@ -204,6 +204,37 @@ impl SectionContribution for Section {
     }
 }
 
+/// Asks that every text the core declares in the two rows is drawn under the node id it has in the
+/// tree, by which `PanelLayout` places it; `expected` is their number.
+fn assert_texts_carry_their_node_id(open: &OpenWindow, expected: usize) {
+    let content = NodeId::root(Surface::Preferences)
+        .child("window")
+        .child("content");
+    let texts: Vec<(&str, NodeId)> = {
+        let app = open.app();
+        let controller = app.controller();
+        let page = controller.page().expect("the page is open");
+        let of_row = |key: &'static str| {
+            let card = content
+                .child("recorded-row")
+                .child("sessions")
+                .child("card");
+            let row = card.keyed("row", key);
+            let texts = page.tree().nodes().filter(move |node| {
+                matches!(node.kind, NodeKind::Info | NodeKind::Note) && node.id.is_under(&row)
+            });
+            texts.map(move |node| (key, node.id.clone()))
+        };
+        ROWS.into_iter().flat_map(of_row).collect()
+    };
+    assert_eq!(texts.len(), expected, "the texts the rows declare");
+    for (key, id) in texts {
+        let part = id.name().expect("a text of a row has a name");
+        let drawn = open.text(&format!("settings-row-{key}-{part}"), "nodeId");
+        assert_eq!(drawn, id.to_string(), "the text {part} of the row {key}");
+    }
+}
+
 crate::support::qt_tests! {
     fn saved_session_shows_keys_once_and_names_the_change_button() {
         if std::env::var_os(CHILD).is_none() {
@@ -224,6 +255,8 @@ crate::support::qt_tests! {
         assert_eq!(open.text("settings-row-session-recorder-label", "visible"), "false");
         assert_eq!(open.text("settings-row-session-recorder-action", "text"), "Change");
         assert!(open.root.item_rect("settings-row-session-remove").is_some());
+        // The name and the refusal of each row, and the keys of the saved one.
+        assert_texts_carry_their_node_id(&open, 5);
     }
 
     /// A shortcut a row holds is recorded there: Escape records nothing, a combination reaches the
@@ -241,6 +274,9 @@ crate::support::qt_tests! {
         let open = OpenWindow::builder().sections(sections).open();
         assert!(open.root.set_text("preferences", "compactWidth", "680"));
         open.show(SECTION);
+        support::settle();
+        // The name and the refusal of each row.
+        assert_texts_carry_their_node_id(&open, 4);
         for row in ROWS {
             assert!(open.root.set_text("preferences", "fixedWidth", "1120"));
             support::settle();
