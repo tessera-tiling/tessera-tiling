@@ -1,28 +1,202 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The first decision is independent of the Preferences page selection.
 use crate::preferences::{
-    PreferencesModel,
-    pages::{previews::layout_preview, shortcuts::keycap_titles_on},
+    AreaInitials, PreferencesModel, layout_message,
+    pages::{
+        notices::{band_shape, banner_row},
+        previews::{miniature_of, picture_aspect},
+        rows::{KEY_CAPS, LINE_ROW, form_row, group_card, key_caps},
+        shortcuts::keycap_titles_on,
+    },
     shortcuts::joined,
 };
-use crate::toolkit::component::{Look, NodeKind as Kind, NodeState, TextRef, Tree, TreeNode};
+use crate::preview::PreviewRect;
+use crate::stacking::Presentation;
+use crate::toolkit::component::{
+    HeadingLevel, Level, Live, Look, Miniature, MiniaturePiece, NodeKind as Kind, NodeState,
+    PreviewFrame, Symbol, TextArg, TextRef, Tree, TreeNode,
+};
 use crate::toolkit::id::{NodeId, Surface};
-use crate::toolkit::layout::{Axis, LayoutSpec};
-use crate::toolkit::names::Spacing;
+use crate::toolkit::layout::{Align, Axis, LayoutSpec, SizeRule};
+use crate::toolkit::names::{Color, Measure, Spacing, Text};
 use tessera_core::{actions::ids as command, layout::LayoutId};
 use tessera_i18n::ids::*;
 
-pub fn key(model: &PreferencesModel, id: &str) -> String {
-    let Some(acc) = model
-        .shortcuts
-        .command_accelerators
-        .get(id)
-        .filter(|a| !a.is_empty())
-    else {
-        return String::new();
-    };
+/// The keys of the command `id`, one title per key; empty when it has none.
+fn keys(model: &PreferencesModel, id: &str) -> Vec<String> {
     let names = model.general.terms.modifier_names;
-    joined(names, &keycap_titles_on(names, acc, &model.localizer()))
+    let accelerators = &model.shortcuts.command_accelerators;
+    accelerators.get(id).map_or_else(Vec::new, |keys| {
+        keycap_titles_on(names, keys, &model.localizer())
+    })
+}
+
+/// The keys of the command `id` in one word, as a menu writes them.
+pub fn key(model: &PreferencesModel, id: &str) -> String {
+    joined(model.general.terms.modifier_names, &keys(model, id))
+}
+
+/// The applications of the two pictures. Their names are the same in every language.
+const APPS: [&str; 3] = ["Firefox", "Terminal", "Editor"];
+
+/// Where the windows lie before Tessera arranges them, in percent of the picture: left, top,
+/// width and height. Each covers the one before it and leaves its name to be read.
+const SCATTER: [[f64; 4]; 3] = [
+    [5.0, 5.0, 46.0, 50.0],
+    [49.0, 11.0, 45.0, 52.0],
+    [23.0, 42.0, 50.0, 54.0],
+];
+
+/// The windows as a person left them: one over another, in no layout.
+fn scattered(model: &PreferencesModel) -> Miniature {
+    let area = model.drawn.preview.area;
+    let (across, down) = (
+        f64::from(area.width()) / 100.0,
+        f64::from(area.height()) / 100.0,
+    );
+    let piece = |([x, y, width, height], app): ([f64; 4], &str)| MiniaturePiece {
+        rect: PreviewRect {
+            x: x * across,
+            y: y * down,
+            width: width * across,
+            height: height * down,
+        },
+        letter: app.to_owned(),
+        main: false,
+    };
+    Miniature {
+        layout: LayoutId::Floating,
+        tiled: Vec::new(),
+        floating: SCATTER.into_iter().zip(APPS).map(piece).collect(),
+        hidden: 0,
+        picture_aspect: None,
+    }
+}
+
+/// The windows as the layout in use arranges them. The floating layout leaves them alone.
+fn arranged(model: &PreferencesModel) -> Miniature {
+    if model.selected_layout == LayoutId::Floating {
+        return scattered(model);
+    }
+    let initials = AreaInitials {
+        tiled: APPS.map(str::to_owned).to_vec(),
+        floating: Vec::new(),
+    };
+    miniature_of(model, model.selected_layout, &initials)
+}
+
+/// A picture over its caption. Two figures share the width of the page in equal parts.
+fn figure(id: NodeId, picture: Miniature, caption: TextRef, model: &PreferencesModel) -> TreeNode {
+    let frame = PreviewFrame {
+        layout: Some(picture.layout),
+        aspect: picture_aspect(&model.drawn),
+        cap_width: None,
+        spacing: None,
+        layout_spacing: None,
+        windows: None,
+        options: None,
+    };
+    let drawing = TreeNode::new(id.child("preview"), Kind::Preview)
+        .with_text(caption.clone())
+        // The caption says what the picture shows.
+        .with_decorative(true)
+        .with_preview(frame)
+        .with_miniature(picture);
+    let caption = TreeNode::new(id.child("caption"), Kind::Note)
+        .with_text(caption)
+        .with_layout(LayoutSpec {
+            text_align: Align::Center,
+            text_align_compact: Align::Center,
+            ..LayoutSpec::of(Kind::Note)
+        });
+    TreeNode::new(id, Kind::Group)
+        .with_layout(LayoutSpec {
+            gap: Some(Spacing::Tight),
+            size: SizeRule::Fill,
+            ..LayoutSpec::of(Kind::Group)
+        })
+        .with_children([drawing, caption])
+}
+
+/// The windows before and after, with an arrow from one to the other.
+fn pictures(root: &NodeId, model: &PreferencesModel) -> TreeNode {
+    let id = root.child("picture");
+    let layout = TextArg::Text(TextRef::new(layout_message(model.selected_layout)));
+    let arrow = TreeNode::new(id.child("arrow"), Kind::Info)
+        .with_text(TextRef::verbatim("→"))
+        .with_decorative(true)
+        .with_layout(LayoutSpec {
+            text: Some(Text::Title),
+            ink: Some(Color::SecondaryText),
+            ..LayoutSpec::of(Kind::Info)
+        });
+    TreeNode::new(id.clone(), Kind::Group)
+        .with_layout(LayoutSpec {
+            axis: Axis::Horizontal,
+            align: Align::Center,
+            gap: Some(Spacing::Related),
+            ..LayoutSpec::of(Kind::Group)
+        })
+        .with_children([
+            figure(
+                id.child("before"),
+                scattered(model),
+                TextRef::new(UI_WELCOME_BEFORE),
+                model,
+            ),
+            arrow,
+            figure(
+                id.child("after"),
+                arranged(model),
+                TextRef::new(UI_WELCOME_AFTER).arg("layout", layout),
+                model,
+            ),
+        ])
+}
+
+/// The icon of Tessera beside the title and the sentence that says what Tessera does.
+fn head(root: &NodeId) -> TreeNode {
+    let id = root.child("head");
+    let mark = TreeNode::new(id.child("mark"), Kind::Diagram)
+        .with_symbol(Symbol::OwnApplication)
+        .with_decorative(true)
+        .with_layout(LayoutSpec {
+            size: SizeRule::Metric(Measure::BrandMarkSize),
+            ..LayoutSpec::of(Kind::Diagram)
+        });
+    let text = id.child("text");
+    let title = TreeNode::new(text.child("title"), Kind::Info)
+        .with_text(TextRef::new(UI_WELCOME_TITLE))
+        .with_heading(HeadingLevel::One)
+        .with_layout(LayoutSpec {
+            text: Some(Text::Title),
+            ..LayoutSpec::of(Kind::Info)
+        });
+    let intro =
+        TreeNode::new(text.child("intro"), Kind::Note).with_text(TextRef::new(UI_WELCOME_INTRO));
+    let texts = TreeNode::new(text, Kind::Group)
+        .with_layout(LayoutSpec {
+            size: SizeRule::Fill,
+            ..LayoutSpec::of(Kind::Group)
+        })
+        .with_children([title, intro]);
+    TreeNode::new(id, Kind::Group)
+        .with_layout(LayoutSpec {
+            axis: Axis::Horizontal,
+            align: Align::Center,
+            gap: Some(Spacing::Row),
+            ..LayoutSpec::of(Kind::Group)
+        })
+        .with_children([mark, texts])
+}
+
+/// The card that says what is missing: its title, and under it what that means.
+fn missing(id: NodeId, level: Level, lines: impl IntoIterator<Item = TextRef>) -> TreeNode {
+    let mut card = banner_row(id, level, lines, None);
+    band_shape(&mut card, true);
+    // The parts of the page keep one distance.
+    card.layout.lead = None;
+    card
 }
 
 pub fn id() -> NodeId {
@@ -37,20 +211,10 @@ fn build(model: &PreferencesModel) -> Option<TreeNode> {
     let welcome = model.welcome?;
     let root = id();
     let l = model.localizer();
-    let local = |key| TreeNode::new(root.child(key), Kind::Note);
-    let picture = root.child("picture");
-    let pictures = TreeNode::new(picture.clone(), Kind::Group)
-        .with_layout(LayoutSpec {
-            axis: Axis::Horizontal,
-            gap: Some(Spacing::Related),
-            ..LayoutSpec::of(Kind::Group)
-        })
-        .with_children([
-            layout_preview(&picture, "before", LayoutId::Floating, &model.drawn),
-            layout_preview(&picture, "after", model.selected_layout, &model.drawn),
-        ]);
-    let keys = root.child("keys");
-    let rows = [
+    let group = root.child("keys");
+    let spoken = |label: &str, cmd| TextRef::verbatim(format!("{label}   {}", key(model, cmd)));
+    let caps = |id: &NodeId, cmd| key_caps(id, keys(model, cmd).into_iter().map(TextRef::verbatim));
+    let rows: Vec<_> = [
         command::CYCLE_LAYOUT,
         command::FOCUS_CW,
         command::SWAP_MAIN,
@@ -58,24 +222,32 @@ fn build(model: &PreferencesModel) -> Option<TreeNode> {
         command::TOGGLE_TILING,
     ]
     .into_iter()
-    .filter_map(|cmd| {
+    .filter(|cmd| !keys(model, cmd).is_empty())
+    .map(|cmd| {
         let label = crate::preferences::commands::command_label(cmd, &l);
-        let chord = key(model, cmd);
-        if chord.is_empty() {
-            return None;
-        }
-        let text = TextRef::verbatim(format!("{label}   {chord}"));
-        let mut row = TreeNode::new(keys.child(cmd), Kind::Info).with_text(text.clone());
-        row.accessible_name = Some(text);
-        Some(row)
-    });
-    let shortcuts = TreeNode::new(keys.clone(), Kind::Group).with_children(rows);
-    let heading = if shortcuts.children.len() == 5 {
+        let row = group.child("card").child(cmd);
+        let name = TreeNode::new(row.child("copy").child("label"), Kind::Info)
+            .with_text(TextRef::verbatim(label.clone()));
+        let line = row.child("keys");
+        let line = TreeNode::new(line.clone(), Kind::Group)
+            .with_layout(KEY_CAPS)
+            .with_children(caps(&line, cmd));
+        form_row(row, [name], [line])
+            .with_look(Look::ReadRow)
+            .with_layout(LayoutSpec {
+                size: SizeRule::Intrinsic,
+                ..LINE_ROW
+            })
+            .with_accessible_name(spoken(&label, cmd))
+    })
+    .collect();
+    let heading = if rows.len() == 5 {
         UI_WELCOME_FIVE
     } else {
         UI_SECTION_SHORTCUTS
     };
-    let all = key(model, command::SHOW_SHORTCUTS);
+    let shortcuts =
+        (!rows.is_empty()).then(|| group_card(group, Some(TextRef::new(heading)), rows));
     let mut body = TreeNode::new(root.clone(), Kind::SecondarySurface)
         .with_text(TextRef::new(UI_WELCOME_TITLE))
         .with_layout(LayoutSpec {
@@ -83,19 +255,38 @@ fn build(model: &PreferencesModel) -> Option<TreeNode> {
             gap: Some(Spacing::Related),
             ..LayoutSpec::of(Kind::SecondarySurface)
         })
-        .with_child(local("intro").with_text(TextRef::new(UI_WELCOME_INTRO)))
-        .with_child(pictures)
-        .with_child(shortcuts.with_text(TextRef::new(heading)));
-    if !all.is_empty() {
-        body = body.with_child(local("all").with_text(TextRef::verbatim(format!(
-            "{}   {all}",
-            l.text(UI_WELCOME_ALL)
-        ))));
+        .with_child(head(&root))
+        .with_child(pictures(&root, model))
+        .with_children(shortcuts);
+    if !keys(model, command::SHOW_SHORTCUTS).is_empty() {
+        let line = root.child("all");
+        let mut caps = caps(&line, command::SHOW_SHORTCUTS);
+        caps[0].layout.lead = Some(Spacing::Tight);
+        body = body.with_child(
+            TreeNode::new(line.clone(), Kind::Group)
+                .with_layout(LayoutSpec {
+                    line_gap: Some(Spacing::Stacked),
+                    wrap: true,
+                    ..KEY_CAPS
+                })
+                .with_accessible_name(spoken(&l.text(UI_WELCOME_ALL), command::SHOW_SHORTCUTS))
+                .with_child(
+                    TreeNode::new(line.child("label"), Kind::Note).with_text(
+                        TextRef::new(UI_FORM_LABEL)
+                            .arg("label", TextArg::Text(TextRef::new(UI_WELCOME_ALL))),
+                    ),
+                )
+                .with_children(caps),
+        );
     }
     if welcome.needs_permission {
-        body = body.with_child(local("missing").with_text(TextRef::new(UI_WELCOME_MISSING)));
+        body = body.with_child(missing(
+            root.child("missing"),
+            Level::Warning,
+            [UI_WELCOME_MISSING, UI_WELCOME_MISSING_DETAIL].map(TextRef::new),
+        ));
     }
-    let login = TreeNode::new(root.child("login"), Kind::Switch)
+    let login = TreeNode::new(login(), Kind::Switch)
         .with_look(Look::CaptionedCheckbox)
         .with_state(NodeState::Checked(welcome.start_at_login.unwrap_or(false)))
         .with_enabled(welcome.start_at_login.is_some())
@@ -106,10 +297,15 @@ fn build(model: &PreferencesModel) -> Option<TreeNode> {
                 .then(|| TextRef::new(UI_WELCOME_UNAVAILABLE)),
         )
         .with_text(TextRef::new(UI_WELCOME_LOGIN));
-    let footer = root.child("footer");
-    let later = TreeNode::new(footer.child("later"), Kind::Button)
-        .with_text(TextRef::new(UI_WELCOME_LATER));
-    let main = TreeNode::new(footer.child("main"), Kind::Button)
+    let footer = TreeNode::new(footer(), Kind::Footer).with_layout(LayoutSpec {
+        axis: Axis::Horizontal,
+        gap: Some(Spacing::Related),
+        buttons: Some(Align::End),
+        ..LayoutSpec::of(Kind::Footer)
+    });
+    let later =
+        TreeNode::new(later_button(), Kind::Button).with_text(TextRef::new(UI_WELCOME_LATER));
+    let main = TreeNode::new(main_button(), Kind::Button)
         .with_prominent()
         .with_enabled(welcome.can_arrange || welcome.needs_permission)
         .with_disabled_reason(
@@ -121,21 +317,39 @@ fn build(model: &PreferencesModel) -> Option<TreeNode> {
         } else {
             UI_WELCOME_ARRANGE
         }));
-    Some(
-        body.with_child(login)
-            .with_child(TreeNode::new(footer, Kind::Footer).with_children([later, main])),
-    )
+    let answers = TreeNode::new(answers(), Kind::Group)
+        .with_layout(LayoutSpec {
+            gap: body.layout.gap,
+            ..LayoutSpec::of(Kind::Group)
+        })
+        .with_children([login, footer.with_children([later, main])]);
+    Some(body.with_child(answers))
 }
 
 /// The page in two parts, for a window that scrolls the content and keeps the answers in place:
-/// the content, the answers, and the margin that belongs around both.
+/// the content, the answers, and the margin that belongs around both. The two parts stand as far
+/// apart as the parts of the content.
 pub fn split(mut page: TreeNode) -> Option<(TreeNode, TreeNode, Option<Spacing>)> {
     let mut answers = page.children.pop()?;
     let margin = page.layout.pad.take();
     page.kind = Kind::Group;
-    answers.kind = Kind::Group;
+    answers.children.last_mut()?.kind = Kind::Group;
     Some((page, answers, margin))
 }
+
+/// The window asks a question, so it opens in front of the other windows and takes the
+/// keyboard, at the start and when the person opens the application again. A refresh of an
+/// open window never raises it.
+pub const PRESENTATION: Presentation = Presentation::user_requested();
+
+/// The width the window opens at, where the screen has room for it.
+pub const WIDTH: u32 = 640;
+
+/// The height that shows the whole page at [`WIDTH`]. On a lower screen the content scrolls.
+pub const HEIGHT: u32 = 680;
+
+/// The width from which the page takes its narrow form.
+pub const COMPACT_WIDTH: u32 = 460;
 
 #[derive(Debug, PartialEq)]
 pub enum Action {
@@ -143,8 +357,14 @@ pub enum Action {
     Permissions,
 }
 
-/// The primary action may be unavailable while reconnecting or awaiting login.
-pub fn initial_focus(footer: &TreeNode) -> &NodeId {
+/// The primary action may be unavailable while reconnecting or awaiting login. `answers` is the
+/// line of the two buttons, or the part that ends with it.
+pub fn initial_focus(answers: &TreeNode) -> &NodeId {
+    let footer = answers
+        .children
+        .last()
+        .filter(|last| !last.children.is_empty())
+        .unwrap_or(answers);
     footer
         .children
         .iter()
@@ -153,8 +373,30 @@ pub fn initial_focus(footer: &TreeNode) -> &NodeId {
         .map_or(&footer.id, |button| &button.id)
 }
 
+/// The part that keeps its place at the foot of the window while the rest scrolls: the login
+/// choice over the two buttons.
+pub fn answers() -> NodeId {
+    id().child("answers")
+}
+
+/// The choice to open Tessera at login.
+pub fn login() -> NodeId {
+    answers().child("login")
+}
+
+/// The line of the two buttons.
+pub fn footer() -> NodeId {
+    answers().child("footer")
+}
+
+/// The button that leaves everything as it is.
+pub fn later_button() -> NodeId {
+    footer().child("later")
+}
+
+/// The button that arranges the windows, or asks for what is missing first.
 pub fn main_button() -> NodeId {
-    id().child("footer").child("main")
+    footer().child("main")
 }
 
 pub fn event(
@@ -164,12 +406,10 @@ pub fn event(
 ) -> Option<Action> {
     use crate::preferences::{PreferencesChange as C, WelcomePress as P, edit::Edit};
     match input {
-        Edit::Toggle(value) if *node == id().child("login") && state.start_at_login.is_some() => {
+        Edit::Toggle(value) if *node == login() && state.start_at_login.is_some() => {
             Some(Action::Change(C::SetWelcomeStartAtLogin(value)))
         }
-        Edit::Press if *node == id().child("footer").child("later") => {
-            Some(Action::Change(C::PressWelcome(P::NotNow)))
-        }
+        Edit::Press if *node == later_button() => Some(Action::Change(C::PressWelcome(P::NotNow))),
         Edit::Press if *node == main_button() && state.needs_permission => {
             Some(Action::Permissions)
         }
@@ -204,8 +444,10 @@ impl Install {
             return Some(root);
         };
         let status = handle.status();
-        let button = root.children.last_mut()?.children.last_mut()?;
+        let footer = root.children.last_mut()?.children.last_mut()?;
+        let button = footer.children.last_mut()?;
         let mut text = TextRef::new(status.reason());
+        let (mut level, mut detail) = (Level::Info, None);
         let install = IntegrationAction::Install;
         let available = status.state.actions().contains(&install);
         button.enabled = available && self.job.is_none();
@@ -213,29 +455,32 @@ impl Install {
             text = TextRef::new(UI_INTEGRATION_WORKING);
         } else if matches!(self.result, Some(Ok(IntegrationOutcome::NextLogin))) {
             button.enabled = false;
-            text = TextRef::new(UI_WELCOME_RELOGIN);
+            text = TextRef::new(UI_WELCOME_INSTALLED);
+            detail = Some(UI_WELCOME_RELOGIN);
         } else if let Some(result) = &self.result {
             let (_, reason) =
                 crate::view_model::integration_outcome(status.kind, result, &model.localizer());
             text = TextRef::verbatim(reason);
             if result.is_err() || matches!(result, Ok(IntegrationOutcome::NotEnabled(_))) {
                 button.text = Some(TextRef::new(UI_INTEGRATION_RETRY));
+                level = Level::Warning;
             } else {
                 button.enabled = false;
             }
         } else if available {
+            level = Level::Warning;
+            detail = Some(super::integration::detail(&status.state));
             button.text = Some(TextRef::new(crate::integration::action_label_id(
                 install,
                 &status.state,
             )));
         }
-        button.disabled_reason = (!button.enabled).then(|| text.clone());
-        root.children.insert(
-            root.children.len() - 2,
-            TreeNode::new(id().child("integration"), Kind::Note)
-                .with_text(text)
-                .with_live(crate::toolkit::component::Live::Polite),
-        );
+        let lines: Vec<_> = std::iter::once(text)
+            .chain(detail.map(TextRef::new))
+            .collect();
+        button.disabled_reason = (!button.enabled).then(|| TextRef::lines(lines.iter().cloned()));
+        let card = missing(id().child("integration"), level, lines).with_live(Live::Polite);
+        root.children.insert(root.children.len() - 1, card);
         Some(root)
     }
 

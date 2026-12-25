@@ -595,11 +595,7 @@ fn the_shortcut_lines_of_the_first_window_are_no_tab_stops() {
             .expect("realize succeeds");
         let lines: Vec<_> = tree
             .nodes()
-            .filter(|node| {
-                node.text
-                    .as_ref()
-                    .is_some_and(|text| text.resolve(&localizer).contains("Alt+Shift+"))
-            })
+            .filter(|node| node.look == Look::ReadRow)
             .filter_map(|node| realizer.factory().native(&node.id))
             .filter_map(|line| line.ancestor(gtk4::ListBoxRow::static_type()))
             .collect();

@@ -18,6 +18,7 @@
 //! title from the first option, and the row carries the title no more.
 
 use crate::preferences::edit::{ControlId, RowBody, row_body};
+use crate::preferences::shortcuts::KEY_JOIN;
 use crate::toolkit::component::{
     HeadingLevel, Level, Live, Look, NodeKind, NumberState, TextArg, TextRef, TreeNode,
 };
@@ -166,6 +167,30 @@ pub fn form_row(
         .with_children(one_cluster(controls))
 }
 
+/// The layout of a line of key caps (`.keys`): the keys stand the key cap gap apart.
+pub(super) const KEY_CAPS: LayoutSpec = LayoutSpec {
+    axis: Axis::Horizontal,
+    align: Align::Center,
+    gap: Some(Spacing::Keycap),
+    ..LayoutSpec::of(NodeKind::Group)
+};
+
+/// The keys of a combination under `id`, each as its key cap, joined by the sign of a
+/// combination, as the shortcuts write them. They stand in a group of [`KEY_CAPS`].
+pub(super) fn key_caps(id: &NodeId, keys: impl IntoIterator<Item = TextRef>) -> Vec<TreeNode> {
+    let part = |name, index: usize, text| {
+        TreeNode::new(id.keyed(name, index.to_string()), NodeKind::Info).with_text(text)
+    };
+    let mut caps = Vec::new();
+    for (index, key) in keys.into_iter().enumerate() {
+        if index > 0 {
+            caps.push(part("join", index, TextRef::verbatim(KEY_JOIN)));
+        }
+        caps.push(part("key", index, key).with_look(Look::Keycap));
+    }
+    caps
+}
+
 /// The controls of a row as one cluster (`.ctl { gap: 8px }`): the row gap parts the text from
 /// the first, the gap of a column of options, as wide, parts each from the one before it.
 pub(super) fn one_cluster(
@@ -213,8 +238,8 @@ pub(super) fn set_apart(rows: Vec<TreeNode>) -> Vec<TreeNode> {
     rows.into_iter()
         .enumerate()
         .map(|(index, mut row)| {
-            // A boxed row keeps its card (see [`row_look`]).
-            if row.look != Look::Boxed {
+            // A boxed row keeps its card (see [`row_look`]), a row to read its own padding.
+            if !matches!(row.look, Look::Boxed | Look::ReadRow) {
                 row.look = Look::FormRow;
             }
             row.layout.divider = index > 0;

@@ -406,38 +406,16 @@ QQC2.ScrollView {
                             }
                         }
 
-                        Row {
+                        KeycapRow {
                             id: keycapsRow
                             visible: !recorder.recording
                             anchors.left: parent.left
                             anchors.verticalCenter: parent.verticalCenter
-                            spacing: Translation.values.spacingTight
+                            namePrefix: "shortcuts-keycap-" + row.modelData.key + "-"
                             // The row's own value: Qt spells a sequence in the names of its catalog ("Espaço").
-                            readonly property var keys: TextCatalog.keycapTitles(row.recorder?.value ?? "")
-                            Repeater {
-                                // A keycap is made with the core's keycap values: none until
-                                // `row.cap` holds them (the list's first data creates the row first).
-                                model: row.cap ? keycapsRow.keys : []
-                                Row {
-                                    required property int index
-                                    required property string modelData
-                                    spacing: Translation.values.spacingTight
-                                    QQC2.Label {
-                                        textFormat: Text.PlainText
-                                        visible: index > 0
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: "+"
-                                        font.pointSize: Translation.fontPointSizeBody
-                                        color: Qt.alpha(Ui.textColor, Translation.opacityDescription)
-                                    }
-                                    Keycap {
-                                        objectName: "shortcuts-keycap-" + row.modelData.key + "-" + index
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: modelData
-                                        cap: row.cap
-                                    }
-                                }
-                            }
+                            keys: TextCatalog.keycapTitles(row.recorder?.value ?? "")
+                            // None until the list's first data, which creates the row first.
+                            cap: row.cap ?? null
                         }
                     }
 

@@ -576,19 +576,30 @@ pub(crate) mod imp {
         let model = (services.snapshot)();
         bridge::open_window(&services, &localizer, &model);
         let sections = bridge::app().expect("the window").sections();
-        let root = shim::load_with(
-            PREFERENCES_URL,
-            &[
-                ("fixedWidth", width),
-                ("openHeight", height),
-                ("minHeight", height),
-                (
-                    "compactWidth",
-                    tessera_ui::toolkit::layout::WindowSpec::PREFERENCES.compact_width() as i32,
-                ),
-            ],
-        )
-        .unwrap_or_else(|error| panic!("{PREFERENCES_URL} does not load: {error}"));
+        let first_start = shared.is_some_and(|state| {
+            matches!(
+                state.shot,
+                tessera_ui::preferences::capture::Shot::FirstStart
+            )
+        });
+        let root = if first_start {
+            tessera_ui_qt::runtime::open_first_start(services.clone())
+                .expect("the window of the first start opens")
+        } else {
+            shim::load_with(
+                PREFERENCES_URL,
+                &[
+                    ("fixedWidth", width),
+                    ("openHeight", height),
+                    ("minHeight", height),
+                    (
+                        "compactWidth",
+                        tessera_ui::toolkit::layout::WindowSpec::PREFERENCES.compact_width() as i32,
+                    ),
+                ],
+            )
+            .unwrap_or_else(|error| panic!("{PREFERENCES_URL} does not load: {error}"))
+        };
         let _delete_on_exit = DeleteOnExit(root);
         assert!(root.invoke("present"));
         settle();
@@ -600,7 +611,7 @@ pub(crate) mod imp {
             .position(|p| *p == target)
             .unwrap_or_else(|| panic!("no {target:?} page"));
         assert!(
-            root.invoke_text("selectSection", "", i32::try_from(index).unwrap()),
+            first_start || root.invoke_text("selectSection", "", i32::try_from(index).unwrap()),
             "selectSection({index}) runs"
         );
         settle();

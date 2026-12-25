@@ -1,6 +1,53 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use tessera_i18n::{Localizer, shipped_locales};
 use tessera_ui::preferences::{PreferencesModel, Welcome, welcome};
+use tessera_ui::toolkit::component::{Look, NodeKind, TreeNode};
+/// The rows in the box under the heading of the shortcuts.
+fn shortcut_rows(page: &TreeNode) -> &[TreeNode] {
+    let [card] = page.children[2].children.as_slice() else {
+        panic!("one box holds the shortcuts")
+    };
+    assert_eq!(card.kind, NodeKind::Card);
+    &card.children
+}
+
+/// The texts under `node` that are drawn as a key cap, in reading order.
+fn caps(node: &TreeNode, l: &Localizer) -> Vec<String> {
+    let own = (node.look == Look::Keycap).then(|| node.text.as_ref().unwrap().resolve(l));
+    own.into_iter()
+        .chain(node.children.iter().flat_map(|child| caps(child, l)))
+        .collect()
+}
+
+#[test]
+fn welcome_window_draws_each_key_as_a_key_cap() {
+    let l = Localizer::with_locale("en");
+    let mut model = pending("en");
+    let keys = &mut model.shortcuts.command_accelerators;
+    keys.insert("focus-cw".into(), "<Alt><Shift>k".into());
+    keys.insert("show-shortcuts".into(), "<Alt><Shift>s".into());
+    let tree = welcome::tree(&model).unwrap();
+    assert_eq!(caps(&shortcut_rows(&tree)[1], &l), ["Alt", "Shift", "K"]);
+    let all = tree
+        .children
+        .iter()
+        .find(|node| node.id == welcome::id().child("all"))
+        .unwrap();
+    assert_eq!(caps(all, &l), ["Alt", "Shift", "S"]);
+}
+
+#[test]
+fn welcome_window_without_shortcuts_shows_no_empty_box() {
+    let mut model = pending("en");
+    model.shortcuts.command_accelerators.clear();
+    let tree = welcome::tree(&model).unwrap();
+    assert!(
+        tree.children
+            .iter()
+            .all(|node| node.id != welcome::id().child("keys"))
+    );
+}
+
 #[test]
 fn welcome_window_has_five_named_commands_in_every_language() {
     for locale in shipped_locales() {
@@ -15,28 +62,36 @@ fn welcome_window_has_five_named_commands_in_every_language() {
             can_arrange: true,
         });
         let tree = welcome::tree(&model).unwrap();
-        let rows = &tree.children[2].children;
+        let rows = shortcut_rows(&tree);
         assert_eq!(rows.len(), 5);
         for row in rows {
             assert!(row.accessible_name.is_some());
         }
-        let footer = tree.children.last().unwrap();
+        let footer = &tree.children.last().unwrap().children[1];
         assert_eq!(footer.children.len(), 2);
         assert!(footer.children[1].enabled);
         model.welcome.as_mut().unwrap().can_arrange = false;
         let tree = welcome::tree(&model).unwrap();
-        assert!(!tree.children.last().unwrap().children[1].enabled);
+        assert!(!tree.children.last().unwrap().children[1].children[1].enabled);
     }
 }
 
 #[test]
 fn welcome_window_keeps_its_answers_outside_the_content_and_one_margin_around_both() {
-    use tessera_ui::toolkit::names::Spacing;
+    use tessera_ui::toolkit::{layout::Align, names::Spacing};
     let (content, answers, margin) =
         welcome::split(welcome::tree(&pending("en")).unwrap()).unwrap();
     assert_eq!((margin, content.layout.pad), (Some(Spacing::Page), None));
+    assert_eq!(answers.layout.gap, Some(Spacing::Related));
+    assert_eq!(answers.layout.gap, content.layout.gap);
     assert_eq!(answers.children.len(), 2);
-    assert_eq!(answers.children[1].id, welcome::main_button());
+    let [login, footer] = answers.children.as_slice() else {
+        panic!("the login choice stands over the two buttons");
+    };
+    assert_eq!(login.id, welcome::login());
+    assert_eq!(footer.children[1].id, welcome::main_button());
+    assert!(footer.children[1].prominent && !footer.children[0].prominent);
+    assert_eq!(footer.layout.buttons, Some(Align::End));
     assert!(content.children.iter().all(|node| node.id != answers.id));
 }
 
@@ -69,11 +124,8 @@ fn welcome_window_events_and_unavailable_login() {
     model.welcome = Some(state);
     let install = welcome::Install::default();
     let tree = install.tree(&model).unwrap();
-    let login = tree
-        .children
-        .iter()
-        .find(|n| n.id == welcome::id().child("login"))
-        .unwrap();
+    let login = &tree.children.last().unwrap().children[0];
+    assert_eq!(login.id, welcome::login());
     assert!(!login.enabled && login.disabled_reason.is_some());
     assert!(welcome::event(state, &login.id, Edit::Toggle(true)).is_none());
     let main = welcome::main_button();
@@ -96,7 +148,6 @@ fn welcome_window_events_and_unavailable_login() {
 #[test]
 fn welcome_window_header_waits_without_disabling_a_ready_switch() {
     use tessera_ui::preferences::pages::shell::{ShellOptions, shell_with};
-    use tessera_ui::toolkit::component::NodeKind;
     let tree = shell_with(
         |_| true,
         tessera_ui::SectionId::Application,
@@ -165,20 +216,24 @@ fn welcome_window_consent_cancel_retry_and_next_login() {
         assert!(install.ask(&model).is_some());
         assert!(install.answer(&model, true));
         let busy = install.tree(&model).unwrap();
-        assert!(!busy.children.last().unwrap().children[1].enabled);
+        assert!(!busy.children.last().unwrap().children[1].children[1].enabled);
         let start = Instant::now();
         while !install.poll() {
             assert!(start.elapsed() < Duration::from_secs(5));
             std::thread::yield_now();
         }
         let tree = install.tree(&model).unwrap();
-        let main = &tree.children.last().unwrap().children[1];
+        let main = &tree.children.last().unwrap().children[1].children[1];
         assert_eq!(main.enabled, !retry);
         let l = Localizer::with_locale("en");
         if retry {
             assert_eq!(
                 main.disabled_reason.as_ref().unwrap().resolve(&l),
-                l.text(UI_WELCOME_RELOGIN)
+                format!(
+                    "{}\n{}",
+                    l.text(tessera_i18n::ids::UI_WELCOME_INSTALLED),
+                    l.text(UI_WELCOME_RELOGIN)
+                )
             );
             assert!(install.ask(&model).is_none());
         } else {
@@ -190,6 +245,10 @@ fn welcome_window_consent_cancel_retry_and_next_login() {
         }
         assert_eq!(model.welcome.unwrap().start_at_login, Some(false));
     }
+}
+
+fn row_id(command: &'static str) -> tessera_ui::toolkit::id::NodeId {
+    welcome::id().child("keys").child("card").child(command)
 }
 
 #[test]
@@ -219,7 +278,7 @@ fn welcome_window_keys_follow_platform_rebinding_and_removal() {
                 model
                     .shortcuts
                     .command_accelerators
-                    .insert((*cmd).into(), format!("Super+F{}", i + 1));
+                    .insert((*cmd).into(), format!("<Super>F{}", i + 1));
             }
             model
                 .shortcuts
@@ -229,19 +288,20 @@ fn welcome_window_keys_follow_platform_rebinding_and_removal() {
             for (child, key) in root
                 .children
                 .iter()
-                .zip(["intro", "picture", "keys", "login", "footer"])
+                .zip(["head", "picture", "keys", "answers"])
             {
                 assert_eq!(child.id, welcome::id().child(key));
             }
-            assert_eq!(root.children.len(), 5);
-            let rows = &root.children[2].children;
+            assert_eq!(root.children.len(), 4);
+            let rows = shortcut_rows(&root);
             for (i, cmd) in commands.iter().enumerate() {
-                assert_eq!(rows[i].id, welcome::id().child("keys").child(cmd));
-                let label = rows[i].text.as_ref().unwrap().resolve(&l);
-                assert!(label.contains(&format!("F{}", i + 1)), "{label}");
-                assert_eq!(rows[i].accessible_name.as_ref().unwrap().resolve(&l), label);
+                assert_eq!(rows[i].id, row_id(cmd));
+                let key = format!("F{}", i + 1);
+                assert_eq!(caps(&rows[i], &l).last(), Some(&key));
+                let spoken = rows[i].accessible_name.as_ref().unwrap().resolve(&l);
+                assert!(spoken.contains(&key), "{spoken}");
             }
-            let login = &root.children[3];
+            let login = &root.children[3].children[0];
             assert_eq!(login.state, NodeState::Checked(false));
             assert_eq!(
                 welcome::event(model.welcome.unwrap(), &login.id, Edit::Toggle(true)),
@@ -250,7 +310,7 @@ fn welcome_window_keys_follow_platform_rebinding_and_removal() {
             assert_eq!(
                 welcome::event(
                     model.welcome.unwrap(),
-                    &root.children[4].children[0].id,
+                    &root.children[3].children[1].children[0].id,
                     Edit::Press
                 ),
                 Some(welcome::Action::Change(C::PressWelcome(
@@ -267,18 +327,12 @@ fn welcome_window_keys_follow_platform_rebinding_and_removal() {
                 .command_accelerators
                 .remove(cmd::CYCLE_LAYOUT);
             let unbound = welcome::tree(&model).unwrap();
-            assert_eq!(unbound.children[2].children.len(), 4);
-            assert_eq!(
-                unbound.children[2].children[0].id,
-                welcome::id().child("keys").child(cmd::FOCUS_CW)
-            );
-            let label = unbound.children[2].children[0]
-                .text
-                .as_ref()
-                .unwrap()
-                .resolve(&l);
-            assert!(!label.contains("F1") && !label.is_empty());
-            let waiting = &unbound.children.last().unwrap().children[1];
+            let rows = shortcut_rows(&unbound);
+            assert_eq!(rows.len(), 4);
+            assert_eq!(rows[0].id, row_id(cmd::FOCUS_CW));
+            let spoken = rows[0].accessible_name.as_ref().unwrap().resolve(&l);
+            assert!(!spoken.contains("F1") && !spoken.is_empty());
+            let waiting = &unbound.children.last().unwrap().children[1].children[1];
             assert!(!waiting.enabled && waiting.disabled_reason.is_some());
         }
     }
@@ -293,10 +347,102 @@ fn welcome_uses_a_count_free_heading_for_fewer_shortcuts() {
         .remove(tessera_core::actions::ids::CYCLE_LAYOUT);
     let tree = welcome::tree(&model).unwrap();
     let group = &tree.children[2];
-    assert_eq!(group.children.len(), 4);
+    assert_eq!(shortcut_rows(&tree).len(), 4);
     let l = Localizer::with_locale("en");
     assert_eq!(
         group.text.as_ref().unwrap().resolve(&l),
         l.text(tessera_i18n::ids::UI_SECTION_SHORTCUTS)
+    );
+}
+
+/// The node `id` under `page`.
+fn part<'a>(page: &'a TreeNode, id: &tessera_ui::toolkit::id::NodeId) -> Option<&'a TreeNode> {
+    (page.id == *id)
+        .then_some(page)
+        .or_else(|| page.children.iter().find_map(|child| part(child, id)))
+}
+
+#[test]
+fn welcome_window_heads_with_the_icon_the_title_and_the_sentence() {
+    use tessera_ui::toolkit::component::{HeadingLevel, Symbol};
+    let page = welcome::tree(&pending("en")).unwrap();
+    let l = Localizer::with_locale("en");
+    let head = &page.children[0];
+    assert_eq!(head.children[0].symbol, Some(Symbol::OwnApplication));
+    let texts = &head.children[1].children;
+    assert_eq!(texts[0].heading, Some(HeadingLevel::One));
+    let said: Vec<_> = texts
+        .iter()
+        .map(|node| node.text.as_ref().unwrap().resolve(&l))
+        .collect();
+    assert_eq!(
+        said,
+        [
+            "Welcome to Tessera",
+            "Tessera arranges your open windows so that none covers another."
+        ]
+    );
+}
+
+#[test]
+fn welcome_window_names_the_same_applications_before_and_after() {
+    let mut model = pending("en");
+    let l = Localizer::with_locale("en");
+    for layout in tessera_core::layout::LayoutId::ALL.iter().copied() {
+        model.selected_layout = layout;
+        let page = welcome::tree(&model).unwrap();
+        let picture = part(&page, &welcome::id().child("picture")).unwrap();
+        let [before, _, after] = picture.children.as_slice() else {
+            panic!("two pictures and the arrow between them");
+        };
+        let names = |figure: &TreeNode| {
+            let drawn = figure.children[0].miniature.clone().unwrap();
+            let mut names: Vec<_> = drawn
+                .tiled
+                .into_iter()
+                .chain(drawn.floating)
+                .map(|piece| piece.letter)
+                .collect();
+            names.sort();
+            (names, drawn.hidden)
+        };
+        assert_eq!(
+            names(before).0,
+            ["Editor", "Firefox", "Terminal"],
+            "{layout:?}"
+        );
+        let (shown, hidden) = names(after);
+        assert_eq!(shown.len() + hidden, 3, "{layout:?}");
+        assert!(shown.iter().all(|name| !name.is_empty()), "{layout:?}");
+        let caption = |figure: &TreeNode| figure.children[1].text.as_ref().unwrap().resolve(&l);
+        assert_eq!(caption(before), "Before");
+        assert_eq!(
+            caption(after),
+            format!(
+                "After: {}",
+                l.text(tessera_ui::preferences::layout_message(layout).as_str())
+            )
+        );
+        for figure in [before, after] {
+            assert_eq!(figure.children[0].preview.as_ref().unwrap().cap_width, None);
+        }
+    }
+}
+
+#[test]
+fn welcome_window_says_what_is_missing_on_a_notice_card() {
+    use tessera_ui::toolkit::component::{Level, Symbol};
+    let mut model = pending("en");
+    model.welcome.as_mut().unwrap().needs_permission = true;
+    let page = welcome::tree(&model).unwrap();
+    let card = part(&page, &welcome::id().child("missing")).unwrap();
+    assert_eq!(
+        (card.look, card.symbol),
+        (Look::StatusBanner, Some(Symbol::Level(Level::Warning)))
+    );
+    let l = Localizer::with_locale("en");
+    assert_eq!(
+        card.accessible_name.as_ref().unwrap().resolve(&l),
+        "The Accessibility permission is missing\nWithout it, Tessera cannot move windows."
     );
 }

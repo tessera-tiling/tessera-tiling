@@ -4,6 +4,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
 use tessera_ui::color_scheme::SchemeChoice;
+use tessera_ui::toolkit::{design_values::DesignValues, drawn::DrawnValues, names::Spacing};
 use tessera_ui::{AppLifecycle, Timers};
 use tessera_ui_qt::QtRuntime;
 use tessera_ui_qt::platform::shim;
@@ -63,6 +64,64 @@ crate::support::qt_tests! {
         );
         runtime.run(&[]);
         assert_eq!(late.get(), 0, "a queued wake after unregistering ran");
+    }
+
+    /// The first page keeps the margin that the core declares around its text and its buttons, and
+    /// the line about all shortcuts stands apart from the shortcuts.
+    fn the_first_page_keeps_a_margin_around_its_text_and_its_buttons() {
+        if let Some(reason) = support::unrun_reason() {
+            reason.skip("wake_trigger");
+            return;
+        }
+        let Ok(_runtime) = QtRuntime::new("en", SchemeChoice::System) else {
+            support::skip_test("wake_trigger", "Qt could not start offscreen");
+            return;
+        };
+        let page = shim::load("qrc:/qt/qml/app/tesseratiling/tessera/qml/WelcomeWindow.qml")
+            .expect("the first page loads");
+        let drawn = tessera_ui_qt::peers::json::drawn_json(&DrawnValues::DEFAULT);
+        let line = |label: &str| serde_json::json!({"label": label, "keys": ["Alt", "Shift", "K"], "spoken": label});
+        let payload = serde_json::json!({
+            "margin": "page", "gap": "related", "buttonGap": "related",
+            "width": 640, "title": "Welcome to Tessera",
+            "head": {"symbol": "ownapplication", "size": "brandmarksize", "title": "Welcome to Tessera", "intro": "Intro"},
+            "notice": {"symbol": "level(warning)", "boxed": true, "title": "Missing", "detail": "Detail"},
+            "row": {"inline": 14, "block": 6, "least": 34}, "login": "Login", "available": true, "five": "Shortcuts", "rows": [line("Focus next window"), line("Swap with main window")],
+            "all": line("All shortcuts"), "cap": drawn["keycap"], "card": drawn["card"], "later": "Later", "main": "Main", "enabled": true,
+        });
+        assert!(page.set_text("welcome", "payload", &payload.to_string()));
+        assert!(page.invoke("present"));
+        support::settle();
+        let rect = |name: &str| page.item_rect(name).unwrap_or_else(|| panic!("no {name}"));
+        let size = |side: &str| -> f64 {
+            page.text_of("welcome", side).and_then(|text| text.parse().ok()).expect("a size")
+        };
+        let [margin, gap] = [DesignValues::PAGE_TOP, DesignValues::spacing(Spacing::Related)].map(f64::from);
+        let [mark, rows, note, login, later, main] =
+            ["welcome-mark", "welcome-shortcuts", "welcome-all", "welcome-login", "welcome-later", "welcome-main"].map(rect);
+        let found = [
+            mark[0],
+            note[1] - rows[1] - rows[3],
+            login[0],
+            main[0] - later[0] - later[2],
+            size("width") - main[0] - main[2],
+            size("height") - main[1] - main[3],
+        ];
+        for (found, wanted) in found.into_iter().zip([margin, gap, margin, gap, margin, margin]) {
+            assert!((found - wanted).abs() < 1.0, "{found} in place of {wanted}: {mark:?} {rows:?} {note:?} {login:?} {later:?} {main:?}");
+        }
+        assert!(login[1] < later[1], "the login choice stands over the buttons: {login:?} {later:?}");
+        assert_eq!(page.text_of("welcome-title", "text").as_deref(), Some("Welcome to Tessera"));
+        assert_eq!(page.text_of("welcome-notice", "text").as_deref(), Some("Missing"));
+        for (place, key) in ["Alt", "Shift", "K"].into_iter().enumerate() {
+            for keys in ["welcome-shortcut-0", "welcome-shortcut-1", "welcome-all"] {
+                let cap = format!("{keys}-key-{place}");
+                assert_eq!(page.text_of(&cap, "text").as_deref(), Some(key), "{cap}");
+            }
+        }
+        support::fixtures::keep_both_schemes(page, "welcome");
+        page.invoke("deleteLater");
+        shim::flush_deferred_deletes();
     }
 
     /// The first page refuses each close of its window, also after it was put away. A stop of the

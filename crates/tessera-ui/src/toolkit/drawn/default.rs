@@ -252,6 +252,14 @@ impl DrawnValues {
             gap: Some(12),
             min_height: Some(52),
         },
+        // `.welcome-body .list .row { padding-block: 6px }` holds a line of text, and a key cap
+        // (`kbd`) reaches 2 px into the padding on both sides: 4 px stay around the cap.
+        read_row: LookBox {
+            padding_inline: 14,
+            padding_block: 4,
+            gap: Some(12),
+            min_height: Some(31),
+        },
         segmented_gap: None,
         // `.about { padding: 18px }`
         identity: LookBox {
