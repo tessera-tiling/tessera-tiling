@@ -7,6 +7,7 @@ use std::time::Instant;
 use tessera_core::backoff::{Backoff, BackoffPolicy, MAX_COOLDOWN};
 
 use crate::events::SessionInvalidation;
+use crate::{HeldDrags, SnapshotCache};
 
 /// Edge detector over an identity the platform keeps while the same window system runs.
 ///
@@ -77,6 +78,22 @@ impl DialFailure {
     }
 }
 
+/// Suspends a session whose link is down. The first call of an outage drops the held drags,
+/// since the drag end that would release them cannot come; every call drops the cached
+/// inventory, which the lost peer can no longer vouch for. Returns whether this was the first.
+pub fn suspend_for_loss<T>(
+    suspended: &AtomicBool,
+    held: &mut HeldDrags<T>,
+    inventory: &SnapshotCache,
+) -> bool {
+    let first = !suspended.swap(true, Ordering::AcqRel);
+    if first {
+        held.clear();
+    }
+    inventory.clear();
+    first
+}
+
 /// What the drains of a session with a compositor peer owe the application about its link: a
 /// restart before the events of a changed epoch, and one loss per disconnection.
 #[derive(Debug, Default)]
@@ -117,6 +134,7 @@ impl SessionWatch {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::WindowId;
 
     #[test]
     fn a_changed_identity_is_a_restart_and_the_first_one_is_not() {
@@ -188,5 +206,18 @@ mod tests {
         // The second answer stands, even when it names an accepted version again.
         assert_eq!(dial(Err(8)), Err(8));
         assert_eq!(dials, [8]);
+    }
+
+    #[test]
+    fn the_first_loss_of_an_outage_drops_the_held_drags_once() {
+        let suspended = AtomicBool::new(false);
+        let cache = SnapshotCache::new();
+        let mut held = HeldDrags::default();
+        held.hold(WindowId::new(1), ());
+        assert!(suspend_for_loss(&suspended, &mut held, &cache));
+        assert!(held.windows().is_empty());
+        held.hold(WindowId::new(2), ());
+        assert!(!suspend_for_loss(&suspended, &mut held, &cache));
+        assert_eq!(held.windows().len(), 1);
     }
 }
