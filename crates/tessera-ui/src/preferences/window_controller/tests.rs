@@ -354,7 +354,7 @@ fn a_window_move_announces_nothing_and_a_setting_announces_saved() {
     );
 }
 
-mod with_pages {
+pub(super) mod with_pages {
     use super::*;
     use crate::preferences::change_port::{ChangePort, Reply};
     use crate::preferences::pages::cards::card_id;
@@ -500,7 +500,7 @@ mod with_pages {
         controller_with_snapshot(localizer, Rc::new(move || model.clone()))
     }
 
-    fn controller_with_snapshot(
+    pub(in super::super) fn controller_with_snapshot(
         localizer: Rc<Localizer>,
         snapshot: Rc<dyn Fn() -> PreferencesModel>,
     ) -> WindowController {
