@@ -229,10 +229,12 @@ impl Scene {
     /// [`HudCard::without_clear_window`](crate::hud::HudCard::without_clear_window).
     #[must_use]
     pub fn without_clear_window(mut self) -> Self {
-        let room = (HUD_CARD.without_clear_window().padding_top - HUD_CARD.padding_top) as i32;
+        let look = HUD_CARD.without_clear_window();
+        let room = (look.padding_top - HUD_CARD.padding_top) as i32;
         self.height += room;
         if let Some((ground, parts)) = self.cells.split_first_mut() {
             ground.height += room;
+            ground.radius = look.radius as i32;
             for part in parts {
                 part.y += room;
             }
