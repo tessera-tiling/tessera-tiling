@@ -28,11 +28,13 @@ Tessera reads and writes its YAML configuration document in one place on every
 system: `$XDG_CONFIG_HOME/tessera/tessera.yml` when that variable is an absolute
 path, else `~/.config/tessera/tessera.yml`. The custom layouts folder is beside it.
 
-A start that finds no file there moves `tessera.yml` and the custom layouts once
-from the former folder (macOS `~/Library/Application Support/Tessera`, Windows
+A start of the desktop program that finds no file there moves `tessera.yml`, the
+custom layouts and the first start records once from the former folder (macOS
+`~/Library/Application Support/Tessera`, Windows
 `%APPDATA%\Tessera`). A linked file stays a link; behind a linked folder the files
 stay and are linked. With a file in both places the new one is used and the log
-names both. State, the licence and logs stay in the system's own folders.
+names both. A command never moves them: until that start it reads the former
+file. State, the licence and logs stay in the system's own folders.
 
 A missing file is not a failure: the application starts with built-in defaults
 and prints one localized informational diagnostic. An unreadable or malformed

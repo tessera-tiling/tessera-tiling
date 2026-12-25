@@ -27,24 +27,42 @@ const MIGRATION_LOCK: &str = ".migration.lock";
 /// The custom layouts, beside the configuration file.
 const LAYOUTS_FOLDER: &str = "layouts";
 
-/// Whether the entry `rest`, a path below the former folder, is one that moves.
-fn travels(rest: &Path) -> bool {
-    rest.starts_with(LAYOUTS_FOLDER) || rest == Path::new(CONFIG_FILE)
+/// What Tessera keeps beside the configuration about the first start: the unanswered or "Not
+/// now" answer, the first arrangement notice, and the sign of an earlier installation.
+const RECORDS: [&str; 3] = [
+    "welcome-pending",
+    "first-arrangement-notice",
+    "autostart-default",
+];
+
+/// The entries that move, the configuration file last.
+fn entries() -> impl Iterator<Item = &'static str> {
+    [LAYOUTS_FOLDER]
+        .into_iter()
+        .chain(RECORDS)
+        .chain([CONFIG_FILE])
 }
 
-/// Moves `tessera.yml` and the custom layouts of the `former` folder into `current`, once: only
-/// while `former` has a configuration file and `current` has none. Every other entry of `former`
-/// (state, licence, locks) stays where it is. Nothing in `current` is replaced: a folder both
-/// have is joined, and an entry both have stays in both. The configuration file moves last: its
-/// move is the commit point, so a run that stops half way resumes on the next start. A link that
-/// names a file that does not move (a relative one that leaves the folder, an absolute one) is
-/// re-created pointing at the same file, and one that names a moved file points at the moved
-/// copy. A run takes an exclusive lock and checks both preconditions again under it.
+/// Whether the entry `rest`, a path below the former folder, is one that moves.
+fn travels(rest: &Path) -> bool {
+    entries().any(|name| rest.starts_with(name))
+}
+
+/// Moves what a person has in the `former` folder into `current`: the custom layouts, the first
+/// start records ([`RECORDS`]) and `tessera.yml`. Every other entry of `former` (state, licence,
+/// locks) stays where it is. Nothing in `current` is replaced: a folder both have is joined, and
+/// an entry both have stays in both. With a configuration file in both folders nothing moves. The
+/// configuration file moves last: its move is the commit point, so a run that stops half way
+/// resumes on the next start. A link that names a file that does not move (a relative one that
+/// leaves the folder, an absolute one) is re-created pointing at the same file, and one that
+/// names a moved file points at the moved copy. A run takes an exclusive lock and checks again
+/// under it.
 ///
 /// A `former` behind a link, itself or any folder above it (a dotfiles setup), or on another
 /// volume than `current` (a rename cannot cross it), is never emptied: the files stay, and each
-/// moved entry is linked from `current` instead. A link anywhere on the path counts, system ones
-/// such as macOS `/var` included: that only makes the move a set of links, which is safe.
+/// moved entry is linked from `current` instead. The records are Tessera's own and always move:
+/// their readers take only a file. A link anywhere on the path counts, system ones such as macOS
+/// `/var` included: that only makes the move a set of links, which is safe.
 pub fn migrate_config_dir(former: &Path, current: &Path) -> std::io::Result<ConfigMigration> {
     if let Some(settled) = settled(former, current) {
         return Ok(settled);
@@ -71,10 +89,8 @@ pub fn migrate_config_dir(former: &Path, current: &Path) -> std::io::Result<Conf
         former: canonical,
         current,
     };
-    // The configuration file last.
-    let names = [LAYOUTS_FOLDER, CONFIG_FILE];
     let mut moved = Vec::new();
-    for name in names {
+    for name in entries() {
         let (source, target) = (root.join(name), current.join(name));
         let kind = match std::fs::symlink_metadata(&source) {
             Ok(metadata) => metadata.file_type(),
@@ -82,6 +98,13 @@ pub fn migrate_config_dir(former: &Path, current: &Path) -> std::io::Result<Conf
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
             Err(error) => return Err(error),
         };
+        if RECORDS.contains(&name) {
+            if !present(&target) {
+                rename_or_copy(&source, &target)?;
+                moved.push(target);
+            }
+            continue;
+        }
         if !linked && kind.is_dir() {
             moving.pin_links(&source, 1)?;
         } else if !linked && kind.is_symlink() && !reaches_into(&source, &target) {
@@ -90,56 +113,71 @@ pub fn migrate_config_dir(former: &Path, current: &Path) -> std::io::Result<Conf
                 pin(&source, &pointed)?;
             }
         }
-        place(&source, &target, linked)?;
-        moved.push(target);
+        if place(&source, &target, linked)? {
+            moved.push(target);
+        }
     }
     // Only an emptied folder goes; one that kept an entry stays.
     if !linked {
         let _ = std::fs::remove_dir(former);
     }
-    Ok(ConfigMigration::Moved(moved))
+    Ok(if moved.is_empty() {
+        ConfigMigration::NotNeeded
+    } else {
+        ConfigMigration::Moved(moved)
+    })
 }
 
 /// Moves the former entry `source` to `target`, or links it from there when `linked`. A folder
-/// both sides have is joined entry by entry; any other entry at `target` is set aside first.
-fn place(source: &Path, target: &Path, linked: bool) -> std::io::Result<()> {
+/// both sides have is joined entry by entry; whatever else is at `target` stays. `true` when
+/// something changed.
+fn place(source: &Path, target: &Path, linked: bool) -> std::io::Result<bool> {
     let kind = source.symlink_metadata()?;
     // A former link into the current entry: the target is what it reaches.
     if kind.is_symlink() && reaches_into(source, target) {
-        return if linked {
-            Ok(())
-        } else {
-            std::fs::remove_file(source)
-        };
+        if linked {
+            return Ok(false);
+        }
+        std::fs::remove_file(source)?;
+        return Ok(true);
     }
-    // An earlier run that stopped linked it already.
+    // An earlier run linked it already.
     if linked && same_file(source, target) {
-        return Ok(());
+        return Ok(false);
     }
     if kind.is_dir() && target.symlink_metadata().is_ok_and(|found| found.is_dir()) {
         let names = std::fs::read_dir(source)?
             .map(|entry| entry.map(|entry| entry.file_name()))
             .collect::<std::io::Result<Vec<_>>>()?;
+        let mut changed = false;
         for name in names {
-            place(&source.join(&name), &target.join(&name), linked)?;
+            changed |= place(&source.join(&name), &target.join(&name), linked)?;
         }
-        return if linked {
-            Ok(())
-        } else {
+        if !linked {
             // One that kept an entry stays.
             let _ = std::fs::remove_dir(source);
-            Ok(())
-        };
+        }
+        return Ok(changed);
     }
     // What the current folder holds wins; the former one stays where it is.
     if present(target) {
-        return Ok(());
+        return Ok(false);
     }
     if linked {
-        relink(source, target)
+        relink(source, target)?;
     } else {
-        std::fs::rename(source, target)
+        std::fs::rename(source, target)?;
     }
+    Ok(true)
+}
+
+/// Moves the record `source`, across volumes too. The copy keeps its bytes.
+fn rename_or_copy(source: &Path, target: &Path) -> std::io::Result<()> {
+    if std::fs::rename(source, target).is_ok() {
+        return Ok(());
+    }
+    std::fs::copy(source, target)?;
+    std::fs::remove_file(source)
 }
 
 /// Whether both paths reach the same file or folder.
@@ -159,22 +197,20 @@ fn behind_a_link(path: &Path) -> bool {
         })
 }
 
-/// The outcome when there is nothing to move: no former configuration, or one in `current`
-/// already. The same file reached through both folders is not a duplicate.
+/// The outcome when there is nothing to move: the former folder holds nothing of the person, or
+/// both folders have a configuration file. The same file reached through both is not a duplicate.
 fn settled(former: &Path, current: &Path) -> Option<ConfigMigration> {
-    let old = former.join(CONFIG_FILE);
-    if !present(&old) {
-        return Some(ConfigMigration::NotNeeded);
+    let (old, new) = (former.join(CONFIG_FILE), current.join(CONFIG_FILE));
+    if present(&old) && present(&new) {
+        return Some(if same_file(&old, &new) {
+            ConfigMigration::NotNeeded
+        } else {
+            ConfigMigration::KeptCurrent
+        });
     }
-    let new = current.join(CONFIG_FILE);
-    if !present(&new) {
-        return None;
-    }
-    Some(if same_file(&old, &new) {
-        ConfigMigration::NotNeeded
-    } else {
-        ConfigMigration::KeptCurrent
-    })
+    entries()
+        .all(|name| !present(&former.join(name)))
+        .then_some(ConfigMigration::NotNeeded)
 }
 
 /// Replaces the link at `path` by one naming `pointed`, an absolute path. The new link is
