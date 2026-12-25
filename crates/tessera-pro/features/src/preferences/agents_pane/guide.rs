@@ -171,3 +171,87 @@ fn a_windows_path_that_a_shell_changes_has_no_command() {
         }
     }
 }
+#[cfg(all(test, windows))]
+mod windows_shells {
+    use super::{AgentsPaneModel, Client, Platform};
+    use std::path::Path;
+    use std::process::Command;
+
+    fn execute(shell: &str, home: &Path, text: &str) -> String {
+        let mut cmd = Command::new(shell);
+        if shell == "cmd.exe" {
+            cmd.args(["/d", "/s", "/c", text]);
+        } else {
+            cmd.args(["-NoProfile", "-NonInteractive", "-Command", text]);
+        }
+        cmd.env_clear();
+        for key in ["PATH", "PATHEXT", "SystemRoot", "WINDIR", "ComSpec"] {
+            if let Some(value) = std::env::var_os(key) {
+                cmd.env(key, value);
+            }
+        }
+        cmd.env("HOME", home)
+            .env("USERPROFILE", home)
+            .env("APPDATA", home.join("appdata"))
+            .env("LOCALAPPDATA", home.join("localappdata"))
+            .env("TMP", home)
+            .env("TEMP", home)
+            .env("CLAUDE_CONFIG_DIR", home.join("claude"))
+            .env("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1")
+            .env("CODEX_HOME", home.join("codex"))
+            .current_dir(home);
+        let output = cmd
+            .output()
+            .unwrap_or_else(|error| panic!("{shell}: {error}"));
+        assert!(
+            output.status.success(),
+            "{shell}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8(output.stdout).expect("shell output is UTF-8")
+    }
+
+    fn stores_both_commands(shell: &str) {
+        let home = tempfile::tempdir().expect("private configuration directory");
+        for folder in ["claude", "codex", "appdata", "localappdata"] {
+            std::fs::create_dir(home.path().join(folder)).unwrap();
+        }
+        let pane = AgentsPaneModel::of(
+            Some(Platform::Windows),
+            Some(Path::new(r"C:\Program Files\Tessera\tessera-gui.exe")),
+            None,
+        );
+        for client in [Client::Claude, Client::Codex] {
+            let text = client.guide(&pane, Platform::Windows, false).text.unwrap();
+            execute(shell, home.path(), &text);
+        }
+        let config = std::fs::read(home.path().join("claude").join(".claude.json"))
+            .expect("Claude stores its user configuration in the private directory");
+        let claude: serde_json::Value = serde_json::from_slice(&config).unwrap();
+        let codex: serde_json::Value =
+            serde_json::from_str(&execute(shell, home.path(), "codex mcp get tessera --json"))
+                .unwrap();
+        for server in [&claude["mcpServers"]["tessera"], &codex["transport"]] {
+            assert_eq!(server["command"], r"C:\Program Files\Tessera\tessera.exe");
+            assert_eq!(server["args"], serde_json::json!(["mcp"]));
+        }
+    }
+
+    #[test]
+    #[ignore = "requires Windows PowerShell and installed Claude Code and Codex"]
+    fn copied_commands_store_the_server_in_windows_powershell() {
+        stores_both_commands("powershell.exe");
+    }
+
+    #[test]
+    #[ignore = "requires PowerShell 7 and installed Claude Code and Codex"]
+    fn copied_commands_store_the_server_in_powershell_7() {
+        stores_both_commands("pwsh.exe");
+    }
+
+    #[test]
+    #[ignore = "requires Windows command prompt and installed Claude Code and Codex"]
+    fn copied_commands_store_the_server_in_command_prompt() {
+        stores_both_commands("cmd.exe");
+    }
+}
