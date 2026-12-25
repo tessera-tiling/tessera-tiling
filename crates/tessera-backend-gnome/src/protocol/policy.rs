@@ -152,7 +152,6 @@ pub(super) fn policy() -> tessera_backend_bridge::ExtensionPolicy {
                 "max_depth": tessera_backend::limits::MAX_INDICATOR_DEPTH,
                 "max_text": tessera_backend::limits::MAX_INDICATOR_TEXT,
                 "image_width": tessera_backend::limits::INDICATOR_IMAGE_WIDTH,
-                "dimmed_opacity": tessera_backend::limits::INDICATOR_ORGANIZING_OPACITY[0],
                 "organizing_opacity": {
                     "false": tessera_backend::limits::INDICATOR_ORGANIZING_OPACITY[0],
                     "true": tessera_backend::limits::INDICATOR_ORGANIZING_OPACITY[1],

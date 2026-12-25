@@ -103,7 +103,6 @@ export const POLICY = {
       "false": null,
       "true": "dialog-warning-symbolic"
     },
-    "dimmed_opacity": 110,
     "fallback_icon": "view-grid-symbolic",
     "hint_opacity": 178,
     "hint_padding_px": 24,
