@@ -28,6 +28,8 @@ pub struct Band {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Panel {
     pub held: Held,
+    /// The way the language runs: where the badge starts.
+    pub direction: tessera_i18n::TextDirection,
     pub title: String,
     pub toggle: Vec<String>,
     pub toggle_hint: String,
@@ -110,6 +112,7 @@ impl Panel {
         };
         let mut panel = Self {
             held: Held::default(),
+            direction: l.text_direction(),
             title: l.text("ui-panel-title"),
             toggle: vec![],
             toggle_hint: l.text("ui-panel-toggle"),

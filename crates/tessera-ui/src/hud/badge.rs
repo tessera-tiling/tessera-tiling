@@ -42,22 +42,31 @@ pub const BADGE: Badge = Badge {
     },
 };
 
-/// The window the badge is drawn in; the room around a card must pass a click on.
+/// How often a library that has to follow the pointer checks it, in milliseconds.
+pub const POINTER_CHECK_MS: u32 = 30;
+
+/// How a system keeps the room around a card see-through and lets a click there go below.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum BadgeWindow {
-    /// The card's window, grown by the room, with an input region that is the card alone.
-    Card,
-    /// A window of its own that takes no click: the system gives a window the mouse as a whole.
-    Own,
+pub struct BadgeRoom {
+    /// The badge stands in a window of its own that takes no click, because the system gives a
+    /// window the mouse as a whole. Otherwise the card's window grows and names its input region.
+    pub own_window: bool,
+    /// A window is clear only while a compositor blends it; without one the card is
+    /// [`HudCard::without_clear_window`].
+    pub clear_needs_compositor: bool,
+    /// How often the pointer is checked where a window cannot name its input region.
+    pub pointer_check_ms: Option<u32>,
 }
 
-impl BadgeWindow {
-    /// What `platform` needs. On Windows a see-through window either takes the clicks of its
-    /// room or passes those of the card too.
+impl BadgeRoom {
+    /// On Windows a see-through window either takes the clicks of its room or passes those of
+    /// the card too.
     pub const fn of(platform: Platform) -> Self {
-        match platform {
-            Platform::Linux => Self::Card,
-            Platform::MacOs | Platform::Windows => Self::Own,
+        let whole = !matches!(platform, Platform::Linux);
+        Self {
+            own_window: whole,
+            clear_needs_compositor: !whole,
+            pointer_check_ms: if whole { Some(POINTER_CHECK_MS) } else { None },
         }
     }
 }
@@ -128,10 +137,14 @@ mod tests {
     }
 
     #[test]
-    fn only_linux_keeps_the_badge_in_the_window_of_its_card() {
-        assert_eq!(BadgeWindow::of(Platform::Linux), BadgeWindow::Card);
-        assert_eq!(BadgeWindow::of(Platform::MacOs), BadgeWindow::Own);
-        assert_eq!(BadgeWindow::of(Platform::Windows), BadgeWindow::Own);
+    fn only_linux_names_an_input_region_in_the_window_of_its_card() {
+        let of = |platform| {
+            let room = BadgeRoom::of(platform);
+            (room.own_window, room.clear_needs_compositor, room.pointer_check_ms)
+        };
+        assert_eq!(of(Platform::Linux), (false, true, None));
+        assert_eq!(of(Platform::MacOs), (true, false, Some(30)));
+        assert_eq!(of(Platform::Windows), (true, false, Some(30)));
     }
 
     #[test]
