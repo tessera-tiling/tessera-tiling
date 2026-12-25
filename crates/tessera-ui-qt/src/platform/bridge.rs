@@ -405,13 +405,17 @@ pub mod qobject {
         fn key_hint_ink(self: &StyleCatalog, dark: bool) -> QString;
         /// The least share of the text colour `ink` that an outline on `ground` keeps (both as
         /// `#rrggbb`), where the frames of the desktop have the share `frame` and the desktop
-        /// asks for more contrast or not.
+        /// asks for more contrast or not. The outline paints on the card, the inset and the
+        /// selection tint too (all as `#rrggbb`), so the share keeps the ratio on each.
         #[qinvokable]
         #[cxx_name = "outlineFloor"]
         fn outline_floor(
             self: &StyleCatalog,
             ink: &QString,
             ground: &QString,
+            card: &QString,
+            inset: &QString,
+            tinted: &QString,
             frame: f64,
             asked: bool,
         ) -> f64;

@@ -17,7 +17,6 @@ fn permission_and_secondary_paint() {
         tessera_ui_test_support::conformance::assert_permission_paint(
             paint,
             bytes(role(Color::Text, dark)),
-            Color::SecondaryText.srgb(dark),
             false,
             bytes(look::role_in_theme(
                 Color::SecondaryText,
@@ -25,6 +24,10 @@ fn permission_and_secondary_paint() {
                 &theme,
                 || false,
             )),
+            &[
+                bytes(role(Color::Card, dark)),
+                bytes(role(Color::WindowBackground, dark)),
+            ],
             |chosen| {
                 let style = Style {
                     levels: Some((DrawnValues::DEFAULT.levels(), chosen)),

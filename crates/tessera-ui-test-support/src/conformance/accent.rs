@@ -6,6 +6,8 @@
 
 use std::rc::Rc;
 
+use tessera_ui::toolkit::names::Color;
+
 use crate::accent::{AccentPart, AccentUptake, accent_in_force, system_accent_answers};
 use crate::system_appearance::{SystemAppearanceSource, follow_system_appearance};
 use crate::toolkit::native_exceptions::ACCENT_SYSTEM_CEILING;
@@ -142,16 +144,26 @@ pub fn assert_accent_paint(
     crate::plugin::notify_accent(previous);
 }
 
-/// Compare the provider's exposed fill, label and secondary ink with the core output.
+/// Compare the provider's exposed fill and label with the core output, and hold its secondary
+/// ink to the contrast of its role on every ground it is painted on.
 pub fn assert_permission_paint(
     paint: crate::accent::AccentPaint,
     text: [u8; 3],
-    muted: [u8; 3],
     high: bool,
     secondary: [u8; 3],
+    grounds: &[[u8; 3]],
     level: impl Fn(bool) -> ([u8; 3], [u8; 3]),
 ) {
-    assert_eq!(secondary, paint.secondary(muted, high), "secondary text");
+    if let Some(ratio) = tessera_ui::wcag::minimum_contrast(Color::SecondaryText, high) {
+        for &ground in grounds {
+            let ink = secondary.map(f64::from);
+            let ground = ground.map(f64::from);
+            assert!(
+                tessera_ui::wcag::contrast_ratio(ink, ground) >= ratio,
+                "secondary text on {ground:?}"
+            );
+        }
+    }
     for chosen in [false, true] {
         assert_eq!(
             level(chosen),

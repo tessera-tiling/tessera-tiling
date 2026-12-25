@@ -1,30 +1,89 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::*;
 
+/// The permission pair and the secondary ink give the same result with and without a Windows
+/// contrast theme: every input is an argument ([`super::look::ink_with`],
+/// [`super::look::primary_pair_in`]), so no setting of the machine takes part.
 #[test]
 fn permission_and_secondary_paint() {
-    let dark = is_dark();
     let bytes = |color: Color| [color.r, color.g, color.b];
-    let read = |name| bytes(role(name));
-    let card = read(Role::Card);
-    let text = read(Role::Text);
-    let muted = bytes(rgb(Win32Translation::role(Role::SecondaryText, dark)));
-    tessera_ui_test_support::conformance::assert_accent_paint(dark, card, |paint| {
-        let (fill, ink) = primary_pair(true);
-        tessera_ui_test_support::conformance::assert_permission_paint(
-            paint,
-            text,
-            muted,
-            false,
-            read(Role::SecondaryText),
-            |chosen| {
-                if chosen {
-                    (bytes(fill), bytes(ink))
-                } else {
-                    (card, text)
+    let bgr = |value: u32| {
+        let [r, g, b, _] = value.to_le_bytes();
+        [r, g, b]
+    };
+    // A made-up contrast theme: the colours the user chose, taken as they are.
+    let theme = ContrastTheme {
+        window: 0x0020_2020,
+        window_text: 0x00f0_f0f0,
+        highlight: 0x00cc_5500,
+        highlight_text: 0x00ff_ffee,
+        gray_text: 0x0099_9999,
+    };
+    for dark in [false, true] {
+        for contrast in [None, Some(&theme)] {
+            let high = contrast.is_some();
+            let surface = |role| {
+                bgr(contrast.map_or_else(
+                    || Win32Translation::role(role, dark),
+                    |theme| theme.fill(ColorSpec::role(role)),
+                ))
+            };
+            let card = surface(Role::Card);
+            let grounds = [
+                card,
+                surface(Role::WindowBackground),
+                surface(Role::Sidebar),
+            ];
+            let text = bytes(ink_with(ColorSpec::role(Role::Text), dark, contrast));
+            let secondary = bytes(ink_with(
+                ColorSpec::role(Role::SecondaryText),
+                dark,
+                contrast,
+            ));
+            let (fill, ink) = primary_pair_in(true, dark, contrast);
+            match contrast {
+                Some(theme) => {
+                    // A contrast theme keeps the system highlight and its text.
+                    assert_eq!(
+                        (bytes(fill), bytes(ink)),
+                        (bgr(theme.highlight), bgr(theme.highlight_text))
+                    );
                 }
-            },
-        );
-        bytes(fill)
-    });
+                None => {
+                    tessera_ui_test_support::conformance::assert_accent_paint(
+                        dark,
+                        card,
+                        |paint| {
+                            tessera_ui_test_support::conformance::assert_permission_paint(
+                                paint,
+                                text,
+                                high,
+                                secondary,
+                                &grounds,
+                                |chosen| {
+                                    if chosen {
+                                        (bytes(fill), bytes(ink))
+                                    } else {
+                                        (card, text)
+                                    }
+                                },
+                            );
+                            bytes(fill)
+                        },
+                    );
+                }
+            }
+            if let Some(ratio) = tessera_ui::wcag::minimum_contrast(Color::SecondaryText, high) {
+                for ground in grounds {
+                    assert!(
+                        tessera_ui::wcag::contrast_ratio(
+                            secondary.map(f64::from),
+                            ground.map(f64::from)
+                        ) >= ratio,
+                        "secondary text on {ground:?}, contrast theme={high}"
+                    );
+                }
+            }
+        }
+    }
 }

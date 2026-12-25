@@ -36,6 +36,19 @@ fn theme(role: Color, dark: bool) -> [u8; 3] {
     [c.red, c.green, c.blue]
 }
 
+/// Every ground a secondary label is painted on in the preferences window: the window, a card,
+/// the sidebar, a field, a surface and an inset.
+fn secondary_grounds(dark: bool) -> [[u8; 3]; 6] {
+    [
+        theme(Color::WindowBackground, dark),
+        theme(Color::Card, dark),
+        theme(Color::Sidebar, dark),
+        theme(Color::Field, dark),
+        theme(Color::Surface, dark),
+        theme(Color::Inset, dark),
+    ]
+}
+
 /// Both GTK looks use the same explicit pair even when a theme ignores the variables.
 pub(super) fn label_rules(w: &str, accent: [u8; 3], paint: AccentPaint) -> String {
     let (fill, ink) = paint.action(true);
@@ -60,11 +73,18 @@ fn preference_rules(
     text: [u8; 3],
     muted: [u8; 3],
     high: bool,
+    grounds: &[[u8; 3]],
 ) -> String {
     let (track, plain) = paint.permission(false, text);
     let (fill, ink) = paint.permission(true, text);
-    let [track, plain, fill, ink, secondary] =
-        [track, plain, fill, ink, paint.secondary(muted, high)].map(to_hex);
+    let [track, plain, fill, ink, secondary] = [
+        track,
+        plain,
+        fill,
+        ink,
+        paint.secondary(muted, high, grounds),
+    ]
+    .map(to_hex);
     format!(
         "{w} button.permission-level:not(:checked) {{ background-image: none; background-color: {track}; color: {plain}; opacity: 1; }}
 {w} button.permission-level:not(:checked) label {{ color: {plain}; opacity: 1; }}
@@ -86,6 +106,7 @@ fn scheme_rules(scope: &str, accent: [u8; 3], dark: bool) -> String {
             theme(Color::Text, dark),
             theme(Color::SecondaryText, dark),
             super::GtkEnvironmentAppearance.prefers_high_contrast(),
+            &secondary_grounds(dark),
         );
     let w = format!("window.{WINDOW_CLASS}.{SYSTEM_ACCENT_CLASS}{scope}");
     format!(
@@ -243,9 +264,10 @@ mod tests {
             let ground = Color::Card.srgb(dark);
             let paint = AccentPaint::new(accent, dark, ground);
             let text = Color::Text.srgb(dark);
-            let muted = Color::SecondaryText.srgb(dark);
             for high in [false, true] {
-                let css = preference_rules("window", paint, text, muted, high);
+                super::super::contrast::set_provider_high_contrast(high);
+                let grounds = secondary_grounds(dark);
+                let css = scheme_rules("", accent, dark);
                 let read = |selector: &str, property: &str| {
                     let rule = css
                         .split_once(selector)
@@ -266,9 +288,9 @@ mod tests {
                 tessera_ui_test_support::conformance::assert_permission_paint(
                     paint,
                     text,
-                    muted,
                     high,
                     read("label.tessera-secondary", "color:"),
+                    &grounds,
                     |chosen| {
                         let selector = if chosen {
                             "button.permission-level:checked {"
