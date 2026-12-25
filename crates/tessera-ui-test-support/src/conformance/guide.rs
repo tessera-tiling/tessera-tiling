@@ -168,3 +168,33 @@ fn native_reference(provider: &str, mode: &str, contrast: Option<Contrast>) -> V
     }
     expected
 }
+
+/// A panel peer for testing the poll-loop controller without a desktop.
+#[derive(Clone, Default)]
+pub struct GuidePeer {
+    pub panels: std::rc::Rc<std::cell::RefCell<Vec<tessera_ui::panel::Panel>>>,
+    pub scenes: std::rc::Rc<std::cell::RefCell<Vec<tessera_ui::panel::Scene>>>,
+    pub closed: std::rc::Rc<std::cell::Cell<usize>>,
+    pub events:
+        std::rc::Rc<std::cell::RefCell<std::collections::VecDeque<tessera_ui::panel::PanelEvent>>>,
+    /// The window the peer asks the session to place; `None`: it places itself.
+    pub window: std::rc::Rc<std::cell::Cell<Option<tessera_ui::hud::NativeWindow>>>,
+}
+impl tessera_ui::panel::PanelSurface for GuidePeer {
+    fn show(&mut self, panel: &tessera_ui::panel::Panel) {
+        self.panels.borrow_mut().push(panel.clone());
+        self.scenes.borrow_mut().push(panel.scene(&[]));
+    }
+    fn placement(&self) -> tessera_ui::hud::HudPlacement {
+        self.window.get().map_or(
+            tessera_ui::hud::HudPlacement::Surface,
+            tessera_ui::hud::HudPlacement::WindowManager,
+        )
+    }
+    fn close(&mut self) {
+        self.closed.set(self.closed.get() + 1);
+    }
+    fn event(&mut self) -> Option<tessera_ui::panel::PanelEvent> {
+        self.events.borrow_mut().pop_front()
+    }
+}
