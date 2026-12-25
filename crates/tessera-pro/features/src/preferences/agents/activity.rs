@@ -143,7 +143,7 @@ pub(super) fn card(content: &NodeId, model: &PreferencesModel) -> Option<TreeNod
         TreeNode::new(group, NodeKind::Group)
             .with_text(TextRef::new(pro_ids::UI_MCP_ACTIVITY_TITLE))
             .with_heading(HeadingLevel::Two)
-            .with_child(card_at(card, rows))
+            .with_child(card_at(card, rows).with_look(Look::Boxed))
     })
 }
 pub(crate) fn sheet(model: &PreferencesModel) -> Option<Tree> {
