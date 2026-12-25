@@ -718,6 +718,25 @@ int tessera_qt_scroll_to_end(void *root) {
     return 1;
 }
 
+int tessera_qt_scroll_to_item(void *root, const char *name) {
+    auto *item = qobject_cast<QQuickItem *>(find(root, name));
+    if (!item || !item->window()) {
+        return 0;
+    }
+    for (auto *view = item->parentItem(); view; view = view->parentItem()) {
+        if (!view->inherits("QQuickFlickable")) {
+            continue;
+        }
+        const qreal y = item->mapToItem(view, QPointF(item->width() / 2, item->height() / 2)).y();
+        if (y < 0 || y >= view->height()) {
+            const qreal current = view->property("contentY").toReal();
+            const qreal end = std::max(0.0, view->property("contentHeight").toReal() - view->height());
+            view->setProperty("contentY", std::clamp(current + y - view->height() / 2, 0.0, end));
+        }
+    }
+    return 1;
+}
+
 int tessera_qt_grab_png(void *root, const char *path) {
     auto *window = qobject_cast<QQuickWindow *>(static_cast<QObject *>(root));
     if (!window) {

@@ -115,6 +115,10 @@ QQC2.ScrollView {
         layouts.number(id, value);
     }
 
+    function step(id, by, typed) {
+        layouts.step(id, by, typed);
+    }
+
     // The control of the page that stands for the node `id`: the one that names it in `nodeId`.
     function nodeItem(item, id) {
         if (item.nodeId === id && item.visible)
@@ -236,11 +240,34 @@ QQC2.ScrollView {
     component Stepper: QQC2.SpinBox {
         id: step
 
+        // The reader pressed plus (`by` 1) or minus (`by` -1) while the box reads `typed`: the
+        // core decides the number it steps from.
+        signal stepped(by: int, typed: string)
+
+        // Sends the step to the core with what the box reads, and shows the core's number again.
+        function takeStep(by) {
+            const typed = step.contentItem.text;
+            step.contentItem.text = Qt.binding(() => step.textFromValue(step.value, step.locale));
+            step.stepped(by, typed);
+        }
+
+        Keys.priority: Keys.BeforeItem
+        Keys.onPressed: event => {
+            if (event.key === Qt.Key_Up)
+                step.takeStep(1);
+            else if (event.key === Qt.Key_Down)
+                step.takeStep(-1);
+            else
+                return;
+            event.accepted = true;
+        }
+
         padding: 0
         editable: true
         implicitWidth: Translation.values.controlCompact * 3
         implicitHeight: Translation.values.controlCompact
         contentItem: TextInput {
+            objectName: step.objectName + "-field-text"
             text: step.textFromValue(step.value, step.locale)
             font: step.font
             color: Kirigami.Theme.textColor
@@ -250,11 +277,22 @@ QQC2.ScrollView {
             validator: step.validator
             inputMethodHints: Qt.ImhFormattedNumbersOnly
         }
-        up.indicator: Item {
+        // Not the indicators of the SpinBox: it steps those itself, from the number it holds.
+        up.indicator: null
+        down.indicator: null
+        leftPadding: Translation.values.controlCompact
+        rightPadding: Translation.values.controlCompact
+
+        QQC2.AbstractButton {
+            z: 1
             x: step.width - width
+            width: Translation.values.controlCompact
             height: step.height
-            implicitWidth: Translation.values.controlCompact
+            autoRepeat: true
+            focusPolicy: Qt.NoFocus
             opacity: step.enabled && step.value < step.to ? 1 : Translation.opacityHint
+            Accessible.ignored: true
+            onClicked: step.takeStep(1)
 
             QQC2.Label {
                 textFormat: Text.PlainText
@@ -264,10 +302,16 @@ QQC2.ScrollView {
                 Accessible.ignored: true
             }
         }
-        down.indicator: Item {
+        QQC2.AbstractButton {
+            z: 1
+            x: 0
+            width: Translation.values.controlCompact
             height: step.height
-            implicitWidth: Translation.values.controlCompact
+            autoRepeat: true
+            focusPolicy: Qt.NoFocus
             opacity: step.enabled && step.value > step.from ? 1 : Translation.opacityHint
+            Accessible.ignored: true
+            onClicked: step.takeStep(-1)
 
             QQC2.Label {
                 textFormat: Text.PlainText
@@ -1098,6 +1142,7 @@ QQC2.ScrollView {
                                     Accessible.name: detail.sample ? detail.sample.text : ""
                                     Accessible.description: Ui.spoken(detail.sample)
                                     onValueModified: root.number(detail.sample.id, value)
+                                    onStepped: (by, typed) => root.step(detail.sample.id, by, typed)
                                     Binding on value {
                                         value: detail.sample && detail.sample.number ? detail.sample.number.value : 0
                                         when: detail.sample !== null && detail.sample.number !== null
@@ -1258,6 +1303,7 @@ QQC2.ScrollView {
                                         Accessible.name: modelData.text
                                         Accessible.description: Ui.spoken(modelData)
                                         onValueModified: root.number(modelData.id, value)
+                                    onStepped: (by, typed) => root.step(modelData.id, by, typed)
                                         Binding on value {
                                             value: modelData.number ? modelData.number.value : 0
                                             when: modelData.number !== null
