@@ -138,7 +138,7 @@ impl TickState {
             let text = failure.text(&self.localizer);
             tracing::warn!("{text}");
             if self.shell_failures.is_news(&text, Instant::now()) {
-                feedback.push(text.into());
+                feedback.push(HudNotice::runtime_failed(&failure, &self.localizer));
             }
         }
         let tray = self.run_tray_actions(&mut feedback);

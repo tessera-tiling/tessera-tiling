@@ -134,7 +134,10 @@ fn the_card_window_conforms() {
 fn the_card_keeps_its_place_on_the_screen() {
     use tessera_ui::hud::{Hud, HudNotice};
     let (runtime, surface) = hud_of_the_shell(Duration::from_secs(8));
-    surface.show(&Hud::tree(&HudNotice::from("Work".to_owned())));
+    surface.show(&Hud::tree(&HudNotice::told(
+        tessera_ui::toolkit::component::Level::Info,
+        "Work",
+    )));
     let mut state = State::default();
     let _ = update(&mut state, Message::Tick, &runtime.shared);
     let slot = state.slots.values().next().expect("one card");
@@ -172,7 +175,10 @@ fn the_badge_follows_the_direction_and_the_end_of_its_card() {
     use tessera_i18n::TextDirection;
     use tessera_ui::hud::{Hud, HudNotice};
     let (runtime, surface) = hud_of_the_shell(Duration::from_secs(8));
-    surface.show(&Hud::tree(&HudNotice::from("Work".to_owned())));
+    surface.show(&Hud::tree(&HudNotice::told(
+        tessera_ui::toolkit::component::Level::Info,
+        "Work",
+    )));
     let mut state = State::default();
     let _ = update(&mut state, Message::Tick, &runtime.shared);
     let slot = state.slots.values_mut().next().expect("one card");

@@ -12,6 +12,7 @@
 use super::session_component::{SessionComponent, SessionContext, shut_down_reversed};
 use super::*;
 use crate::runtime::hud_controller::report;
+use tessera_ui::hud::HudNotice;
 
 /// One step of [`TICK`].
 type TickStep = fn(&mut App) -> Result<(), AppError>;
@@ -230,7 +231,7 @@ impl App {
             && let Err(error) = &result
             && let Some(notice) = error.permission_notice(&self.localizer)
         {
-            self.push_feedback(notice);
+            self.push_feedback(HudNotice::permission_missing(notice));
         }
         if !self.state.policy.return_windows_with_monitor {
             self.monitors.disable();

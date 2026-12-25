@@ -240,12 +240,14 @@ impl Fault {
             toolkit::component::{Level, TextRef},
             tray::TrayAction,
         };
-        HudNotice::from(format!(
-            "{}\n{}",
-            self.title(l, Place::Login),
-            l.text(UI_CONFIG_UNMOVED)
-        ))
-        .with_level(Level::Failure)
+        HudNotice::told(
+            Level::Failure,
+            format!(
+                "{}\n{}",
+                self.title(l, Place::Login),
+                l.text(UI_CONFIG_UNMOVED)
+            ),
+        )
         .with_actions(
             NoticeAction {
                 label: TextRef::new(UI_CONFIG_PREFERENCES),
@@ -285,12 +287,14 @@ impl App {
         self.state.update_policy(|p| p.tiling_enabled = false);
         self.preferences_changes
             .insert(tessera_ui::preferences::SessionChange::Configuration);
-        HudNotice::from(format!(
-            "{}\n{}",
-            self.localizer.text("error-window-stopped"),
-            self.localizer.text("ui-config-still")
-        ))
-        .with_level(Level::Failure)
+        HudNotice::told(
+            Level::Failure,
+            format!(
+                "{}\n{}",
+                self.localizer.text("error-window-stopped"),
+                self.localizer.text("ui-config-still")
+            ),
+        )
         .with_actions(
             NoticeAction {
                 label: TextRef::new(tessera_i18n::ids::UI_TRAY_RELAUNCH),

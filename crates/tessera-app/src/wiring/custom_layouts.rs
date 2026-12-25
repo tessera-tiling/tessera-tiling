@@ -8,6 +8,7 @@
 
 use crate::extensions::Feature;
 use crate::{CustomLayoutPort, FinishedLayoutJob, LayoutResult};
+use tessera_ui::toolkit::component::Level;
 
 use super::*;
 use crate::wiring::frame_conciliation::trace::RelayoutCause;
@@ -41,10 +42,7 @@ impl App {
             return;
         };
         if let Some(feedback) = self.layouts.discover(&directory, &self.localizer) {
-            self.push_feedback(
-                tessera_ui::hud::HudNotice::from(feedback)
-                    .with_level(tessera_ui::toolkit::component::Level::Failure),
-            );
+            self.push_feedback(tessera_ui::hud::HudNotice::told(Level::Failure, feedback));
         }
         self.check_custom_layouts();
     }
@@ -199,10 +197,7 @@ impl App {
             let notice = self
                 .localizer
                 .text_with_pairs(message, &[("names", names.join(", "))]);
-            self.push_feedback(
-                tessera_ui::hud::HudNotice::from(notice)
-                    .with_level(tessera_ui::toolkit::component::Level::Warning),
-            );
+            self.push_feedback(tessera_ui::hud::HudNotice::told(Level::Warning, notice));
         }
     }
 
@@ -439,10 +434,7 @@ impl App {
             LayoutResult::Failed { feedback } if still_chosen && last_try => {
                 self.failed_layouts.insert(output, feedback.clone());
                 self.mark_script(&layout.key, Some(feedback.clone()));
-                self.push_feedback(
-                    tessera_ui::hud::HudNotice::from(feedback)
-                        .with_level(tessera_ui::toolkit::component::Level::Failure),
-                );
+                self.push_feedback(tessera_ui::hud::HudNotice::told(Level::Failure, feedback));
             }
             LayoutResult::Failed { .. } => {}
             LayoutResult::Done(done) => {

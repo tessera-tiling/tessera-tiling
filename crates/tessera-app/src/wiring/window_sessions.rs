@@ -16,6 +16,7 @@ use tessera_core::saved_session::{
     LaunchError, Launcher, OpenWindow, PlacementStep, Resolution, RestoreOutcome, RestoreReport,
     RestoreRun, SavedSession, SessionName, capturable, plan_entry,
 };
+use tessera_ui::toolkit::component::Level;
 
 use super::*;
 use crate::error::ErrorArg;
@@ -533,7 +534,7 @@ impl App {
                 tessera_i18n::ids::UI_WINDOW_SESSIONS_RESTORED,
                 &[("name", restore.name.as_str().to_owned())],
             );
-            self.push_feedback(text);
+            self.push_feedback(HudNotice::told(Level::Info, text));
         }
         self.schedule_card_close();
     }

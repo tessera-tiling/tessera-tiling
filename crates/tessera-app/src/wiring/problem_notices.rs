@@ -2,7 +2,9 @@
 //! Schedule a single notice while startup and shortcut registration settle.
 use super::{App, AppError, preferences::model::preferences_model};
 use std::{collections::BTreeSet, path::PathBuf, time::Instant};
+use tessera_ui::hud::HudNotice;
 use tessera_ui::preferences::problems::{Problem, notice, present_problems};
+use tessera_ui::toolkit::component::Level;
 
 #[derive(Default)]
 pub(super) struct ProblemNotices {
@@ -97,11 +99,12 @@ impl App {
         if !std::mem::take(&mut self.problems.recovered) {
             return;
         }
-        self.push_feedback(self.localizer.text(if self.state.policy.tiling_enabled {
+        let text = self.localizer.text(if self.state.policy.tiling_enabled {
             "ui-config-back"
         } else {
             "ui-config-off"
-        }));
+        });
+        self.push_feedback(HudNotice::told(Level::Info, text));
         self.problems.start(self.clock.now());
     }
     pub(super) fn tell_problems(&mut self) {

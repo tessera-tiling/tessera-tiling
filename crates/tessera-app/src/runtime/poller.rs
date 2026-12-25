@@ -16,6 +16,7 @@ use std::time::Instant;
 use tessera_core::backoff::{BACKEND_FAILURE_LIMIT, FailureStreak};
 use tessera_i18n::Localizer;
 use tessera_ui::hud::HudNotice;
+use tessera_ui::toolkit::component::Level;
 use tessera_ui::toolkit::component::Tree;
 use tessera_ui::tray::{TrayAction, TrayIcon};
 use tessera_ui::{ApplicationHandle, Notifier};
@@ -436,7 +437,7 @@ fn copy_report(
     application.copy_to_clipboard(report, move |result| {
         let localizer = Localizer::with_locale(locale);
         let feedback = copy_feedback(result, &localizer);
-        show_feedback(&notifier.borrow(), &localizer, vec![feedback.into()]);
+        show_feedback(&notifier.borrow(), &localizer, vec![feedback]);
     });
 }
 
@@ -444,10 +445,10 @@ fn copy_report(
 fn copy_feedback(
     result: Result<(), tessera_ui::UiRuntimeFailure>,
     localizer: &Localizer,
-) -> String {
+) -> HudNotice {
     match result {
-        Ok(()) => localizer.text("ui-debug-copy-confirmed"),
-        Err(failure) => failure.text(localizer),
+        Ok(()) => HudNotice::told(Level::Info, localizer.text("ui-debug-copy-confirmed")),
+        Err(failure) => HudNotice::runtime_failed(&failure, localizer),
     }
 }
 

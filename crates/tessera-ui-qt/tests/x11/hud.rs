@@ -100,7 +100,7 @@ crate::support::qt_tests! {
         };
         let focus = || (xdotool(&["getwindowfocus", "-f"]), xdotool(&["getactivewindow"]));
         let en = tessera_i18n::Localizer::with_locale("en");
-        let problem = Hud::tree(&HudNotice::from("Problem".to_owned()).with_actions(
+        let problem = Hud::tree(&HudNotice::told(tessera_ui::toolkit::component::Level::Info, "Problem").with_actions(
             NoticeAction {
                 label: TextRef::verbatim("Open"),
                 action: TrayAction::OpenPreferences,
@@ -185,7 +185,7 @@ crate::support::qt_tests! {
         use tessera_ui_qt::hud::{QtHud, card_content, show_card};
 
         let en = tessera_i18n::Localizer::with_locale("en");
-        let notice = Hud::tree(&HudNotice::from("Problem".to_owned()).with_actions(
+        let notice = Hud::tree(&HudNotice::told(tessera_ui::toolkit::component::Level::Info, "Problem").with_actions(
             NoticeAction {
                 label: TextRef::verbatim("Open"),
                 action: TrayAction::OpenPreferences,
@@ -289,7 +289,7 @@ crate::support::qt_tests! {
             return;
         }
         let en = tessera_i18n::Localizer::with_locale("en");
-        let notice = Hud::tree(&HudNotice::from("Problem".to_owned()));
+        let notice = Hud::tree(&HudNotice::told(tessera_ui::toolkit::component::Level::Info, "Problem"));
         let hud = tessera_ui_qt::hud::QtHud::detached(
             std::time::Duration::from_secs(8),
             std::sync::Arc::new(en),

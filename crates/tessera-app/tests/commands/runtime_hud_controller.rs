@@ -154,7 +154,11 @@ fn show_feedback_dispatches_messages_and_falls_back_cleanly() {
     show_feedback(
         &notifier,
         &Localizer::with_locale("en"),
-        vec!["hello".to_string().into(), "world".to_string().into()],
+        ["hello", "world"]
+            .map(|text| {
+                tessera_ui::hud::HudNotice::told(tessera_ui::toolkit::component::Level::Info, text)
+            })
+            .to_vec(),
     );
 
     assert!(system_shown.borrow().is_empty());

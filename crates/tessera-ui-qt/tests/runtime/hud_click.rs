@@ -52,7 +52,7 @@ crate::support::qt_tests! {
 
         let runtime = QtRuntime::new("en", SchemeChoice::System).expect("Qt starts");
         let en = Localizer::with_locale("en");
-        let notice = Hud::tree(&HudNotice::from("Problem".to_owned()).with_actions(
+        let notice = Hud::tree(&HudNotice::told(tessera_ui::toolkit::component::Level::Info, "Problem").with_actions(
             NoticeAction {
                 label: TextRef::verbatim("Open"),
                 action: TrayAction::OpenPreferences,

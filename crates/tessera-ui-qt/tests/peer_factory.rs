@@ -200,7 +200,13 @@ fn the_tray_and_the_notification_are_realized_by_the_freedesktop_renderer() {
     };
     let model = TrayMenuModel::new(true, LayoutId::Tall, vec![LayoutId::Tall, LayoutId::Wide]);
     let tray_tree = tray_menu(&model);
-    let notice = notification_of("Tessera", "Layout: Tall");
+    let notice = notification_of(
+        "Tessera",
+        tessera_ui::hud::HudNotice::told(
+            tessera_ui::toolkit::component::Level::Info,
+            "Layout: Tall",
+        ),
+    );
 
     let tray = factory.tray_menu(&node_of(&tray_tree));
     let notifier = factory.notification(&node_of(&notice));
