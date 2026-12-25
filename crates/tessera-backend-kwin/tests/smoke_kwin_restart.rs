@@ -6,17 +6,26 @@
 //! binary, hence its own container run, because it replaces the profile's compositor: tests that
 //! share the first compositor must not run after it. Outside that profile, or outside a disposable
 //! container (a VM's real Plasma session), it reports UNRUN: it kills every `kwin_wayland` it sees.
+//! The global shortcuts with Shift and a sign are proven here too: that test changes the keyboard
+//! layouts of its compositor, so it needs a private one (nextest gives each test its own).
 
 use std::fs;
+use std::path::Path;
 use std::process::{Command, Stdio};
+use std::sync::Arc;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tessera_backend_bridge::submit_focus;
 use tessera_backend_kwin::fake_script::transport;
 
-use tessera_backend::operation::OperationId;
-use tessera_backend_kwin::Timeouts;
+use tessera_backend::facets::{
+    HotkeyRegisterOutcome, KeyBinding, KeyChord, Modifiers, ShortcutAction,
+};
+use tessera_backend::operation::{OperationId, OperationResult};
+use tessera_backend::registry::{BackendEvent, BackendFactory, SessionDriver};
 use tessera_backend_kwin::protocol::LIVENESS_MS;
+use tessera_backend_kwin::{KWinWaylandAdapter, Timeouts};
+use tessera_backend_test_support::keyboard::Keyboard;
 use tessera_core::layout::WindowId;
 
 const TEST_LIVENESS: Duration = Duration::from_millis(LIVENESS_MS * 2 / 15);
@@ -164,4 +173,233 @@ fn a_restarted_compositor_reconnects_under_a_new_epoch() {
         .fetch_snapshot()
         .expect("a snapshot from the restarted compositor");
     assert_eq!(client.epoch(), epoch);
+}
+
+// evdev key codes.
+const LEFT_CTRL: u16 = 29;
+const LEFT_SHIFT: u16 = 42;
+const LEFT_ALT: u16 = 56;
+/// The key of an ABNT2 keyboard that types `/`.
+const KEY_RO: u16 = 89;
+
+/// The 13 default shortcuts with Shift and a sign, then one the person recorded: the configured
+/// key, whether Ctrl is held with Alt and Shift, and the key that types it in the US layout.
+const SIGN_SHORTCUTS: [(&str, bool, u16); 14] = [
+    ("/", false, 53),
+    (",", false, 51),
+    (".", false, 52),
+    ("1", true, 2),
+    ("2", true, 3),
+    ("3", true, 4),
+    ("4", true, 5),
+    ("5", true, 6),
+    ("6", true, 7),
+    ("7", true, 8),
+    ("8", true, 9),
+    ("9", true, 10),
+    ("0", true, 11),
+    ("minus", false, 12),
+];
+
+/// Every one of [`SIGN_SHORTCUTS`] fires from real key codes in the US and in the ABNT2 layout,
+/// and the entry an earlier release left under the configured form goes away.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn shortcuts_with_shift_and_a_sign_fire_in_us_and_abnt2() {
+    if !test_env::require_profile("sign_shortcuts", &["kwin-wayland"])
+        || !test_env::throwaway_shell("sign_shortcuts")
+    {
+        return;
+    }
+    use_layouts_us_and_abnt2();
+    let dir = tempfile::tempdir().unwrap();
+    let (client, service) = serving(Timeouts::default());
+    let mut clients = Vec::new();
+    await_hello(&client, dir.path(), &mut clients);
+    let adapter = KWinWaylandAdapter::with_client(Arc::clone(&client));
+    let driver = adapter.open(&adapter.probe()).expect("the session");
+    let bindings: Vec<KeyBinding> = SIGN_SHORTCUTS
+        .iter()
+        .zip(1..)
+        .map(|(&(key, control, _), number)| KeyBinding {
+            chord: KeyChord {
+                key: key.to_owned(),
+                modifiers: Modifiers {
+                    control,
+                    alt: true,
+                    shift: true,
+                    super_key: false,
+                },
+            },
+            action: ShortcutAction::ThrowToWorkspace(number),
+        })
+        .collect();
+
+    // An earlier release registered the configured form, as the daemon still does before it has
+    // read the layout.
+    register(driver.as_ref(), &bindings);
+    let earlier = "'tessera:Alt+Shift+/'";
+    assert!(shortcut_list().contains(earlier), "{}", shortcut_list());
+
+    client.follow_layout(service.clone());
+    let mut keyboard = Keyboard::start();
+    let mut missed = Vec::new();
+    for (index, layout) in ["us", "br(abnt2)"].into_iter().enumerate() {
+        if index > 0 {
+            keyboard_layouts("setLayout", &[&index.to_string()]);
+        }
+        wait_for("the daemon to read the layout", || {
+            let events = driver.events().expect("events");
+            events
+                .contains(&BackendEvent::KeyboardLayoutChanged)
+                .then_some(())
+        });
+        register(driver.as_ref(), &bindings);
+        wait_for("the entry of the earlier release to go", || {
+            (!shortcut_list().contains(earlier)).then_some(())
+        });
+        for (binding, &(key, control, code)) in bindings.iter().zip(&SIGN_SHORTCUTS) {
+            let code = if index > 0 && key == "/" {
+                KEY_RO
+            } else {
+                code
+            };
+            let fired = press(&mut keyboard, driver.as_ref(), control, code);
+            if fired != [binding.action] {
+                missed.push(format!("{layout}: {key} fired {fired:?}"));
+            }
+        }
+    }
+    assert!(missed.is_empty(), "{missed:#?}\n{}", shortcut_list());
+}
+
+/// Gives the private KWin the layouts `us` and `br(abnt2)`, with `us` in use.
+fn use_layouts_us_and_abnt2() {
+    let config = std::env::var("XDG_CONFIG_HOME").expect("the profile sets XDG_CONFIG_HOME");
+    fs::write(
+        Path::new(&config).join("kxkbrc"),
+        "[Layout]\nUse=true\nLayoutList=us,br\nVariantList=,abnt2\n",
+    )
+    .expect("the config home of the profile is private");
+    gdbus(&[
+        "emit",
+        "--session",
+        "--object-path",
+        "/Layouts",
+        "--signal",
+        "org.kde.keyboard.reloadConfig",
+    ]);
+    // KWin serves the object only once it has a second layout.
+    wait_for("the two layouts of KWin", || {
+        let listed = Command::new("gdbus")
+            .args([
+                "call",
+                "--session",
+                "--dest",
+                "org.kde.keyboard",
+                "--object-path",
+                "/Layouts",
+                "--method",
+                "org.kde.KeyboardLayouts.getLayoutsList",
+            ])
+            .output()
+            .expect("gdbus is part of the kwin-session image");
+        String::from_utf8_lossy(&listed.stdout)
+            .contains("'br'")
+            .then_some(())
+    });
+}
+
+fn keyboard_layouts(method: &str, arguments: &[&str]) {
+    let method = format!("org.kde.KeyboardLayouts.{method}");
+    let mut call = vec![
+        "call",
+        "--session",
+        "--dest",
+        "org.kde.keyboard",
+        "--object-path",
+        "/Layouts",
+        "--method",
+        &method,
+    ];
+    call.extend_from_slice(arguments);
+    gdbus(&call);
+}
+
+/// The entries of KWin in the shortcut list of KDE, as `gdbus` prints them.
+fn shortcut_list() -> String {
+    gdbus(&[
+        "call",
+        "--session",
+        "--dest",
+        "org.kde.kglobalaccel",
+        "--object-path",
+        "/component/kwin",
+        "--method",
+        "org.kde.kglobalaccel.Component.allShortcutInfos",
+    ])
+}
+
+fn gdbus(arguments: &[&str]) -> String {
+    let output = Command::new("gdbus")
+        .args(arguments)
+        .output()
+        .expect("gdbus is part of the kwin-session image");
+    assert!(
+        output.status.success(),
+        "gdbus {arguments:?}: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8_lossy(&output.stdout).into_owned()
+}
+
+fn register(driver: &dyn SessionDriver, bindings: &[KeyBinding]) {
+    let answer = driver
+        .hotkey_register()
+        .expect("the script registers shortcuts")
+        .register(bindings)
+        .expect("the script answers");
+    assert!(
+        matches!(
+            &answer,
+            OperationResult::Applied {
+                observed: HotkeyRegisterOutcome::Executed { collisions },
+                ..
+            } if collisions.is_empty()
+        ),
+        "{answer:?}"
+    );
+}
+
+/// Presses `code` with Alt and Shift, and Ctrl when `control`, and gives the actions the daemon
+/// triggered. KDE takes the keys of a new entry on its own time, so an unanswered press is
+/// repeated for a few seconds.
+fn press(
+    keyboard: &mut Keyboard,
+    driver: &dyn SessionDriver,
+    control: bool,
+    code: u16,
+) -> Vec<ShortcutAction> {
+    let triggered = || -> Vec<ShortcutAction> {
+        let events = driver.events().expect("events").into_iter();
+        events
+            .filter_map(|event| match event {
+                BackendEvent::ShortcutTriggered(action) => Some(action),
+                _ => None,
+            })
+            .collect()
+    };
+    let chord = [LEFT_CTRL, LEFT_ALT, LEFT_SHIFT, code];
+    let chord = &chord[usize::from(!control)..];
+    triggered(); // a late answer to the press before
+    let end = Instant::now() + Duration::from_secs(3);
+    loop {
+        keyboard.chord(chord);
+        thread::sleep(Duration::from_millis(300));
+        let mut fired = triggered();
+        if !fired.is_empty() || Instant::now() >= end {
+            fired.dedup();
+            return fired;
+        }
+    }
 }
