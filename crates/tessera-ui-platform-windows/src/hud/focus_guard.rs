@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Keeps a press on a card from activating it, despite `WS_EX_NOACTIVATE`: WinUI focuses its
-//! input island when a button is pressed, and the window of the iced card answers
-//! `WM_MOUSEACTIVATE` with `MA_ACTIVATE`. A CBT hook of the window's own thread refuses both
-//! before they happen.
+//! Keeps a press on a card from activating it, despite `WS_EX_NOACTIVATE`. The window of the
+//! iced card answers `WM_MOUSEACTIVATE` with `MA_ACTIVATE`, so a subclass answers for it. WinUI
+//! gets no such message and focuses its input island, which a CBT hook of the window's own
+//! thread refuses. The hook alone would take the click from the iced card.
 
 use std::cell::{OnceCell, RefCell};
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::System::Threading::GetCurrentThreadId;
+use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, GA_ROOT, GetAncestor, GetCursorPos, GetWindowRect, HCBT_ACTIVATE,
-    HCBT_SETFOCUS, HHOOK, IsWindow, SetWindowsHookExW, WH_CBT,
+    HCBT_SETFOCUS, HHOOK, IsWindow, MA_NOACTIVATE, SetWindowsHookExW, WH_CBT, WM_MOUSEACTIVATE,
+    WM_NCDESTROY,
 };
 
 thread_local! {
@@ -28,6 +30,10 @@ pub fn keep_inactive_under_pointer(card: HWND) {
             cards.push(card.0 as isize);
         }
     });
+    // SAFETY: a window of this thread and a static procedure that removes itself with it.
+    if !unsafe { SetWindowSubclass(card, Some(answer), 1, 0) }.as_bool() {
+        tracing::warn!("a press on the card takes the focus");
+    }
     HOOK.with(|hook| {
         hook.get_or_init(|| {
             // SAFETY: a hook of this thread alone with a static procedure; the system removes it
@@ -48,6 +54,26 @@ fn pointed_at(window: HWND) -> bool {
         GetCursorPos(&raw mut at).is_ok() && GetWindowRect(window, &raw mut area).is_ok()
     };
     read && (area.left..area.right).contains(&at.x) && (area.top..area.bottom).contains(&at.y)
+}
+
+unsafe extern "system" fn answer(
+    window: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+    id: usize,
+    _: usize,
+) -> LRESULT {
+    // Only a pointer sends this message.
+    if message == WM_MOUSEACTIVATE && !tessera_ui::card_may_take_focus(true) {
+        return LRESULT(MA_NOACTIVATE as isize);
+    }
+    if message == WM_NCDESTROY {
+        // SAFETY: the subclass registered with this procedure and id.
+        let _ = unsafe { RemoveWindowSubclass(window, Some(answer), id) };
+    }
+    // SAFETY: the arguments the system passed in.
+    unsafe { DefSubclassProc(window, message, wparam, lparam) }
 }
 
 unsafe extern "system" fn veto(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
@@ -72,8 +98,8 @@ mod tests {
         GetActiveWindow, GetFocus, SetActiveWindow, SetFocus,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, DestroyWindow, GetCursorPos, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER,
-        SetWindowPos, WINDOW_EX_STYLE, WS_POPUP,
+        CreateWindowExW, DestroyWindow, GetCursorPos, MA_NOACTIVATE, SWP_NOACTIVATE, SWP_NOSIZE,
+        SWP_NOZORDER, SendMessageW, SetWindowPos, WINDOW_EX_STYLE, WM_MOUSEACTIVATE, WS_POPUP,
     };
     use windows::core::w;
 
@@ -111,6 +137,11 @@ mod tests {
         super::keep_inactive_under_pointer(second);
         // SAFETY: both windows are live and belong to this thread.
         unsafe {
+            assert_eq!(
+                SendMessageW(card, WM_MOUSEACTIVATE, None, None).0,
+                MA_NOACTIVATE as isize,
+                "a click is delivered without activation"
+            );
             let _ = SetActiveWindow(other);
             assert_eq!(
                 GetActiveWindow(),
