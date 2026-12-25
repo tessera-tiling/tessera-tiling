@@ -10,6 +10,7 @@ use std::io::{self, Read};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use tempfile::NamedTempFile;
+use tessera_backend::integration::reactivate;
 
 use tessera_backend::IntegrationKind;
 use tessera_backend::integration::{
@@ -162,16 +163,12 @@ impl KwinScript {
         rename: impl FnMut(NamedTempFile, &Path) -> io::Result<()>,
     ) -> io::Result<InstallReport> {
         install_files_with_publish(&self.data_home, rename)?;
-        let enabled = control.unload().and_then(|()| {
-            let written = control.enable();
-            // Also after a failed write: a script that was on before runs again.
-            let running = control.reload();
-            written.and(running)
-        });
-        Ok(match enabled {
-            Ok(()) => InstallReport::Enabled,
-            Err(detail) => InstallReport::NotEnabled(detail),
-        })
+        let activation = reactivate(
+            || control.unload(),
+            || control.enable(),
+            || control.reload(),
+        );
+        Ok(InstallReport::of_activation(activation, false))
     }
 
     /// Turns the script off and removes its files.

@@ -47,6 +47,22 @@ impl InstallReport {
     }
 }
 
+/// Activates a published component that the running desktop can reload: unload, enable, then
+/// reload, also after a failed enable, so that a component that was on before runs again.
+///
+/// # Errors
+/// The first failed step's detail.
+pub fn reactivate<E>(
+    unload: impl FnOnce() -> Result<(), E>,
+    enable: impl FnOnce() -> Result<(), E>,
+    reload: impl FnOnce() -> Result<(), E>,
+) -> Result<(), E> {
+    unload()?;
+    let enabled = enable();
+    let running = reload();
+    enabled.and(running)
+}
+
 /// What a removal did beyond deleting the files.
 #[derive(Debug, Eq, PartialEq)]
 pub struct RemoveReport {
@@ -140,6 +156,24 @@ mod tests {
         assert_eq!(
             InstallReport::of_activation(Ok(()), false),
             InstallReport::Enabled
+        );
+    }
+
+    #[test]
+    fn a_component_is_reloaded_even_after_a_failed_enable() {
+        let reloaded = Cell::new(false);
+        let result = reactivate(
+            || Ok(()),
+            || Err("enable"),
+            || {
+                reloaded.set(true);
+                Ok(())
+            },
+        );
+        assert_eq!((result, reloaded.get()), (Err("enable"), true));
+        assert_eq!(
+            reactivate(|| Err("unload"), || panic!(), || panic!()),
+            Err("unload")
         );
     }
 
