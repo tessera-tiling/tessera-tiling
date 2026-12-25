@@ -355,7 +355,9 @@ impl Drop for MutterKeyboard {
 /// neither is optional.
 pub fn click_widget(window: &impl IsA<gtk4::Window>, widget: &impl IsA<gtk4::Widget>) {
     hover_widget(window, widget);
-    run_xdotool(&["click", "1"]);
+    run_xdotool(&["mousedown", "1"]);
+    settle_for(5, Duration::from_millis(10));
+    run_xdotool(&["mouseup", "1"]);
     settle_for(5, Duration::from_millis(10));
 }
 
