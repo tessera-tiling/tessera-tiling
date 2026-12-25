@@ -21,7 +21,7 @@ use super::factory::AppKitFactory;
 use super::helpers::{declared_color, give_way, number_of};
 use super::native::{Built, Knob, Native};
 use super::peer::AppKitPeer;
-use super::target::ControlTarget;
+use super::target::{ControlTarget, box_text, restore_text};
 use crate::peers::helpers::child;
 use crate::preferences::widgets::stack;
 use crate::preferences::widgets::{self};
@@ -82,9 +82,12 @@ pub(super) fn apply_number(
             _ => text.clone(),
         };
         field.setStringValue(&NSString::from_str(&text));
+        if stepper.is_some_and(Stepper::took) {
+            restore_text(field, &text);
+        }
     }
     if let Some(stepper) = stepper {
-        stepper.show(number, node.enabled, &field.stringValue().to_string());
+        stepper.show(number, node.enabled, &box_text(field));
     }
 }
 
@@ -94,6 +97,8 @@ pub(super) struct Stepper {
     pub(super) more: Retained<NSButton>,
     /// The number the core last gave, and whether its row is on.
     number: RefCell<Option<(NumberState, bool)>>,
+    /// The text this box last handed to the core.
+    sent: RefCell<Option<String>>,
 }
 
 impl Stepper {
@@ -108,6 +113,26 @@ impl Stepper {
     /// Whether `typed` is a text the number in use does not show.
     pub(super) fn edited(&self, typed: &str) -> bool {
         self.shown() != typed
+    }
+
+    /// The box handed `typed` to the core.
+    pub(super) fn claimed(&self, typed: &str) {
+        *self.sent.borrow_mut() = Some(typed.to_owned());
+    }
+
+    /// Whether the box handed `typed` to the core already.
+    pub(super) fn already(&self, typed: &str) -> bool {
+        self.sent.borrow().as_deref() == Some(typed)
+    }
+
+    /// The reader typed something of their own: nothing is handed over yet.
+    pub(super) fn typing(&self) {
+        self.sent.borrow_mut().take();
+    }
+
+    /// Whether the box handed its text to the core since the reader last typed.
+    pub(super) fn took(&self) -> bool {
+        self.sent.borrow().is_some()
     }
     /// Takes the number of the node; each button keeps its step in its tag.
     fn show(&self, number: &NumberState, enabled: bool, typed: &str) {
@@ -166,6 +191,8 @@ impl AppKitFactory {
                 // A held button steps again and again, as the buttons of the other systems do.
                 button.setContinuous(true);
                 button.setPeriodicDelay_interval(0.5, 0.1);
+                // A click is a step from the text in the box, not the end of typing.
+                button.setRefusesFirstResponder(true);
                 button.setContentCompressionResistancePriority_forOrientation(
                     NSLayoutPriorityRequired,
                     NSLayoutConstraintOrientation::Horizontal,
@@ -176,6 +203,7 @@ impl AppKitFactory {
                 less: button("\u{2212}"),
                 more: button("+"),
                 number: RefCell::new(None),
+                sent: RefCell::new(None),
             })
         });
         let field = NSTextField::textFieldWithString(&NSString::new(), self.mtm);
@@ -297,8 +325,9 @@ impl AppKitFactory {
                 ControlTarget::wire(&knob.slider, node, NodeKind::Number, &self.events, None)
             }),
             stepper.as_ref().map(|stepper| {
-                [&stepper.less, &stepper.more]
-                    .map(|button| ControlTarget::wire_step(button, &field, node, &self.events))
+                [&stepper.less, &stepper.more].map(|button| {
+                    ControlTarget::wire_step(button, &field, node, &self.events, stepper)
+                })
             }),
             ControlTarget::wire_box(
                 &field,
