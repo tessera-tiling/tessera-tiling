@@ -251,14 +251,15 @@ mod native {
         assert_eq!(asked.get(), before + 1, "Return and the box left ask once");
         count("Return and the box left", 3);
 
-        // A step takes the text in the box: leaving the box says nothing of it again.
+        // A step takes the text in the box: the step of the typed 1 comes to 1 and not to 2, and
+        // leaving the box says nothing of that text again.
         let before = asked.get();
-        type_in(&window, &names.count, "4");
-        press(more());
+        type_in(&window, &names.count, "1");
+        press(less());
         window.makeFirstResponder(None);
         common::spin();
         assert_eq!(asked.get(), before + 1, "a step and the box left ask once");
-        count("a step and the box left", 5);
+        count("a step and the box left", 1);
 
         let slider: Retained<NSSlider> = named(&window, &names.size);
         let before = held.model().main_pane_ratio_percent;
