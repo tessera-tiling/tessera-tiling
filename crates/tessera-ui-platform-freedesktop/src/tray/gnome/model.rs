@@ -98,7 +98,9 @@ impl IndicatorPublish {
     pub fn validate(&self, limits: IndicatorLimits) -> Result<(), IndicatorError> {
         limits.check_text(&self.tooltip)?;
         limits.check_text(&self.button_name)?;
-        self.attention.as_deref().map_or(Ok(()), text)?;
+        self.attention
+            .as_deref()
+            .map_or(Ok(()), |reason| limits.check_text(reason))?;
         limits.check_image(&self.icon_rgba)?;
         Ok(limits.check_menu(&self.items)?)
     }
