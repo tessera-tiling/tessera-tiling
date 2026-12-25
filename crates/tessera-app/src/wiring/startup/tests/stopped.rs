@@ -206,6 +206,50 @@ fn a_press_that_arrives_on_the_connection_restarts_a_stopped_tessera() {
     );
 }
 
+/// The extension drops a controller that sends no request for its idle limit, and with it the
+/// menu that restarts Tessera: a stopped Tessera still asks for something within that limit.
+#[test]
+fn a_stopped_tessera_keeps_the_connection_of_the_menu_alive() {
+    use std::time::Duration;
+    use tessera_app_test_support::harness::{Factory, ManualClock, Shared};
+    let shared = std::sync::Arc::new(Shared::default());
+    assert!(shared.surface_press.set(Box::new(|| {})).is_ok());
+    let clock = ManualClock::new();
+    *shared.clock.lock().unwrap() = Some(clock.clone());
+    let factory: &'static Factory = Box::leak(Box::new(Factory(std::sync::Arc::clone(&shared))));
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    std::fs::write(&path, "layouts: [tall]\n").unwrap();
+    let mut session = scripted_session(path, factory);
+    let _ = session.stop_arranging();
+
+    let limit = u64::from(tessera_backend::limits::EXTENSION_IDLE_DEADLINE_S);
+    let (mut read_at, mut reads) = (0, 0);
+    // A tick each second, as the heartbeat gives them.
+    for second in 1..=3 * limit {
+        clock.advance(Duration::from_secs(1));
+        session.deliver_surface_presses();
+        let asked = shared
+            .log
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|entry| *entry == "fresh read")
+            .count();
+        if asked > reads {
+            (read_at, reads) = (second, asked);
+        }
+        assert!(
+            second - read_at < limit,
+            "no request since second {read_at}"
+        );
+    }
+    assert!(
+        reads < 10,
+        "a request now and then, not one a tick: {reads}"
+    );
+}
+
 /// The processor time this process used, in seconds.
 #[cfg(target_os = "linux")]
 fn processor_seconds() -> f64 {

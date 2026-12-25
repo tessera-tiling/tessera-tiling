@@ -138,7 +138,13 @@ pub struct BackendSession {
     /// Set on an unreachable session: raised by its driver once the adapter's own redial
     /// observed the component again, read (and cleared) by [`Self::take_reconnected`].
     reconnected: Option<Arc<AtomicBool>>,
+    /// When [`Self::deliver_surface_presses`] last read the inventory.
+    asked_at: std::cell::Cell<Option<Instant>>,
 }
+
+/// Half the idle limit of the extension, so that a late tick still arrives in time.
+const SURFACE_KEEPALIVE: std::time::Duration =
+    std::time::Duration::from_secs(1).saturating_mul(crate::limits::EXTENSION_IDLE_DEADLINE_S / 2);
 
 impl BackendSession {
     pub(crate) fn new(id: BackendSlug, probe: &Probe, driver: Box<dyn SessionDriver>) -> Self {
@@ -154,6 +160,7 @@ impl BackendSession {
             driver,
             own_pid: None,
             reconnected: None,
+            asked_at: std::cell::Cell::new(None),
         }
     }
 
@@ -375,10 +382,22 @@ impl BackendSession {
     }
 
     /// The only read a caller that gave up on the windows makes: each press reaches its
-    /// receiver, and what the connection says about windows is dropped.
+    /// receiver, and what the connection says about windows is dropped. Now and then the read
+    /// is a request, because the extension drops a controller that only listens.
     pub fn deliver_surface_presses(&self) {
-        if self.driver.carries_surface_presses() {
-            // A connection that fails here is gone, and its menu with it.
+        if !self.driver.carries_surface_presses() {
+            return;
+        }
+        let now = self.driver.trace_clock().now();
+        let due = self
+            .asked_at
+            .get()
+            .is_none_or(|at| now.saturating_duration_since(at) >= SURFACE_KEEPALIVE);
+        // A connection that fails here is gone, and its menu with it.
+        if due {
+            self.asked_at.set(Some(now));
+            let _ = self.driver.tick_fresh();
+        } else {
             let _ = self.driver.events();
         }
     }
