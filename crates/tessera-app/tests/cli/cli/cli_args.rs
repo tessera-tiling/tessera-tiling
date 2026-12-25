@@ -465,7 +465,7 @@ fn test_config_constants_and_env_resolution() {
     // platform::dirs().config_file() is the single production entry point
     let path = dirs()
         .map(|dirs| dirs.config_file())
-        .expect("the child has a home (APPDATA on Windows)");
+        .expect("the child has a home");
     assert!(path.is_absolute());
     assert_eq!(
         path.file_name().and_then(|f| f.to_str()),

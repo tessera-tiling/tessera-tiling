@@ -17,7 +17,7 @@ use crate::{AppError, CONFIG_DIRECTORY, CONFIG_FILE, message_ids};
 
 mod former;
 
-pub use former::{ConfigMigration, migrate_config_dir};
+pub use former::{ConfigMigration, layout_kept_in_both, migrate_config_dir};
 
 /// The app folder under the native base directories of macOS and Windows.
 const NATIVE_FOLDER: &str = "Tessera";
