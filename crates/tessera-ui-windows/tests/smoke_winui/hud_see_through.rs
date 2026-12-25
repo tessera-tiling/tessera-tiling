@@ -580,5 +580,58 @@ fn the_button_of_a_card_keeps_the_space_of_the_core_from_the_text() {
         drawn.abs_diff(gap) <= 1,
         "{drawn} pixels, the core says {gap}"
     );
+    let mut at = RECT::default();
+    // SAFETY: a live window and a live out-pointer.
+    unsafe { GetWindowRect(window, &raw mut at) }.expect("the card's place");
+    let under = at.bottom - place("Open").bottom;
+    let padding = crate::common::uia::px(window, HUD_CARD.padding_bottom);
+    assert!(
+        under.abs_diff(padding) <= 1,
+        "{under} pixels under the button, the core says {padding}"
+    );
     hud.destroy();
+}
+
+#[test]
+#[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
+fn a_card_cuts_no_line_of_its_text() {
+    let _live = crate::common::uia::live_window();
+    let en = language(TextDirection::Ltr);
+    let hud = cards(&en);
+    let ground = ground(false);
+    // The two cards differ in the room under the text only: a line that is cut on the first one
+    // reaches lower on the second one.
+    let depth = |text: &str, notice: HudNotice, name: &str| {
+        let tree = Hud::tree(&notice);
+        hud.show(&tree);
+        let title = HSTRING::from(spoken_text(&tree, &en));
+        let window = shown(PCWSTR(title.as_ptr()));
+        crate::common::uia::pump_for(Duration::from_secs(2));
+        let mut at = RECT::default();
+        // SAFETY: a live window and a live out-pointer.
+        unsafe { GetWindowRect(window, &raw mut at) }.expect("the card's place");
+        let px = |logical| crate::common::uia::px(window, logical);
+        // From under the badge to the end of the first line, left of the end of the text.
+        let part = RECT {
+            left: at.left + px(HUD_CARD.padding_left),
+            top: at.top + px(HUD_CARD.padding_top),
+            right: at.left + px(HUD_CARD.padding_left) + px(60),
+            bottom: at.top + px(HUD_CARD.padding_top) + px(HUD_CARD.title_font_size * 3 / 2),
+        };
+        let pixels = shot(part, name);
+        let wide = (part.right - part.left) as usize;
+        let inked = |row: &[u32]| row.iter().any(|pixel| pixel & 0xff > 0x90);
+        let rows: Vec<bool> = pixels.chunks(wide).map(inked).collect();
+        let first = rows.iter().position(|ink| *ink).expect(text);
+        let last = rows.iter().rposition(|ink| *ink).expect(text);
+        last - first
+    };
+    let text = "gjpqy";
+    let alone = depth(text, HudNotice::from(text.to_owned()), "line-alone");
+    let more = HudNotice::from(text.to_owned()).with_line("aeo");
+    let above = depth(text, more, "line-above");
+    assert_eq!(alone, above, "the height of the letters of one line");
+    hud.destroy();
+    // SAFETY: the window belongs to this thread.
+    let _ = unsafe { DestroyWindow(ground) };
 }

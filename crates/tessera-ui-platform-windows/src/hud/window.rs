@@ -141,7 +141,14 @@ pub(crate) fn plan_show(
     );
     let block = |text: &str, size: u32, weight: u16| {
         text.split('\n').fold((0, 0), |(wide, high), line| {
-            let (width, height) = text_size(line, size, weight.into(), room);
+            let (width, _) = text_size(line, size, weight.into(), room);
+            // GDI rounds each line to whole pixels, and WinUI cuts a line that lacks a part of one:
+            // the height is read at a larger size and rounded up.
+            const FINE: u32 = 8;
+            let high_at = room.saturating_mul(FINE);
+            let height = text_size(line, size * FINE, weight.into(), high_at)
+                .1
+                .div_ceil(FINE);
             // WinUI may give a glyph a fraction more than GDI does.
             let width = (width + width / 50 + 2).min(room);
             (wide.max(width), high + height)
@@ -166,7 +173,7 @@ pub(crate) fn plan_show(
         .map(|label| block(label, card.title_font_size, title_weight).0 + 40)
         .max()
         .unwrap_or(0);
-    let button_height = buttons.len() as u32 * 40;
+    let button_height = buttons.len() as u32 * Win32Translation.metric(Measure::ControlHeight);
     let gap = parts.gap.map_or(0, |gap| Win32Translation.spacing(gap));
     let gaps = gap * (usize::from(detail.is_some()) + buttons.len()) as u32;
     let text_width = title_w.max(detail_w).max(button_width);
@@ -497,7 +504,7 @@ impl Component for HudWindow {
                 format!("action-{index}"),
                 Button::new()
                     .min_width(least)
-                    .min_height(least)
+                    .min_height(Win32Translation.metric(Measure::ControlHeight).into())
                     .automation_name(label)
                     .content(TextBlock::new().text(label.clone()))
                     .on_click(context.callback(move |()| Message::Press(seq, index))),
