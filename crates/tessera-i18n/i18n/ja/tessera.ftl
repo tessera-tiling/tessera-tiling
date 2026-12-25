@@ -112,17 +112,14 @@ error-config-invalid-layouts-refused = 設定項目 { $field } はレイアウ�
 # --- Application startup and runtime diagnostics ---
 
 error-app-config-path = 設定ファイルのパスを特定できませんでした
-error-app-config-path-collision = 旧形式の設定ファイルと Windows の設定ファイルの両方が存在します。XDG_CONFIG_HOME を設定して、どちらかを明示的に選択してください
 error-app-config-migration = 設定を新しいフォルダーへ移動できませんでした
-error-app-config-path-appdata = APPDATA が利用できず、既存の旧形式の設定ファイルも見つかりませんでした
 error-app-config-load = 設定ファイルを読み込めませんでした
 error-app-config-save = 設定ファイルを保存できませんでした
 error-app-config-save-open = 保存できませんでした。変更は今は有効で、Tessera が再試行します。その前に設定を再読み込みすると、変更は失われます。
 log-info-app-config-defaults = 設定ファイルが見つかりませんでした。組み込みのデフォルトを使用します
 log-info-app-config-migrated = 設定を { $from } から { $to } へ移動しました
-log-warning-app-config-duplicate = 設定が { $legacy } と { $native } の両方にあります。{ $native } のものを使います
+log-warning-app-config-duplicate = 設定が { $former } と { $current } の両方にあります。{ $current } のものを使います
 log-warning-app-language-override = 要求された言語はサポートされていません。英語を使用します
-log-warning-app-config-path-check-failed = 設定ファイルの場所を確認できませんでした
 error-app-backend = ウィンドウ管理のバックエンドを初期化できませんでした
 error-app-backend-runtime = ウィンドウ管理のバックエンドが操作を完了できませんでした
 error-app-backend-unsupported = ウィンドウ管理のバックエンドはこの操作をサポートしていません

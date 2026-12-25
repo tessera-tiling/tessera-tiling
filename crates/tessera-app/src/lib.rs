@@ -255,10 +255,10 @@ pub fn run_gui(
 ) -> Result<(), AppError> {
     language.follow_switches();
     let ended = start_gui(
-        platform::migrate_legacy_config,
+        platform::move_former_config,
         || {
             extensions.register_ui()?;
-            let startup = wiring::StartupConfig::load(platform::dirs()?.config_file()?, overrides)?;
+            let startup = wiring::StartupConfig::load(platform::dirs()?.config_file(), overrides)?;
             platform::align_toolkit_language(startup.config());
             platform::notice_transient_location();
             platform::select_ui(startup.config(), mode).and_then(|selection| {
@@ -355,7 +355,6 @@ mod tests {
                 state: None,
                 runtime: None,
             },
-            home.join(".config"),
             |_| None,
         );
         assert_eq!(
@@ -379,7 +378,6 @@ mod tests {
                 state: None,
                 runtime: None,
             },
-            home.join(".config"),
             |name| (name == "LOCALAPPDATA").then(|| local.clone().into_os_string()),
         );
         assert_eq!(

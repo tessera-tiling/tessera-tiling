@@ -28,7 +28,7 @@ The one place for platform `cfg`, process-environment reads and OS seams of the 
 | `service_manager.rs` | `sd-notify` readiness and watchdog on Linux; no-op elsewhere. |
 | `single_instance.rs` | Advisory file lock behind the macOS single-instance guard, platform-neutral. |
 | `relaunch.rs` | `relaunch`, `relaunch_target`: exec on Linux, LaunchServices on macOS, detached child on Windows. Unit tests in `relaunch/tests.rs`. |
-| `legacy_config.rs` | Legacy configuration move and launch notices (`migrate_legacy_config`, `present_fatal`, `notice_transient_location`). |
+| `former_config.rs` | The move out of the former configuration folder and launch notices (`move_former_config`, `present_fatal`, `notice_transient_location`). |
 | `files.rs` | File access that differs by OS (`open_regular_file`, `flush_directory`). |
 | `sync_folder.rs` | `validate_sync_folder` (the folder the user chose: absolute, an existing writable directory, outside Tessera's own folders) and `machine_id_bits` (128 random bits for the machine id). The folder mechanism on disk is in the Pro extension. |
 | `gnome.rs` | GNOME Shell glue: `DesktopIntegration` (desktop installers behind `IntegrationProvider`) and `GnomeShellIndicator` (the extension's indicator channel). |
@@ -38,7 +38,7 @@ The one place for platform `cfg`, process-environment reads and OS seams of the 
 | Directory | Purpose |
 |---|---|
 | `control/` | Wire format, socket transport and tests of the control port (see `control/AGENTS.md`) |
-| `dirs/` | Per-user base directories (`platform::dirs()`) and config migration (see `dirs/AGENTS.md`) |
+| `dirs/` | Per-user base directories (`platform::dirs()`) and the former-folder move (see `dirs/AGENTS.md`) |
 
 ## For AI Agents
 

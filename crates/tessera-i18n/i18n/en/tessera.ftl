@@ -114,17 +114,14 @@ error-config-invalid-layouts-refused = the setting { $field } does not accept la
 # --- Application startup and runtime diagnostics ---
 
 error-app-config-path = the configuration file path could not be determined
-error-app-config-path-collision = both legacy and Windows configuration files exist. Set XDG_CONFIG_HOME to choose one explicitly
 error-app-config-migration = The configuration could not be moved to its new folder
-error-app-config-path-appdata = APPDATA is unavailable and no existing legacy configuration file was found
 error-app-config-load = the configuration file could not be loaded
 error-app-config-save = the configuration file could not be saved
 error-app-config-save-open = Could not save. The change applies now, and Tessera tries again. Reloading the configuration before then drops the change.
 log-info-app-config-defaults = no configuration file was found. Using built-in defaults
 log-info-app-config-migrated = configuration moved from { $from } to { $to }
-log-warning-app-config-duplicate = configuration found in { $legacy } and in { $native }: keeping the one in { $native }
+log-warning-app-config-duplicate = configuration found in { $former } and in { $current }: keeping the one in { $current }
 log-warning-app-language-override = the requested language is not supported. Using English
-log-warning-app-config-path-check-failed = the configuration file location could not be checked
 error-app-backend = the window-management backend could not be initialized
 error-app-backend-runtime = the window-management backend could not complete the operation
 error-app-backend-unsupported = the window-management backend does not support this operation

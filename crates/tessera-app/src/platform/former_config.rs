@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! What a start does about where the app and its configuration live: the move of the
-//! configuration a previous version kept in the XDG folder, and the notices for a
+//! configuration out of the former folder, and the notices for a
 //! disk-image launch (macOS) and for a start nobody can read the error of (macOS, Windows).
 
 use super::{ConfigMigration, dirs, fatal_alert_for, fatal_alert_title_id, migrate_config_dir};
@@ -99,48 +99,45 @@ pub fn present_fatal(text: &str, language: &ProcessLanguage) {
     }
 }
 
-/// Moves the configuration a previous version kept in the XDG folder to the native one
-/// (macOS), once, deleting nothing the native folder already has. A move that fails is an
-/// error: starting on defaults would hide the user's configuration. With a configuration
-/// file in both folders the native one stays and a warning names both.
-pub fn migrate_legacy_config() -> Result<(), AppError> {
+/// Moves the configuration and the custom layouts of the former folder (macOS and Windows) to
+/// `~/.config`, once, replacing nothing there. A move that fails is an error: starting on
+/// defaults would hide the user's configuration. With a configuration file in both folders the
+/// current one is used and a warning names both.
+pub fn move_former_config() -> Result<(), AppError> {
     let dirs = dirs()?;
-    let Some(legacy) = dirs.legacy_config.as_deref() else {
+    let Some(former) = dirs.former_config.as_deref() else {
         return Ok(());
     };
-    match migrate_config_dir(legacy, &dirs.config) {
-        Ok(ConfigMigration::NotNeeded) => Ok(()),
-        Ok(ConfigMigration::KeptNative) => {
-            let text = crate::resolve_locale_from_env()
-                .localizer()
-                .text_with_pairs(
-                    message_ids::CONFIG_DUPLICATE,
-                    &[
-                        ("legacy", crate::paths::path_for_log(legacy)),
-                        ("native", crate::paths::path_for_log(&dirs.config)),
-                    ],
-                );
-            tracing::warn!("{text}");
-            Ok(())
-        }
-        Ok(ConfigMigration::Moved(_)) => {
-            let text = crate::resolve_locale_from_env()
-                .localizer()
-                .text_with_pairs(
-                    message_ids::CONFIG_MIGRATED,
-                    &[
-                        ("from", crate::paths::path_for_log(legacy)),
-                        ("to", crate::paths::path_for_log(&dirs.config)),
-                    ],
-                );
-            tracing::info!("{text}");
-            Ok(())
-        }
-        Err(error) => Err(AppError::with_detail(
+    let moved = migrate_config_dir(former, &dirs.config).map_err(|error| {
+        AppError::with_detail(
             message_ids::CONFIG_MIGRATION,
-            format!("{} -> {}: {error}", legacy.display(), dirs.config.display()),
-        )),
+            format!("{} -> {}: {error}", former.display(), dirs.config.display()),
+        )
+    })?;
+    let say = |id, from, to| {
+        crate::resolve_locale_from_env()
+            .localizer()
+            .text_with_pairs(
+                id,
+                &[
+                    (from, crate::paths::path_for_log(former)),
+                    (to, crate::paths::path_for_log(&dirs.config)),
+                ],
+            )
+    };
+    match moved {
+        ConfigMigration::NotNeeded => {}
+        ConfigMigration::KeptCurrent => {
+            tracing::warn!(
+                "{}",
+                say(message_ids::CONFIG_DUPLICATE, "former", "current")
+            );
+        }
+        ConfigMigration::Moved(_) => {
+            tracing::info!("{}", say(message_ids::CONFIG_MIGRATED, "from", "to"));
+        }
     }
+    Ok(())
 }
 
 #[cfg(test)]

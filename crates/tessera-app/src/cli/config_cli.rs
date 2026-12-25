@@ -11,7 +11,7 @@ use crate::{AppError, message_ids};
 
 /// Runs `tessera config doctor [--json]`.
 pub fn run_doctor(json: bool, out: &mut dyn Write) -> Result<(), AppError> {
-    let path = crate::platform::dirs()?.config_file()?;
+    let path = crate::platform::dirs()?.config_file();
     run_doctor_at(&path, json, out)
 }
 
@@ -57,7 +57,7 @@ fn diagnostic_json(diag: &ConfigDiagnostic) -> serde_json::Value {
 
 /// Runs `tessera config diff [--json]`.
 pub fn run_diff(json: bool, out: &mut dyn Write) -> Result<(), AppError> {
-    let path = crate::platform::dirs()?.config_file()?;
+    let path = crate::platform::dirs()?.config_file();
     run_diff_at(&path, json, out)
 }
 

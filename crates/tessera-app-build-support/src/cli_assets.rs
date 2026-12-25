@@ -351,7 +351,7 @@ fn commands_section(grammar: &clap::Command) -> String {
 const FILES_AND_ENVIRONMENT: &str = r#".SH FILES
 .TP
 \fItessera/tessera.yml\fR
-The configuration file, inside the user configuration directory (\fB$XDG_CONFIG_HOME\fR, by default \fI~/.config\fR, on Linux). \fBtessera config doctor\fR checks it. Settings the program does not know are kept when it saves the file.
+The configuration file, inside the user configuration directory (\fB$XDG_CONFIG_HOME\fR, by default \fI~/.config\fR). \fBtessera config doctor\fR checks it. Settings the program does not know are kept when it saves the file.
 .SH ENVIRONMENT
 .TP
 \fBTESSERA_LANG\fR

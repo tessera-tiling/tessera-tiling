@@ -65,7 +65,7 @@ pub fn run_mode(
     overrides: &ConfigOverrides,
     selection: UiSelection,
 ) -> Result<(), AppError> {
-    let startup = StartupConfig::load(crate::platform::dirs()?.config_file()?, overrides)?;
+    let startup = StartupConfig::load(crate::platform::dirs()?.config_file(), overrides)?;
     run_mode_with_config(mode, selection, startup, crate::Extensions::none())
 }
 

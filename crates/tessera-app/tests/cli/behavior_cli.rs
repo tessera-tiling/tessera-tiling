@@ -29,11 +29,7 @@ fn tessera_cmd(temp_home: &std::path::Path) -> Command {
 }
 
 fn isolated_config_dir(temp_home: &std::path::Path) -> PathBuf {
-    if cfg!(target_os = "macos") {
-        temp_home.join("Library/Application Support/Tessera")
-    } else {
-        temp_home.join("config/tessera")
-    }
+    temp_home.join("config/tessera")
 }
 
 #[test]

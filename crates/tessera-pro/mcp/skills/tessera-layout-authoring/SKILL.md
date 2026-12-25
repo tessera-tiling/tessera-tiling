@@ -10,7 +10,7 @@ A custom layout is a `.js` file that decides where each tiled window goes. Tesse
 
 ## Workflow
 
-1. Write `~/.config/tessera/layouts/<name>.js` on Linux (or `$XDG_CONFIG_HOME/tessera/layouts/<name>.js`), `~/Library/Application Support/Tessera/layouts/<name>.js` on macOS, `%APPDATA%\Tessera\layouts\<name>.js` on Windows. Only regular `.js` files directly in that directory are discovered.
+1. Write `~/.config/tessera/layouts/<name>.js` (or `$XDG_CONFIG_HOME/tessera/layouts/<name>.js`), on Linux, macOS and Windows. Only regular `.js` files directly in that directory are discovered.
 2. The daemon discovers the file at startup and when the layouts are refreshed. Ask the user to restart it (or send `SIGHUP`) after you add one; you cannot change the configuration through the MCP tools.
 3. Read `custom_layouts` in `get_capabilities` to confirm the key (the filename without `.js`) is on offer.
 4. Select it with `select_custom_layout`. `select_layout` and `cycle_layout` only know the built-in layout keys.

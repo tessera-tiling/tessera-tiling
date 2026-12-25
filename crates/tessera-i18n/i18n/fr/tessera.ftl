@@ -112,17 +112,14 @@ error-config-invalid-layouts-refused = le réglage { $field } n'accepte pas de d
 # --- Application startup and runtime diagnostics ---
 
 error-app-config-path = le chemin du fichier de configuration n’a pas pu être déterminé
-error-app-config-path-collision = un fichier de configuration hérité et un fichier de configuration Windows existent ; définissez XDG_CONFIG_HOME pour en choisir un explicitement
 error-app-config-migration = Impossible de déplacer la configuration vers son nouveau dossier
-error-app-config-path-appdata = APPDATA est indisponible et aucun fichier de configuration hérité existant n’a été trouvé
 error-app-config-load = le fichier de configuration n’a pas pu être chargé
 error-app-config-save = le fichier de configuration n’a pas pu être enregistré
 error-app-config-save-open = Impossible d’enregistrer. La modification s’applique maintenant et Tessera réessaie. Si vous rechargez la configuration avant, la modification est perdue.
 log-info-app-config-defaults = aucun fichier de configuration trouvé ; utilisation des valeurs par défaut intégrées
 log-info-app-config-migrated = configuration déplacée de { $from } vers { $to }
-log-warning-app-config-duplicate = configuration trouvée dans { $legacy } et dans { $native } : celle de { $native } est conservée
+log-warning-app-config-duplicate = configuration trouvée dans { $former } et dans { $current } : celle de { $current } est conservée
 log-warning-app-language-override = la langue demandée n’est pas prise en charge ; utilisation de l’anglais
-log-warning-app-config-path-check-failed = l’emplacement du fichier de configuration n’a pas pu être vérifié
 error-app-backend = le moteur de gestion des fenêtres n’a pas pu être initialisé
 error-app-backend-runtime = le moteur de gestion des fenêtres n’a pas pu terminer l’opération
 error-app-backend-unsupported = le moteur de gestion des fenêtres ne prend pas en charge cette opération
