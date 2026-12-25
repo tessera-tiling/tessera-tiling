@@ -30,12 +30,6 @@ Item {
     Accessible.role: Accessible.Grouping
     Accessible.name: Ui.text(Ui.part(identityCard.texts, "title"))
 
-    // What a row of the tree states: the value its node carries, else the words of its node.
-    function stated(row) {
-        const value = Ui.part(row, "value");
-        return value ? (value.value ?? value.text ?? "") : "";
-    }
-
     // The child of `node` the tree calls `name` under `key`, `null` when it has none.
     function keyed(node, name, key) {
         return node ? (node.children.find(child => child.name === name && child.key === key) ?? null) : null;

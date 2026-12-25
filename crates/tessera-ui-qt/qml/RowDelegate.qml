@@ -260,7 +260,6 @@ DelegateChooser {
             required property int rowSelected
             required property bool rowActive
             required property string rowDisabledReason
-            required property string rowAnchor
 
             objectName: "row-" + rowPosition
             width: chooser.delegateWidth(control)
@@ -467,7 +466,6 @@ DelegateChooser {
             required property bool rowActive
             required property string rowDisabledReason
             required property string rowCard
-            required property string rowAnchor
             drawn: JSON.parse(chooser.rowsModel.drawn)
             required property bool rowInFold
             // The link to another page is a card of its own, a gap under the card above it.

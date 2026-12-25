@@ -56,12 +56,6 @@ impl qobject::StyleCatalog {
         })
     }
 
-    /// The measures and colours of the HUD card as a JSON object `HudCard.qml` is
-    /// dressed with.
-    pub fn hud_card_style(&self) -> QString {
-        QString::from(crate::hud::card_style_json(&active_drawn()).as_str())
-    }
-
     /// What the toast draws as a JSON object `Toast.qml` reads: the fill and the ink of
     /// each scheme, the measures and the time it stays, all from the core
     /// (`preferences/toast.rs`).

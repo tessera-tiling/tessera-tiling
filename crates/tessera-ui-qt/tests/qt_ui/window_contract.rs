@@ -129,7 +129,6 @@ mod contract {
             },
             pages: None,
             platform,
-            run_action: None,
         });
         app.post(WindowInput::Open { page: None });
         assert!(app.host().visible());

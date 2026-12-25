@@ -16,11 +16,9 @@ use std::sync::Arc;
 use super::*;
 use crate::profile::*;
 use tessera_i18n::Localizer;
-use tessera_ui::SectionId;
 use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::pages::rows::{RowsError, popup_help_id, rows};
-use tessera_ui::preferences::pages::shell::shell;
-use tessera_ui::toolkit::component::{Level, NodeKind as Kind, Tree, TreeError, TreeNode};
+use tessera_ui::toolkit::component::{NodeKind as Kind, Tree, TreeError, TreeNode};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::event::{EventSink, UiEvent};
 use tessera_ui::toolkit::factory::{ResolvedNode, ToolkitFactory};
@@ -122,67 +120,6 @@ impl QtFactory {
             id: node.id.clone(),
             inventory: Arc::clone(&self.inventory),
         }
-    }
-
-    /// The texts of the `kind` nodes directly under a `parent` node, in tree order: what the
-    /// window lists (the sidebar's items) is what the realized tree holds.
-    pub fn texts_under(&self, parent: Kind, kind: Kind) -> Vec<String> {
-        let inventory = locked(&self.inventory);
-        let mut found: Vec<(usize, String)> = inventory
-            .values()
-            .filter(|record| {
-                record.kind == kind
-                    && record
-                        .parent
-                        .as_ref()
-                        .and_then(|id| inventory.get(id))
-                        .is_some_and(|above| above.kind == parent)
-            })
-            .map(|record| (record.index, record.text.clone().unwrap_or_default()))
-            .collect();
-        found.sort_by_key(|(index, _)| *index);
-        found.into_iter().map(|(_, text)| text).collect()
-    }
-
-    /// The factory after it realized the preferences shell for the sections `offered` accepts,
-    /// the page header naming `shown`, in the language of `localizer`: its inventory is what
-    /// the window draws its chrome from, and its peers report to `events`. The header holds the
-    /// organization switch, on while `tiling` is, and the line that says so; their wording is
-    /// the shell's. A failed save's feedback is not a node here: it appears with the failure,
-    /// which the window reports on its own.
-    pub fn with_shell(
-        events: EventSink,
-        drawn: &DrawnValues,
-        offered: impl Fn(SectionId) -> bool,
-        shown: SectionId,
-        tiling: bool,
-        localizer: &Localizer,
-    ) -> Self {
-        let mut realizer = Realizer::new(Self::new(events));
-        let realized = realizer.realize(
-            &shell(offered, shown, Some(tiling)),
-            drawn,
-            localizer,
-            Placement::Containers,
-        );
-        // Containers place every node: the realizer has no frame to miss.
-        debug_assert!(realized.is_ok(), "the shell realizes in containers");
-        realizer.factory().clone()
-    }
-
-    /// The reason the last input of the control `control` was refused, as the peer of its
-    /// `row:<control>/error` line shows it (the catalog message in the language of the
-    /// realization); `None` while no refusal stands. A window draws it under the row or in its
-    /// footer, never in both.
-    pub fn refusal(&self, control: &str) -> Option<String> {
-        locked(&self.inventory)
-            .iter()
-            .find(|(id, record)| {
-                record.kind == Kind::Feedback
-                    && record.level == Level::Failure
-                    && id.key("row") == Some(control)
-            })
-            .map(|(_, record)| record.text.clone().unwrap_or_default())
     }
 
     /// The record of the peer of `id`, `None` when no node of that id is realized.

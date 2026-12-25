@@ -21,9 +21,6 @@ FormCard.AbstractFormDelegate {
     Kirigami.Theme.colorSet: Kirigami.Theme.View
     Kirigami.Theme.inherit: false
 
-    readonly property color cardFill: Kirigami.Theme.backgroundColor
-    readonly property color cardText: Kirigami.Theme.textColor
-
     padding: 0
     background: null
     focusPolicy: Qt.NoFocus

@@ -64,8 +64,7 @@ fn keyboard() -> QmlProbe {
 }
 
 /// The panel inside a window that takes real input: `dragGrip(grip, card)` drags the grip of a
-/// row onto a card with the pointer, `tab()` presses Tab (QtTest sends both to the window, so
-/// the drag handlers and the focus chain see them), and the window records the hand-off of a
+/// row onto a card with the pointer. The window also records the hand-off of a
 /// row that asked for a rule (`created` and `ruleTitle`). The probe's directory lives as long
 /// as the returned value, which the test keeps while the page is open.
 fn pointing() -> QmlProbe {
@@ -110,10 +109,6 @@ QQC2.ApplicationWindow {
         return true;
     }
 
-    // One Tab press: the focus moves as it does for a reader without a pointer.
-    function tab() {
-        tester.keyClick(Qt.Key_Tab);
-    }
 }
 "#,
     )

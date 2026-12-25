@@ -100,23 +100,15 @@ QtObject {
         }
     }
 
-    // KDE palette: every colour below is the live Plasma theme's own role, read through
-    // `Translation` — no pinned light/dark literal anywhere. The two names only say which
-    // role a surface follows, so both resolve to the same theme value.
+    // KDE palette roles from the live Plasma theme, read through `Translation`.
     readonly property color surfaceDark: Translation.colorCard
-    readonly property color surfaceLight: Translation.colorCard
     readonly property color textDark: Translation.colorText
     // Text on a window of the live theme.
     readonly property color windowTextDark: Translation.colorText
     readonly property color mutedDark: Translation.colorSecondaryText
     readonly property color controlHoverDark: Translation.colorHover
-    readonly property color controlHoverLight: Translation.colorHover
     readonly property color controlPressedDark: Translation.colorFocus
-    readonly property color controlPressedLight: Translation.colorFocus
     readonly property color windowBackgroundDark: Translation.colorWindowBackground
-    readonly property color windowBackgroundLight: Translation.colorWindowBackground
-    readonly property color windowBackground: Translation.colorWindowBackground
-    readonly property color buttonBackgroundDark: Translation.colorWindowBackground
     readonly property color sidebarBackground: Translation.colorSidebar
     readonly property color surfaceBackground: Translation.colorCard
     readonly property color groupHeadingColor: Translation.colorText
@@ -138,7 +130,6 @@ QtObject {
     // A hairline border: the theme's outline role.
     readonly property color borderColor: outline(dark, Translation.opacityOutline)
     // Measures.
-    readonly property real scaleBarHeight: 16
     readonly property real groupTitleLine: Translation.values.measureGroupTitleLine
     // A list row pads its content by the core's block padding above and below
     // (`DesignValues::LIST_ROW_PAD_BLOCK`), a form row too.
