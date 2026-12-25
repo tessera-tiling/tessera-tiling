@@ -9,7 +9,7 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use tessera_backend::confirm::{FirstRead, settle_signalled, settle_signalled_frame};
+use tessera_backend::confirm::{confirm_replied_frame, settle_signalled};
 use tessera_backend::facets::{
     DecorationOutcome, Decorations, FocusOutcome, GeometryOutcome, RequestStatus,
     WindowStateOutcome, WindowStickyOutcome, WindowWorkspaceMoveOutcome,
@@ -152,44 +152,32 @@ pub fn submit_geometry<C: BridgeMutationTransport>(
         Ok(Err(unanswered)) => Ok(unanswered.into_result()),
         Ok(Ok(OperationReply::Applied { observed_frame, .. })) => {
             let clock = client.clock();
-            match observed_frame.and_then(|frame| frame.to_rect()) {
-                // The peer answered before it read the window back: the frame is still to come.
-                None => Ok(OperationResult::PendingConfirmation {
-                    operation_id,
-                    deadline: clock.now() + client.confirmation_timeout(),
-                }),
-                Some(first) => {
-                    let timings = client.timings();
-                    // The signal is dated on receipt, so it reads as earlier than the re-read.
-                    let mut signalled_at = None;
-                    let settled = settle_signalled_frame(
-                        &*clock,
-                        &timings,
-                        target,
-                        previous,
-                        first,
-                        FirstRead::Provisional,
-                        |until| loop {
-                            if let BridgeSignal::Frame {
-                                window: changed,
-                                frame,
-                            } = client.next_signal(until)?
-                                && changed == window
-                            {
-                                signalled_at = Some(clock.trace_now());
-                                return Some(frame);
-                            }
-                        },
-                    );
-                    client.record_frame(window, settled.frame);
-                    let read = clock.trace_now();
-                    Ok(GeometryOutcome::confirm_with(
-                        &*clock,
-                        GeometryOutcome::classify(window, target, settled.frame, previous)
-                            .with_times(signalled_at, Some(read)),
-                    ))
-                }
+            let timings = client.timings();
+            let timeout = client.confirmation_timeout();
+            let (result, settled) = confirm_replied_frame(
+                &*clock,
+                &timings,
+                timeout,
+                operation_id,
+                window,
+                target,
+                previous,
+                observed_frame.and_then(|frame| frame.to_rect()),
+                |until| loop {
+                    if let BridgeSignal::Frame {
+                        window: changed,
+                        frame,
+                    } = client.next_signal(until)?
+                        && changed == window
+                    {
+                        return Some(frame);
+                    }
+                },
+            );
+            if let Some(frame) = settled {
+                client.record_frame(window, frame);
             }
+            Ok(result)
         }
         Ok(Ok(other)) => {
             not_applied(other, |reason| client.denial_code(reason)).map_err(C::Error::from)

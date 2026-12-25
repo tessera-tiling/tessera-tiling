@@ -4,8 +4,10 @@
 
 use std::time::Duration;
 
+use tessera_backend::confirm::confirm_replied_frame;
 use tessera_backend::facets::{GeometryOutcome, GeometryStatus};
-use tessera_backend::operation::Clock;
+use tessera_backend::operation::{Clock, OperationId};
+use tessera_backend::timing::BackendTimings;
 use tessera_backend::{DiagnosticCode, OperationResult, WindowId};
 use tessera_backend_test_support::FakeClock;
 use tessera_core::geometry::Rect;
@@ -206,5 +208,53 @@ fn a_command_without_a_reply_says_whether_it_could_have_been_served() {
     assert_eq!(
         Unanswered::OtherObservation.into_result::<()>(),
         OperationResult::unconfirmed()
+    );
+}
+
+#[test]
+fn a_reply_without_a_frame_stays_pending_until_the_confirmation_deadline() {
+    let clock = FakeClock::new();
+    let wait = Duration::from_secs(5);
+    let (result, settled) = confirm_replied_frame(
+        &clock,
+        &BackendTimings::DEFAULT,
+        wait,
+        OperationId(9),
+        WIN,
+        r(0, 0, 100, 100),
+        None,
+        None,
+        |_| panic!("no frame signal is waited on"),
+    );
+    assert_eq!(
+        result,
+        OperationResult::PendingConfirmation {
+            operation_id: OperationId(9),
+            deadline: clock.now() + wait,
+        }
+    );
+    assert_eq!(settled, None);
+}
+
+#[test]
+fn a_matching_first_frame_is_provisional_and_a_later_signal_overrides_it() {
+    let clock = FakeClock::new();
+    let (target, corrected) = (r(0, 0, 100, 100), r(0, 0, 100, 90));
+    let mut signals = vec![corrected].into_iter();
+    let (result, settled) = confirm_replied_frame(
+        &clock,
+        &BackendTimings::DEFAULT,
+        Duration::from_secs(5),
+        OperationId(9),
+        WIN,
+        target,
+        Some(r(0, 0, 50, 50)),
+        Some(target),
+        |_| signals.next(),
+    );
+    assert_eq!(settled, Some(corrected));
+    assert_eq!(
+        result.observed().map(|o| (o.effective, o.status)),
+        Some((corrected, GeometryStatus::Clamped))
     );
 }
