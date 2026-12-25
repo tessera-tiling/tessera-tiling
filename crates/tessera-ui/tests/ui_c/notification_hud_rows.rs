@@ -33,14 +33,36 @@ fn a_platform_without_a_notification_gate_shows_no_status_or_settings_button() {
 }
 
 #[test]
-fn a_denied_notification_gate_shows_the_status_and_the_settings_button() {
-    let rows = application(NotificationAccess::Denied, true);
-    let status = row(&rows, "application.notification-access").expect("status row");
-    assert_eq!(
-        status.label_id,
-        Some(tessera_i18n::ids::UI_NOTIFICATION_ACCESS_DENIED)
-    );
-    assert!(row(&rows, "application.open-notification-settings").is_some());
+fn an_allowed_notification_gate_shows_no_status_or_settings_button() {
+    let rows = application(NotificationAccess::Granted, true);
+    assert!(row(&rows, "application.notification-access").is_none());
+    assert!(row(&rows, "application.open-notification-settings").is_none());
+}
+
+#[test]
+fn an_unauthorized_notification_gate_shows_the_status_and_the_settings_button() {
+    for (access, expected_id) in [
+        (
+            NotificationAccess::NotDetermined,
+            tessera_i18n::ids::UI_NOTIFICATION_ACCESS_NOT_DETERMINED,
+        ),
+        (
+            NotificationAccess::Denied,
+            tessera_i18n::ids::UI_NOTIFICATION_ACCESS_DENIED,
+        ),
+        (
+            NotificationAccess::AlertsOff,
+            tessera_i18n::ids::UI_NOTIFICATION_ACCESS_ALERTS_OFF,
+        ),
+    ] {
+        let rows = application(access, true);
+        let status = row(&rows, "application.notification-access").expect("status row");
+        assert_eq!(status.label_id, Some(expected_id), "{access:?}");
+        assert!(
+            row(&rows, "application.open-notification-settings").is_some(),
+            "{access:?}"
+        );
+    }
 }
 
 #[test]
