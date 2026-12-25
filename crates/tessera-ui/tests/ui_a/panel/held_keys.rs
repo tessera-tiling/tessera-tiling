@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The keys to hold stand apart from everything else of their band.
 use super::{LOCALES, panel};
-use tessera_ui::panel::Cell;
+use tessera_ui::panel::{Cell, Held};
 
 fn meet(a: &Cell, b: &Cell) -> bool {
     a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
@@ -53,5 +53,61 @@ fn four_held_keys_cover_nothing() {
                 assert!(!meet(a, b), "{locale}: {:?} covers {:?}", a.text, b.text);
             }
         }
+    }
+}
+
+/// Only the keys to press of the other bands go dim. The keys to hold keep the pair of the accent,
+/// the other way round while they are down, and one key of a longer combination changes nothing.
+#[rstest::rstest]
+#[case::blue([10, 132, 255])]
+#[case::mid_blue([53, 132, 228])]
+#[case::yellow([255, 236, 0])]
+#[case::white([255; 3])]
+#[case::black([0; 3])]
+fn the_keys_to_hold_stay_readable_whatever_is_held(#[case] accent: [u8; 3]) {
+    let mut panel = panel("en");
+    panel.paint_with(accent);
+    let idle = panel.scene(&[]);
+    let (fill, ink) = (panel.fill, panel.ink);
+    let is_key = |text: &String| panel.bands.iter().any(|band| band.modifiers.contains(text));
+    for band in &panel.bands {
+        let mut lit = panel.clone();
+        lit.held = band.chord;
+        let mut down = 0;
+        for (cell, before) in lit.scene(&[]).cells.iter().zip(&idle.cells) {
+            if cell.x >= 166 {
+                continue;
+            }
+            if !is_key(&cell.text) {
+                assert_eq!(cell, before, "only the keys change on the left");
+                continue;
+            }
+            let pair = (cell.fill.expect("a key has a face"), cell.ink);
+            assert!([(fill, ink), (ink, fill)].contains(&pair), "{cell:?}");
+            let found =
+                tessera_ui::wcag::contrast_ratio(pair.0.map(f64::from), pair.1.map(f64::from));
+            assert!(found >= 4.5, "{:?} has {found:.2}", cell.text);
+            down += usize::from(pair != (fill, ink));
+        }
+        assert_eq!(
+            down,
+            band.modifiers.len(),
+            "the held keys, and no other, are down"
+        );
+    }
+    let none = Held::default();
+    for held in [
+        Held { ctrl: true, ..none },
+        Held { alt: true, ..none },
+        Held {
+            shift: true,
+            ..none
+        },
+        Held { meta: true, ..none },
+        none,
+    ] {
+        let mut one = panel.clone();
+        one.held = held;
+        assert_eq!(one.scene(&[]), idle, "{held:?}");
     }
 }
