@@ -10,7 +10,10 @@ use tessera_ui::preferences::navigation::SectionId;
 use tessera_ui::wcag::AA_NORMAL_TEXT_RATIO;
 use tessera_ui::{ShortcutAction, ShortcutCollisionRow};
 use tessera_ui_adwaita::platform::color_scheme::ColorScheme;
-use tessera_ui_linux_test_support::gtk::badge_contrast::painted_badge_contrast;
+use tessera_ui_linux_test_support::gtk::badge_contrast::{
+    drawn_badge, painted_badge_contrast, painted_outline_contrast,
+};
+use tessera_ui_test_support::conformance::assert_badge_is_core;
 
 use crate::support::session::{apply_and_check, style_session};
 use crate::support::{settle_for, wait_until};
@@ -35,6 +38,9 @@ fn the_conflict_badge_text_holds_aa_contrast_in_light_and_dark() {
             accelerator: "<Super>space".to_owned(),
             owner: "org.example.Owner".to_owned(),
         });
+        model.drawn =
+            tessera_ui::toolkit::drawn::DrawnValues::for_design(tessera_ui::Design::Gnome);
+        let spoken_model = model.clone();
         let window = support::open_preferences(&app, look).model(model).open();
         window.set_default_size(1000, 600);
         assert!(wait_until(|| window.is_mapped() && window.width() > 0));
@@ -66,8 +72,30 @@ fn the_conflict_badge_text_holds_aa_contrast_in_light_and_dark() {
                 if ratio < AA_NORMAL_TEXT_RATIO {
                     low.push(format!("{scheme:?}, {state} row: {ratio:.2}:1"));
                 }
+                if state == "selected" {
+                    let outline = painted_outline_contrast(window.upcast_ref(), &badge);
+                    if outline < 3.0 {
+                        low.push(format!("{scheme:?}, outline: {outline:.2}:1"));
+                    }
+                }
             }
         }
+        list.select_row(Some(row));
+        settle_for(20, std::time::Duration::from_millis(10));
+        let scheme_is_dark =
+            |window: &gtk4::Widget| window.has_css_class(tessera_ui_tables::gtk::DARK_CLASS);
+        let values = spoken_model.drawn;
+        let dark = scheme_is_dark(window.upcast_ref());
+        let spoken = tessera_ui::preferences::pages::shell::section_badges(&spoken_model)
+            [&SectionId::Shortcuts]
+            .spoken
+            .resolve(&tessera_i18n::Localizer::with_locale("en"));
+        assert_badge_is_core(
+            &values,
+            dark,
+            &spoken,
+            &drawn_badge(window.upcast_ref(), row, &badge, &values),
+        );
         window.close();
         assert!(low.is_empty(), "the count is under 4.5:1: {low:?}");
     });
