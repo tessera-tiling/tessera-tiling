@@ -87,6 +87,84 @@ fn kwin_second() -> String {
         .unwrap_or_default()
         .to_owned()
 }
+struct KwinWorkspace(String);
+
+impl KwinWorkspace {
+    fn ensure_two() -> Option<Self> {
+        if !kwin_second().is_empty() {
+            return None;
+        }
+        kwin(
+            "/VirtualDesktopManager",
+            "org.kde.KWin.VirtualDesktopManager.createDesktop",
+            &["1", "Tessera test"],
+        );
+        let id = kwin_second();
+        assert!(!id.is_empty(), "KWin did not create a second workspace");
+        Some(Self(id))
+    }
+}
+
+impl Drop for KwinWorkspace {
+    fn drop(&mut self) {
+        kwin(
+            "/VirtualDesktopManager",
+            "org.kde.KWin.VirtualDesktopManager.removeDesktop",
+            &[&self.0],
+        );
+        let config = std::env::var_os("XDG_CONFIG_HOME")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| {
+                std::path::PathBuf::from(std::env::var_os("HOME").unwrap()).join(".config")
+            })
+            .join("kwinrc");
+        let content = std::fs::read_to_string(&config).expect("read kwinrc");
+        let prefix = format!("[Tiling][{}][", self.0);
+        let mut output = None;
+        for line in content.lines() {
+            if line.starts_with('[') {
+                output = line
+                    .strip_prefix(&prefix)
+                    .and_then(|part| part.strip_suffix(']'));
+            } else if let (Some(output), Some((key, _))) = (output, line.split_once('=')) {
+                let status = Command::new("kwriteconfig6")
+                    .arg("--file")
+                    .arg(&config)
+                    .args([
+                        "--group", "Tiling", "--group", &self.0, "--group", output, "--key", key,
+                        "--delete",
+                    ])
+                    .status()
+                    .expect("kwriteconfig6");
+                assert!(status.success(), "remove temporary workspace setting");
+            }
+        }
+    }
+}
+
+#[test]
+#[ignore = "requires a private KDE desktop"]
+fn kwin_workspace_is_restored_after_panic() {
+    if !test_env::require_profile("kwin_workspace_is_restored_after_panic", &["kwin-wayland"]) {
+        return;
+    }
+    assert!(kwin_second().is_empty(), "test requires one workspace");
+    let config = std::env::var_os("XDG_CONFIG_HOME")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| {
+            std::path::PathBuf::from(std::env::var_os("HOME").unwrap()).join(".config")
+        })
+        .join("kwinrc");
+    let before = std::fs::read(&config).unwrap();
+    let result = std::panic::catch_unwind(|| {
+        let _workspace = KwinWorkspace::ensure_two().expect("temporary workspace");
+        panic!("exercise workspace cleanup");
+    });
+    assert!(result.is_err());
+    assert!(kwin_second().is_empty());
+    assert_eq!(std::fs::read(config).unwrap(), before);
+}
+
 pub fn exercise(display: &str, desktop: &str, side: usize, prepare: impl FnOnce()) {
     let mut switch = Switch(
         Command::new("python3")
@@ -128,6 +206,7 @@ pub fn exercise(display: &str, desktop: &str, side: usize, prepare: impl FnOnce(
     }
     x.conn.flush().unwrap();
     let kde = desktop == "KDE";
+    let _workspace = kde.then(KwinWorkspace::ensure_two).flatten();
     let workspace = |i: usize| {
         if kde {
             return kwin_desktop(&titles[i]);
