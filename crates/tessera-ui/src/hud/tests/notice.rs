@@ -306,3 +306,90 @@ fn every_card_has_the_mark_of_tessera_once() {
         assert_eq!(marks, 1, "{notice:?}");
     }
 }
+
+/// The text without the isolation marks that surround a value.
+fn plain(text: &str) -> String {
+    text.replace(['\u{2068}', '\u{2069}'], "")
+}
+
+/// A layout card, an answer to a command, each level nobody asked for, a question and the card of
+/// a window session.
+fn every_card(localizer: &Localizer) -> Vec<(bool, crate::toolkit::component::Tree)> {
+    use crate::hud::{Hud, NoticeAction};
+    let unasked = |message| {
+        let mut notice = HudNotice::new(message, localizer);
+        notice.unasked = true;
+        (true, Hud::tree(&notice))
+    };
+    let mut question = HudNotice::new(HudMessage::WindowCount(2), localizer);
+    question.actions = Some((
+        NoticeAction {
+            label: crate::toolkit::component::TextRef::verbatim("Open".to_owned()),
+            action: crate::tray::TrayAction::SessionCard(crate::working_set::CardEvent::Close),
+        },
+        None,
+    ));
+    let session = crate::working_set::Card {
+        title: "Work".into(),
+        placed: 1,
+        total: 2,
+        lines: vec!["Mail".into()],
+        action: Some("Cancel".into()),
+        close: None,
+        speak: true,
+    };
+    let layout = HudNotice::layout_card(LayoutId::Tall, Some("Desk"), Some(3), localizer);
+    vec![
+        (false, Hud::tree(&layout)),
+        (
+            false,
+            Hud::tree(&HudNotice::new(HudMessage::TilingSwitched(true), localizer)),
+        ),
+        unasked(HudMessage::WindowCount(3)),
+        unasked(HudMessage::IgnoredSettings(1)),
+        unasked(HudMessage::SizesUnsaved),
+        (true, Hud::tree(&question)),
+        (false, session.tree()),
+    ]
+}
+
+/// The badge says who speaks to the eye, so no line repeats the name; a reader still hears it
+/// first in a notice nobody asked for.
+#[test]
+fn no_line_of_a_card_is_only_the_name_and_an_unasked_notice_still_says_it() {
+    use crate::hud::{spoken_text, texts};
+    for locale in tessera_i18n::shipped_locales() {
+        let localizer = Localizer::with_locale(locale);
+        for (named, tree) in every_card(&localizer) {
+            let lines: Vec<String> = texts(&tree, &localizer)
+                .filter(|(node, _)| node.id != tree.root().id)
+                .map(|(_, text)| plain(&text))
+                .collect();
+            assert!(!lines.is_empty(), "{locale}: the card has lines");
+            for line in &lines {
+                assert_ne!(line.trim(), crate::APP_NAME, "{locale}: {lines:?}");
+            }
+            let said = plain(&spoken_text(&tree, &localizer));
+            assert!(
+                !named || said.starts_with(crate::APP_NAME),
+                "{locale}: {said}"
+            );
+        }
+    }
+}
+
+#[test]
+fn every_card_has_one_brand_mark() {
+    use crate::toolkit::component::Symbol;
+    let localizer = Localizer::with_locale("en");
+    for (_, tree) in every_card(&localizer) {
+        let marks = tree
+            .nodes()
+            .filter(|node| node.symbol == Some(Symbol::BrandMark))
+            .map(|node| (node.id.to_string(), node.text.is_none()));
+        assert_eq!(
+            marks.collect::<Vec<_>>(),
+            [("hud/hud/mark".to_owned(), true)]
+        );
+    }
+}
