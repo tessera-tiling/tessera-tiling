@@ -302,11 +302,6 @@ fn use_layouts(layouts: &[(&str, &str)]) {
             .expect("kwriteconfig6 is part of a Plasma system");
         assert!(status.success());
     }
-    // KWin serves the object only once it has a second layout; with one it offers nothing to ask,
-    // and the Hello that the caller waits for next gives it the time to read the file.
-    if layouts.len() < 2 {
-        return;
-    }
     wait_for("the layouts of KWin", || {
         let listed = Command::new("gdbus")
             .args([
