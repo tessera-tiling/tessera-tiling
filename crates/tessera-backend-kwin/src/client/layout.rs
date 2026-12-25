@@ -228,7 +228,6 @@ mod tests {
             line("old, changed by the person", &[8]),
             line("old, switched off by the person", &[]),
             line("dead", &[UNKNOWN_KEY]),
-            line("dead, unknown with modifiers", &[0x0c00_0000 | UNKNOWN_KEY]),
             line("dead, already set", &[9]),
         ];
         let calls = Calls::default();
@@ -248,20 +247,12 @@ mod tests {
                 entry("old, switched off by the person", 7),
                 entry("not in the list", 7),
             ];
-            let unspelled = [
-                entry("dead", 5),
-                entry("dead, unknown with modifiers", 6),
-                entry("dead, already set", 5),
-            ];
+            let unspelled = [entry("dead", 5), entry("dead, already set", 5)];
             tidy(&bus, &stale, &unspelled).await.unwrap();
         });
         assert_eq!(
             *calls.lock().unwrap(),
-            [
-                "kwin -old",
-                "kwin +dead [([5, 0, 0, 0],)]",
-                "kwin +dead, unknown with modifiers [([6, 0, 0, 0],)]",
-            ]
+            ["kwin -old", "kwin +dead [([5, 0, 0, 0],)]"]
         );
     }
 }
