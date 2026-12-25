@@ -8,6 +8,7 @@
 //! (4) dynamic queries return truthful results without mock echoes.
 
 use std::collections::HashSet;
+use std::sync::Mutex;
 
 use tessera_backend::{
     Availability, BackendError, BackendEvent, BackendFactory, BackendOperation, BackendRegistry,
