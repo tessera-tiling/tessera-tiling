@@ -26,6 +26,7 @@ use windows_reactor::{
 };
 
 use super::lifetime::{self, Anchor};
+use crate::hud::BadgeWindow;
 use crate::hud::window::{HudInput, HudShow, HudWindow};
 use crate::tray::flyout::flyout_menu;
 use crate::tray::menu::plan_menu;
@@ -324,6 +325,7 @@ impl Application for ShellApp {
             Message::Hud(card) => {
                 self.hud = Some(card);
                 context.show_window(HUD);
+                context.show_window(HUD_BADGE);
             }
             Message::HideHud => self.hud = None,
             Message::Exit => context.exit(),
@@ -338,6 +340,7 @@ impl Application for ShellApp {
         // Declared always: a declaration alone opens nothing, and `show_window` of an
         // undeclared key is an error when a card and its removal land in one batch.
         view = view.window::<HudWindow>(HUD, self.hud.clone().unwrap_or(HudInput(None)));
+        view = view.window::<BadgeWindow>(HUD_BADGE, self.hud.clone().unwrap_or(HudInput(None)));
         let content = lock(&SHELL.content).clone();
         if content.is_some()
             && icon_file(content.as_ref().map_or(TrayIcon::Disabled, |c| c.icon)).is_none()
@@ -362,6 +365,7 @@ impl Application for ShellApp {
 }
 
 const HUD: &str = "hud";
+const HUD_BADGE: &str = "hud-badge";
 
 /// Whether the shell run is down for good: it failed to start.
 pub(super) static FAILED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);

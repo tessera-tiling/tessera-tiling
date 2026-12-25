@@ -60,8 +60,9 @@ pub(crate) struct HudShow {
     detail: Option<String>,
     /// The miniature of the layout the card shows, drawn as an SVG image.
     thumbnail: Option<String>,
-    /// The badge in the window, in logical pixels.
-    badge: Option<Rect>,
+    /// The window of the badge on the desktop, as [`Self::bounds`] is written; `None` when the
+    /// card has no place for it.
+    pub(super) badge: Option<(i32, i32, i32, i32)>,
     /// The sign of a warning or a failure, drawn as an SVG image before the title, and how far it
     /// stands below the top of the title: in the middle of its first line.
     sign: Option<(Level, String, f64)>,
@@ -72,8 +73,7 @@ pub(crate) struct HudShow {
     card: HudCard,
     /// The contrast theme that was on when the card opened.
     contrast: Option<ContrastTheme>,
-    /// The window on the desktop: left, top, width, height in device pixels. The card fills it
-    /// under the room of the badge.
+    /// The card's window on the desktop: left, top, width, height in device pixels.
     bounds: (i32, i32, i32, i32),
     buttons: Vec<String>,
     speak: bool,
@@ -175,14 +175,28 @@ pub(crate) fn plan_show(
         ),
     )?;
     let inside = |device: i32| to_logical(device.unsigned_abs(), stage.dpi);
-    let badge = Rect::new(
+    let within = Rect::new(
         0,
-        i32::try_from(card.badge_room()).ok()?,
+        0,
         inside(frame.right - frame.left),
         inside(frame.bottom - frame.top),
-    )
-    .and_then(|within| card.badge(within, localizer.text_direction()));
-    let frame = frame.with_room_above(device(card.badge_room()));
+    );
+    let badge = within
+        .and_then(|within| card.badge(within, localizer.text_direction()))
+        .map(|place| {
+            // A negative coordinate scales as its distance does.
+            let along = |from: i32, at: i32| {
+                let at = at - super::badge_window::EDGE as i32;
+                from + at.signum() * device(at.unsigned_abs())
+            };
+            let side = device(super::badge_window::WINDOW);
+            (
+                along(frame.left, place.x()),
+                along(frame.top, place.y()),
+                side,
+                side,
+            )
+        });
     Some(HudShow {
         name,
         title,
@@ -273,7 +287,10 @@ fn report(monitor: HMONITOR) -> Option<Monitor> {
 }
 
 /// The timer that closes the window when the card's time is up; an empty input has none.
-fn expiry(input: &HudInput, context: &ComponentContext<HudWindow>) -> Option<ComponentTimer> {
+pub(super) fn expiry<C: Component<Message = Message>>(
+    input: &HudInput,
+    context: &ComponentContext<C>,
+) -> Option<ComponentTimer> {
     let timeout = input
         .0
         .as_ref()
@@ -328,6 +345,8 @@ impl Component for HudWindow {
                     && show.press.activate_button(index)
                 {
                     let _ = context.close_window();
+                    // The badge has a window of its own, which goes with the card.
+                    crate::shell::hide_hud();
                 }
             }
             Message::Expired => {
@@ -480,7 +499,6 @@ impl Component for HudWindow {
                 .keyed_children(lines),
         ));
         let body = Border::new()
-            .margin(Thickness::new(0.0, f64::from(card.badge_room()), 0.0, 0.0))
             .horizontal_alignment(HorizontalAlignment::Stretch)
             .vertical_alignment(VerticalAlignment::Stretch)
             .corner_radius(CornerRadius::uniform(f64::from(card.radius)))
@@ -500,9 +518,7 @@ impl Component for HudWindow {
                     .spacing(f64::from(card.spacing))
                     .keyed_children(row),
             );
-        let mut layers = vec![KeyedView::new("card", body)];
-        layers.extend(show.badge.into_iter().flat_map(super::badge::badge_images));
-        Grid::new().keyed_children(layers).into()
+        body.into()
     }
 }
 
