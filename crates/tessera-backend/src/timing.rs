@@ -46,6 +46,9 @@ pub const SESSION_LIVENESS: Duration = Duration::from_secs(30);
 pub const SCRIPT_POLL_WAIT: Duration = Duration::from_secs(20);
 /// How long one whole compositor snapshot walk may take, however quickly each page is answered.
 pub const SNAPSHOT_WALK_LIMIT: Duration = Duration::from_secs(60);
+/// How long a quit waits for a compositor script to hear of it, and then for the last answers to
+/// go out.
+pub const SCRIPT_FAREWELL: Duration = Duration::from_millis(250);
 /// How long KWin may take to describe its own D-Bus interface.
 pub const INTROSPECT_LIMIT: Duration = Duration::from_secs(2);
 /// Initial and minimum delay before retrying a KWin script `Hello`.
