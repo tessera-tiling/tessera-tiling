@@ -348,6 +348,34 @@ crate::support::qt_tests! {
             .expect("the reorder hint has an accessible name");
         assert!(!hint.is_empty() && !hint.starts_with("ui-"), "{hint:?}");
     }
+    fn a_saved_main_pane_size_above_the_slider_range_is_kept_and_spoken() {
+        let mut model = gallery_model();
+        model.main_pane_ratio_percent = 80;
+        let window = open_gallery(model, 1400, 900, false);
+        let slider = "layout-knob-session.main-pane-ratio-slider";
+        let value = window.text("layout-knob-session.main-pane-ratio-unit", "text");
+        assert!(value.starts_with("80"), "{value}");
+        assert_eq!(window.held.borrow().main_pane_ratio_percent, 80);
+        assert!(window.sent().is_empty());
+        let spoken = window.root.accessible_description(slider).expect("the slider has a description");
+        assert!(spoken.contains("80"), "{spoken}");
+    }
+    fn main_pane_arrow_keys_follow_the_shared_cases() {
+        for case in tessera_ui_test_support::conformance::main_pane_arrow_cases() {
+            let mut model = gallery_model();
+            model.main_pane_ratio_percent = case.initial;
+            let window = open_gallery(model, 1400, 900, false);
+            let slider = "layout-knob-session.main-pane-ratio-slider";
+            assert_eq!(window.text(slider, "value"), case.initial.to_string());
+            assert!(window.root.emit(slider, "forceActiveFocus"));
+            let key = if case.increase { 0x0100_0014 } else { 0x0100_0012 };
+            assert!(window.root.press_key(slider, key, 0, ""));
+            support::settle();
+            assert_eq!(window.held.borrow().main_pane_ratio_percent, case.expected);
+            let shown = window.text("layout-knob-session.main-pane-ratio-unit", "text");
+            assert!(shown.starts_with(&case.expected.to_string()), "{shown}");
+        }
+    }
 
     /// Each control of the card, used through its item while the page shows monitor A: the
     /// change goes to the session for that monitor, and the item shows what the session holds.

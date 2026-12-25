@@ -128,71 +128,86 @@ pub fn anchors_mount(look: Rc<dyn GtkLook>, id: &str) {
         settings.set_gtk_application_prefer_dark_theme(dark);
         // Greybird has no dark variant: only the name gives the plain window its light text.
         settings.set_gtk_theme_name(Some(if dark { "Greybird-dark" } else { "Greybird" }));
-        pump_for(Duration::from_millis(500));
-        let title = button(&open, FAKE_ANCHOR);
-        let caption = find_widget(title.upcast_ref(), &|w| w.is::<gtk4::Label>()).unwrap();
-        let column = title.parent().unwrap();
-        let left = title.compute_bounds(&column).unwrap().x();
-        let text_left = caption.compute_bounds(&column).unwrap().x();
-        assert!(
-            (left - text_left).abs() < 0.5,
-            "button {left}, label {text_left}"
-        );
-        let selected = find_widget(&root(&open), &|w| {
-            w.is_mapped()
-                && w.has_css_class("permission-level")
-                && w.state_flags().contains(gtk4::StateFlags::CHECKED)
-        })
-        .expect("selected level");
-        let (_, fill, ink) = tessera_ui::toolkit::drawn::DrawnValues::DEFAULT.levels();
-        let table = tessera_ui_tables::gtk::GnomeHig;
-        let accent = super::theme_color(&selected, &table.color(fill));
-        assert!(
-            super::behavior::paints(&selected, accent),
-            "selected fill, dark={dark}"
-        );
-        for level in super::descendants(&root(&open)) {
-            if !level.is_mapped() || !level.has_css_class("permission-level") {
-                continue;
-            }
-            let label = find_widget(&level, &|w| w.is::<gtk4::Label>())
-                .and_downcast::<gtk4::Label>()
-                .expect("the level has its name");
-            let (_, natural, _, _) = label.measure(gtk4::Orientation::Vertical, label.width());
+        for width in [430, 1120] {
+            open.window.set_default_size(width, 900);
+            tessera_ui_gtk_toolkit::preferences::hold_width(&open.window, width);
             assert!(
-                label.height() >= natural,
-                "{:?} allocated {}, natural {natural}, button {}, dark={dark}",
-                label.text(),
-                label.height(),
-                level.height()
+                wait_until(|| open.window.width() == width),
+                "window did not reach {width}px"
             );
-            // The accent pair belongs to the desktop, whose stock blue holds 3.8:1.
-            let chosen = level.state_flags().contains(gtk4::StateFlags::CHECKED);
-            if chosen {
-                let expected = super::theme_color(&label, &table.color(ink));
-                let actual = label.color();
-                for (channel, byte) in [actual.red(), actual.green(), actual.blue()]
-                    .into_iter()
-                    .zip(expected)
-                {
-                    assert!(
-                        (channel * 255.0 - f32::from(byte)).abs() <= 1.0,
-                        "selected ink, dark={dark}"
-                    );
+            pump_for(Duration::from_millis(500));
+            let title = button(&open, FAKE_ANCHOR);
+            let caption = find_widget(title.upcast_ref(), &|w| w.is::<gtk4::Label>()).unwrap();
+            let column = title.parent().unwrap();
+            let left = title.compute_bounds(&column).unwrap().x();
+            let text_left = caption.compute_bounds(&column).unwrap().x();
+            assert!(
+                (left - text_left).abs() < 0.5,
+                "button {left}, label {text_left}"
+            );
+            let selected = find_widget(&root(&open), &|w| {
+                w.is_mapped()
+                    && w.has_css_class("permission-level")
+                    && w.state_flags().contains(gtk4::StateFlags::CHECKED)
+            })
+            .expect("selected level");
+            let (_, fill, ink) = tessera_ui::toolkit::drawn::DrawnValues::DEFAULT.levels();
+            let table = tessera_ui_tables::gtk::GnomeHig;
+            let accent = super::theme_color(&selected, &table.color(fill));
+            assert!(
+                super::behavior::paints(&selected, accent),
+                "selected fill, dark={dark}"
+            );
+            for level in super::descendants(&root(&open)) {
+                if !level.is_mapped() || !level.has_css_class("permission-level") {
+                    continue;
                 }
+                let label = find_widget(&level, &|w| w.is::<gtk4::Label>())
+                    .and_downcast::<gtk4::Label>()
+                    .expect("the level has its name");
+                assert!(
+                    !label.layout().is_ellipsized(),
+                    "{:?} is ellipsized at {width}px, dark={dark}",
+                    label.text()
+                );
+                let (_, natural, _, _) = label.measure(gtk4::Orientation::Vertical, label.width());
+                assert!(
+                    label.height() >= natural,
+                    "{:?} allocated {}, natural {natural}, button {}, dark={dark}",
+                    label.text(),
+                    label.height(),
+                    level.height()
+                );
+                // The accent pair belongs to the desktop, whose stock blue holds 3.8:1.
+                let chosen = level.state_flags().contains(gtk4::StateFlags::CHECKED);
+                if chosen {
+                    let expected = super::theme_color(&label, &table.color(ink));
+                    let actual = label.color();
+                    for (channel, byte) in [actual.red(), actual.green(), actual.blue()]
+                        .into_iter()
+                        .zip(expected)
+                    {
+                        assert!(
+                            (channel * 255.0 - f32::from(byte)).abs() <= 1.0,
+                            "selected ink, dark={dark}"
+                        );
+                    }
+                }
+                let least = if chosen { 3.0 } else { 4.5 };
+                let ratio =
+                    super::badge_contrast::painted_badge_contrast(open.window.upcast_ref(), &label);
+                assert!(
+                    ratio >= least,
+                    "level {:?} reads {ratio:.2}:1, chosen={chosen}, dark={dark}",
+                    label.text()
+                );
             }
-            let least = if chosen { 3.0 } else { 4.5 };
-            let ratio =
-                super::badge_contrast::painted_badge_contrast(open.window.upcast_ref(), &label);
-            assert!(
-                ratio >= least,
-                "level {:?} reads {ratio:.2}:1, chosen={chosen}, dark={dark}",
-                label.text()
-            );
         }
     }
     settings.set_gtk_application_prefer_dark_theme(original);
     settings.set_gtk_theme_name(theme.as_deref());
+    open.window.set_default_size(1280, 900);
+    tessera_ui_gtk_toolkit::preferences::hold_width(&open.window, 1280);
     for anchor in [FAKE_ANCHOR, FAKE_FOLDER_ANCHOR] {
         assert!(button(&open, anchor).is_mapped(), "{anchor} is on screen");
     }
