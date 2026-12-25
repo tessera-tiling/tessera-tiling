@@ -59,12 +59,29 @@ impl qobject::StyleCatalog {
     }
 
     /// The least share of `ink` that an outline on `ground` keeps
-    /// ([`tessera_ui::wcag::outline_floor`], fed with [`QtTable::outline_floor`]).
-    pub fn outline_floor(&self, ink: &QString, ground: &QString, frame: f64, asked: bool) -> f64 {
+    /// ([`tessera_ui::wcag::outline_floor`], fed with [`QtTable::outline_floor`]), on every
+    /// ground it paints on: the card, the inset and the selection tint.
+    pub fn outline_floor(
+        &self,
+        ink: &QString,
+        ground: &QString,
+        card: &QString,
+        inset: &QString,
+        tinted: &QString,
+        frame: f64,
+        asked: bool,
+    ) -> f64 {
         let rgb = |color: &QString| parse_hex_rgb(&color.to_string());
+        let mut grounds = [[0; 3]; 3];
+        for (slot, color) in grounds.iter_mut().zip([card, inset, tinted]) {
+            let Some(parsed) = rgb(color) else {
+                return 0.0;
+            };
+            *slot = parsed;
+        }
         rgb(ink).zip(rgb(ground)).map_or(0.0, |(ink, ground)| {
             let frame = QtTable::outline_floor(ink, ground, frame);
-            tessera_ui::wcag::outline_floor(ink, ground, asked, frame)
+            tessera_ui::wcag::outline_floor(ink, ground, &grounds, asked, frame)
         })
     }
 

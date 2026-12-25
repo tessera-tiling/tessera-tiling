@@ -118,7 +118,7 @@ fn an_outline_reaches_three_to_one_only_with_more_contrast(
     ),
 ) {
     let (ink, ground) = colors;
-    let share = tessera_ui::wcag::outline_floor(ink, ground, asked, frame);
+    let share = tessera_ui::wcag::outline_floor(ink, ground, &[], asked, frame);
     if !asked && frame == 0.0 {
         assert_eq!(share, 0.0);
         return;
@@ -127,4 +127,47 @@ fn an_outline_reaches_three_to_one_only_with_more_contrast(
     let seen = tessera_ui::wcag::composite(ink, ground, share);
     let ratio = tessera_ui::wcag::contrast_ratio(seen.map(f64::from), ground.map(f64::from));
     assert!(ratio >= 3.0, "{ratio:.2}:1 at {share}");
+}
+
+/// The outline paints on the window, the cards, the insets and the selection tints, so the share
+/// `outline_floor` returns keeps its 3:1 on every one of them.
+#[test]
+fn an_outline_holds_three_to_one_on_every_ground_it_paints_on() {
+    let ink = [35u8, 38, 41];
+    let window = [239u8, 240, 241];
+    // A dark card under a light window, a darker inset, and the ground tinted with the accent.
+    let grounds: [[u8; 3]; 3] = [[150, 150, 150], [120, 120, 120], [186, 221, 238]];
+    let share = tessera_ui::wcag::outline_floor(ink, window, &grounds, true, 0.0);
+    assert!(share > 0.0);
+    for ground in std::iter::once(window).chain(grounds) {
+        let seen = tessera_ui::wcag::composite(ink, ground, share);
+        let ratio = tessera_ui::wcag::contrast_ratio(seen.map(f64::from), ground.map(f64::from));
+        assert!(ratio >= 3.0, "{ratio:.2}:1 on {ground:?} at {share}");
+    }
+}
+
+/// The iced palette resolves its outlines and disabled text like the others: with more contrast
+/// asked for, a decorative line reaches 3:1 and disabled text 4.5:1 on every ground; an ordinary
+/// palette keeps the paint it had.
+#[test]
+fn the_iced_palette_holds_decorative_lines_and_disabled_text_with_more_contrast() {
+    use tessera_ui::wcag::{PreferencesPalette, contrast_ratio};
+    let ink = [120u8, 120, 120];
+    let page = [239u8, 240, 241];
+    let card = [150u8, 150, 150];
+    let background = |role: Color| if role == Color::Card { card } else { page };
+    for (role, ratio) in [(Color::Outline, 3.0), (Color::DisabledText, 4.5)] {
+        let resolved = PreferencesPalette::Iced.ink(role, ink, true, background);
+        for ground in [page, card] {
+            assert!(
+                contrast_ratio(resolved.map(f64::from), ground.map(f64::from)) >= ratio,
+                "{role:?} {resolved:?} on {ground:?}"
+            );
+        }
+    }
+    assert_eq!(
+        PreferencesPalette::Iced.ink(Color::Outline, ink, false, background),
+        ink,
+        "an ordinary palette keeps the paint of a decorative line"
+    );
 }

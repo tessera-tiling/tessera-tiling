@@ -36,11 +36,23 @@ pub fn secondary_text_floor(
 
 /// The least share of the text colour `ink` that an outline on `ground` keeps when a person asks
 /// for more contrast or `frame`, the share of the desktop's frames in a palette of high
-/// contrast, is not zero: 3:1, and never less than `frame`. Otherwise none.
+/// contrast, is not zero: 3:1, and never less than `frame`. Otherwise none. The outline paints on
+/// the cards, the insets and the selection tints too, so the share keeps the ratio on every
+/// `grounds` it is read on.
 #[must_use]
-pub fn outline_floor(ink: [u8; 3], ground: [u8; 3], asked: bool, frame: f64) -> f64 {
+pub fn outline_floor(
+    ink: [u8; 3],
+    ground: [u8; 3],
+    grounds: &[[u8; 3]],
+    asked: bool,
+    frame: f64,
+) -> f64 {
     if asked || frame > 0.0 {
-        frame.max(least_share(Color::Outline, ink, std::iter::once(&ground)))
+        frame.max(least_share(
+            Color::Outline,
+            ink,
+            std::iter::once(&ground).chain(grounds),
+        ))
     } else {
         0.0
     }
@@ -188,13 +200,12 @@ impl PreferencesPalette {
                 &[Color::Card, Color::WindowBackground, Color::Sidebar].map(background),
                 high,
             ),
-            Self::Iced if role == Color::SecondaryText => readable(
+            Self::Iced => theme_ink(
                 role,
                 ink,
                 &[background(Color::Card), background(Color::WindowBackground)],
                 high,
             ),
-            Self::Iced => ink,
         }
     }
 }
