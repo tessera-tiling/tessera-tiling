@@ -42,6 +42,18 @@ pub const BADGE: Badge = Badge {
     },
 };
 
+/// The name under which a library that loads icons by name carries the image of the badge. The
+/// image is [`ICON_SVG`](crate::ICON_SVG) on every system, never the mark for small sizes
+/// ([`WINDOW_ICON_NAME`](crate::WINDOW_ICON_NAME)); an icon theme has no icon of this name.
+pub const BADGE_ICON_NAME: &str = "tessera-badge";
+
+/// The image of the badge as straight alpha RGBA, [`BADGE_RGBA_SIDE`] pixels on each side, for a
+/// library that draws no SVG.
+pub const BADGE_RGBA: &[u8] = include_bytes!("../../assets/icons/tessera-badge-80.rgba");
+
+/// The side of [`BADGE_RGBA`]: sharp at a scale of 200%.
+pub const BADGE_RGBA_SIDE: u32 = 2 * BADGE.image;
+
 /// How a system keeps the room around a card see-through and lets a click there go below.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct BadgeRoom {

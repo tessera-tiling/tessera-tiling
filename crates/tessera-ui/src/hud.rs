@@ -24,7 +24,8 @@ mod place;
 mod tests;
 mod timeline;
 
-pub use badge::{BADGE, Badge, BadgeRoom};
+pub use badge::{
+    BADGE, Badge, BadgeRoom, BADGE_ICON_NAME, BADGE_RGBA, BADGE_RGBA_SIDE, };
 pub use card::{HUD_BUTTON, HUD_CARD, HUD_CARD_MATERIAL_FILL, HudButton, HudCard, HudColor};
 pub use message::{HudMessage, hud_text};
 pub use notice::{
