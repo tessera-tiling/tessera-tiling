@@ -76,6 +76,23 @@ fn the_channel_reports_the_backend_limits_the_extension_enforces() {
     );
 }
 
+/// The menu thumbnails the UI service rasterizes are the images the extension accepts.
+#[test]
+fn a_menu_thumbnail_has_the_indicator_image_size_of_the_backend() {
+    let thumbnail = tessera_ui::thumbnail::layout_thumbnail(LayoutId::Tall, &DrawnValues::DEFAULT)
+        .expect("the tall layout has a thumbnail");
+    let limits = GnomeShellIndicator::new(GnomeWaylandAdapter::new().client()).limits();
+    assert_eq!(
+        (thumbnail.width, thumbnail.height),
+        (limits.image_width, limits.image_height)
+    );
+    assert_eq!(thumbnail.rgba.len(), limits.image_bytes());
+    assert_eq!(
+        limits.image_bytes(),
+        tessera_backend::limits::INDICATOR_IMAGE_BYTES
+    );
+}
+
 #[test]
 fn the_menu_reaches_the_extension_and_a_picked_entry_comes_back_as_its_action() {
     let dir = Dir::new("app-indicator");
