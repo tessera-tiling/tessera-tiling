@@ -100,10 +100,6 @@ class Stages(unittest.TestCase):
             self.assertNotRegex(text, r"(?m)^          ref: ")
         self.assertNotIn("secrets: inherit", "".join(self.jobs.values()))
 
-    def test_dependabot_waits_for_the_last_check(self):
-        name = key(self.jobs["green"], "name")
-        self.assertIn(f"LAST_CHECK: {name}\n", (WORKFLOWS / "dependabot-automerge.yml").read_text())
-
 
 if __name__ == "__main__":
     unittest.main()

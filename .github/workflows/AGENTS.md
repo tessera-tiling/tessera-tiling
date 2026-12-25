@@ -12,7 +12,6 @@ GitHub Actions workflows, plus the CI container image recipes (`containers/`) an
 | `ci.yml` | The tests, a stage of `release.yml` (`workflow_call`); jobs `linux`, `macos` and `windows`, each a matrix of parts that start together: lint, slices of the tests, Qt |
 | `release.yml` | "Checks and release", the one workflow of a pull request to `beta`, a push to `beta`, `rc` or `main`, and a start by hand (`dry_run`). Stages: quick checks; tests beside the builds of the release files; installation; `publish` |
 | `installation.yml` | Installs the packages that the same run has built, on Debian, Fedora, Arch Linux and Windows; a stage of `release.yml` (`workflow_call`) |
-| `dependabot-automerge.yml` | Auto-merge of Dependabot pull requests that meet the conditions in the file |
 
 ## Subdirectories
 | Directory | Purpose |
