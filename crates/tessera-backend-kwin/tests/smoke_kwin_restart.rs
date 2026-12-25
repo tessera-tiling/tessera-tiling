@@ -24,7 +24,7 @@ use tessera_backend::operation::{OperationId, OperationResult};
 use tessera_backend::registry::{BackendEvent, BackendFactory, SessionDriver};
 use tessera_backend_kwin::protocol::LIVENESS_MS;
 use tessera_backend_kwin::{KWinIpcClient, KWinWaylandAdapter, Timeouts};
-use tessera_backend_test_support::keyboard::Keyboard;
+use tessera_backend_test_support::pointer::Keyboard;
 use tessera_core::layout::WindowId;
 
 const TEST_LIVENESS: Duration = Duration::from_millis(LIVENESS_MS * 2 / 15);

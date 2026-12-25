@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! A pointer moved through KWin's own EIS endpoint (`ei_input.py`, libei over the
-//! compositor's `connectToEIS`): the compositor sees a plugged-in absolute pointer, so
-//! `workspace.cursorPosChanged` and its click selector react exactly as for a user's hand.
+//! A pointer and a keyboard driven through KWin's own EIS endpoint (`ei_input.py`, libei over
+//! the compositor's `connectToEIS`): the compositor sees plugged-in devices, so
+//! `workspace.cursorPosChanged`, its click selector and its global shortcuts react exactly as
+//! for a user's hand.
 
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, ChildStdout, Command, Stdio};
 
 /// One `ei_input.py` process: it lives, and its device with it, until dropped.
-pub(crate) struct Helper {
+struct Helper {
     child: Child,
     lines: BufReader<ChildStdout>,
 }
 
 impl Helper {
-    pub(crate) fn start(device: &str) -> Self {
+    fn start(device: &str) -> Self {
         let mut child = Command::new("python3")
             .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/src/ei_input.py"))
             .arg(device)
@@ -28,7 +29,7 @@ impl Helper {
         Self { child, lines }
     }
 
-    pub(crate) fn send(&mut self, line: &str) {
+    fn send(&mut self, line: &str) {
         let stdin = self.child.stdin.as_mut().expect("piped");
         writeln!(stdin, "{line}").expect("the helper listens");
         stdin.flush().expect("flushed");
@@ -71,5 +72,20 @@ impl Pointer {
     #[allow(dead_code)]
     pub fn release_at(&mut self, x: i32, y: i32) {
         self.0.send(&format!("{x} {y} release"));
+    }
+}
+
+/// A keyboard: the compositor reads each key code with its keymap in use.
+pub struct Keyboard(Helper);
+
+impl Keyboard {
+    pub fn start() -> Self {
+        Self(Helper::start("keyboard"))
+    }
+
+    /// Presses the evdev key `codes` in order and releases them in the reverse order.
+    pub fn chord(&mut self, codes: &[u16]) {
+        let codes: Vec<String> = codes.iter().map(u16::to_string).collect();
+        self.0.send(&codes.join(" "));
     }
 }

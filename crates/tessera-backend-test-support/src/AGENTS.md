@@ -9,8 +9,8 @@ Library root of the backend test support: clock, live-session guard, native-test
 ## Key Files
 | File | Description |
 |---|---|
-| `pointer.rs`, `keyboard.rs`, `ei_input.py` | `Pointer` and `Keyboard`: input devices driven through KWin's EIS endpoint (libei) for the live KDE tests |
-| `lib.rs` | Declares `clock`, `contract`, `fake_backend`, `inspection`, `keyboard`, `live_session`, `own_windows`, `pick`, `pointer`, `query_hook`, `runner` |
+| `pointer.rs`, `ei_input.py` | `Pointer` and `Keyboard`: input devices driven through KWin's EIS endpoint (libei) for the live KDE tests |
+| `lib.rs` | Declares `clock`, `contract`, `fake_backend`, `inspection`, `live_session`, `own_windows`, `pick`, `pointer`, `query_hook`, `runner` |
 | `clock.rs` | `FakeClock` |
 | `live_session.rs` | Tier 4 guards: `unrun_line`, `skip`, `require_profile`, `unrun`, `tool_listed`, `tool_required` |
 | `runner.rs` | `Selection`, `run_cases` for `harness = false` binaries |
