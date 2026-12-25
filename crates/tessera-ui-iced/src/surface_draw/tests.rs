@@ -507,7 +507,13 @@ fn the_open_section_is_tinted_not_filled() {
         let extended = native.extended_palette();
         let open = tab_style(&native, button::Status::Active, true, dark);
         assert_eq!(open.text_color, extended.background.base.text);
-        assert_eq!(open.background, Some(extended.primary.weak.color.into()));
+        let Some(iced::Background::Color(background)) = open.background else {
+            panic!("missing open section background");
+        };
+        assert_eq!(
+            background.into_rgba8(),
+            extended.primary.weak.color.into_rgba8()
+        );
         assert_eq!(
             open.border.radius,
             container::bordered_box(&native).border.radius
