@@ -567,6 +567,11 @@ fn tab_stops_only_on_the_controls_of_the_open_first_window() {
         app.activate_action(tessera_ui::PREFERENCES_ACTION, None);
         crate::support::settle();
         let window = app.windows().pop().expect("the first window");
+        window.present();
+        assert!(
+            crate::support::wait_until(|| window.is_active()),
+            "Tab starts in the active window"
+        );
         assert_eq!(
             stop_labels(&window, gtk4::DirectionType::TabForward),
             [

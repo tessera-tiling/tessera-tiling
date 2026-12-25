@@ -594,7 +594,7 @@ fn a_named_card_that_only_holds_is_no_tab_stop() {
             return;
         };
         let localizer = Rc::new(Localizer::with_locale("en"));
-        let card = NodeId::root(TreeSurface::Preferences).child("identity-card");
+        let card = NodeId::root(Surface::Preferences).child("identity-card");
         let tree = Tree::of(
             TreeNode::new(card.clone(), NodeKind::Card)
                 .with_look(Look::Identity)

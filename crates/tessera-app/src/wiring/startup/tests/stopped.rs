@@ -257,8 +257,8 @@ mod a_lost_shell {
     use super::*;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
-    use std::time::{Duration, Instant};
-    use tessera_app_test_support::harness::FakeRuntime;
+    use std::time::Duration;
+    use tessera_app_test_support::harness::{FakeRuntime, ManualClock};
     use tessera_backend_gnome::adapter::GnomeWaylandAdapter;
     use tessera_backend_gnome::connector::{ConnectorState, GnomeConnector, Redialer};
     use tessera_backend_gnome::doubles::indicator_shell::IndicatorShell;
@@ -286,22 +286,44 @@ mod a_lost_shell {
         woke
     }
 
-    fn turn_until(runtime: &FakeRuntime, what: &str, mut done: impl FnMut() -> bool) {
-        let start = Instant::now();
-        while !done() {
-            assert!(start.elapsed() < Duration::from_secs(40), "no {what}");
+    /// At most so many turns: each moves the manual clock one heartbeat, past every backoff.
+    fn turn_until(
+        runtime: &FakeRuntime,
+        clock: &ManualClock,
+        what: &str,
+        mut done: impl FnMut() -> bool,
+    ) {
+        for _ in 0..600 {
+            if done() {
+                return;
+            }
+            clock.advance(tessera_core::timing::HEARTBEAT);
             turn(runtime);
         }
+        panic!("no {what}");
     }
 
     fn restarts_from_the_panel_after(loss: Loss, tag: &str) {
         let dir = Dir::new(tag);
         let shell = IndicatorShell::start(&dir, true);
+        // The extension the adapter compares with is the shipped one, not the machine's.
+        let home = tempfile::tempdir().unwrap();
+        let installed = tessera_backend_gnome::extension::installed_script(home.path());
+        std::fs::create_dir_all(installed.parent().unwrap()).unwrap();
+        std::fs::write(
+            &installed,
+            tessera_backend_gnome::integrity::SHIPPED_EXTENSION_JS,
+        )
+        .unwrap();
+        let clock = ManualClock::new();
         let adapter: &'static GnomeWaylandAdapter = Box::leak(Box::new(
-            GnomeWaylandAdapter::new().with_redial(Redialer::new(
-                GnomeConnector::new(dir.socket(), uid()),
-                DefaultPeerVerifier,
-            )),
+            GnomeWaylandAdapter::new()
+                .with_data_home(home.path())
+                .with_clock(Arc::new(clock.clone()))
+                .with_redial(Redialer::new(
+                    GnomeConnector::new(dir.socket(), uid()),
+                    DefaultPeerVerifier,
+                )),
         ));
         let state = GnomeConnector::new(dir.socket(), uid())
             .connect(&mut adapter.client().lock().unwrap(), &DefaultPeerVerifier);
@@ -321,7 +343,6 @@ mod a_lost_shell {
             tray(tessera_ui::tray::TrayAction::Relaunch);
         }));
 
-        let home = tempfile::tempdir().unwrap();
         let path = home.path().join("tessera.yml");
         std::fs::write(&path, "layouts: [tall]\n").unwrap();
         let registry = tessera_backend::BackendRegistry::new().register(adapter);
@@ -342,30 +363,28 @@ mod a_lost_shell {
             )
         });
         let drawn = |shell: &IndicatorShell| shell.script.lock().unwrap().published.len();
-        turn_until(&runtime, "first menu", || drawn(&shell) > 0);
+        turn_until(&runtime, &clock, "first menu", || drawn(&shell) > 0);
 
         if loss == Loss::StopsAnswering {
             let mut script = shell.script.lock().unwrap();
             (script.mute, script.silent) = (true, true);
         }
         let _ = session.borrow_mut().stop_arranging();
-        let shell = if loss == Loss::Closes {
+        if loss == Loss::Closes {
             for _ in 0..3 {
                 turn(&runtime);
             }
-            shell.crash();
-            IndicatorShell::start(&dir, true)
         } else {
-            turn_until(&runtime, "lost link", || {
+            turn_until(&runtime, &clock, "lost link", || {
                 !adapter.client().lock().unwrap().is_connected()
             });
-            let mut script = shell.script.lock().unwrap();
-            (script.mute, script.silent) = (false, false);
-            script.published.clear();
-            drop(script);
-            shell
-        };
-        turn_until(&runtime, "menu on the new connection", || drawn(&shell) > 0);
+        }
+        // The fake serves one connection: the Shell that comes back is a new one.
+        shell.crash();
+        let shell = IndicatorShell::start(&dir, true);
+        turn_until(&runtime, &clock, "menu on the new connection", || {
+            drawn(&shell) > 0
+        });
         for _ in 0..10 {
             turn(&runtime);
         }
@@ -376,7 +395,9 @@ mod a_lost_shell {
         );
 
         shell.pick(1, 1);
-        turn_until(&runtime, "press", || session.borrow().relaunch_requested());
+        turn_until(&runtime, &clock, "press", || {
+            session.borrow().relaunch_requested()
+        });
         assert_eq!(presses.load(SeqCst), 1);
         shell.crash();
     }

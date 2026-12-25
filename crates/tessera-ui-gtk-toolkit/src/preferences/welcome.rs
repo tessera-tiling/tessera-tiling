@@ -185,7 +185,7 @@ impl Host {
             // still move it, from whichever answer has the focus.
             let scroll = gtk4::ScrolledWindow::builder()
                 .vexpand(true)
-                .focusable(false)
+                .can_focus(false)
                 .child(&content)
                 .build();
             let keys = gtk4::EventControllerKey::new();
