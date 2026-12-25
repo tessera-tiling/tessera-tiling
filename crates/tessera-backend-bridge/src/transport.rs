@@ -192,7 +192,7 @@ fn submit_state<C: BridgeMutationTransport, T>(
     epoch: u64,
     operation_id: OperationId,
     command: BridgeCommand,
-    mut confirm: impl FnMut(&Observation, bool) -> Option<T>,
+    confirm: impl FnMut(&Observation, bool) -> Option<T>,
 ) -> Result<OperationResult<T>, C::Error> {
     let result = match client.send_command(epoch, operation_id, command) {
         Err(error) => Err(error),

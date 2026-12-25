@@ -12,7 +12,7 @@ use tessera_backend::facets::{
     WindowWorkspaceMoveOutcome, WorkAreaSource, WorkspaceActivation, WorkspaceActivationOutcome,
     WorkspaceEnumeration,
 };
-use tessera_backend::operation::{DiagnosticCode, OperationResult};
+use tessera_backend::operation::OperationResult;
 use tessera_backend::registry::{BackendError, SessionDriver};
 use tessera_backend::{InspectionFacet, PointerPosition, WindowSizeLimits, WindowSizeLimitsRead};
 use tessera_core::WorkspaceId;
