@@ -21,8 +21,8 @@ use tessera_ui::toolkit::names::{Color, ColorMix, ColorSpec};
 use tessera_ui::wcag::role_contrast;
 use tessera_ui::{
     ActionBus, AppLifecycle, ApplicationCatalog, ApplicationHandle, ColorScheme,
-    DefaultThemePalette, DesktopServiceManager, HeadlessRuntime, HudHost, HudMessage, PointF,
-    RectF, Rgba, ServiceStatusReport, ServiceUnitAction, ServiceUnitError, ServiceUnitStatus,
+    DefaultThemePalette, DesktopServiceManager, HeadlessRuntime, HudHost, PointF, RectF, Rgba,
+    ServiceStatusReport, ServiceUnitAction, ServiceUnitError, ServiceUnitStatus,
     SingleInstanceGuard, ThemePalette, TrayHost, UnsupportedApplicationCatalog, VectorPainter,
     paint_hud_card, paint_layout_preview, paint_mouse_diagram,
 };
@@ -104,7 +104,6 @@ struct CountingPainter {
     fills: usize,
     strokes: usize,
     polylines: usize,
-    polygons: usize,
 }
 
 impl VectorPainter for CountingPainter {
@@ -128,9 +127,7 @@ impl VectorPainter for CountingPainter {
     fn stroke_polyline(&mut self, _points: &[PointF], _color: Rgba, _width: f64, _round: bool) {
         self.polylines += 1;
     }
-    fn fill_polygon(&mut self, _points: &[PointF], _color: Rgba) {
-        self.polygons += 1;
-    }
+    fn fill_polygon(&mut self, _points: &[PointF], _color: Rgba) {}
     fn draw_centered_text(
         &mut self,
         _rect: RectF,
@@ -288,7 +285,6 @@ fn headless_runtime_catalog_service_and_defaults_work_together() {
 
     let handle = ApplicationHandle::from_runtime(runtime);
     assert_eq!(handle.lifecycle().run(&[]), 0);
-    let _ = HudMessage::LayoutChanged(LayoutId::Tall);
 }
 
 /// A high-contrast theme: black window, white text, bright accent with dark ink on it.

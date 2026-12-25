@@ -1032,8 +1032,8 @@ fn the_page_keeps_its_tail_under_the_last_row() {
     }
 }
 
-/// Two form rows of a group, the second with a divider: the y of each.
-fn form_rows_at(table: &TestTable) -> (u32, u32) {
+/// The gap between two form rows of a group, the second with a divider.
+fn form_rows_at(table: &TestTable) -> u32 {
     let group = surface_root().child("group");
     let row = |name: &'static str, divider: bool| {
         TreeNode::new(group.child(name), NodeKind::ListRow)
@@ -1061,7 +1061,7 @@ fn form_rows_at(table: &TestTable) -> (u32, u32) {
         frame_of(&frames, &group.child("a")),
         frame_of(&frames, &group.child("b")),
     );
-    (b.y - a.y - a.height, a.height)
+    b.y - a.y - a.height
 }
 
 #[test]
@@ -1074,10 +1074,7 @@ fn row_cards_separate_form_rows_by_tight_without_a_line() {
     );
     assert_ne!(tight, line);
     // Whatever else stands between two rows is the same; only the line gives way to `Tight`.
-    assert_eq!(
-        form_rows_at(&cards).0 + line,
-        form_rows_at(&plain).0 + tight
-    );
+    assert_eq!(form_rows_at(&cards) + line, form_rows_at(&plain) + tight);
 }
 
 /// The table of the tests, with the page head drawn in the shell, outside the list.

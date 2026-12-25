@@ -118,9 +118,6 @@ pub(crate) fn state_refusing(
     let asked: Asked = Rc::new(RefCell::new(Vec::new()));
     let log = Rc::clone(&asked);
     let mut ui = UiModel::for_locale("en");
-    ui.preferences.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
-        .into_iter()
-        .collect();
     ui.preferences = model.clone();
     let snapshot = PreferencesDraft::from_model(ui);
     let page = SettingsState::<Radios>::new(

@@ -13,7 +13,7 @@ The status menu model: protocol-neutral actions and entries, the native-tray bac
 | `menu.rs` | `TrayAction`, `TrayMenuItem`, `TrayMenuModel` |
 | `plan.rs` | `MenuEntry`, `PlanKey`, `KeyEquivalent`, `key_equivalent` |
 | `native.rs` | `NativeTrayBackend`, `NativeTrayHandle`, `NativeTrayProvider` |
-| `memory.rs` | `UnsupportedTrayBackend`, `InMemoryTrayBackend` |
+| `memory.rs` | `UnsupportedTrayBackend` |
 | `shell_channel.rs` | `ShellIndicatorChannel` port to a shell extension |
 | `shortcut.rs` | `TrayShortcut`: hint shown on a menu entry; hints do not register shortcuts |
 | `app_menu.rs` | Application main menu content (`AppMenuAction`, `AppMenuEntry`, `AppSubmenu`) |

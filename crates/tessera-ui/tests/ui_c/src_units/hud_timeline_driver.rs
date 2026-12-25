@@ -10,28 +10,19 @@ use tessera_ui::toolkit::names::ColorScheme;
 
 #[derive(Default)]
 struct FakeLayer {
-    shown: Vec<Rect>,
-    presentations: Vec<(f64, f64)>,
     hidden: usize,
-    destroyed: usize,
 }
 
 impl HudWindowLayer for FakeLayer {
-    fn show_at(&mut self, bounds: Rect) {
-        self.shown.push(bounds);
-    }
+    fn show_at(&mut self, _bounds: Rect) {}
 
-    fn set_presentation(&mut self, opacity: f64, scale: f64) {
-        self.presentations.push((opacity, scale));
-    }
+    fn set_presentation(&mut self, _opacity: f64, _scale: f64) {}
 
     fn hide(&mut self) {
         self.hidden += 1;
     }
 
-    fn destroy(&mut self) {
-        self.destroyed += 1;
-    }
+    fn destroy(&mut self) {}
 }
 
 #[derive(Default)]

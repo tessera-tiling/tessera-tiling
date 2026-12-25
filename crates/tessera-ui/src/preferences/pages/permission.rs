@@ -71,16 +71,6 @@ impl PermissionState {
             Self::Revoked => Level::Warning,
         }
     }
-
-    /// The shape of the status, so the colour is not the only cue.
-    pub const fn symbol(self) -> Symbol {
-        match self {
-            Self::Unknown => Symbol::StatusUnknown,
-            Self::Granted => Symbol::StatusGranted,
-            Self::Denied => Symbol::StatusDenied,
-            Self::Revoked => Symbol::StatusRevoked,
-        }
-    }
 }
 
 /// One reason the grant is worth having: the symbol beside it and the catalog id of its

@@ -9,9 +9,7 @@
 use tessera_core::layout::LayoutId;
 use tessera_i18n::Localizer;
 
-use super::{
-    PreferencesChange, PreferencesModel, cycle_toggled, layout_label, workspace_display_name,
-};
+use super::{PreferencesChange, PreferencesModel, cycle_toggled, workspace_display_name};
 use crate::ChangeFailure;
 use crate::toolkit::component::{TextArg, TextRef, monitor_label};
 use crate::view_model::pages::layouts::used_places;
@@ -186,14 +184,6 @@ impl CycleState {
     /// Whether the layout in the preview is the one in use.
     pub fn shown_is_active(&self) -> bool {
         self.shown == self.active
-    }
-
-    /// The title of the preview, using `ui-layouts-preview-of`.
-    pub fn preview_title(&self, localizer: &Localizer) -> String {
-        localizer.text_with_pairs(
-            "ui-layouts-preview-of",
-            &[("name", layout_label(self.shown, localizer))],
-        )
     }
 
     /// The pill next to the preview uses `ui-layouts-in-use` or `ui-layouts-in-use-in` and

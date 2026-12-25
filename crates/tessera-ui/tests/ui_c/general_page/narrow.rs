@@ -73,9 +73,6 @@ fn model() -> PreferencesModel {
 
 fn tree_of(section: SectionId) -> Tree {
     let mut ui = UiModel::for_locale("en");
-    ui.preferences.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
-        .into_iter()
-        .collect();
     ui.preferences = model();
     let snapshot = PreferencesDraft::from_model(ui);
     SettingsState::<Narrow>::new(
