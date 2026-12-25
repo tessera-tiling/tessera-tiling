@@ -269,6 +269,7 @@ fn first_question_at_login_never_interrupts_permissions_after_a_late_grant() {
     session.wait_for_welcome_at_login();
     assert!(session.welcome().unwrap().needs_permission);
     assert_eq!(session.take_welcome_action(), None);
+    let _ = session.take_preferences_changes();
     client.set_trusted(true);
     let handled = session.handle(Input::Tick);
     handled.result.unwrap();
@@ -278,7 +279,13 @@ fn first_question_at_login_never_interrupts_permissions_after_a_late_grant() {
             .iter()
             .any(|n| n.text.to_lowercase().contains("resumed"))
     );
-    assert!(!session.welcome().unwrap().needs_permission);
+    let welcome = session.welcome().unwrap();
+    assert!(welcome.can_arrange && !welcome.needs_permission);
+    // An open first window reads the session again, so its main button changes by itself.
+    assert_ne!(
+        tessera_ui::preferences_refresh(session.take_preferences_changes()),
+        tessera_ui::PreferencesRefresh::None
+    );
     assert_eq!(session.take_welcome_action(), None);
     assert!(!session.state().policy.tiling_enabled);
 }

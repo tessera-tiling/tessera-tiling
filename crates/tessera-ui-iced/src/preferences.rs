@@ -539,6 +539,7 @@ impl WindowHost for Host {
             }
             WindowCommand::Focus(node) => (self.services.focus)(node),
             WindowCommand::Announce(_)
+            | WindowCommand::AskPermission
             | WindowCommand::ClearSearch
             | WindowCommand::About(_)
             | WindowCommand::Form { .. } => {}

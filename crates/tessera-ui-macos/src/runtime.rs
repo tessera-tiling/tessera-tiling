@@ -352,6 +352,11 @@ impl PreferencesHost for AppKitRuntimeAdapter {
                 )
             })
         });
+        #[cfg(target_os = "macos")]
+        self.add_action(tessera_ui::ASK_PERMISSION_ACTION, {
+            let controller = Rc::clone(&controller);
+            Rc::new(move || controller.ask_permission())
+        });
         // The tray's "Restore layouts…": the About page asks, as its own button does.
         self.add_action(tessera_ui::RESET_LAYOUTS_ACTION, {
             let controller = Rc::clone(&controller);

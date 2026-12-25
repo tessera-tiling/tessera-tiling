@@ -23,7 +23,7 @@ impl App {
             }
             WindowCommand::Show(section) => self.show(section),
             // A Linux session has no permission to ask for.
-            WindowCommand::ShowPermissions => {}
+            WindowCommand::ShowPermissions | WindowCommand::AskPermission => {}
             WindowCommand::Render | WindowCommand::SetScheme => self.render(),
             WindowCommand::Refresh(node) => {
                 if let Some(view) = self.ui().and_then(|ui| ui.shown_view().cloned()) {

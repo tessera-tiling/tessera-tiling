@@ -13,8 +13,8 @@ use std::fmt::Write as _;
 use tessera_i18n::{Localizer, Message, shipped_locales};
 use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::pages::permission::{
-    BENEFITS, PermissionPageState, PermissionPane, PermissionProbe, PermissionRequest,
-    PermissionState, UnsupportedProbe, page_id, request_id, settings_id, should_poll,
+    AccessStep, BENEFITS, PermissionPageState, PermissionPane, PermissionProbe, PermissionRequest,
+    PermissionState, UnsupportedProbe, access_step, page_id, request_id, settings_id, should_poll,
     window_watched,
 };
 use tessera_ui::toolkit::component::{Level, Symbol, TextRef, Tree, TreeNode};
@@ -491,4 +491,40 @@ fn welcome_window_permission_button_requires_grant_and_a_pending_choice() {
     assert!(offered(&page));
     page.set_waiting(false);
     assert!(!offered(&page));
+}
+
+#[test]
+fn the_next_step_follows_the_grant_and_what_was_asked() {
+    for (state, asked, step) in [
+        (PermissionState::Unknown, false, AccessStep::Prompt),
+        (PermissionState::Denied, false, AccessStep::Prompt),
+        (PermissionState::Revoked, false, AccessStep::Prompt),
+        (PermissionState::Granted, false, AccessStep::Nothing),
+        (PermissionState::Unknown, true, AccessStep::SettingsPane),
+        (PermissionState::Denied, true, AccessStep::SettingsPane),
+        (PermissionState::Revoked, true, AccessStep::SettingsPane),
+        (PermissionState::Granted, true, AccessStep::Nothing),
+    ] {
+        assert_eq!(access_step(state, asked), step, "{state:?}, asked: {asked}");
+    }
+}
+
+#[test]
+fn one_press_asks_the_system_and_leaves_no_second_button() {
+    let probe = FakeProbe::new(false);
+    let panes = Cell::new(0);
+    let mut page = PermissionPageState::new(&content());
+    let mut press = || {
+        probe.prompted.set(false);
+        page.ask(&probe, || panes.set(panes.get() + 1));
+        (probe.prompted.get(), panes.get(), page.asked())
+    };
+    // The system does not say whether it showed its prompt, so the same press opens the pane.
+    assert_eq!(press(), (true, 1, true));
+    assert_eq!(press(), (false, 2, true), "the prompt is asked for once");
+    probe.trusted.set(true);
+    assert_eq!(press(), (false, 2, false), "a grant leaves nothing to ask");
+    probe.trusted.set(false);
+    probe.prompt_answer.set(true);
+    assert_eq!(press(), (true, 2, false), "a given grant opens no pane");
 }
