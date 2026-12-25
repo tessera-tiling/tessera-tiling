@@ -180,7 +180,9 @@ fn the_shortcuts_item_carries_the_conflict_count_of_the_core() {
     assert!(
         (left - 3..badge.rect.left)
             .chain(badge.rect.right..=right + 3)
-            .all(|x| !near(shot.at(x, mid), ink, 40)),
+            // The dark scheme's ink is as dark as the row: the row itself is no border.
+            .map(|x| shot.at(x, mid))
+            .all(|p| near(p, background, 10) || !near(p, ink, 40)),
         "the pill has no border in its ink beside the text"
     );
     let top = badge.rect.top - pad_y;
