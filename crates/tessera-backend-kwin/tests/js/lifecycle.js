@@ -27,10 +27,10 @@ function fakeWindow(id, normalWindow = true) {
 // Boots main.js against a fake workspace holding `initial`. Hello is answered with the next
 // epoch (7, 8, ...) unless `epochs` lists them; a Poll stays parked until the test answers it;
 // `refusePush()` decides whether the daemon refuses a Push.
-function boot(initial, refusePush = () => false, absent = () => false, epochs = null) {
+function boot(initial, refusePush = () => false, absent = () => false, epochs = null, refuseHello = undefined) {
     let clock = 100000;
     let nextEpoch = 7;
-    const bus = fakeBus({ epoch: () => (epochs ? epochs.shift() : nextEpoch++), refusePush, absent });
+    const bus = fakeBus({ epoch: () => (epochs ? epochs.shift() : nextEpoch++), refusePush, absent, refuseHello });
     const timers = fakeTimers();
     const { calls } = bus;
     const ws = {
@@ -51,6 +51,8 @@ function boot(initial, refusePush = () => false, absent = () => false, epochs = 
         ws, calls, context: ctx,
         advance: (ms) => { clock += ms; },
         fire: timers.fire,
+        // The interval of the retry or watch timer armed last.
+        delay: () => timers.timers.filter((t) => t.running).at(-1).interval,
         hellos: () => of('Hello').length,
         polls: () => of('Poll'),
         // Hands the script a command as the answer to the Poll it is parked in.
@@ -276,6 +278,26 @@ scenario('Hello is retried without a window event until connected', () => {
     s.polls().at(-1).cb(JSON.stringify({ type: 'idle' })); // the daemon answers a parked Poll within its poll window
     s.fire();
     assert.equal(s.hellos(), 3, 'no retry once connected');
+});
+
+// A refused Hello arms the next delay of the schedule, and an accepted one starts it over.
+scenario('a refused Hello waits longer and an accepted one starts over', () => {
+    let refusals = 2;
+    let absent = false;
+    const s = boot([fakeWindow('w1')], () => false, () => absent, null, () => refusals-- > 0);
+    assert.deepEqual([s.hellos(), s.delay()], [1, 10000], 'the delay after the first refusal');
+    s.advance(10000);
+    s.fire();
+    assert.deepEqual([s.hellos(), s.delay()], [2, 20000], 'the delay after the second refusal');
+    s.advance(20000);
+    s.fire();
+    assert.equal(s.hellos(), 3);
+    assert.equal(s.polls().length, 1, 'accepted: parked in Poll');
+    // The session ends and the next Hello goes unanswered: the schedule is back at its start.
+    absent = true;
+    s.advance(LIVENESS_MS);
+    s.fire();
+    assert.deepEqual([s.hellos(), s.delay()], [4, BACKOFF_MIN_MS], 'the first delay again');
 });
 
 // 8. The script says Hello as it loads, with no window open and no window event after.
