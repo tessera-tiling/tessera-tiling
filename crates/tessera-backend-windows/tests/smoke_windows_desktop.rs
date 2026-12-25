@@ -1177,15 +1177,16 @@ try {
     $xml.LoadXml('<toast><visual><binding template="ToastGeneric"><text>Foreground test</text></binding></visual></toast>')
     $manager = [Windows.UI.Notifications.ToastNotificationManager]
     $notifier = $manager::CreateToastNotifier($id)
-    $setting = $notifier.Setting.ToString()
+    # Windows keeps no setting for a new sender before its first notice: the read is null until then.
+    $notifier.Show([Windows.UI.Notifications.ToastNotification]::new($xml))
+    $shown = [DateTime]::UtcNow
+    while ($null -eq ($setting = $notifier.Setting) -and ([DateTime]::UtcNow - $shown).TotalSeconds -lt 2) { Start-Sleep -Milliseconds 50 }
+    if ($null -eq $setting) { throw 'Windows gives no setting for the sender after its first notice' }
     [Console]::WriteLine("Setting=$setting")
-    if ($setting -eq 'Enabled') {
-        $notifier.Show([Windows.UI.Notifications.ToastNotification]::new($xml))
-        [Console]::WriteLine("ShownUtc=" + [DateTime]::UtcNow.ToString('o'))
-    }
+    if ("$setting" -eq 'Enabled') { [Console]::WriteLine("ShownUtc=" + $shown.ToString('o')) }
     [Console]::Out.Flush()
     $null = [Console]::ReadLine()
-    if ($setting -eq 'Enabled') { $manager::History.Clear($id) }
+    $manager::History.Clear($id)
 } finally { Remove-Item $key }
 "#]);
     command
