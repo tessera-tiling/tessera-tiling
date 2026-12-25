@@ -195,7 +195,7 @@ crate::support::qt_tests! {
         ));
         let mut drawn = DrawnValues::DEFAULT;
         if !shim::composited() {
-            drawn.hud = drawn.hud.without_clear_window();
+            drawn.hud = drawn.hud.without_clear_window(tessera_ui::Platform::Linux);
         }
         println!("composited: {}", shim::composited());
         let content = card_content(&notice, &en, &drawn);
@@ -309,9 +309,9 @@ crate::support::qt_tests! {
         let atom = conn.intern_atom(false, name.as_bytes()).expect("an atom").reply().expect("a reply").atom;
         let clear = DrawnValues::DEFAULT.hud;
         for (running, look) in [
-            (false, clear.without_clear_window()),
+            (false, clear.without_clear_window(tessera_ui::Platform::Linux)),
             (true, clear),
-            (false, clear.without_clear_window()),
+            (false, clear.without_clear_window(tessera_ui::Platform::Linux)),
         ] {
             let holder = if running { owner } else { x11rb::NONE };
             conn.set_selection_owner(holder, atom, x11rb::CURRENT_TIME).expect("a selection").check().expect("owned");

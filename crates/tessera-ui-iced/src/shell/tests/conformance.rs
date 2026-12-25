@@ -69,7 +69,7 @@ impl RealizedHud for Realized {
         if clear() {
             tessera_ui::hud::HUD_CARD
         } else {
-            tessera_ui::hud::HUD_CARD.without_clear_window()
+            tessera_ui::hud::HUD_CARD.without_clear_window(platform::HERE)
         }
     }
     fn show(&mut self, tree: &Tree) {

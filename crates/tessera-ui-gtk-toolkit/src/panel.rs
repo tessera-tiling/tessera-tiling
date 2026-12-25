@@ -166,7 +166,7 @@ impl PanelSurface for Guide {
         let mut scene = panel.scene_in(&[], Contrast::asked_by(&GtkEnvironmentAppearance));
         let look = edge(&self.window);
         if look.badge_outside == 0 {
-            scene = scene.without_clear_window();
+            scene = scene.without_clear_window(tessera_ui::Platform::Linux);
         }
         if let Some((earlier, styles)) = &mut self.shown
             && scene.recolors(earlier)
@@ -277,7 +277,9 @@ mod tests {
         guide.show(&panel);
         assert_eq!(guide.window.child(), first);
         let held = if edge(&guide.window).badge_outside == 0 {
-            panel.scene(&[]).without_clear_window()
+            panel
+                .scene(&[])
+                .without_clear_window(tessera_ui::Platform::Linux)
         } else {
             panel.scene(&[])
         };

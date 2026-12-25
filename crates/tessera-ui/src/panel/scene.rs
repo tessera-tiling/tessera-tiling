@@ -2,6 +2,7 @@
 //! Logical pixels from the shared guide. The native viewport clips and scrolls this canvas.
 use super::Panel;
 use super::picture::{self, Picture};
+use crate::Platform;
 use crate::accent::legible_text;
 use crate::hud::{HUD_CARD, HudColor};
 use crate::preview::{PicturePlan, PreviewPalette};
@@ -228,13 +229,15 @@ impl Scene {
     /// panel, and every part on the ground moves down by the room it takes, as in
     /// [`HudCard::without_clear_window`](crate::hud::HudCard::without_clear_window).
     #[must_use]
-    pub fn without_clear_window(mut self) -> Self {
-        let look = HUD_CARD.without_clear_window();
+    pub fn without_clear_window(mut self, platform: Platform) -> Self {
+        let look = HUD_CARD.without_clear_window(platform);
         let room = (look.padding_top - HUD_CARD.padding_top) as i32;
         self.height += room;
         if let Some((ground, parts)) = self.cells.split_first_mut() {
             ground.height += room;
-            ground.radius = look.radius as i32;
+            if look.radius == 0 {
+                ground.radius = 0;
+            }
             for part in parts {
                 part.y += room;
             }

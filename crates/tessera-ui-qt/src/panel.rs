@@ -36,8 +36,8 @@ impl PanelSurface for Guide {
         let mut scene = panel.scene_in(&[], Contrast::asked_by(&appearance));
         let mut look = HUD_CARD;
         if !crate::platform::shim::composited() {
-            scene = scene.without_clear_window();
-            look = look.without_clear_window();
+            scene = scene.without_clear_window(tessera_ui::Platform::Linux);
+            look = look.without_clear_window(tessera_ui::Platform::Linux);
         }
         let frame = self
             .1

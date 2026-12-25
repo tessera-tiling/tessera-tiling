@@ -184,7 +184,7 @@ impl HudSurface for QtHud {
         let mut drawn = self.drawn.for_notice(&appearance);
         // Asked for each card: xfwm4 starts and stops compositing between two of them.
         if !shim::composited() {
-            drawn.hud = drawn.hud.without_clear_window();
+            drawn.hud = drawn.hud.without_clear_window(tessera_ui::Platform::Linux);
         }
         dress(root, &drawn);
         let Some(content) = self.content(tree, &drawn) else {

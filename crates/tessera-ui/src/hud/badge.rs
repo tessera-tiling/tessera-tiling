@@ -68,12 +68,15 @@ impl BadgeRoom {
 impl HudCard {
     /// The card in a window that cannot have a see-through part (X11 without a compositor):
     /// the badge stands inside the card, with the free space above and under it. The card has no
-    /// shadow and square corners: what they leave clear would be black.
+    /// shadow: what it leaves clear would be black. So would round corners, except on Windows,
+    /// which cuts a window to the shape of its card.
     #[must_use]
-    pub const fn without_clear_window(mut self) -> Self {
+    pub const fn without_clear_window(mut self, platform: Platform) -> Self {
         self.badge_outside = 0;
         self.padding_top = 2 * BADGE.space + BADGE.side;
-        self.radius = 0;
+        if !matches!(platform, Platform::Windows) {
+            self.radius = 0;
+        }
         self.shadow_blur = 0;
         self.shadow_offset_y = 0;
         self
@@ -154,7 +157,7 @@ mod tests {
 
     #[test]
     fn a_window_without_a_clear_part_keeps_the_badge_inside_the_card() {
-        let look = HUD_CARD.without_clear_window();
+        let look = HUD_CARD.without_clear_window(Platform::Linux);
         let image = look.badge(rect(0, 0, 300, 120), TextDirection::Ltr);
         assert_eq!(image, Some(rect(10, 4, 40, 40)));
         assert_eq!(look.padding_top, 48);
@@ -163,6 +166,9 @@ mod tests {
             (look.radius, look.shadow_blur, look.shadow_offset_y),
             (0, 0, 0)
         );
+        let cut = HUD_CARD.without_clear_window(Platform::Windows);
+        let radius = HUD_CARD.radius;
+        assert_eq!(cut, HudCard { radius, ..look });
     }
 
     #[test]

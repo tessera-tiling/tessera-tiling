@@ -160,8 +160,8 @@ pub(super) fn apply_guide(
     let (look, canvas) = if platform::clear_window() {
         (HUD_CARD, panel.scene(&[]))
     } else {
-        let canvas = panel.scene(&[]).without_clear_window();
-        (HUD_CARD.without_clear_window(), canvas)
+        let canvas = panel.scene(&[]).without_clear_window(platform::HERE);
+        (HUD_CARD.without_clear_window(platform::HERE), canvas)
     };
     let tree = a11y::guide(
         &panel.title,

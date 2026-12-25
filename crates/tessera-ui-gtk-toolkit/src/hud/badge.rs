@@ -13,7 +13,7 @@ pub fn look_on(card: HudCard, composited: bool) -> HudCard {
     if composited {
         card
     } else {
-        card.without_clear_window()
+        card.without_clear_window(tessera_ui::Platform::Linux)
     }
 }
 

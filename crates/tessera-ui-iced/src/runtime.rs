@@ -166,7 +166,7 @@ impl HudSurface for RuntimeHud {
                 card: if clear {
                     self.card
                 } else {
-                    self.card.without_clear_window()
+                    self.card.without_clear_window(crate::platform::HERE)
                 },
                 reduced_motion: (self.reduced_motion)(),
             }),

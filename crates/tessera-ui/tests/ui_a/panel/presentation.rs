@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::{Localizer, Panel, PreferencesModel, panel};
+use tessera_ui::Platform;
 
 #[test]
 fn sessions_without_workspace_moves_show_only_monitors_even_with_rows() {
@@ -241,13 +242,15 @@ fn edit_action_has_room_for_button_chrome_and_descenders() {
 #[test]
 fn a_window_without_a_clear_part_gives_the_badge_its_room_inside_the_panel() {
     let plain = panel("en").scene(&[]);
-    let inside = plain.clone().without_clear_window();
+    let inside = plain.clone().without_clear_window(Platform::Linux);
     let room = inside.height - plain.height;
     let look = tessera_ui::hud::HUD_CARD;
-    let more = look.without_clear_window().padding_top - look.padding_top;
+    let more = look.without_clear_window(Platform::Linux).padding_top - look.padding_top;
     assert_eq!(room, more as i32);
     assert_eq!(inside.cells[0].height, inside.height);
     assert_eq!((inside.cells[0].y, inside.cells[0].radius), (0, 0));
+    let cut = plain.clone().without_clear_window(Platform::Windows);
+    assert_eq!(cut.cells[0].radius, plain.cells[0].radius);
     for (new, old) in inside.cells.iter().zip(&plain.cells).skip(1) {
         assert_eq!((new.y, new.height), (old.y + room, old.height));
     }

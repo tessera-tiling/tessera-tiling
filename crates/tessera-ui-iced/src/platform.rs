@@ -14,15 +14,17 @@ pub(crate) fn dress_hud_window(interactive: bool) -> bool {
     dress(interactive)
 }
 
-/// Whether the badge stands in a window of its own here, where a window has a see-through part.
-pub(crate) const OWN_BADGE: bool = BadgeRoom::of(if cfg!(target_os = "macos") {
+/// The system the core decides for.
+pub(crate) const HERE: Platform = if cfg!(target_os = "macos") {
     Platform::MacOs
 } else if cfg!(target_os = "windows") {
     Platform::Windows
 } else {
     Platform::Linux
-})
-.own_window;
+};
+
+/// Whether the badge stands in a window of its own here, where a window has a see-through part.
+pub(crate) const OWN_BADGE: bool = BadgeRoom::of(HERE).own_window;
 
 /// Whether a window here can have a see-through part. The surface that iced gives a window on
 /// Windows is opaque: what its content leaves clear is black.
