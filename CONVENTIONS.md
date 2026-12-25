@@ -142,7 +142,7 @@ Preference keys (`CONFIG_KEYS` entries with `KeyKind::Preference`) are stored ve
 - Validate configuration, protocol data, and other external inputs at their boundaries.
 - i18n exception: the MSI `DowngradeErrorMessage` in `.github/workflows/packages/windows/tessera.wxs` stays English-only, because WiX cannot run tessera-i18n (Fluent does not run inside the MSI). The "every user-facing string through tessera-i18n" rule does not apply to it.
 - Use maintained dependencies; do not add `serde_yaml` or `global-hotkey`.
-- Every external dependency, existing or new, stays at its latest published version. The version requirement in `Cargo.toml` names that exact version, and `Cargo.lock` resolves to it. Before adding or changing a dependency, check crates.io for the current release, its license, and its MSRV, and keep the workspace MSRV (1.100) satisfied. `cargo update --workspace --locked` must stay green.
+- Every external dependency, existing or new, stays at its latest published version. The version requirement in `Cargo.toml` names that exact version, and `Cargo.lock` resolves to it. Before adding or changing a dependency, check crates.io for the current release, its license, and its MSRV, and keep the workspace MSRV (1.101) satisfied. `cargo update --workspace --locked` must stay green.
 - The automated gate (`cargo update` plus a lockfile diff) enforces the latest release **within the declared semver range**: a new patch or minor is picked up automatically, a new **major** is not, because a major bump can change the API and needs a deliberate review. Adopting a new major is a change like any other: update the requirement, migrate the call sites, and run the preflight.
 
 ## Tests and release evidence

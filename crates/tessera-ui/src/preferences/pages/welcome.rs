@@ -154,6 +154,9 @@ fn pictures(root: &NodeId, model: &PreferencesModel) -> TreeNode {
         ])
 }
 
+/// The size of the mark at the head of the page.
+pub const MARK_SIZE: SizeRule = SizeRule::Metric(Measure::BrandMarkSize);
+
 /// The icon of Tessera beside the title and the sentence that says what Tessera does.
 fn head(root: &NodeId) -> TreeNode {
     let id = root.child("head");
@@ -161,7 +164,7 @@ fn head(root: &NodeId) -> TreeNode {
         .with_symbol(Symbol::OwnApplication)
         .with_decorative(true)
         .with_layout(LayoutSpec {
-            size: SizeRule::Metric(Measure::BrandMarkSize),
+            size: MARK_SIZE,
             ..LayoutSpec::of(Kind::Diagram)
         });
     let text = id.child("text");

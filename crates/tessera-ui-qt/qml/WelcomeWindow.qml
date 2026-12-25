@@ -212,6 +212,8 @@ ApplicationWindow {
             Label { visible: text !== ""; text: welcome.dataModel.reason || ""; Layout.fillWidth: true; wrapMode: Text.Wrap }
             Flow {
                 Layout.alignment: Qt.AlignRight
+                // A Flow reports the width it last wrapped at, so it is given the one of its line.
+                Layout.preferredWidth: later.implicitWidth + spacing + main.implicitWidth
                 Layout.maximumWidth: parent.width
                 spacing: Ui.space(welcome.dataModel.buttonGap)
                 Button { objectName: "welcome-later"; id: later; Accessible.name: text; text: welcome.dataModel.later || ""; onClicked: welcome.answer = "later" }

@@ -138,7 +138,7 @@ fn payload(model: &PreferencesModel, install: &welcome::Install) -> Option<Value
     };
     let head = json!({
         "symbol": mark.symbol.map(symbol_word),
-        "size": measure_name(mark.layout.size),
+        "size": measure_name(welcome::MARK_SIZE),
         "title": label(&texts.children[0]),
         "intro": label(&texts.children[1]),
     });

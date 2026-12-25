@@ -509,7 +509,8 @@ fn a_request_without_an_end_is_dropped_at_the_limit() {
     endless
         .set_write_timeout(Some(std::time::Duration::from_secs(10)))
         .expect("a bounded write");
-    let chunk = [b'x'; 64 * 1024];
+    // The system can hold several megabytes on the way, so only far more shows that the port read on.
+    let chunk = vec![b'x'; 1024 * 1024];
 
     let sent = (0..64)
         .take_while(|_| endless.write_all(&chunk).is_ok())
@@ -517,7 +518,7 @@ fn a_request_without_an_end_is_dropped_at_the_limit() {
 
     let mut answer = Vec::new();
     let _ = endless.read_to_end(&mut answer);
-    assert!(sent < 64, "the port took a request of four megabytes");
+    assert!(sent < 64, "the port took a request of 64 megabytes");
     assert!(answer.is_empty(), "a request without an end has no answer");
 }
 

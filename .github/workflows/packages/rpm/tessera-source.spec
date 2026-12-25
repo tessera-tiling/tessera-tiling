@@ -3,7 +3,7 @@
 # sibling that repackages an already built payload; this one exists because a distro build
 # must compile from source instead. Build it with:
 #   TESSERA_PACKAGE_FORMAT=rpm .github/workflows/packages/linux/package.sh
-# The build is offline and locked: provision a rust >= 1.100 toolchain and the
+# The build is offline and locked: provision a rust >= 1.101 toolchain and the
 # Cargo cache beforehand (e.g. rustup) when the distro does not carry it.
 # Reproducible builds: SOURCE_DATE_EPOCH (exported by the release workflow) stamps the
 # RPM build time and clamps every packaged file mtime to it.
@@ -25,8 +25,8 @@ Release:        1%{?dist}
 Summary:        Tiling application for Linux desktops
 License:        GPL-3.0-or-later
 Source0:        %{name}-%{version}.tar.gz
-BuildRequires:  cargo >= 1.100
-BuildRequires:  rust >= 1.100
+BuildRequires:  cargo >= 1.101
+BuildRequires:  rust >= 1.101
 BuildRequires:  gcc
 BuildRequires:  cmake
 BuildRequires:  qt6-qtbase-devel
