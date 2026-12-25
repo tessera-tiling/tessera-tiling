@@ -11,6 +11,7 @@ use crate::preferences::{
     shortcuts::joined,
 };
 use crate::preview::PreviewRect;
+use crate::stacking::Presentation;
 use crate::toolkit::component::{
     HeadingLevel, Level, Live, Look, Miniature, MiniaturePiece, NodeKind as Kind, NodeState,
     PreviewFrame, Symbol, TextArg, TextRef, Tree, TreeNode,
@@ -335,6 +336,11 @@ pub fn split(mut page: TreeNode) -> Option<(TreeNode, TreeNode, Option<Spacing>)
     answers.children.last_mut()?.kind = Kind::Group;
     Some((page, answers, margin))
 }
+
+/// The window asks a question, so it opens in front of the other windows and takes the
+/// keyboard, at the start and when the person opens the application again. A refresh of an
+/// open window never raises it.
+pub const PRESENTATION: Presentation = Presentation::user_requested();
 
 /// The width the window opens at, where the screen has room for it.
 pub const WIDTH: u32 = 640;

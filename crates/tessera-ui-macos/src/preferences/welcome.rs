@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::PrefsController;
 use crate::peers::AppKitFactory;
-use objc2::{MainThreadMarker, Message, rc::Retained};
+use objc2::{MainThreadMarker, MainThreadOnly, Message, rc::Retained};
 use objc2_app_kit::{NSButton, NSScreen, NSWindow};
 use std::{rc::Rc, sync::Arc};
 use tessera_ui::preferences::{
@@ -30,6 +30,11 @@ impl PrefsController {
         let Some(root) = welcome::tree(&model) else {
             if let Some(shown) = self.welcome.borrow_mut().take() {
                 shown.window.orderOut(None);
+                crate::preferences::widgets::sync_activation_policy(
+                    shown.window.mtm(),
+                    Some(&shown.window),
+                    None,
+                );
             }
             return false;
         };
@@ -125,7 +130,11 @@ impl PrefsController {
                 }
             });
             if open {
-                shown.window.makeKeyAndOrderFront(None);
+                // A menu bar application is not active at its start: only ordering the
+                // window leaves it behind the windows of other applications.
+                if welcome::PRESENTATION.activates() {
+                    crate::preferences::widgets::bring_to_front(&shown.window);
+                }
                 if let Some(main) = shown.body.factory().view_of(welcome::initial_focus(footer)) {
                     shown.window.makeFirstResponder(Some(&main));
                 }

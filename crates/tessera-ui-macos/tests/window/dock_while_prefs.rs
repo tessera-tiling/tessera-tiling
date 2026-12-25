@@ -12,15 +12,16 @@
 #[cfg(target_os = "macos")]
 mod native {
     use crate::common::spin;
+    use std::cell::Cell;
     use std::rc::Rc;
 
     use objc2::MainThreadMarker;
     use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy};
 
     use tessera_i18n::Localizer;
-    use tessera_ui::PreferencesHost;
     use tessera_ui::preferences::navigation::SectionId;
-    use tessera_ui::preferences::{OpenWindows, PreferencesChange, PreferencesModel};
+    use tessera_ui::preferences::{OpenWindows, PreferencesChange, PreferencesModel, Welcome};
+    use tessera_ui::{ActionBus, PreferencesHost};
     use tessera_ui_macos::AppKitRuntimeAdapter;
 
     fn model() -> PreferencesModel {
@@ -62,6 +63,52 @@ mod native {
             "closed Preferences: back to the menu-bar agent"
         );
         println!("test preferences_closed_is_accessory ... ok");
+
+        the_first_window_comes_to_the_front(&app);
+    }
+
+    /// The window of the first start is brought to the front as Preferences is, not only
+    /// ordered: a menu bar application that does not activate leaves it behind.
+    fn the_first_window_comes_to_the_front(app: &NSApplication) {
+        let pending = Rc::new(Cell::new(true));
+        let read = Rc::clone(&pending);
+        let asking = move || {
+            let mut model = model();
+            model.welcome = read.get().then_some(Welcome {
+                start_at_login: Some(false),
+                needs_permission: true,
+                can_arrange: false,
+            });
+            model
+        };
+        let adapter = AppKitRuntimeAdapter::new();
+        crate::common::grant(&adapter);
+        adapter.configure_preferences(
+            asking(),
+            Rc::new(asking),
+            Rc::new(|| OpenWindows::Unsupported),
+            None,
+            Rc::new(|_: PreferencesChange| Ok(())),
+        );
+        let fronted = Rc::new(Cell::new(0));
+        let count = Rc::clone(&fronted);
+        tessera_ui_macos::set_front_tap(Some(Rc::new(move |_| count.set(count.get() + 1))));
+        adapter.activate_action(tessera_ui::PREFERENCES_ACTION);
+        spin();
+        assert_eq!(fronted.get(), 1, "the first window comes to the front");
+        adapter.activate_action(tessera_ui::SESSION_CHANGED_ACTION);
+        spin();
+        assert_eq!(fronted.get(), 1, "a refresh never raises it");
+        pending.set(false);
+        adapter.activate_action(tessera_ui::SESSION_CHANGED_ACTION);
+        spin();
+        assert_eq!(
+            app.activationPolicy(),
+            NSApplicationActivationPolicy::Accessory,
+            "answered: back to the menu-bar agent"
+        );
+        tessera_ui_macos::set_front_tap(None);
+        println!("test the_first_window_comes_to_the_front ... ok");
     }
 }
 
