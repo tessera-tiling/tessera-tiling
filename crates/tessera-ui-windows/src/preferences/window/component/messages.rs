@@ -137,6 +137,11 @@ impl PreferencesWindow {
                     self.recorder_input(id, report);
                 }
             }
+            Message::FocusPage(seq) => {
+                if self.app.host().focus_seq() == seq {
+                    let _ = self.page_item.request_focus();
+                }
+            }
             Message::FocusNav => {
                 if self.app.has_modal() {
                     return;
