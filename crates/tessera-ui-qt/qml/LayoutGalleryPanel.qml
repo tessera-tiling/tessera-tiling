@@ -197,7 +197,7 @@ QQC2.ScrollView {
     component CycleRowGround: Rectangle {
         id: ground
 
-        required property QQC2.AbstractButton owner
+        required property QQC2.ItemDelegate owner
         required property Flickable list
         required property real boxRadius
         objectName: owner.objectName + "-ground"

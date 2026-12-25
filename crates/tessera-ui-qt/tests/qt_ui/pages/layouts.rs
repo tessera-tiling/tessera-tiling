@@ -88,6 +88,33 @@ fn open_with_a_suggestion() -> OpenWindow {
         .edit(|model| {
             model.layout_suggestions = vec![portrait_monitor()];
         })
+        .follow(|model, change| match change {
+            PreferencesChange::ApplyLayoutSuggestion { output } => {
+                if let Some(row) = model
+                    .layout_suggestions
+                    .iter_mut()
+                    .find(|row| &row.output == output)
+                {
+                    if let Some(layout) = row.layout.take() {
+                        model.workspace_output_layouts.push((
+                            model.active_workspace,
+                            row.name.clone(),
+                            layout,
+                        ));
+                    }
+                }
+            }
+            PreferencesChange::DismissLayoutSuggestion { output } => {
+                if let Some(row) = model
+                    .layout_suggestions
+                    .iter_mut()
+                    .find(|row| &row.output == output)
+                {
+                    row.layout = None;
+                }
+            }
+            _ => {}
+        })
         .open();
     window.show(SectionId::Layouts);
     window
@@ -307,7 +334,7 @@ crate::support::qt_tests! {
             (KEY_LEFT, 30),
             (KEY_END, 70),
         ] {
-            assert!(window.root.press_key(slider, key, 0, ""));
+            assert!(window.root.press_key(slider, key, 0, ""), "key {key:#x}, target {size}");
             support::settle();
             assert_eq!(window.held.borrow().main_pane_ratio_percent, size);
             assert!(shown().starts_with(&size.to_string()), "{}", shown());
