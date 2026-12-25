@@ -277,6 +277,23 @@ fn broken_configuration_has_a_code_row_and_two_actions() {
     let band = notices.bands_under(&id).remove(0);
     assert_eq!(band.children[0].children[3].look, Look::Command);
     assert_eq!(band.children.len(), 3);
+    for width in [430, 1120] {
+        let viewport = crate::toolkit::layout::WindowSpec::PREFERENCES
+            .viewport(crate::toolkit::layout::Size { width, height: 800 });
+        let form = crate::toolkit::layout::container_hints(
+            &band,
+            viewport.compact,
+            &crate::toolkit::drawn::DrawnValues::DEFAULT,
+        );
+        assert_eq!(form.axis, Axis::Vertical);
+        assert_eq!(form.buttons, None);
+        assert!(!crate::toolkit::layout::stretches_across(
+            form.align,
+            form.axis,
+            NodeKind::Button,
+            band.children[1].layout.span,
+        ));
+    }
     for node in &band.children[1..] {
         assert!(
             notices
@@ -313,6 +330,8 @@ fn configuration_band(parent: &NodeId, fault: &crate::preferences::Configuration
     band_shape(&mut band, true);
     band.layout.axis = Axis::Vertical;
     band.layout.align = Align::Start;
+    band.layout.buttons = None;
+    band.layout.buttons_beside = false;
     band.children[1].prominent = true;
     if fault.code.is_some() {
         let code = &mut band.children[0].children[3];
