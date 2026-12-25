@@ -140,6 +140,72 @@ fn a_stopped_loop_sleeps_over_unread_events_and_wakes_for_the_tray() {
     );
 }
 
+/// A menu that the compositor draws is pressed over the connection itself: the stopped loop
+/// still reads it.
+#[cfg(unix)]
+#[test]
+fn a_press_that_arrives_on_the_connection_restarts_a_stopped_tessera() {
+    use std::io::Write as _;
+    use std::time::Duration;
+    use tessera_app_test_support::harness::{Factory, FakeRuntime, Shared};
+    let shared = std::sync::Arc::new(Shared::default());
+    let (mut server, client) = std::os::unix::net::UnixStream::pair().unwrap();
+    client.set_nonblocking(true).unwrap();
+    shared.socket.set(client).expect("no descriptor yet");
+    let (tray, tray_requests) = std::sync::mpsc::channel();
+    let (waker, wakes) = crate::platform::wake_channel().expect("a wake channel");
+    let tray = crate::runtime::wakeup::waking_sender(tray, waker);
+    assert!(
+        shared
+            .surface_press
+            .set(Box::new(move || tray(
+                tessera_ui::tray::TrayAction::Relaunch
+            )))
+            .is_ok()
+    );
+    let factory: &'static Factory = Box::leak(Box::new(Factory(std::sync::Arc::clone(&shared))));
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    std::fs::write(&path, "layouts: [tall]\n").unwrap();
+    let session = Rc::new(RefCell::new(scripted_session(path, factory)));
+    let runtime = FakeRuntime::default();
+    poller::install(poller::PollContext {
+        tray_requests,
+        wakes: Some(wakes),
+        ..poll_context(
+            ApplicationHandle::from_runtime(runtime.clone()),
+            Rc::clone(&session),
+            Rc::new(RefCell::new(silent_notifier())),
+        )
+    });
+    *shared.faults.fail_snapshot.lock().unwrap() = true;
+    for _ in 0..30 {
+        if session.borrow().stopped() {
+            break;
+        }
+        runtime.fire_timers();
+    }
+    assert!(session.borrow().stopped(), "ten failed ticks stop it");
+
+    server.write_all(&[1]).unwrap();
+    // First the connection is ready, then the wake channel that the press went through.
+    for _ in 0..10 {
+        if session.borrow().relaunch_requested() {
+            break;
+        }
+        let watches = runtime.0.borrow().readable.len();
+        if let Some(ready) =
+            (0..watches).find(|&at| runtime.wait_posted(at, Duration::from_millis(300)) > 0)
+        {
+            runtime.fire_readable_at(ready);
+        }
+    }
+    assert!(
+        session.borrow().relaunch_requested(),
+        "the press in the menu restarts it"
+    );
+}
+
 /// The processor time this process used, in seconds.
 #[cfg(target_os = "linux")]
 fn processor_seconds() -> f64 {

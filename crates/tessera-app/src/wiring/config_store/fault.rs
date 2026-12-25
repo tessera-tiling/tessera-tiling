@@ -270,7 +270,8 @@ impl App {
     }
 
     /// Once terminal, no queued work or new command may touch the lost connection, and the loop
-    /// drops its watch: nobody reads an event any more, and an unread one keeps it ready.
+    /// drops its watch: nobody reads an event any more, and an unread one keeps it ready. A
+    /// connection that carries the presses of a menu of the system stays watched and read.
     pub(crate) fn stop_arranging(&mut self) -> tessera_ui::hud::HudNotice {
         use tessera_ui::{
             hud::{HudNotice, NoticeAction},

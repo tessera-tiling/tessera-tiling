@@ -364,6 +364,25 @@ impl BackendSession {
         self.driver.next_deadline()
     }
 
+    /// What a caller that gave up on the windows still sleeps on: the connection, when the
+    /// presses of a menu of the system arrive over it, and otherwise nothing.
+    #[cfg(any(unix, windows))]
+    pub fn surface_wake_fd(&self) -> Option<super::WakeDescriptor<'_>> {
+        self.driver
+            .carries_surface_presses()
+            .then(|| self.driver.wake_fd())
+            .flatten()
+    }
+
+    /// The only read a caller that gave up on the windows makes: each press reaches its
+    /// receiver, and what the connection says about windows is dropped.
+    pub fn deliver_surface_presses(&self) {
+        if self.driver.carries_surface_presses() {
+            // A connection that fails here is gone, and its menu with it.
+            let _ = self.driver.events();
+        }
+    }
+
     /// The windows a pointer drag holds right now, as the adapter reports
     /// them.
     pub fn held_windows(&self) -> HashSet<WindowId> {

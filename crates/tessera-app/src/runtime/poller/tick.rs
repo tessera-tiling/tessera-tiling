@@ -255,6 +255,7 @@ impl TickState {
     /// Reconciles the backend and counts the failure streak; a terminal streak stops the controller.
     fn reconcile(&mut self, feedback: &mut Vec<HudNotice>) -> ControlFlow<()> {
         if self.session.borrow().stopped() {
+            self.session.borrow().deliver_surface_presses();
             return ControlFlow::Continue(());
         }
         let handled = self.session.borrow_mut().handle(Input::Tick);

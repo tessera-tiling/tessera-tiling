@@ -46,6 +46,10 @@ impl SessionDriver for Driver {
         true
     }
 
+    fn carries_surface_presses(&self) -> bool {
+        self.0.surface_press.get().is_some()
+    }
+
     fn snapshot(&self) -> Result<Snapshot, BackendError> {
         if *self.0.faults.no_inventory.lock().unwrap() {
             return Err(BackendError::NoInventory);

@@ -72,6 +72,9 @@ pub struct Shared {
     /// They wait in the connection's buffer, with the socket no longer
     /// readable, until the next drain (`events()`).
     pub buffered: Mutex<Vec<BackendEvent>>,
+    /// Set: the connection carries the presses of a menu of the system, and each drain that
+    /// finds bytes on the socket makes this press.
+    pub surface_press: std::sync::OnceLock<Box<dyn Fn() + Send + Sync>>,
     /// Events that reach the socket while the next frame request waits for
     /// its reply, so that request reads them into `buffered`.
     pub arrive_during_request: Mutex<Vec<BackendEvent>>,
@@ -139,6 +142,7 @@ impl Default for Shared {
             #[cfg(unix)]
             socket: std::sync::OnceLock::new(),
             buffered: Mutex::new(Vec::new()),
+            surface_press: std::sync::OnceLock::new(),
             arrive_during_request: Mutex::new(Vec::new()),
             next_deadline: Mutex::new(None),
             pointer: Mutex::new(None),
@@ -173,7 +177,13 @@ impl Shared {
         #[cfg(unix)]
         if let Some(mut socket) = self.socket.get() {
             let mut bytes = [0_u8; 64];
-            while matches!(socket.read(&mut bytes), Ok(read) if read > 0) {}
+            let mut heard = false;
+            while matches!(socket.read(&mut bytes), Ok(read) if read > 0) {
+                heard = true;
+            }
+            if let Some(press) = self.surface_press.get().filter(|_| heard) {
+                press();
+            }
         }
         let arrived = std::mem::take(&mut *self.events.lock().unwrap());
         self.buffered.lock().unwrap().extend(arrived);
