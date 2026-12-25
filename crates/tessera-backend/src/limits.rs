@@ -46,12 +46,8 @@ pub const MAX_INDICATOR_ITEMS: usize = 64;
 pub const MAX_INDICATOR_DEPTH: usize = 2;
 /// Maximum indicator label, tooltip or hint length in characters.
 pub const MAX_INDICATOR_TEXT: usize = 256;
-/// Indicator image width in pixels.
-pub const INDICATOR_IMAGE_WIDTH: usize = 30;
-/// Indicator image height in pixels.
-pub const INDICATOR_IMAGE_HEIGHT: usize = 19;
-/// Indicator image size in straight-alpha RGBA bytes.
-pub const INDICATOR_IMAGE_BYTES: usize = INDICATOR_IMAGE_WIDTH * INDICATOR_IMAGE_HEIGHT * 4;
+pub const INDICATOR_IMAGE_BYTES: usize =
+    tessera_core::shell::INDICATOR_IMAGE_WIDTH * tessera_core::shell::INDICATOR_IMAGE_HEIGHT * 4;
 /// Indicator shortcut hint opacity.
 pub const INDICATOR_HINT_OPACITY: u8 = 178;
 /// Indicator shortcut hint left padding in pixels.
