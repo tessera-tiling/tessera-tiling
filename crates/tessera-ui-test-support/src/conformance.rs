@@ -364,11 +364,19 @@ pub struct GuidePeer {
     pub closed: std::rc::Rc<std::cell::Cell<usize>>,
     pub events:
         std::rc::Rc<std::cell::RefCell<std::collections::VecDeque<tessera_ui::panel::PanelEvent>>>,
+    /// The window the peer asks the session to place; `None`: it places itself.
+    pub window: Rc<std::cell::Cell<Option<tessera_ui::hud::NativeWindow>>>,
 }
 impl tessera_ui::panel::PanelSurface for GuidePeer {
     fn show(&mut self, panel: &tessera_ui::panel::Panel) {
         self.panels.borrow_mut().push(panel.clone());
         self.scenes.borrow_mut().push(panel.scene(&[]));
+    }
+    fn placement(&self) -> tessera_ui::hud::HudPlacement {
+        self.window.get().map_or(
+            tessera_ui::hud::HudPlacement::Surface,
+            tessera_ui::hud::HudPlacement::WindowManager,
+        )
     }
     fn close(&mut self) {
         self.closed.set(self.closed.get() + 1);
@@ -601,22 +609,22 @@ mod guide_tests {
         {
             let mut controller = Controller::default();
             for _ in 0..2 {
-                controller.update(true, make, || panel.clone());
+                controller.update(true, make, || panel.clone(), |_| Box::new(|| {}));
             }
             assert_eq!(&*peer.scenes.borrow(), &[panel.scene(&[])]);
             peer.events.borrow_mut().push_back(PanelEvent::Change);
             assert!(matches!(
-                controller.update(true, make, || panel.clone()),
+                controller.update(true, make, || panel.clone(), |_| Box::new(|| {})),
                 Some(PanelEvent::Change)
             ));
             assert_eq!(peer.closed.get(), 1);
-            controller.update(true, make, || panel.clone());
+            controller.update(true, make, || panel.clone(), |_| Box::new(|| {}));
             peer.events.borrow_mut().push_back(PanelEvent::Closed);
             assert!(matches!(
-                controller.update(true, make, || panel.clone()),
+                controller.update(true, make, || panel.clone(), |_| Box::new(|| {})),
                 Some(PanelEvent::Closed)
             ));
-            controller.update(true, make, || panel.clone());
+            controller.update(true, make, || panel.clone(), |_| Box::new(|| {}));
         }
         assert_eq!(peer.closed.get(), 3);
     }
