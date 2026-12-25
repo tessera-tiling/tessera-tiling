@@ -76,6 +76,54 @@ fn a_nav_badge_draws_in_the_colour_of_its_level() {
     );
 }
 
+/// On a selected row the error pill is outlined outside its frame, and the row is read with
+/// the core's words for it.
+#[test]
+fn the_error_pill_of_a_selected_row_is_outlined_and_the_row_reads_it() {
+    use tessera_ui::toolkit::component::{Level, Look, NodeState, TextRef};
+    let store = MirrorStore::new();
+    let row = NodeId::root(Surface::Preferences).child("row");
+    let pill = row.child("badge");
+    let drawn = Rc::new(DrawnValues::DEFAULT);
+    for (node, parent) in [
+        (
+            TreeNode::new(row.clone(), NodeKind::NavItem).with_state(NodeState::Checked(true)),
+            None,
+        ),
+        (
+            TreeNode::new(pill.clone(), NodeKind::Info)
+                .with_look(Look::NavBadge(Level::Failure))
+                .with_text(TextRef::verbatim("! 1"))
+                .with_accessible_name(TextRef::verbatim("1 shortcut conflict")),
+            Some(row.clone()),
+        ),
+    ] {
+        let resolved = ResolvedNode::of(
+            &node,
+            parent,
+            0,
+            Position::Frame(FRAME),
+            &Localizer::with_locale("en"),
+            Rc::clone(&drawn),
+        );
+        IcedPeer::new(&resolved, &store).update(&resolved);
+    }
+    let items = plan(&store, Surface::Preferences);
+    let of = |id: &NodeId| items.iter().find(|item| item.id == *id).expect("an item");
+    let width = drawn.nav_badge.outline(Level::Failure).expect("an outline");
+    let badge = of(&pill);
+    assert_eq!(
+        badge.style.outline,
+        Some((width, drawn.sidebar_selection.text))
+    );
+    assert_eq!(badge.frame.2, FRAME.width + 2 * width);
+    assert_eq!(badge.semantics.name, "1 shortcut conflict");
+    assert_eq!(
+        of(&row).semantics.description.as_deref(),
+        Some("1 shortcut conflict")
+    );
+}
+
 /// A switch the core gives the check-box look draws as a check box, and a borderless
 /// button draws with no frame of its own.
 #[test]

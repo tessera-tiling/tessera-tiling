@@ -48,3 +48,20 @@ pub fn painted_pill_colors(window: &gtk4::Widget, badge: &impl IsA<gtk4::Widget>
         fill: [red, green, blue],
     }
 }
+
+/// The contrast of the outline of `badge` on a selected row: the pixel just outside the middle of
+/// its start edge against the row two pixels further out.
+pub fn painted_outline_contrast(window: &gtk4::Widget, badge: &impl IsA<gtk4::Widget>) -> f64 {
+    let bounds = badge
+        .compute_bounds(window)
+        .expect("the badge is inside the window");
+    let bytes = painted_pixels(window);
+    let stride = usize::try_from(window.width()).expect("positive width");
+    let y = (bounds.y() + bounds.height() / 2.0) as usize;
+    let at = |x: usize| {
+        let [blue, green, red, _] = bytes.as_chunks::<4>().0[y * stride + x];
+        [red, green, blue].map(f64::from)
+    };
+    let x = bounds.x() as usize;
+    tessera_ui::wcag::contrast_ratio(at(x - 1), at(x - 3))
+}

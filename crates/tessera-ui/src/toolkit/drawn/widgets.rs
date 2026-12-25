@@ -464,6 +464,8 @@ pub struct NavBadgeValues {
     pub fill_alpha_percent: u8,
     /// Opacity of the fill of an information, in the accent, in percent.
     pub info_fill_alpha_percent: u8,
+    /// The solid fill of a failure, the error red of the system: light, then dark.
+    pub failure_fill: [PreviewColor; 2],
 }
 
 impl NavBadgeValues {
@@ -488,7 +490,18 @@ impl NavBadgeValues {
         }
     }
 
-    /// The fill behind the text of a badge of `level`.
+    /// Width of the outline a badge of `level` takes on a selected row, outside the pill, in
+    /// the text colour of the row (`SidebarSelectionValues::text`). The accent may be the red
+    /// of the pill.
+    pub const fn outline(&self, level: Level) -> Option<u32> {
+        match level {
+            Level::Failure => Some(1),
+            _ => None,
+        }
+    }
+
+    /// The tint behind the text of a badge below a failure; a failure is solid
+    /// ([`Self::colors`]).
     pub const fn fill(&self, level: Level) -> ColorSpec {
         let share = match level {
             Level::Info => self.info_fill_alpha_percent,
@@ -498,6 +511,19 @@ impl NavBadgeValues {
     }
     /// Opaque fill and readable ink in sRGB, independent of the row beneath the pill.
     pub fn colors(&self, level: Level, dark: bool) -> ([u8; 3], [u8; 3]) {
+        if level == Level::Failure {
+            let PreviewColor(r, g, b) = self.failure_fill[usize::from(dark)];
+            let fill = [r, g, b];
+            let ratio =
+                |ink: [u8; 3]| crate::wcag::contrast_ratio(fill.map(f64::from), ink.map(f64::from));
+            let (white, black) = ([0xff; 3], [0x1c, 0x1c, 0x1f]);
+            let ink = if ratio(white) >= ratio(black) {
+                white
+            } else {
+                black
+            };
+            return (fill, ink);
+        }
         let fill = self.fill(level).resolve(dark);
         let ground = [fill.red, fill.green, fill.blue];
         let base = if level == Level::Warning {

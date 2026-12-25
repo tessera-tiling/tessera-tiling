@@ -118,6 +118,13 @@ impl DrawnValues {
                 gap_below: 2,
                 ..base.sidebar_separator
             },
+            nav_badge: NavBadgeValues {
+                failure_fill: [
+                    PreviewColor(0xcc, 0x00, 0x00),
+                    PreviewColor(0xff, 0x6b, 0x6b),
+                ],
+                ..base.nav_badge
+            },
             ..base
         }
     };

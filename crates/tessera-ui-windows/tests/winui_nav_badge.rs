@@ -68,8 +68,8 @@ fn items(window: HWND) -> Option<Vec<Found>> {
     })
 }
 
-/// A model whose only conflict is the Cycle layout forward shortcut's, and the nav badge text
-/// the core gives it.
+/// A model whose only conflict is the Cycle layout forward shortcut's, and the words
+/// the core gives its nav badge.
 fn conflicted(localizer: &Localizer) -> (PreferencesModel, String) {
     let mut model = PreferencesModel::new(localizer);
     model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
@@ -79,7 +79,7 @@ fn conflicted(localizer: &Localizer) -> (PreferencesModel, String) {
         owner: "org.example.Owner".to_owned(),
     });
     let count = section_badges(&model)[&SectionId::Shortcuts]
-        .text
+        .spoken
         .resolve(localizer);
     (model, count)
 }
@@ -109,7 +109,7 @@ fn the_shortcuts_item_carries_the_conflict_count_of_the_core() {
 
     let item = found
         .iter()
-        .find(|f| f.name == shortcuts && !f.text)
+        .find(|f| f.name == format!("{shortcuts}, {count}") && !f.text)
         .expect("the Shortcuts navigation item is a UI Automation element");
     let label = found
         .iter()

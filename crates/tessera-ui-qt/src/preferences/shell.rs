@@ -97,6 +97,8 @@ pub struct NavEntry {
     pub badge: String,
     /// The level the badge is drawn in; `None` when the row has none.
     pub badge_level: Option<Level>,
+    /// What a screen reader says for the badge; empty for none.
+    pub badge_spoken: String,
 }
 
 /// One answer of the search: the position of the section in [`nav`], the control and the
@@ -155,6 +157,9 @@ pub fn nav(model: &PreferencesModel, localizer: &Localizer) -> Vec<NavEntry> {
                     .get(&section)
                     .map_or_else(String::new, |badge| badge.text.resolve(localizer)),
                 badge_level: badges.get(&section).map(|badge| badge.level),
+                badge_spoken: badges
+                    .get(&section)
+                    .map_or_else(String::new, |badge| badge.spoken.resolve(localizer)),
             }
         })
         .collect()

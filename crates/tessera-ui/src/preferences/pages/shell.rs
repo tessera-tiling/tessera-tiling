@@ -364,6 +364,7 @@ pub fn shell_with(
         TreeNode::new(row_id.child("badge"), NodeKind::Info)
             .with_look(Look::NavBadge(badge.level))
             .with_text(badge.text.clone())
+            .with_accessible_name(badge.spoken.clone())
     };
     let item = |section: SectionId| {
         let row_id = nav_item_id(section);

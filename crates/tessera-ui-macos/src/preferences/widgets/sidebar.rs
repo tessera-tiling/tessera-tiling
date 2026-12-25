@@ -75,6 +75,14 @@ define_class!(
             // SAFETY: `layout` takes and returns nothing.
             let () = unsafe { msg_send![super(self), layout] };
             self.tint();
+            cell::outline_selected(self);
+        }
+
+        #[unsafe(method(setSelected:))]
+        fn set_selected(&self, selected: bool) {
+            // SAFETY: `setSelected:` takes a flag and returns nothing.
+            let () = unsafe { msg_send![super(self), setSelected: selected] };
+            cell::outline_selected(self);
         }
 
         #[unsafe(method(setEmphasized:))]
@@ -82,6 +90,7 @@ define_class!(
             // SAFETY: `setEmphasized:` takes a flag and returns nothing.
             let () = unsafe { msg_send![super(self), setEmphasized: emphasized] };
             self.tint();
+            cell::outline_selected(self);
         }
 
         #[unsafe(method(viewDidChangeEffectiveAppearance))]

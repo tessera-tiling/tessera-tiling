@@ -153,7 +153,7 @@ impl PreferencesWindow {
                         .map(|section| nav_item_id(section).to_string())
                         .unwrap_or_default(),
                 )
-                .automation_name(entry.label.as_str())
+                .automation_name(sidebar::spoken(&tree, entry, &localizer))
                 .is_selected(is_selected)
                 .icon(Icon::font(entry.glyph));
             let row = if focused_row.map(|(section, _)| section.id()) == Some(entry.slug) {
@@ -178,7 +178,7 @@ impl PreferencesWindow {
                             KeyedView::new("label", label),
                             KeyedView::new(
                                 "badge",
-                                Border::new()
+                                sidebar::outlined(badge, is_selected)
                                     .grid_column(1)
                                     .vertical_alignment(VerticalAlignment::Center)
                                     .content(render(badge, &localizer, context, compact)),

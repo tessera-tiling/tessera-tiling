@@ -86,6 +86,13 @@ impl DrawnValues {
                 min_height: 34,
                 ..base.window_bar
             },
+            nav_badge: NavBadgeValues {
+                failure_fill: [
+                    PreviewColor(0xc4, 0x2b, 0x1c),
+                    PreviewColor(0xff, 0x99, 0xa4),
+                ],
+                ..base.nav_badge
+            },
             ..base
         }
     };

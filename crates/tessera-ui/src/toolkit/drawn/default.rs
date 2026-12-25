@@ -180,6 +180,10 @@ impl DrawnValues {
             },
             fill_alpha_percent: 18,
             info_fill_alpha_percent: 16,
+            failure_fill: [
+                PreviewColor(0xc3, 0x42, 0x3f),
+                PreviewColor(0xe5, 0x80, 0x7d),
+            ],
         },
         // `.sidebar kbd`: the hint that focuses the search box.
         sidebar_keycap: KeycapValues {

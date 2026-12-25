@@ -70,8 +70,8 @@ fn toast_colors(open: &OpenWindow) -> ToastColors {
     }
 }
 
-/// The badge is the core's `.nav-badge`: a borderless pill filled with its warning ink at the
-/// core's share, padded as the core says, at the end of its row.
+/// The badge is the core's `.nav-badge`: a borderless pill filled with the core's
+/// error red, padded as the core says, at the end of its row.
 fn assert_badge_is_the_core_pill(open: &OpenWindow, index: usize) {
     let values = open.app().drawn().nav_badge;
     let (badge, fill) = (
@@ -101,7 +101,7 @@ fn assert_badge_is_the_core_pill(open: &OpenWindow, index: usize) {
     );
     let ink = open.text(&badge, "color");
     let (ground, text) = values.colors(
-        tessera_ui::toolkit::component::Level::Warning,
+        tessera_ui::toolkit::component::Level::Failure,
         dark_window(open),
     );
     let hex = |[r, g, b]: [u8; 3]| format!("#{r:02x}{g:02x}{b:02x}");
@@ -110,7 +110,7 @@ fn assert_badge_is_the_core_pill(open: &OpenWindow, index: usize) {
     assert_ne!(
         ink,
         open.text(&format!("section-{index}-row"), "border.color"),
-        "the badge is drawn in the warning ink, not the accent"
+        "the badge is drawn in the error ink, not the accent"
     );
     let end = open.number(&badge, "x") + open.number(&badge, "width");
     let row = open.number(&format!("section-{index}-content"), "width");
@@ -601,9 +601,15 @@ crate::support::qt_tests! {
         for (index, section) in SectionId::all().iter().copied().enumerate() {
             let badge = format!("section-{index}-badge");
             let shown = section == SectionId::Shortcuts;
+            let values = open.app().drawn().nav_badge;
             assert_eq!(open.text(&badge, "visible"), shown.to_string(), "{section:?}");
             if shown {
-                assert_eq!(open.text(&badge, "text"), "1");
+                assert_eq!(open.text(&badge, "text"), "! 1");
+                let outline = format!("section-{index}-badge-outline");
+                assert_eq!(
+                    open.number(&outline, "border.width"),
+                    f64::from(values.outline(tessera_ui::toolkit::component::Level::Failure).unwrap())
+                );
                 assert_badge_is_the_core_pill(&open, index);
             }
         }
@@ -626,7 +632,7 @@ crate::support::qt_tests! {
         let command = describe_command_shortcuts(&localizer, &model)[0].command.to_string();
         collide(&mut model, &command);
         let core = section_badges(&model)[&SectionId::Shortcuts].text.resolve(&localizer);
-        assert_eq!(core, "2", "the core counts both collisions");
+        assert_eq!(core, "! 2", "the core counts both collisions");
         let open = OpenWindow::builder()
             .edit(move |model| collide(model, &command))
             .open();

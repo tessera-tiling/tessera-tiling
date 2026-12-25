@@ -14,6 +14,36 @@ pub(super) fn badge<'a>(tree: &'a Tree, entry: &pages::NavEntry) -> Option<&'a T
     tree.nodes().find(|node| node.id == id)
 }
 
+/// The name of a row: its label, then the core's words for its badge.
+pub(super) fn spoken(tree: &Tree, entry: &pages::NavEntry, localizer: &Localizer) -> String {
+    match badge(tree, entry).and_then(|badge| badge.accessible_name.as_ref()) {
+        Some(words) => format!("{}, {}", entry.label, words.resolve(localizer)),
+        None => entry.label.clone(),
+    }
+}
+
+/// The box around a sidebar badge: on a selected row, the outline the core declares, outside
+/// the pill so the row keeps its layout, in the colour of the row's text.
+pub(super) fn outlined(badge: &TreeNode, selected: bool) -> Border {
+    let drawn = DrawnValues::for_design(Design::Windows);
+    let outline = match badge.look {
+        Look::NavBadge(level) if selected => drawn.nav_badge.outline(level),
+        _ => None,
+    };
+    let Some(width) = outline.map(f64::from) else {
+        return Border::new();
+    };
+    let dark = WindowsEnvironmentAppearance::default().color_scheme() == ColorScheme::Dark;
+    Border::new()
+        .border_thickness(Thickness::uniform(width))
+        .border_brush(crate::peers::tree::ink(
+            ColorSpec::role(drawn.sidebar_selection.text),
+            dark,
+        ))
+        .corner_radius(f64::from(drawn.nav_badge.pill.radius))
+        .margin(Thickness::uniform(-width))
+}
+
 pub(super) fn width(entries: &[pages::NavEntry], localizer: &Localizer, tree: &Tree) -> u32 {
     let scale = UISettings::new()
         .and_then(|settings| settings.TextScaleFactor())

@@ -10,7 +10,9 @@ use tessera_ui::preferences::navigation::SectionId;
 use tessera_ui::wcag::AA_NORMAL_TEXT_RATIO;
 use tessera_ui::{ShortcutAction, ShortcutCollisionRow};
 use tessera_ui_adwaita::platform::color_scheme::ColorScheme;
-use tessera_ui_linux_test_support::gtk::badge_contrast::painted_badge_contrast;
+use tessera_ui_linux_test_support::gtk::badge_contrast::{
+    painted_badge_contrast, painted_outline_contrast,
+};
 
 use crate::support::session::{apply_and_check, style_session};
 use crate::support::{settle_for, wait_until};
@@ -65,6 +67,12 @@ fn the_conflict_badge_text_holds_aa_contrast_in_light_and_dark() {
                 eprintln!("{scheme:?}, {state} row: {ratio:.2}:1");
                 if ratio < AA_NORMAL_TEXT_RATIO {
                     low.push(format!("{scheme:?}, {state} row: {ratio:.2}:1"));
+                }
+                if state == "selected" {
+                    let outline = painted_outline_contrast(window.upcast_ref(), &badge);
+                    if outline < 3.0 {
+                        low.push(format!("{scheme:?}, outline: {outline:.2}:1"));
+                    }
                 }
             }
         }

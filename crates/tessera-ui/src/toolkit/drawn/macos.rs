@@ -84,6 +84,13 @@ impl DrawnValues {
             // `body[data-platform=macos] .layer { align-items: flex-start; padding-top: 0 }`:
             // the sheet hangs from the title bar.
             sheet_anchor: super::super::layout::Anchor::TopCenter,
+            nav_badge: NavBadgeValues {
+                failure_fill: [
+                    PreviewColor(0xd7, 0x00, 0x15),
+                    PreviewColor(0xff, 0x69, 0x61),
+                ],
+                ..base.nav_badge
+            },
             ..base
         }
     };

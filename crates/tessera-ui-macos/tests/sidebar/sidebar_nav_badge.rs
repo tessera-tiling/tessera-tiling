@@ -135,7 +135,7 @@ mod native {
         let drawn = DrawnValues::for_design(Design::MacOs).nav_badge;
         let pill = first_of::<NSStackView>(&cell).expect("the badge pill");
         let surface = first_of::<NSBox>(&pill).expect("the pill's surface");
-        let text = crate::common::find_text(&pill, "1").expect("the badge shows the count");
+        let text = crate::common::find_text(&pill, "! 1").expect("the badge shows the count");
         // The box draws the radius the core asks for, within what the box can show: a radius
         // wider than half the box's height leaves the rounded path empty and the fill unpainted.
         let height = surface.frame().size.height;
@@ -149,7 +149,25 @@ mod native {
             (rounded - declared.min(height / 2.0)).abs() <= 0.5,
             "the pill rounds {rounded} pt, of the {declared} pt the core asks for on a {height} pt tall surface"
         );
-        assert_eq!(surface.borderWidth(), 0.0, "the badge has no outline");
+        assert_eq!(
+            surface.borderWidth(),
+            0.0,
+            "the pill has no border of its own"
+        );
+        let outline = cell
+            .subviews()
+            .iter()
+            .find(|view| {
+                view.identifier()
+                    .is_some_and(|id| id.to_string() == "TesseraBadgeOutline")
+            })
+            .and_then(|view| view.downcast::<NSBox>().ok())
+            .expect("the badge of a failure has an outline");
+        assert!(!outline.isHidden(), "the selected row shows the outline");
+        assert_eq!(
+            Some(outline.borderWidth() as u32),
+            drawn.outline(Level::Failure)
+        );
         let (frame, text) = (pill.frame(), text.alignmentRectForFrame(text.frame()));
         let inline = text.origin.x;
         let block = frame.size.height - text.size.height;
@@ -165,7 +183,7 @@ mod native {
         );
         let fill = rgba(&surface.fillColor());
         assert!([false, true].into_iter().any(|dark| {
-            let expected = drawn.colors(Level::Warning, dark).0;
+            let expected = drawn.colors(Level::Failure, dark).0;
             fill.iter()
                 .zip(expected)
                 .all(|(got, want)| (got - f64::from(want) / 255.0).abs() < 0.01)

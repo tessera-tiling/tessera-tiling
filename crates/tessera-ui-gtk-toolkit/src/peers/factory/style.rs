@@ -168,6 +168,13 @@ pub(super) fn pill_rules(drawn: &DrawnValues) -> String {
     for level in NAV_BADGE_LEVELS {
         let class = nav_badge_class(level);
         css += &shape(class, &drawn.nav_badge.pill, false);
+        if let Some(width) = drawn.nav_badge.outline(level) {
+            // Outside the pill, so the row keeps its layout.
+            css += &format!(
+                "row:selected .{class} {{ box-shadow: 0 0 0 {width}px {}; }}\n",
+                GnomeHig::spec_theme_css(ColorSpec::role(drawn.sidebar_selection.text))
+            );
+        }
         for (prefix, dark) in [("", false), ("tessera-dark .", true)] {
             let (fill, text) = drawn.nav_badge.colors(level, dark);
             let hex = |[r, g, b]: [u8; 3]| format!("#{r:02x}{g:02x}{b:02x}");

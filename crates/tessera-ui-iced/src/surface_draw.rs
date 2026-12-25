@@ -162,6 +162,8 @@ pub(crate) fn set_order(items: &mut [Item], tree: &tessera_ui::toolkit::componen
 pub(crate) struct Style {
     pub(crate) scrolls: bool,
     pub(crate) ink: Option<Color>,
+    /// The outline of a badge on a selected row: its width and the role of the row's text.
+    pub(crate) outline: Option<(u32, Color)>,
     pub(crate) badge: Option<(
         tessera_ui::toolkit::drawn::NavBadgeValues,
         tessera_ui::toolkit::component::Level,
@@ -268,13 +270,18 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
                 let ([r, g, b], [ir, ig, ib]) = badge.colors(level, dark);
                 return container(label.color(Rgb::from_rgb8(ir, ig, ib)))
                     .center(Length::Fill)
-                    .style(move |_| {
-                        container::Style::default()
-                            .background(Rgb::from_rgb8(r, g, b))
-                            .border(
-                                iced::Border::default()
-                                    .rounded(f32::from(badge.pill.radius as u16)),
-                            )
+                    .style({
+                        let outline = item.style.outline;
+                        move |_| {
+                            let mut border = iced::Border::default()
+                                .rounded(f32::from(badge.pill.radius as u16));
+                            if let Some((width, ink)) = outline {
+                                border = border.width(width as f32).color(role(ink, dark));
+                            }
+                            container::Style::default()
+                                .background(Rgb::from_rgb8(r, g, b))
+                                .border(border)
+                        }
                     })
                     .into();
             }

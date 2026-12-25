@@ -230,8 +230,8 @@ pub(super) fn health_strip(
             tessera_i18n::ids::UI_ABOUT_HEALTH_OK,
         ),
         ShortcutRegistration::Registered => (
-            Level::Warning,
-            Symbol::Warning,
+            Level::Failure,
+            Symbol::StatusDenied,
             tessera_i18n::ids::UI_ABOUT_HEALTH_SHORTCUTS_COLLISION,
         ),
         ShortcutRegistration::NotRegistered => (

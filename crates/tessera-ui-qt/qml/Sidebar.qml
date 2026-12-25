@@ -424,7 +424,8 @@ Rectangle {
             Accessible.role: Accessible.PageTab
             Accessible.selected: item.highlighted
             Accessible.name: item.model.choice
-            Accessible.description: item.model.subtitle
+            // The core's words for the badge, which the pill does not speak.
+                    Accessible.description: [item.model.subtitle, item.model.badgeLook !== "" ? JSON.parse(item.model.badgeLook).spoken : ""].filter(part => part !== "").join(", ")
             Accessible.onPressAction: item.clicked()
             // A screen reader puts the focus on the row itself: it goes to the list, with this row
             // as the one that Enter opens.
@@ -551,6 +552,7 @@ Rectangle {
 
                     objectName: "section-" + item.index + "-badge"
                     visible: item.model.badge !== "" && look !== null
+                        Accessible.ignored: true
                     text: item.model.badge
                     Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
                     topPadding: look ? look.paddingBlock : 0
@@ -567,6 +569,19 @@ Rectangle {
                         color: badge.look ? (Ui.dark ? badge.look.fillDark : badge.look.fillLight) : "transparent"
                         border.width: badge.look ? badge.look.borderWidth : 0
                         border.color: badge.ink
+
+                        // On the selected row, outside the pill, in the colour of the row's text.
+                        Rectangle {
+                            objectName: "section-" + item.index + "-badge-outline"
+                            readonly property int outline: badge.look ? badge.look.outlineWidth : 0
+                            visible: item.highlighted && outline > 0
+                            anchors.fill: parent
+                            anchors.margins: -outline
+                            radius: parent.radius + outline
+                            color: "transparent"
+                            border.width: outline
+                            border.color: Ui.textColor
+                        }
                     }
                 }
             }

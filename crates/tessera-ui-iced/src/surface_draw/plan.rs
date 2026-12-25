@@ -56,6 +56,7 @@ fn style_of(node: &ResolvedNode, above: [Option<NodeKind>; 2]) -> Style {
         scrolls: tessera_ui::toolkit::layout::child_form(&node.layout, node.compact).scrolls,
         levels: (node.id.key("level").is_some() && node.kind == NodeKind::Chip)
             .then(|| (node.drawn.levels(), node.prominent)),
+        outline: None,
         badge: if let Look::NavBadge(level) = node.look {
             Some((node.drawn.nav_badge, level))
         } else {
@@ -398,7 +399,7 @@ pub(crate) fn plan(store: &MirrorStore, surface: Surface) -> Vec<Item> {
                     semantics: Semantics::default(),
                 }
             });
-            let item = Item {
+            let mut item = Item {
                 widget,
                 frame,
                 enabled: node.enabled,
@@ -406,6 +407,30 @@ pub(crate) fn plan(store: &MirrorStore, surface: Surface) -> Vec<Item> {
                 style,
                 semantics: Semantics::of(node),
             };
+            // The outline lies outside the pill of the selected row.
+            if let (Look::NavBadge(level), Some(NodeState::Checked(true))) =
+                (node.look, parent.map(|row| &row.state))
+                && let Some(width) = node.drawn.nav_badge.outline(level)
+            {
+                let (x, y, w, h) = item.frame;
+                item.frame = (
+                    x.saturating_sub(width),
+                    y.saturating_sub(width),
+                    w + 2 * width,
+                    h + 2 * width,
+                );
+                item.style.outline = Some((width, node.drawn.sidebar_selection.text));
+            }
+            // The row is read with the core's words for its badge.
+            if node.kind == NodeKind::NavItem {
+                item.semantics.description = nodes
+                    .iter()
+                    .find(|badge| {
+                        badge.parent.as_ref() == Some(&node.id)
+                            && matches!(badge.look, Look::NavBadge(_))
+                    })
+                    .and_then(|badge| badge.accessible_name.clone());
+            }
             behind.into_iter().chain(icon).chain(std::iter::once(item))
         })
         .collect()

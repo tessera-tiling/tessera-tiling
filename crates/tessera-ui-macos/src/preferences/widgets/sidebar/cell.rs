@@ -2,6 +2,10 @@
 //! The cell of a sidebar row: decorative rows, the header font, width and caption height.
 
 use super::*;
+use objc2_app_kit::{
+    NSAccessibility, NSTableRowView, NSUserInterfaceItemIdentification, NSWindowOrderingMode,
+};
+use tessera_ui::toolkit::names::Color;
 
 /// Keeps a decorative image out of the accessibility tree. `NSImageView` serves its image
 /// through its cell, so hiding the view alone leaves VoiceOver reading the symbol's English
@@ -49,6 +53,59 @@ fn separator_metrics(spacing: f64) -> (f64, f64, f64) {
     let below = (f64::from(sep.gap_below) - spacing).max(0.0);
     let thickness = f64::from(sep.thickness);
     (above, thickness, below)
+}
+
+/// The identifier of the outline of a badge, which its row view shows while it is selected.
+const BADGE_OUTLINE: &str = "TesseraBadgeOutline";
+
+/// The hidden outline of a badge of `level` and its width, where the core declares one.
+fn badge_outline(mtm: MainThreadMarker, level: Level) -> Option<(Retained<NSBox>, f64)> {
+    let drawn = DrawnValues::for_design(Design::MacOs);
+    let width = f64::from(drawn.nav_badge.outline(level)?);
+    let outline = NSBox::new(mtm);
+    crate::preferences::widgets::style_surface(
+        &outline,
+        None,
+        Some((
+            width,
+            &*crate::peers::system_color(drawn.sidebar_selection.text),
+        )),
+        Some(f64::from(drawn.nav_badge.pill.radius)),
+    );
+    outline.setIdentifier(Some(&NSString::from_str(BADGE_OUTLINE)));
+    outline.setHidden(true);
+    outline.setAccessibilityElement(false);
+    outline.setWantsLayer(true);
+    if let Some(layer) = outline.layer() {
+        layer.setZPosition(1.0);
+    }
+    outline.setTranslatesAutoresizingMaskIntoConstraints(false);
+    Some((outline, width))
+}
+
+/// Shows the badge outline of the cells of `row` while it is selected, in the colour of its text:
+/// the light one of the system over an emphasized selection.
+pub(super) fn outline_selected(row: &NSTableRowView) {
+    let drawn = DrawnValues::for_design(Design::MacOs);
+    let role = if row.isEmphasized() {
+        Color::OnSelection
+    } else {
+        drawn.sidebar_selection.text
+    };
+    for cell in row.subviews().iter() {
+        for view in cell.subviews().iter() {
+            let ours = view
+                .identifier()
+                .is_some_and(|id| id.to_string() == BADGE_OUTLINE);
+            if !ours {
+                continue;
+            }
+            view.setHidden(!row.isSelected());
+            if let Ok(outline) = view.downcast::<NSBox>() {
+                outline.setBorderColor(&crate::peers::system_color(role));
+            }
+        }
+    }
 }
 
 define_class!(
@@ -199,6 +256,20 @@ pub(crate) fn sidebar_cell(
             layer.setZPosition(1.0);
         }
         cell.addSubview(&pill);
+        if let Some(outline) = badge_outline(mtm, level) {
+            let (view, width) = outline;
+            cell.addSubview_positioned_relativeTo(&view, NSWindowOrderingMode::Below, Some(&pill));
+            activate(&[
+                view.topAnchor()
+                    .constraintEqualToAnchor_constant(&pill.topAnchor(), -width),
+                view.bottomAnchor()
+                    .constraintEqualToAnchor_constant(&pill.bottomAnchor(), width),
+                view.leadingAnchor()
+                    .constraintEqualToAnchor_constant(&pill.leadingAnchor(), -width),
+                view.trailingAnchor()
+                    .constraintEqualToAnchor_constant(&pill.trailingAnchor(), width),
+            ]);
+        }
         activate(&[
             pill.trailingAnchor()
                 .constraintEqualToAnchor_constant(&cell.trailingAnchor(), -heading_indent()),

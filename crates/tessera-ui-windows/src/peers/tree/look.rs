@@ -280,12 +280,16 @@ pub(super) fn tag_paint(look: Look, dark: bool) -> TagPaint {
         // fill over whatever the item paints, and no border.
         Look::NavBadge(level) => {
             let ([r, g, b], [ir, ig, ib]) = drawn.nav_badge.colors(level, dark);
-            (
-                drawn.nav_badge.pill,
-                Color::argb(255, ir, ig, ib),
-                Color::argb(255, ir, ig, ib),
-                Some(Color::argb(255, r, g, b)),
-            )
+            // A contrast theme gives the pill its window and window text colours.
+            let (ground, text) = if theme::contrast().is_some() {
+                (
+                    self::fill(ColorSpec::role(Role::Card), dark),
+                    self::ink(ColorSpec::role(Role::Text), dark),
+                )
+            } else {
+                (Color::argb(255, r, g, b), Color::argb(255, ir, ig, ib))
+            };
+            (drawn.nav_badge.pill, text, text, Some(ground))
         }
         Look::Effect => {
             let scheme = if dark { drawn.dark } else { drawn.light };
