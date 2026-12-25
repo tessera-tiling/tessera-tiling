@@ -11,7 +11,7 @@ use tessera_ui::toolkit::component::Level;
 use tessera_ui::toolkit::names::{Color, ColorSpec};
 use tessera_ui_gtk_toolkit::preferences::style::palette::{Palette, gtk_color_name};
 use tessera_ui_gtk_toolkit::preferences::style::{
-    WINDOW_CLASS, XFCE_CLASS, stylesheet, use_system_accent,
+    WINDOW_CLASS, XFCE_CLASS, install_user_accent, stylesheet, use_system_accent,
 };
 use tessera_ui_tables::gtk::{DARK_CLASS, GnomeHig};
 
@@ -389,26 +389,55 @@ fn system_accent_paints_add_row_in_theme_accent_and_cycle_row_without_ring() {
             let row = gtk4::ListBoxRow::new();
             row.set_size_request(stand_in::ROW.0, stand_in::ROW.1);
             // A ring is a shadow outside the row's box: the margin keeps it inside the list's
-            // paint, where the check below compares it before and after the focus.
+            // paint, where `painted_around` sees it.
             row.set_margin_top(4);
             row.set_margin_bottom(4);
             row.set_margin_start(4);
             row.set_margin_end(4);
             row.add_css_class("tessera-cycle-row");
-            row.add_css_class("tessera-area-current");
             row.set_child(Some(&gtk4::Label::new(Some("layout"))));
             list.append(&row);
             content.append(&add);
             content.append(&list);
             win.window.set_child(Some(&content));
             win.present_and_settle();
-            let (rest, ..) = paint_widget(&win.window, list.upcast_ref::<gtk4::Widget>());
-            row.grab_focus();
-            win.window.set_focus_visible(true);
-            settle_frames();
-            assert!(
-                row.has_visible_focus(),
-                "cycle row is keyboard-focused for the focus-ring check"
+            // The pixels around the row that change when it becomes the current row and then
+            // takes the keyboard focus: a ring that marks either one is among them.
+            let painted_around = || {
+                row.remove_css_class("tessera-area-current");
+                add.grab_focus();
+                settle_frames();
+                let (rest, ..) = paint_widget(&win.window, list.upcast_ref::<gtk4::Widget>());
+                row.add_css_class("tessera-area-current");
+                settle_frames();
+                row.grab_focus();
+                win.window.set_focus_visible(true);
+                settle_frames();
+                assert!(
+                    row.has_visible_focus(),
+                    "cycle row is keyboard-focused for the focus-ring check"
+                );
+                let (focused, width, _) =
+                    paint_widget(&win.window, list.upcast_ref::<gtk4::Widget>());
+                let inside = row.compute_bounds(&list).expect("the row is in the list");
+                rest.as_chunks::<4>()
+                    .0
+                    .iter()
+                    .zip(focused.as_chunks::<4>().0)
+                    .enumerate()
+                    .filter(|(at, (before, after))| {
+                        let pixel = gtk4::graphene::Point::new(
+                            (at % width) as f32 + 0.5,
+                            (at / width) as f32 + 0.5,
+                        );
+                        before != after && !inside.contains_point(&pixel)
+                    })
+                    .count()
+            };
+            assert_eq!(
+                painted_around(),
+                0,
+                "system accent: the current cycle row must not draw a ring around itself"
             );
             let accent = tessera_ui::accent::painted_accent([0, 255, 0], false);
             // The ground is the card colour of the core's own table, not the palette of the
@@ -417,25 +446,15 @@ fn system_accent_paints_add_row_in_theme_accent_and_cycle_row_without_ring() {
                 tessera_ui::accent::AccentPaint::new(accent, false, Color::Card.srgb(false)).text();
             let label = add.first_child().expect("add-row label");
             assert_rgba_near(label.color(), PreviewColor(r, g, b), "add-row ink");
-            let (focused, width, _) = paint_widget(&win.window, list.upcast_ref::<gtk4::Widget>());
-            let inside = row.compute_bounds(&list).expect("the row is in the list");
-            let changed_outside = rest
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .zip(focused.as_chunks::<4>().0)
-                .enumerate()
-                .filter(|(at, (before, after))| {
-                    let pixel = gtk4::graphene::Point::new(
-                        (at % width) as f32 + 0.5,
-                        (at / width) as f32 + 0.5,
-                    );
-                    before != after && !inside.contains_point(&pixel)
-                })
-                .count();
+            // The user's accent rings the current area from a provider of its own.
+            install_user_accent();
+            tessera_ui::plugin::notify_accent(Some([0x33, 0x66, 0x99]));
+            settle_frames();
+            let around = painted_around();
+            tessera_ui::plugin::notify_accent(None);
             assert_eq!(
-                changed_outside, 0,
-                "a focused selected cycle row must not draw a ring around itself"
+                around, 0,
+                "user accent: the current cycle row must not draw a ring around itself"
             );
         },
     );

@@ -461,13 +461,13 @@ fn the_xfce_search_key_and_a_muted_tag_paint_the_muted_ink() {
 }
 
 /// The primary button paints the accent fill the core takes from the GTK accent, and the faded
-/// fill of the theme while it is disabled. The enabled colours are pinned: since 7e2b6ad69 that
-/// fill replaces the gradient of the prototype (`[65, 147, 233]` light, `[20, 94, 171]` dark).
+/// fill of the theme while it is disabled. The enabled colours are pinned: the core's fill holds
+/// the contrast of its label, which the gradient of the prototype does not.
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
-fn the_xfce_primary_button_paints_the_prototype_fill_unless_disabled() {
+fn the_xfce_primary_button_paints_the_core_accent_fill_unless_disabled() {
     if !crate::test_env::require_profile(
-        "the_xfce_primary_button_paints_the_prototype_fill_unless_disabled",
+        "the_xfce_primary_button_paints_the_core_accent_fill_unless_disabled",
         &["x11-bare", "x11", "all"],
     ) {
         return;
