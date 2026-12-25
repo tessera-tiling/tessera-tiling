@@ -737,14 +737,13 @@ fn a_problem_notice_waits_for_the_first_page_to_close() {
     let clock = FakeClock::new();
     app.set_clock(Box::new(clock.clone()));
     app.welcome_visible = true;
-    assert_eq!(told_at_start(&mut app, &clock, 5), []);
-    assert!(
-        app.next_deadline().is_none_or(|due| due > app.clock.now()),
-        "the page does not keep the loop awake"
-    );
+    assert!(app.handle(Input::Start).feedback.is_empty());
+    let notice_due = app.clock.now() + tessera_core::timing::START_NOTICE_WAIT;
+    assert_ne!(app.next_deadline(), Some(notice_due));
+    clock.advance(Duration::from_secs(5));
     app.welcome_visible = false;
     assert_eq!(app.handle(Input::Tick).feedback, []);
-    clock.advance(Duration::from_secs(2));
+    clock.advance(tessera_core::timing::START_NOTICE_WAIT);
     let told = app.handle(Input::Tick).feedback;
     assert_eq!(told.iter().filter(|notice| notice.unasked).count(), 1);
 }

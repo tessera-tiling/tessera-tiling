@@ -333,6 +333,16 @@ fn undo_notice_keyboard_and_long_question() {
 }
 
 #[test]
+fn hud_notice_text_and_signs_have_contrast() {
+    let card = DrawnValues::DEFAULT.hud;
+    for card in [card, card.with_more_contrast()] {
+        tessera_ui_test_support::conformance::hud::assert_hud_notice_contrast(card, |spec| {
+            spec.resolve(true)
+        });
+    }
+}
+
+#[test]
 fn page_notice_looks_and_values() {
     use tessera_ui::toolkit::{component::Level, names::Color};
     let localizer = Localizer::with_locale("en");

@@ -1266,6 +1266,15 @@ fn the_hud_shows_and_speaks_what_the_core_built(mtm: MainThreadMarker) {
         announced: String::new(),
     };
     assert_hud_conforms(&mut hud, &Localizer::with_locale("en"));
+    let card = tessera_ui::hud::HudCard {
+        background: tessera_ui::hud::HUD_CARD_MATERIAL_FILL,
+        ..DrawnValues::DEFAULT.hud
+    };
+    for card in [card, card.with_more_contrast()] {
+        tessera_ui_test_support::conformance::hud::assert_hud_notice_contrast(card, |spec| {
+            spec.resolve(true)
+        });
+    }
     common::assert_notice_press(mtm, &hud.surface);
     common::close_all(mtm);
 }

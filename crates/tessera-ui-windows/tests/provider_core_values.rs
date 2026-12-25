@@ -1133,6 +1133,18 @@ fn the_live_hud_shows_the_core_card() {
         window: None,
     };
     tessera_ui_test_support::conformance::assert_hud_conforms(&mut hud, &localizer);
+    let card = tessera_ui::hud::HUD_CARD;
+    for card in [card, card.with_more_contrast()] {
+        tessera_ui_test_support::conformance::hud::assert_hud_notice_contrast(card, |spec| {
+            let bgr = tessera_ui_tables::windows::Win32Translation::role(spec.role, true);
+            tessera_ui::hud::HudColor {
+                red: bgr as u8,
+                green: (bgr >> 8) as u8,
+                blue: (bgr >> 16) as u8,
+                alpha_percent: spec.alpha,
+            }
+        });
+    }
     assert_notice_press(&hud.surface);
     tessera_ui::HudSurface::destroy(&hud.surface);
 }

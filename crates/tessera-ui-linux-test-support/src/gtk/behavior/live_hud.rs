@@ -27,6 +27,20 @@ impl LiveHud {
         Self { hud }
     }
 
+    /// Checks the color roles the card uses from the live GTK palette.
+    pub fn assert_notice_contrast(&self) {
+        use tessera_ui::toolkit::names::ColorScheme;
+        use tessera_ui_gtk_toolkit::preferences::style::GtkThemePalette;
+        use tessera_ui_test_support::conformance::hud::assert_hud_notice_contrast;
+
+        let card = tessera_ui::hud::HUD_CARD;
+        for card in [card, card.with_more_contrast()] {
+            assert_hud_notice_contrast(card, |spec| {
+                GtkThemePalette::resolve_live(spec, ColorScheme::Dark)
+            });
+        }
+    }
+
     pub(super) fn card(&self) -> Option<gtk4::Widget> {
         self.hud.window().child()
     }
