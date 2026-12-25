@@ -9,9 +9,6 @@ use tessera_backend_gnome::doubles::gnome_live;
 #[path = "gnome/gnome_contracts.rs"]
 mod gnome_contracts;
 #[cfg(target_os = "linux")]
-#[path = "gnome/gnome_debug_info.rs"]
-mod gnome_debug_info;
-#[cfg(target_os = "linux")]
 #[path = "gnome/gnome_degraded_preferences.rs"]
 mod gnome_degraded_preferences;
 #[cfg(target_os = "linux")]

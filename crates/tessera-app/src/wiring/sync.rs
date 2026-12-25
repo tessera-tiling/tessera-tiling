@@ -397,7 +397,6 @@ impl App {
         self.sync.tick(&mut SessionContext {
             clock: &*self.clock,
             store: &mut self.store,
-            diagnostics: &mut self.diagnostics,
             commands: &mut Vec::new(),
         })?;
         if self.sync.next_poll.is_none_or(|poll| poll <= now) {

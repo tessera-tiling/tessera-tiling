@@ -42,11 +42,6 @@ impl WakingEvaluator {
     pub fn new(inner: Arc<dyn LayoutEvaluator>, wake: Arc<dyn Fn() + Send + Sync>) -> Self {
         Self { inner, wake }
     }
-
-    #[must_use]
-    pub fn inner(&self) -> &Arc<dyn LayoutEvaluator> {
-        &self.inner
-    }
 }
 
 /// Calls the wake callback when dropped.

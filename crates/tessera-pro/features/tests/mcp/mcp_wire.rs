@@ -148,8 +148,8 @@ impl Wire {
         self.recv()
     }
 
-    /// Initializes the session; answers the server's reply to `initialize`.
-    pub fn handshake(&mut self) -> Value {
+    /// Initializes the session and acknowledges the server's reply.
+    pub fn handshake(&mut self) {
         let reply = self.call(
             1,
             "initialize",
@@ -158,7 +158,6 @@ impl Wire {
         );
         assert_eq!(reply["result"]["serverInfo"]["name"], "tessera", "{reply}");
         self.send(json!({"jsonrpc":"2.0","method":"notifications/initialized"}));
-        reply
     }
 
     /// The next message is the notice that the list of tools changed.

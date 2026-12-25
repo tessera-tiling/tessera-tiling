@@ -492,7 +492,6 @@ impl App {
             &mut SessionContext {
                 clock: &*self.clock,
                 store: &mut self.store,
-                diagnostics: &mut self.diagnostics,
                 commands: &mut Vec::new(),
             },
         )
