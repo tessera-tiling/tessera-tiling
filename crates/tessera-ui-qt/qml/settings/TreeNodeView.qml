@@ -47,7 +47,7 @@ Item {
             if (view.container)
                 return groupPart;
             switch (view.kind) {
-            case "Info": return view.node.headingLevel ? headingPart : labelPart;
+            case "Info": return view.node.headingLevel ? headingPart : (view.node.tag ? tagPart : labelPart);
             case "Note":
             case "Banner": return labelPart;
             case "Chip":
@@ -122,6 +122,28 @@ Item {
             Accessible.name: text
             // A live text is a status (polite) or an alert (assertive), as the tree declares.
             Accessible.role: view.node.live === "polite" ? Accessible.StatusBar : view.node.live === "assertive" ? Accessible.AlertMessage : Accessible.StaticText
+        }
+    }
+
+    Component {
+        id: tagPart
+
+        Item {
+            implicitWidth: pill.implicitWidth
+            implicitHeight: pill.implicitHeight
+
+            Pill {
+                id: pill
+                width: Math.min(parent.width, implicitWidth)
+                objectName: view.node.id
+                values: view.node.tag
+                text: view.label
+                tone: values.brand ? Ui.accentColor : Ui.mutedText
+                ink: values.textInk ? Ui.textColor : tone
+                Accessible.ignored: false
+                Accessible.name: text
+                Accessible.role: view.node.live === "polite" ? Accessible.StatusBar : view.node.live === "assertive" ? Accessible.AlertMessage : Accessible.StaticText
+            }
         }
     }
 

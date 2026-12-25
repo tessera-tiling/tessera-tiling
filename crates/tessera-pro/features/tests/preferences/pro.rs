@@ -582,7 +582,13 @@ fn only_the_free_mode_asks_for_the_text_ink() {
     for (model, ink) in [(free(), Some(Color::Text)), (licensed(Some("Ada")), None)] {
         let tree = tree_of(&model);
         let status = node(&tree, &pro::status_id(&page_id())).expect("the status line");
-        assert_eq!(status.layout.ink, ink);
+        use tessera_ui::toolkit::component::{Look, TagTone};
+        let tone = if ink.is_some() {
+            TagTone::Muted
+        } else {
+            TagTone::Brand
+        };
+        assert_eq!((status.look, status.layout.ink), (Look::Tag(tone), ink));
     }
 }
 

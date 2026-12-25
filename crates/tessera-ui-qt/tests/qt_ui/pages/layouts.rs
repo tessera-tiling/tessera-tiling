@@ -272,6 +272,45 @@ crate::support::qt_tests! {
         assert_eq!(window.sent(), [PreferencesChange::OpenCustomLayoutsFolder]);
     }
 
+    /// A failing custom layout script shows its error in the wrapping label without a tag pill,
+    /// while a valid script draws the brand tag pill.
+    fn a_failing_custom_layout_shows_its_error_without_a_tag_pill_and_valid_shows_the_pill() {
+        let error = "SyntaxError: unexpected token near layout export";
+        let window = OpenWindow::builder()
+            .edit(|model| {
+                model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+                    .into_iter()
+                    .collect();
+                model.layouts.custom_layouts = vec![
+                    CustomLayoutRow {
+                        id: "broken".to_owned(),
+                        name: "broken.js".to_owned(),
+                        status: CustomLayoutStatus::Fails(error.to_owned()),
+                    },
+                    CustomLayoutRow {
+                        id: "valid".to_owned(),
+                        name: "valid.js".to_owned(),
+                        status: CustomLayoutStatus::Loads,
+                    },
+                ];
+            })
+            .open();
+        window.show(SectionId::Layouts);
+
+        assert_eq!(window.text("layouts-custom-script-broken-text", "visible"), "true");
+        assert_eq!(window.text("layouts-custom-script-broken-text", "text"), error);
+        assert_eq!(
+            window.text("layouts-custom-script-broken-text", "wrapMode"),
+            "WrapAtWordBoundaryOrAnywhere"
+        );
+        assert_eq!(window.text("layouts-custom-script-broken-tag", "visible"), "false");
+
+        let valid = window.state.text("ui-layouts-custom-status-valid");
+        assert_eq!(window.text("layouts-custom-script-valid-text", "visible"), "false");
+        assert_eq!(window.text("layouts-custom-script-valid-tag", "visible"), "true");
+        assert_eq!(window.text("layouts-custom-script-valid-tag", "text"), valid);
+    }
+
     /// The footer of the card draws its Move menu and its remove button apart, the button with
     /// its icon before its text.
     fn the_buttons_of_the_card_footer_do_not_draw_over_each_other() {

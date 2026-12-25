@@ -108,6 +108,18 @@ fn tree(content: &NodeId, model: &PreferencesModel) -> Tree {
             TreeNode::new(copy_id.child("status"), NodeKind::Info)
                 .with_text(TextRef::new(ids::UI_SECTION_ACTIONS))
                 .with_look(Look::Tag(TagTone::Muted))
+                .with_layout(LayoutSpec {
+                    ink: Some(tessera_ui::toolkit::names::Color::Text),
+                    ..LayoutSpec::of(NodeKind::Info)
+                })
+                .with_live(Live::Polite),
+        )
+        .with_child(
+            TreeNode::new(copy_id.child("long-status"), NodeKind::Info)
+                .with_text(TextRef::verbatim(
+                    "The session could not be restored because its original display is unavailable. Connect the display and try restoring the session again.",
+                ))
+                .with_look(Look::Tag(TagTone::Muted))
                 .with_live(Live::Polite),
         )
         .with_child(
@@ -593,6 +605,34 @@ crate::support::qt_tests! {
             let pixel = open.root.item_pixel(&name, width - 8.0, height / 2.0).expect("the card is drawn");
             assert_eq!(pixel[0], 255, "{group} paints an opaque card face");
         }
+    }
+
+    fn free_mode_paints_a_tag_outline() {
+        if !in_the_child("free_mode_paints_a_tag_outline") {
+            return;
+        }
+        let open = open("1120", "780");
+        let name = object(&["panel", "copy", "status"]);
+        let [_, _, width, _] = open.root.item_rect(&name).expect("the status is drawn");
+        let pixel = open.root.item_pixel(&name, width / 2.0, 0.0).expect("the tag is drawn");
+        assert!(pixel[0] > 0, "the status has a painted outline above its text");
+    }
+
+    fn a_long_status_tag_wraps_inside_the_contributed_panel() {
+        if !in_the_child("a_long_status_tag_wraps_inside_the_contributed_panel") {
+            return;
+        }
+        let open = open("430", "900");
+        let rect = |path: &[&'static str]| {
+            let name = object(path);
+            open.root.item_rect(&name).unwrap_or_else(|| panic!("{name} is not drawn"))
+        };
+        let [copy_x, _, copy_width, _] = rect(&["panel", "copy"]);
+        let [short_x, _, short_width, short_height] = rect(&["panel", "copy", "status"]);
+        let [long_x, _, long_width, long_height] = rect(&["panel", "copy", "long-status"]);
+        assert!(short_x >= copy_x && short_x + short_width < copy_x + copy_width);
+        assert!(long_x >= copy_x && long_x + long_width <= copy_x + copy_width);
+        assert!(long_width > short_width && long_height > short_height);
     }
 
     fn a_wide_window_puts_the_copy_beside_the_picture_and_a_compact_one_stacks_them() {

@@ -275,7 +275,7 @@ fn panel(page: &NodeId, access: &FeatureAccess) -> TreeNode {
                 } else {
                     TagTone::Muted
                 }))
-                // The free mode reads as text, not as a muted fact (`.pro-status`).
+                // The free-mode tag uses the normal text ink (`.pro-status`).
                 .with_layout(LayoutSpec {
                     ink: (!licensed).then_some(Color::Text),
                     ..LayoutSpec::of(NodeKind::Info)
