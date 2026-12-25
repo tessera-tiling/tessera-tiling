@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tessera_backend::IpcFault;
-use tessera_backend::link::DialFailure;
+use tessera_backend::link::{DialFailure, redial_at_accepted_version};
 
 use tessera_backend::facets::Snapshot;
 use tessera_core::backoff::Backoff;
@@ -92,24 +92,28 @@ impl GnomeConnector {
             return Err(GnomeIpcError::InsecureSocket { mode });
         }
         let stream = UnixStream::connect(&self.path).map_err(unavailable)?;
-        match client.connect(UnixTransport::new(stream), verifier, self.expected_uid) {
+        let first = client.connect(UnixTransport::new(stream), verifier, self.expected_uid);
+        redial_at_accepted_version(
+            first,
+            &ACCEPTED_PROTOCOL_VERSIONS,
+            |error| match error {
+                GnomeIpcError::Fault(IpcFault::IncompatibleVersion { expected, .. }) => {
+                    Some(*expected)
+                }
+                _ => None,
+            },
             // The extension of another release names its version and closes: it is dialed once
             // more, in that version.
-            Err(GnomeIpcError::Fault(IpcFault::IncompatibleVersion { expected, .. }))
-                if ACCEPTED_PROTOCOL_VERSIONS.contains(&expected) =>
-            {
+            |version| {
                 let retry = UnixStream::connect(&self.path).map_err(unavailable)?;
                 client.connect_as(
-                    expected,
+                    version,
                     UnixTransport::new(retry),
                     verifier,
                     self.expected_uid,
-                )?;
-            }
-            other => {
-                other?;
-            }
-        }
+                )
+            },
+        )?;
         let snapshot = client.fetch_snapshot()?;
         Ok((client.epoch(), snapshot))
     }

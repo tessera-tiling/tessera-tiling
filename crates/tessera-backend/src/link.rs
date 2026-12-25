@@ -36,6 +36,23 @@ impl<T: PartialEq> Default for IdentityWatch<T> {
     }
 }
 
+/// Gives the answer of a first dial, or dials once more in the version the peer named, when that
+/// version is still accepted. Never a third time.
+pub fn redial_at_accepted_version<T, E>(
+    first: Result<T, E>,
+    accepted: &[u32],
+    named: impl FnOnce(&E) -> Option<u32>,
+    again: impl FnOnce(u32) -> Result<T, E>,
+) -> Result<T, E> {
+    match first {
+        Err(error) => match named(&error).filter(|version| accepted.contains(version)) {
+            Some(version) => again(version),
+            None => Err(error),
+        },
+        answered => answered,
+    }
+}
+
 /// Why a dial of a compositor peer failed, as far as the pace of the next one is concerned.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum DialFailure {
@@ -150,5 +167,26 @@ mod tests {
         ] {
             assert!(after(transient).is_none_or(|at| at < now + MAX_COOLDOWN));
         }
+    }
+
+    #[test]
+    fn a_named_accepted_version_is_dialed_once_more() {
+        let mut dials = Vec::new();
+        let mut dial = |first: Result<u32, u32>| {
+            redial_at_accepted_version(
+                first,
+                &[8, 9],
+                |named| Some(*named),
+                |version| {
+                    dials.push(version);
+                    Err(version)
+                },
+            )
+        };
+        assert_eq!(dial(Ok(1)), Ok(1));
+        assert_eq!(dial(Err(7)), Err(7));
+        // The second answer stands, even when it names an accepted version again.
+        assert_eq!(dial(Err(8)), Err(8));
+        assert_eq!(dials, [8]);
     }
 }
