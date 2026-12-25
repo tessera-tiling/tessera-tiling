@@ -122,7 +122,7 @@ impl Drop for IcedRuntime {
 }
 
 /// The pane key of the preferences window.
-const PREFERENCES_PANE: u64 = 1;
+pub(crate) const PREFERENCES_PANE: u64 = 1;
 /// The pane key of the question or sheet over the preferences window.
 const DIALOG_PANE: u64 = 2;
 
@@ -482,7 +482,7 @@ impl PreferencesHost for IcedRuntime {
                             host.event(tessera_ui::toolkit::event::UiEvent::Drop { node, onto });
                         }
                         shell::PaneEvent::Hover(node, held) => host.hover(&node, held),
-                        shell::PaneEvent::Undo => host.undo(),
+                        shell::PaneEvent::Undo(focus) => host.undo(focus),
                         shell::PaneEvent::Escape => host.escape(),
                         shell::PaneEvent::Closed(key) if key == PREFERENCES_PANE => host.closed(),
                         shell::PaneEvent::Closed(key) if key == DIALOG_PANE => host.dialog_closed(),

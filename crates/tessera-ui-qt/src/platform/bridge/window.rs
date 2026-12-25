@@ -182,7 +182,9 @@ impl qobject::Bus {
             return QString::default();
         }
         if action.to_string() == "undo" {
-            app.post(WindowInput::Undo);
+            app.post(WindowInput::UndoKey {
+                button_focused: held,
+            });
             return QString::default();
         }
         let toast = app.controller().notices().toast();

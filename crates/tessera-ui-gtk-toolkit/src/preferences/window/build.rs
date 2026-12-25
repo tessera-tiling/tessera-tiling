@@ -168,7 +168,11 @@ impl App {
         // The toast floats over the sections; the window owns it.
         let toasts = Toasts::install(&self.app, look, &stack, &self.session, &post);
         window.add_controller(search_shortcut(&shell));
-        window.add_controller(escape_key(&window, &post));
+        window.add_controller(escape_key(
+            &window,
+            &post,
+            toasts.as_ref().map(Rc::downgrade),
+        ));
         window.connect_close_request({
             let me = self.me.clone();
             move |window| {
