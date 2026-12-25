@@ -197,6 +197,7 @@ QQC2.ItemDelegate {
                 objectName: "areas-card-here-" + card.modelData.key
                 visible: card.here !== null
                 tone: card.scheme ? card.scheme.window.stroke : Ui.accentColor
+                maximumRadius: card.drawn.hereRadius
                 text: Ui.text(card.here)
             }
         }

@@ -617,7 +617,6 @@ crate::support::qt_tests! {
         let pixel = open.root.item_pixel(&name, width / 2.0, 0.0).expect("the tag is drawn");
         assert!(pixel[0] > 0, "the status has a painted outline above its text");
     }
-
     fn a_long_status_tag_wraps_inside_the_contributed_panel() {
         if !in_the_child("a_long_status_tag_wraps_inside_the_contributed_panel") {
             return;
@@ -636,28 +635,28 @@ crate::support::qt_tests! {
     }
 
     fn a_wide_window_puts_the_copy_beside_the_picture_and_a_compact_one_stacks_them() {
-        if !in_the_child("a_wide_window_puts_the_copy_beside_the_picture_and_a_compact_one_stacks_them") {
-            return;
-        }
-        let open = open("1120", "780");
-        let (copy, art) = (rect(&open, &["panel", "copy"]), rect(&open, &["panel", "artwork"]));
-        assert!(
-            art[0] >= copy[0] + copy[2] && art[1] < copy[1] + copy[3],
-            "1120 px: the picture sits beside the copy: copy {copy:?}, picture {art:?}"
-        );
-        assert!(open.root.set_text("preferences", "fixedWidth", "430"));
-        support::settle();
-        let stacked = support::until(|| {
-            let (copy, art) = (rect(&open, &["panel", "copy"]), rect(&open, &["panel", "artwork"]));
-            art[1] >= copy[1] + copy[3]
-        });
-        assert!(
-            stacked,
-            "compact: the picture sits under the copy: copy {:?}, picture {:?}",
-            rect(&open, &["panel", "copy"]),
-            rect(&open, &["panel", "artwork"])
-        );
+    if !in_the_child("a_wide_window_puts_the_copy_beside_the_picture_and_a_compact_one_stacks_them") {
+        return;
     }
+    let open = open("1120", "780");
+    let (copy, art) = (rect(&open, &["panel", "copy"]), rect(&open, &["panel", "artwork"]));
+    assert!(
+        art[0] >= copy[0] + copy[2] && art[1] < copy[1] + copy[3],
+        "1120 px: the picture sits beside the copy: copy {copy:?}, picture {art:?}"
+    );
+    assert!(open.root.set_text("preferences", "fixedWidth", "430"));
+    support::settle();
+    let stacked = support::until(|| {
+        let (copy, art) = (rect(&open, &["panel", "copy"]), rect(&open, &["panel", "artwork"]));
+        art[1] >= copy[1] + copy[3]
+    });
+    assert!(
+        stacked,
+        "compact: the picture sits under the copy: copy {:?}, picture {:?}",
+        rect(&open, &["panel", "copy"]),
+        rect(&open, &["panel", "artwork"])
+    );
+}
 
     fn the_status_is_a_status_the_name_is_brand_sized_and_the_note_is_muted() {
         if !in_the_child("the_status_is_a_status_the_name_is_brand_sized_and_the_note_is_muted") {
