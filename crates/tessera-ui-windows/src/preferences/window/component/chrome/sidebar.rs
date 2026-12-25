@@ -2,6 +2,7 @@
 //! Native one-line measurements for the open NavigationView pane.
 
 use super::*;
+use tessera_ui::toolkit::component::Look;
 use tessera_ui::toolkit::layout::{LayoutSpec, Weight, sidebar_width};
 use tessera_ui_platform_windows::render::text::text_width;
 use windows::UI::ViewManagement::UISettings;
