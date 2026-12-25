@@ -7,7 +7,14 @@ use tessera_core::geometry::Rect;
 
 use super::Root;
 
+/// Whether the display blends a clear part of a window.
+pub fn composited() -> bool {
+    // SAFETY: no argument; the call reads the running application.
+    unsafe { tessera_qt_composited() != 0 }
+}
+
 unsafe extern "C" {
+    fn tessera_qt_composited() -> c_int;
     fn tessera_qt_set_input_area(
         window: *mut c_void,
         x: c_int,

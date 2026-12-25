@@ -15,6 +15,7 @@ const SCROLL: &str = "guide";
 pub(crate) struct GuideWindow {
     pub id: window::Id,
     pub title: String,
+    pub direction: TextDirection,
     pub canvas: GuideScene,
     /// The values of the badge, for a window with or without a clear part.
     pub look: HudCard,
@@ -53,6 +54,7 @@ impl GuideWindow {
         Self {
             id,
             title,
+            direction: TextDirection::Ltr,
             canvas,
             look,
             focused: false,
@@ -167,6 +169,7 @@ pub(super) fn apply_guide(
         a11y::adapter::update(g.id, tree);
         g.canvas = canvas;
         g.title = panel.title;
+        g.direction = panel.direction;
         return Task::none();
     }
     let (id, task) = window::open(window::Settings {
@@ -180,7 +183,9 @@ pub(super) fn apply_guide(
         ..Default::default()
     });
     a11y::adapter::expect(id, tree);
-    state.guide = Some(GuideWindow::new(id, panel.title, canvas.clone(), look));
+    let mut guide = GuideWindow::new(id, panel.title, canvas.clone(), look);
+    guide.direction = panel.direction;
+    state.guide = Some(guide);
     let shared = Arc::clone(shared);
     task.then(move |window| {
         let (shared, canvas) = (Arc::clone(&shared), canvas.clone());
@@ -195,7 +200,7 @@ pub(super) fn apply_guide(
 }
 
 pub(crate) fn guide_view<M: Clone + 'static>(g: &GuideWindow, change: M) -> Element<'_, M> {
-    let look = g.look;
+    let (look, direction) = (g.look, g.direction);
     let room = room(&look);
     iced::widget::stack![
         iced::widget::container(render(g, change, |picture| {
@@ -212,7 +217,7 @@ pub(crate) fn guide_view<M: Clone + 'static>(g: &GuideWindow, change: M) -> Elem
                 size.width as u32,
                 (size.height - room.y()).max(0.) as u32,
             );
-            hud_draw::mark_on(place.and_then(|at| look.badge(at, TextDirection::Ltr)), 1.)
+            hud_draw::mark_on(place.and_then(|at| look.badge(at, direction)), 1.)
         }),
     ]
     .into()

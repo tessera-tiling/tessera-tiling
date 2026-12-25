@@ -983,6 +983,14 @@ impl LiveHud {
     }
 }
 
+/// The window of the badge: its title is one invisible mark.
+fn badge_window() -> windows::Win32::Foundation::HWND {
+    use windows::Win32::UI::WindowsAndMessaging::FindWindowW;
+    use windows::core::{PCWSTR, w};
+    // SAFETY: a plain query by title.
+    unsafe { FindWindowW(PCWSTR::null(), w!("\u{2060}")) }.expect("the badge is shown")
+}
+
 impl tessera_ui_test_support::conformance::RealizedHud for LiveHud {
     fn show(&mut self, tree: &Tree) {
         use tessera_ui::HudSurface as _;
@@ -1028,31 +1036,45 @@ impl tessera_ui_test_support::conformance::RealizedHud for LiveHud {
             let length = tessera_ui_platform_windows::util::to_logical(device.unsigned_abs(), dpi);
             device.signum() * length as i32
         };
-        let (frame, badge, content) = with_uia(window, |automation, root| {
+        let (frame, content) = with_uia(window, |automation, root| {
             // SAFETY: plain queries over the live UI Automation tree.
             unsafe {
                 let all =
                     root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
-                let (mut badge, mut content) = (None, Vec::new());
+                let mut content = Vec::new();
                 for index in 0..all.Length()? {
                     let element = all.GetElement(index)?;
                     let id = String::from_utf16_lossy(&element.CurrentAutomationId()?);
                     let kind = element.CurrentControlType()?;
                     let at = element.CurrentBoundingRectangle()?;
-                    if id == "BrandMark" {
-                        badge = Some(at);
-                    } else if kind == UIA_TextControlTypeId
+                    if kind == UIA_TextControlTypeId
                         || kind == UIA_ButtonControlTypeId
                         || ["Layout", "Warning", "Failure"].contains(&id.as_str())
                     {
                         content.push(at.top);
                     }
                 }
-                Ok((root.CurrentBoundingRectangle()?, badge, content))
+                Ok((root.CurrentBoundingRectangle()?, content))
             }
         })
         .expect("the live card");
-        let badge = badge.expect("one badge");
+        let badge = with_uia(badge_window(), |automation, root| {
+            // SAFETY: plain queries over the live UI Automation tree.
+            unsafe {
+                let all =
+                    root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
+                let mut badge = None;
+                for index in 0..all.Length()? {
+                    let element = all.GetElement(index)?;
+                    if element.CurrentAutomationId()? == "BrandMark" {
+                        badge = Some(element.CurrentBoundingRectangle()?);
+                    }
+                }
+                Ok(badge)
+            }
+        })
+        .expect("the live badge")
+        .expect("one badge");
         let rect = |at: windows::Win32::Foundation::RECT| {
             Rect::new(
                 logical(at.left - frame.left),
@@ -1062,12 +1084,14 @@ impl tessera_ui_test_support::conformance::RealizedHud for LiveHud {
             )
             .expect("a rectangle")
         };
-        let whole = rect(frame);
-        let room = tessera_ui::hud::HUD_CARD.badge_room();
+        // The badge has a window of its own above the card's: what is drawn is both.
+        let (card, badge) = (rect(frame), rect(badge));
+        let top = card.y().min(badge.y());
+        let height = card.height() + (card.y() - top).unsigned_abs();
         tessera_ui_test_support::conformance::hud::DrawnBadge {
-            window: whole,
-            card: Rect::new(0, room as i32, whole.width(), whole.height() - room).expect("a card"),
-            badge: rect(badge),
+            window: Rect::new(card.x(), top, card.width(), height).expect("both windows"),
+            card,
+            badge,
             content_top: logical(content.into_iter().min().expect("content") - frame.top),
         }
     }
@@ -1079,32 +1103,37 @@ impl tessera_ui_test_support::conformance::RealizedHud for LiveHud {
         };
         // SAFETY: a plain query of a live window.
         let dpi = unsafe { GetDpiForWindow(window) };
-        with_uia(window, |automation, root| {
-            // SAFETY: plain queries over the live UI Automation tree.
-            unsafe {
-                let all =
-                    root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
-                let mut symbols = Vec::new();
-                for index in 0..all.Length()? {
-                    let element = all.GetElement(index)?;
-                    let id = String::from_utf16_lossy(&element.CurrentAutomationId()?);
-                    let symbol = match id.as_str() {
-                        "BrandMark" => Symbol::BrandMark,
-                        "Warning" => Symbol::Level(Level::Warning),
-                        "Failure" => Symbol::Level(Level::Failure),
-                        _ => continue,
-                    };
-                    let at = element.CurrentBoundingRectangle()?;
-                    let side = tessera_ui_platform_windows::util::to_logical(
-                        (at.right - at.left).unsigned_abs(),
-                        dpi,
-                    );
-                    symbols.push((symbol, side));
+        let of = |window| {
+            with_uia(window, |automation, root| {
+                // SAFETY: plain queries over the live UI Automation tree.
+                unsafe {
+                    let all =
+                        root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
+                    let mut symbols = Vec::new();
+                    for index in 0..all.Length()? {
+                        let element = all.GetElement(index)?;
+                        let id = String::from_utf16_lossy(&element.CurrentAutomationId()?);
+                        let symbol = match id.as_str() {
+                            "BrandMark" => Symbol::BrandMark,
+                            "Warning" => Symbol::Level(Level::Warning),
+                            "Failure" => Symbol::Level(Level::Failure),
+                            _ => continue,
+                        };
+                        let at = element.CurrentBoundingRectangle()?;
+                        let side = tessera_ui_platform_windows::util::to_logical(
+                            (at.right - at.left).unsigned_abs(),
+                            dpi,
+                        );
+                        symbols.push((symbol, side));
+                    }
+                    Ok(symbols)
                 }
-                Ok(symbols)
-            }
-        })
-        .unwrap_or_default()
+            })
+            .unwrap_or_default()
+        };
+        let mut symbols = of(window);
+        symbols.extend(of(badge_window()));
+        symbols
     }
 }
 

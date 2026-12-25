@@ -40,6 +40,7 @@ const KEY: &str = "shortcuts";
 struct Input {
     scene: Scene,
     title: String,
+    direction: TextDirection,
     card_names: Vec<String>,
     result: Arc<AtomicU8>,
     area: Option<Rect>,
@@ -88,6 +89,7 @@ impl PanelSurface for Guide {
             ),
             card_names: card_names(panel),
             title: panel.title.clone(),
+            direction: panel.direction,
             result: self.0.clone(),
             area: self.1,
             before,
@@ -365,7 +367,7 @@ impl Component for Window {
                     ),
             );
         let badge = Rect::new(0, room as i32, width, scene.height.unsigned_abs())
-            .and_then(|panel| HUD_CARD.badge(panel, TextDirection::Ltr));
+            .and_then(|panel| HUD_CARD.badge(panel, input.direction));
         let mut layers = vec![KeyedView::new("panel", body)];
         layers.extend(badge.into_iter().flat_map(badge_images));
         Grid::new().keyed_children(layers).into()
@@ -467,6 +469,7 @@ mod tests {
             scene,
             card_names: card_names(&panel),
             title: panel.title,
+            direction: TextDirection::Ltr,
             result: Arc::default(),
             area: None,
             before: 0,

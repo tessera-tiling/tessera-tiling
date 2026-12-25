@@ -96,8 +96,12 @@ impl QtHud {
         timeout: Duration,
         failures: Failures,
         localizer: Arc<Localizer>,
-        drawn: DrawnValues,
+        mut drawn: DrawnValues,
     ) -> Self {
+        // shortcut: asked once; a compositor started or stopped later needs a new HUD.
+        if !crate::platform::shim::composited() {
+            drawn.hud = drawn.hud.without_clear_window();
+        }
         Self {
             input: Default::default(),
             root: Cell::new(None),

@@ -114,6 +114,7 @@ uint64_t tessera_qt_window_id(void *object);
 // Only this rectangle of the QWindow `object`, in logical pixels, takes the mouse; nothing drawn
 // changes (`input_area.cpp`).
 void tessera_qt_set_input_area(void *object, int x, int y, int width, int height);
+int tessera_qt_composited();
 // The property `name` of the child `object_name` of `root` as UTF-8 text; -1 when there is
 // no such object or property.
 int tessera_qt_text_of(void *root, const char *object_name, const char *name, char *out, int capacity);

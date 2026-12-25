@@ -20,16 +20,6 @@ pub(crate) struct Frame {
     pub(crate) bottom: i32,
 }
 
-impl Frame {
-    /// The window of a card at this frame that has `room` more above the card.
-    pub(crate) fn with_room_above(self, room: i32) -> Self {
-        Self {
-            top: self.top - room,
-            ..self
-        }
-    }
-}
-
 /// A monitor as Windows reports it: its whole `screen` in device pixels, its effective `dpi`
 /// (0 when unreadable) and whether it is the primary one.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -270,12 +260,6 @@ mod tests {
             (big.right - big.left, big.bottom - big.top),
             (2 * core.width() as i32, 2 * core.height() as i32)
         );
-    }
-
-    #[test]
-    fn the_room_above_a_card_leaves_the_card_in_its_place() {
-        let card = frame(10, 100, 210, 180);
-        assert_eq!(card.with_room_above(23), frame(10, 77, 210, 180));
     }
 
     #[test]

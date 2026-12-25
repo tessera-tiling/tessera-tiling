@@ -18,6 +18,7 @@ mod probe;
 #[cfg(feature = "probe")]
 pub use probe::*;
 mod input_area;
+pub use input_area::composited;
 mod scheme;
 pub use scheme::apply_scheme;
 

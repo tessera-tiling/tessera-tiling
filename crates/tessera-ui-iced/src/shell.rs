@@ -28,7 +28,7 @@ use tessera_ui::toolkit::id::NodeId;
 pub(crate) const PANE_TITLE: &str = "Tessera";
 
 /// How often the loop wakes when nothing else pokes it.
-pub(crate) const TICK: Duration = Duration::from_millis(30);
+pub(crate) const TICK: Duration = Duration::from_millis(tessera_ui::hud::POINTER_CHECK_MS as u64);
 
 /// What a HUD card draws, owned so the poller thread can hand it over.
 #[derive(Clone, Debug)]
