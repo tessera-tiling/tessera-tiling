@@ -59,6 +59,13 @@ impl Realized {
 }
 
 impl RealizedHud for Realized {
+    fn look(&self) -> HudCard {
+        if platform::clear_window() {
+            tessera_ui::hud::HUD_CARD
+        } else {
+            tessera_ui::hud::HUD_CARD.without_clear_window()
+        }
+    }
     fn show(&mut self, tree: &Tree) {
         self.surface.show(tree);
         let _ = update(&mut self.state, Message::Tick, &self.runtime.shared);

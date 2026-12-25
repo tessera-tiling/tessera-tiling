@@ -54,6 +54,9 @@ pub(super) fn requested() -> Option<ExitCode> {
                 look(notice, ground, color, &mut checks);
             }
         }
+        for (ground, color) in [("light", 0x00ff_ffff), ("dark", 0x0020_2020)] {
+            panel_look(ground, color, &mut checks);
+        }
         let checks: Vec<_> = checks
             .iter()
             .map(|(name, ok)| (name.as_str(), *ok))
@@ -306,6 +309,62 @@ fn look(notice: &str, ground_name: &str, color: u32, checks: &mut Vec<(String, b
     let _ = unsafe { DestroyWindow(below) };
 }
 
+/// The shortcuts panel: its corners show the window below, and a click there reaches it.
+fn panel_look(ground_name: &str, color: u32, checks: &mut Vec<(String, bool)>) {
+    let name = format!("panel-{ground_name}");
+    let below = ground(&name, color);
+    let mut child = Command::new(std::env::current_exe().expect("test executable"))
+        .args([CHILD, "panel"])
+        .spawn()
+        .expect("start iced");
+    let title = HSTRING::from(shortcuts(&Localizer::with_locale("en")).title);
+    let deadline = Instant::now() + Duration::from_secs(40);
+    let window = loop {
+        // SAFETY: queries by a live title.
+        let found = unsafe { FindWindowW(None, &title) }.ok();
+        // SAFETY: a plain query.
+        let found = found.filter(|hwnd| unsafe { IsWindowVisible(*hwnd) }.as_bool());
+        if found.is_some() || Instant::now() > deadline {
+            break found;
+        }
+        pump(Duration::from_millis(100));
+    };
+    checks.push((format!("{name}: the panel shows"), window.is_some()));
+    if let Some(window) = window {
+        pump(Duration::from_secs(1));
+        let mut at = RECT::default();
+        // SAFETY: a live out-pointer; a window that closed only makes the call fail.
+        unsafe { GetWindowRect(window, &mut at) }.expect("the place of the panel");
+        let pixels = shot(at, &name);
+        let last = POINT {
+            x: at.right - at.left - 2,
+            y: at.bottom - at.top - 2,
+        };
+        let wide = at.right - at.left;
+        for (x, y) in [(1, 1), (last.x, 1), (1, last.y), (last.x, last.y)] {
+            let clear = pixels[(y * wide + x) as usize] == color;
+            checks.push((
+                format!("{name}: corner {x},{y} shows the window below"),
+                clear,
+            ));
+        }
+        let through = click(POINT {
+            x: at.left + 1,
+            y: at.top + 1,
+        });
+        checks.push((format!("{name}: a click in a corner reaches it"), through));
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+    // SAFETY: this thread owns the window.
+    let _ = unsafe { DestroyWindow(below) };
+}
+
+fn shortcuts(localizer: &Localizer) -> tessera_ui::panel::Panel {
+    let model = tessera_ui::PreferencesModel::new(localizer);
+    tessera_ui::panel::Panel::build(&model, localizer, 2, 3, "tall", [10, 132, 255])
+}
+
 /// The process of the card. It says each press of the button.
 fn card(notice: &str) -> ExitCode {
     let runtime = IcedRuntime::new(
@@ -317,6 +376,13 @@ fn card(notice: &str) -> ExitCode {
         }),
     );
     let localizer = Arc::new(Localizer::with_locale("en"));
+    if notice == "panel" {
+        let mut panel = runtime.create_panel().expect("iced has a panel");
+        panel.place_within(Rect::new(0, 0, 1024, 768).expect("work area"));
+        panel.show(&shortcuts(&localizer));
+        runtime.run(&[]);
+        return ExitCode::FAILURE;
+    }
     let surface = runtime.create_hud(
         Duration::from_secs(60),
         Arc::clone(&localizer),

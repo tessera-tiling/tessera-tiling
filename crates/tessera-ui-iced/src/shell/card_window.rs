@@ -187,11 +187,12 @@ pub(super) fn shape(state: &State, window: window::Id) -> Task<Message> {
 /// Gives `window` the shape of its card: a click beside the card reaches the window below.
 #[cfg(target_os = "windows")]
 pub(super) fn shape(state: &State, window: window::Id) -> Task<Message> {
-    let mut cards = state
-        .slots
-        .values()
-        .filter(|slot| slot.window == Some(window));
-    let Some(radius) = cards.next().map(|slot| slot.view.card.radius) else {
+    let mut cards = state.slots.values();
+    let card = cards.find(|slot| slot.window == Some(window));
+    let card = card.map(|slot| slot.view.card.radius);
+    let guide = state.guide.as_ref().filter(|g| g.id == window);
+    let ground = guide.and_then(|g| g.canvas.cells.first());
+    let Some(radius) = card.or(ground.map(|cell| cell.radius as u32)) else {
         return Task::none();
     };
     window::scale_factor(window).then(move |scale| {
