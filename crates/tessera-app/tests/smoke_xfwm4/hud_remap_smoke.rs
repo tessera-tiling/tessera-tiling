@@ -10,6 +10,7 @@
 use crate::common;
 use crate::support;
 use common::test_env;
+use tessera_ui::toolkit::component::Level;
 
 use std::cell::RefCell;
 use std::process::Command;
@@ -242,7 +243,7 @@ fn remap_scenario() {
             .map(|w| w.id as u32)
     };
     let announce = |text: &str| {
-        let _ = strategy.try_deliver("Tessera", &HudNotice::from(text.to_owned()));
+        let _ = strategy.try_deliver("Tessera", &HudNotice::told(Level::Info, text.to_owned()));
         support::settle_for(60, Duration::from_millis(10));
     };
     let check = |what: &str, expected: Option<(i32, i32)>| -> (i32, i32) {
@@ -277,8 +278,14 @@ fn remap_scenario() {
     support::settle_for(60, Duration::from_millis(10));
     assert!(server.position(hud_id(&hud).unwrap()) < server.position(xid(&cover)));
     take_keyboard(&victim);
-    let _ = strategy.try_deliver("Tessera", &HudNotice::from(String::from("Layout: Wide")));
-    let _ = strategy.try_deliver("Tessera", &HudNotice::from(String::from("Layout: Medium")));
+    let _ = strategy.try_deliver(
+        "Tessera",
+        &HudNotice::told(Level::Info, String::from("Layout: Wide")),
+    );
+    let _ = strategy.try_deliver(
+        "Tessera",
+        &HudNotice::told(Level::Info, String::from("Layout: Medium")),
+    );
     support::settle_for(60, Duration::from_millis(10));
     check("two quick announcements", Some(placed));
 
@@ -344,7 +351,7 @@ fn press_scenario() {
     support::settle_for(10, Duration::from_millis(10));
 
     // A held press on two cards in a row: the window in use keeps the keyboard.
-    let problem = HudNotice::from("Problem".to_owned()).with_actions(
+    let problem = HudNotice::told(Level::Info, "Problem").with_actions(
         NoticeAction {
             label: TextRef::verbatim("Open"),
             action: TrayAction::OpenPreferences,

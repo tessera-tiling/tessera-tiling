@@ -168,7 +168,10 @@ mod live {
         );
         // The root names the work area before any announcement; with none the HUD shows nothing.
         hud.place_within(tessera_core::geometry::Rect::new(0, 0, 3840, 2000).expect("a work area"));
-        hud.show(&Hud::tree(&HudNotice::from("Layout: columns".to_owned())));
+        hud.show(&Hud::tree(&HudNotice::told(
+            tessera_ui::toolkit::component::Level::Info,
+            "Layout: columns",
+        )));
         assert!(
             support::wait_until(|| !asks.borrow().is_empty()),
             "the map never asked the session to keep the HUD above"

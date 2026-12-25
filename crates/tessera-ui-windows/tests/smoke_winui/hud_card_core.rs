@@ -6,6 +6,7 @@
 //! desktop; off Windows this file is empty.
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use tessera_ui::toolkit::component::Level;
 
 use tessera_core::geometry::{Point, Rect};
 use tessera_i18n::Localizer;
@@ -100,7 +101,7 @@ fn shown(notice: &HudNotice) -> Shown {
 /// Long enough to wrap on any screen up to 17,000 device pixels wide, short enough to stay
 /// within the screen's height: past that the core refuses the card and no window is shown.
 fn long_announcement() -> HudNotice {
-    HudNotice::from("a very long announcement ".repeat(40))
+    HudNotice::told(Level::Info, "a very long announcement ".repeat(40))
 }
 
 #[test]
@@ -234,7 +235,7 @@ fn the_card_never_takes_the_focus() {
     hud.place_within(crate::common::work_area::primary_work_area());
     // SAFETY: plain query of the foreground window.
     let before = unsafe { GetForegroundWindow() };
-    hud.show(&Hud::tree(&HudNotice::from("layout".to_owned())));
+    hud.show(&Hud::tree(&HudNotice::told(Level::Info, "layout")));
     let window = crate::hud_area::find_hud();
     std::thread::sleep(Duration::from_millis(500));
     // SAFETY: plain queries of live windows.
@@ -260,10 +261,10 @@ fn a_second_notice_before_the_first_hides_restarts_the_hide_deadline() {
     let hud = adapter.create_hud(crate::hud_area::HUD_DURATION, en, DrawnValues::DEFAULT);
     hud.place_within(crate::common::work_area::primary_work_area());
     hud.set_timeout(Duration::from_millis(3_000));
-    hud.show(&Hud::tree(&HudNotice::from("first".to_owned())));
+    hud.show(&Hud::tree(&HudNotice::told(Level::Info, "first")));
     crate::hud_area::find_hud();
     std::thread::sleep(Duration::from_millis(1_500));
-    hud.show(&Hud::tree(&HudNotice::from("second".to_owned())));
+    hud.show(&Hud::tree(&HudNotice::told(Level::Info, "second")));
     assert!(adapter.take_failures().is_empty(), "both cards were shown");
     // Past the first deadline, before the second: the new card is still up.
     std::thread::sleep(Duration::from_millis(2_000));

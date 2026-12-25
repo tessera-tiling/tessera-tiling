@@ -24,7 +24,14 @@ fn built(
 ) -> notify_rust::Notification {
     let localizer = Localizer::with_locale("en");
     backend
-        .notification(&notification_of(title, body), &localizer, body_markup)
+        .notification(
+            &notification_of(
+                title,
+                tessera_ui::hud::HudNotice::told(tessera_ui::toolkit::component::Level::Info, body),
+            ),
+            &localizer,
+            body_markup,
+        )
         .expect("a notification card builds a notification")
 }
 
@@ -95,7 +102,10 @@ fn the_display_time_is_the_drawn_value_the_realization_hands_the_peer() {
         notify_rust::Timeout::Milliseconds(DrawnValues::DEFAULT.notice.timeout_ms)
     );
 
-    let tree: Tree = notification_of("Tessera", "x");
+    let tree: Tree = notification_of(
+        "Tessera",
+        tessera_ui::hud::HudNotice::told(tessera_ui::toolkit::component::Level::Info, "x"),
+    );
     let drawn = DrawnValues {
         notice: NoticeValues {
             timeout_ms: 7000,
@@ -170,6 +180,7 @@ fn a_notification_inside_the_failure_window_reaches_the_hud_without_the_bus() {
     // The breaker's own message: a real D-Bus error is also `DeliveryFailed`.
     assert!(matches!(
         notifier.try_notify(
+            tessera_ui::toolkit::component::Level::Info,
             "Tessera",
             "Layout: Wide",
             &tessera_i18n::Localizer::with_locale("en")
@@ -186,7 +197,13 @@ fn post_fails_inside_the_failure_window_without_the_bus() {
 
     assert!(matches!(
         backend.post(
-            &notification_of("Tessera", "Layout: Wide"),
+            &notification_of(
+                "Tessera",
+                tessera_ui::hud::HudNotice::told(
+                    tessera_ui::toolkit::component::Level::Info,
+                    "Layout: Wide"
+                )
+            ),
             &Localizer::with_locale("en"),
             std::sync::Arc::new(|_| {})
         ),

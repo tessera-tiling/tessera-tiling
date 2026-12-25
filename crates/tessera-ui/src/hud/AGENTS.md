@@ -13,6 +13,7 @@ The heads-up display model: localized HUD text, the card visual contract, placem
 | `card.rs` | `HudCard`, `HUD_CARD`, `HudColor`, the fade curve |
 | `message.rs` | `HudMessage` and `hud_text` |
 | `notice.rs` | `HudNotice`, `HudPlacement`, `NativeWindow` |
+| `bad_news.rs` | Notices of bad news whose words are no `HudMessage`, each with its level |
 | `place.rs` | `centered_origin`, `fit_card`, `hud_screen`, `HudFit`, `HudScreen` |
 | `timeline.rs` | `HudTimeline`, `HudPhase`, `HudStep`, `HudDriver`, `HudWindowLayer` |
 | `tests.rs` | Declares the unit test modules `card`, `message` and `notice` |

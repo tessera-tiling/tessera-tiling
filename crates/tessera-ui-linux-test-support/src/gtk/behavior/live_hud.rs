@@ -127,7 +127,7 @@ pub fn assert_hud_window_plays_timeline(test: &str, hud: &LiveHud) {
     hud.hud.set_timeout(std::time::Duration::from_secs(3600));
     let hold = RestoreHold(&hud.hud);
     hud.hud
-        .show(&Hud::tree(&HudNotice::from("Tall".to_owned())));
+        .show(&Hud::tree(&HudNotice::told(Level::Info, "Tall")));
     settle_layout();
     drop(hold);
     tessera_ui_test_support::conformance::assert_hud_plays_timeline(

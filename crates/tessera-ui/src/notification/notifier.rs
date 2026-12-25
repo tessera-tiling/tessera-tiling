@@ -3,6 +3,7 @@
 
 use super::{NotificationError, NotificationStrategy};
 use crate::hud::HudNotice;
+use crate::toolkit::component::Level;
 use std::rc::Rc;
 use tessera_i18n::Localizer;
 use tessera_settings::NotificationStyle;
@@ -17,7 +18,8 @@ pub struct Notifier {
 impl Notifier {
     /// Deliver through the system alone. A HUD would close with the process.
     pub fn notify_before_exit(&self, text: &str) -> Result<(), NotificationError> {
-        self.system.try_deliver("Tessera", &HudNotice::from(text))
+        self.system
+            .try_deliver("Tessera", &HudNotice::stopped(text))
     }
 
     /// Creates a notifier over explicit strategies.
@@ -50,8 +52,8 @@ impl Notifier {
     /// The HUD never falls back to the system notification: the user asked for
     /// the HUD explicitly, and a desktop notification would contradict that
     /// choice.
-    pub fn notify(&self, title: &str, body: &str, localizer: &Localizer) {
-        let _ = self.try_notify(title, body, localizer);
+    pub fn notify(&self, level: Level, title: &str, body: &str, localizer: &Localizer) {
+        let _ = self.try_notify(level, title, body, localizer);
     }
 
     /// Attempts delivery through the active strategy and reports it with typed errors.
@@ -68,11 +70,12 @@ impl Notifier {
     /// of swallowing it. Returns `Err(error)` when nothing reached the user.
     pub fn try_notify(
         &self,
+        level: Level,
         title: &str,
         body: &str,
         localizer: &Localizer,
     ) -> Result<Option<NotificationError>, NotificationError> {
-        self.try_notify_content(title, &HudNotice::from(body.to_owned()), localizer)
+        self.try_notify_content(title, &HudNotice::told(level, body), localizer)
     }
 
     /// [`try_notify`](Self::try_notify) for content a HUD may draw richer than

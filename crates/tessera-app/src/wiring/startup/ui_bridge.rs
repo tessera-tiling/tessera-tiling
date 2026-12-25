@@ -274,7 +274,10 @@ mod refusal_tests {
                 },
             );
         }
-        app.push_feedback(String::from("Earlier message"));
+        app.push_feedback(tessera_ui::hud::HudNotice::told(
+            tessera_ui::toolkit::component::Level::Info,
+            "Earlier message",
+        ));
         app.state.presentation_mode = true;
         let shown = Rc::new(Shown::default());
         let notifier = Notifier::with_strategies(

@@ -343,7 +343,7 @@ fn the_card_shows_exactly_the_parts_the_tree_declares() {
         for notice in [
             HudNotice::layout_card(LayoutId::Tall, Some("Main (DP-2)"), Some(3), &localizer),
             HudNotice::layout_card(LayoutId::Tall, None, None, &localizer),
-            HudNotice::from("1 window".to_owned()),
+            HudNotice::told(tessera_ui::toolkit::component::Level::Info, "1 window"),
         ] {
             let tree = Hud::tree(&notice);
             let parts = HudParts::of(&tree).expect("the notice builds a HUD tree");

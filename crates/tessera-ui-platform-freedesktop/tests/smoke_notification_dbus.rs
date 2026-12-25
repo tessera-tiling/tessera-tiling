@@ -18,6 +18,7 @@ use std::collections::HashMap;
 use std::process::Command;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
+use tessera_ui::toolkit::component::Level;
 
 use tessera_i18n::Localizer;
 use tessera_settings::NotificationStyle;
@@ -99,6 +100,7 @@ fn absent_daemon_case() {
     let hud = Rc::new(Hud::default());
     let started = Instant::now();
     let outcome = notifier(NotificationStyle::System, &hud).try_notify(
+        Level::Info,
         "absent",
         "body",
         &Localizer::with_locale("en"),
@@ -132,6 +134,7 @@ fn absent_daemon_case() {
 fn unreachable_bus_case() {
     let hud = Rc::new(Hud::default());
     let outcome = notifier(NotificationStyle::System, &hud).try_notify(
+        Level::Info,
         "unreachable",
         "body",
         &Localizer::with_locale("en"),
@@ -152,6 +155,7 @@ fn daemon_case(daemon_bus: &str) {
     let system_title = format!("tessera-system-{pid}");
     assert_eq!(
         notifier(NotificationStyle::Hud, &hud).try_notify(
+            Level::Info,
             &hud_title,
             "a < b & c",
             &Localizer::with_locale("en")
@@ -162,6 +166,7 @@ fn daemon_case(daemon_bus: &str) {
 
     assert_eq!(
         notifier(NotificationStyle::System, &hud).try_notify(
+            Level::Info,
             &system_title,
             "a < b & c",
             &Localizer::with_locale("en")

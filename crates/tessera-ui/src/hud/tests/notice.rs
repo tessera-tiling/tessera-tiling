@@ -33,7 +33,7 @@ fn a_notice_carries_the_layout_its_message_names() {
             "{message:?}"
         );
     }
-    assert_eq!(HudNotice::from("saved".to_owned()).layout, None);
+    assert_eq!(HudNotice::told(Level::Info, "saved").layout, None);
 }
 
 /// The card the tree tests read: a layout, the place it applies to and a window count.
@@ -92,7 +92,7 @@ fn the_root_text_is_what_the_notice_says_in_both_languages() {
             HudNotice::layout_card(LayoutId::Tall, None, None, &localizer),
             HudNotice::new(HudMessage::ScopeChanged("Mail"), &localizer),
             HudNotice::new(HudMessage::PermissionRevoked, &localizer),
-            HudNotice::from("Could not save the rule".to_owned()),
+            HudNotice::told(Level::Info, "Could not save the rule"),
         ];
         for notice in notices {
             let shown = read(&Hud::tree(&notice), &localizer);
@@ -105,7 +105,7 @@ fn the_root_text_is_what_the_notice_says_in_both_languages() {
 /// and as summary, carries it verbatim, and has no thumbnail.
 #[test]
 fn a_plain_notice_builds_a_tree_with_its_text_and_no_preview() {
-    let notice = HudNotice::from("Não foi possível salvar {a regra}".to_owned());
+    let notice = HudNotice::told(Level::Info, "Não foi possível salvar {a regra}");
     let tree = Hud::tree(&notice);
     let shown: Vec<(String, NodeKind)> = tree
         .nodes()
@@ -172,7 +172,7 @@ fn every_text_of_the_tree_reads_in_every_shipped_locale() {
         for notice in [
             card(&localizer),
             HudNotice::new(HudMessage::PermissionGranted, &localizer),
-            HudNotice::from("Finished text".to_owned()),
+            HudNotice::told(Level::Info, "Finished text"),
         ] {
             let tree = Hud::tree(&notice);
             for (node, text) in texts(&tree, &localizer) {
@@ -241,7 +241,7 @@ fn a_card_shows_and_says_how_bad_its_news_is() {
     };
     for locale in shipped_locales() {
         let localizer = Localizer::with_locale(locale);
-        let mut good = HudNotice::from("saved".to_owned());
+        let mut good = HudNotice::told(Level::Info, "saved");
         good.unasked = true;
         let bad = HudNotice::new(HudMessage::IgnoredSettings(2), &localizer);
         let worse = HudNotice::new(HudMessage::SizesUnsaved, &localizer);
@@ -268,7 +268,7 @@ fn a_card_shows_and_says_how_bad_its_news_is() {
 #[test]
 fn an_answer_and_news_that_names_tessera_are_said_as_they_stand() {
     let localizer = Localizer::with_locale("en");
-    let mut named = HudNotice::from("Tessera is up to date".to_owned());
+    let mut named = HudNotice::told(Level::Info, "Tessera is up to date");
     named.unasked = true;
     for notice in [card(&localizer), named] {
         assert_eq!(spoken_text(&Hud::tree(&notice), &localizer), notice.text);
@@ -297,7 +297,7 @@ fn a_system_notification_names_an_error() {
 #[test]
 fn every_card_has_the_mark_of_tessera_once() {
     let localizer = Localizer::with_locale("en");
-    for notice in [card(&localizer), HudNotice::from("saved".to_owned())] {
+    for notice in [card(&localizer), HudNotice::told(Level::Info, "saved")] {
         let marks = Hud::tree(&notice)
             .nodes()
             .filter(|node| node.symbol == Some(Symbol::BrandMark))

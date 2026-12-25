@@ -106,8 +106,13 @@ impl Card {
 
     fn build(&self, speak: bool) -> crate::toolkit::component::Tree {
         use crate::hud::{HudNotice, NoticeAction};
-        use crate::toolkit::component::TextRef;
-        let mut notice = HudNotice::from(self.title.clone());
+        use crate::toolkit::component::{Level, TextRef};
+        let level = if self.close.is_some() && self.placed < self.total {
+            Level::Warning
+        } else {
+            Level::Info
+        };
+        let mut notice = HudNotice::told(level, self.title.clone());
         for line in &self.lines {
             notice = notice.with_line(line);
         }

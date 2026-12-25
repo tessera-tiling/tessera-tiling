@@ -278,8 +278,10 @@ impl AppError {
 
     /// The announcement of this error: a failure, in the words of [`Self::render`].
     pub(crate) fn notice(&self, localizer: &Localizer) -> tessera_ui::hud::HudNotice {
-        tessera_ui::hud::HudNotice::from(self.render(localizer))
-            .with_level(tessera_ui::toolkit::component::Level::Failure)
+        tessera_ui::hud::HudNotice::told(
+            tessera_ui::toolkit::component::Level::Failure,
+            self.render(localizer),
+        )
     }
 
     pub(crate) fn room_notice(&self, localizer: &Localizer) -> Option<tessera_ui::hud::HudNotice> {

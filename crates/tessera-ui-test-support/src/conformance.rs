@@ -84,6 +84,7 @@ use crate::autostart::{AutostartError, AutostartProvider, AutostartState};
 use crate::hud::HudNotice;
 use crate::notification::{NotificationError, NotificationStrategy};
 use crate::preferences::{OpenWindows, WindowPicker};
+use crate::toolkit::component::Level;
 use crate::toolkit::drawn::DrawnValues;
 use crate::toolkit::tray::tray_menu;
 use crate::tray::{
@@ -212,11 +213,11 @@ pub fn notification_delivers(
     delivered: &dyn Fn() -> Vec<(String, String)>,
 ) {
     assert_eq!(
-        strategy.try_deliver("Tessera", &HudNotice::from(String::from("one"))),
+        strategy.try_deliver("Tessera", &HudNotice::told(Level::Info, "one")),
         Ok(())
     );
     assert_eq!(
-        strategy.try_deliver("Tessera", &HudNotice::from(String::from("two"))),
+        strategy.try_deliver("Tessera", &HudNotice::told(Level::Info, "two")),
         Ok(())
     );
     assert_eq!(
@@ -229,7 +230,7 @@ pub fn notification_delivers(
 /// localized reason (so the notifier falls back to the HUD).
 pub fn notification_refuses(strategy: &dyn NotificationStrategy) -> NotificationError {
     let error = strategy
-        .try_deliver("Tessera", &HudNotice::from(String::from("lost")))
+        .try_deliver("Tessera", &HudNotice::told(Level::Info, "lost"))
         .expect_err("an undeliverable notification must not succeed");
     assert_localized(error.message_id(), |localizer| error.text(localizer));
     error
@@ -424,7 +425,7 @@ fn check_notice_press(
     let input = surface.input().expect("the card accepts actions");
     let (tx, rx) = std::sync::mpsc::channel();
     input.bind(std::sync::Arc::new(move |action| tx.send(action).unwrap()));
-    let plain = HudNotice::from("Done".to_owned());
+    let plain = HudNotice::told(Level::Info, "Done");
     let localizer = tessera_i18n::Localizer::with_locale("en");
     let longest = longest_notice_label();
     let primary = NoticeAction {

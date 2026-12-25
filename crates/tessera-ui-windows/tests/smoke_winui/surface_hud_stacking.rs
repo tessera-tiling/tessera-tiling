@@ -97,7 +97,7 @@ fn card_style(action: bool) {
         .expect("the card takes input")
         .bind(Arc::new(|_| {}));
     let text = format!("A card, action {action}");
-    let mut notice = HudNotice::from(text);
+    let mut notice = HudNotice::told(tessera_ui::toolkit::component::Level::Info, text);
     if action {
         let open = NoticeAction {
             label: TextRef::verbatim("Open"),

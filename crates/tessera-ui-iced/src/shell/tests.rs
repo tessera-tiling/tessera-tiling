@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::events::theme_change;
 use super::*;
+use tessera_ui::toolkit::component::Level;
 #[test]
 fn card_motion_tracks_each_show() {
     let mut state = State::default();
@@ -213,7 +214,7 @@ fn a_card_shows_only_after_its_accessibility_adapter_is_attached() {
     assert!(!settings.visible, "the card opens hidden");
 
     let (runtime, hud) = hud_of_the_shell(Duration::from_secs(8));
-    hud.show(&Hud::tree(&HudNotice::from("Work".to_owned())));
+    hud.show(&Hud::tree(&HudNotice::told(Level::Info, "Work")));
     let mut state = State::default();
     let _ = update(&mut state, Message::Tick, &runtime.shared);
     let window = state.slots.values().next().and_then(|slot| slot.window);
@@ -263,7 +264,7 @@ fn two_cards_of_one_turn_show_together() {
     );
     second.place_within(Rect::new(0, 0, 1024, 768).expect("a work area"));
     for hud in [&first, &second] {
-        hud.show(&Hud::tree(&HudNotice::from("Work".to_owned())));
+        hud.show(&Hud::tree(&HudNotice::told(Level::Info, "Work")));
     }
     let mut state = State::default();
     let _ = update(&mut state, Message::Tick, &runtime.shared);
@@ -447,7 +448,7 @@ fn click_card(state: &State, label: &str, button: bool) -> Vec<Message> {
 fn a_persistent_card_clears_the_previous_deadline() {
     use tessera_ui::hud::{Hud, HudNotice};
     let (runtime, hud) = hud_of_the_shell(Duration::from_secs(8));
-    hud.show(&Hud::tree(&HudNotice::from("Work".to_owned())));
+    hud.show(&Hud::tree(&HudNotice::told(Level::Info, "Work")));
     let mut state = State::default();
     for queued in runtime.shared.take_queue() {
         if let Queued::Cmd(command) = queued {
@@ -468,7 +469,7 @@ fn the_first_card_opens_in_the_place_and_for_the_time_given_before_it() {
 
     let (runtime, hud) = hud_of_the_shell(Duration::from_secs(1));
     hud.set_timeout(Duration::from_secs(8));
-    hud.show(&Hud::tree(&HudNotice::from("Problem".to_owned())));
+    hud.show(&Hud::tree(&HudNotice::told(Level::Info, "Problem")));
 
     let mut state = State::default();
     let before = Instant::now();

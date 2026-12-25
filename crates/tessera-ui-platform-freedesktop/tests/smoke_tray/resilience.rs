@@ -15,6 +15,7 @@
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use tessera_ui::toolkit::component::Level;
 
 use crate::fake_watcher::{FakeWatcher, model};
 use crate::watcher_lock::WatcherLock;
@@ -314,7 +315,7 @@ fn tray_and_notification_resilience_under_absent_daemons() {
     let strategy = system_notification_provider(&tessera_ui::toolkit::drawn::DrawnValues::DEFAULT);
     let try_result = strategy.try_deliver(
         "Tessera Test",
-        &HudNotice::from("Absent daemon message".to_owned()),
+        &HudNotice::told(Level::Info, "Absent daemon message"),
     );
     assert!(
         matches!(try_result, Err(NotificationError::DeliveryFailed(_))),
@@ -323,7 +324,10 @@ fn tray_and_notification_resilience_under_absent_daemons() {
 
     // Rapid successive deliveries respect the stall/failure window and never panic
     for i in 1..=5 {
-        let res = strategy.try_deliver("Spam Test", &HudNotice::from(format!("Message {i}")));
+        let res = strategy.try_deliver(
+            "Spam Test",
+            &HudNotice::told(Level::Info, format!("Message {i}")),
+        );
         assert!(
             res.is_err(),
             "rapid notification attempt {i} gracefully returns error without panic"
