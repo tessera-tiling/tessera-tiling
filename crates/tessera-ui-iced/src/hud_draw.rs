@@ -10,6 +10,7 @@ use iced::widget::{container, row};
 use iced::{Color, Element, Length, Point, Size, alignment};
 
 use tessera_core::geometry::Rect;
+use tessera_i18n::TextDirection;
 use tessera_ui::hud::{BADGE, HudCard, HudColor, HudTimeline, fit_card};
 use tessera_ui::toolkit::component::{Level, Miniature, MiniaturePiece};
 use tessera_ui::toolkit::drawn::DrawnValues;
@@ -198,6 +199,15 @@ pub(crate) fn room(card: &HudCard) -> iced::Padding {
     }
 }
 
+/// The part of `room` that the card's own window keeps: none where the badge has a window.
+pub(crate) fn own_room(room: iced::Padding) -> iced::Padding {
+    if crate::platform::OWN_BADGE {
+        iced::Padding::ZERO
+    } else {
+        room
+    }
+}
+
 /// `card` at `place` in its window, with the badge `mark` over it.
 pub(crate) fn placed<'a, M: 'static>(
     card: Element<'a, M>,
@@ -209,6 +219,39 @@ pub(crate) fn placed<'a, M: 'static>(
         .width(Length::Fill)
         .height(Length::Fill)
         .into()
+}
+
+/// What the window of a badge shows around a card that stands inside `room`: the card's `shadow`,
+/// which leaves the card free, and the badge.
+pub(crate) fn around<M: 'static>(
+    card: HudCard,
+    room: iced::Padding,
+    direction: TextDirection,
+    shadow: bool,
+    alpha: f32,
+) -> Element<'static, M> {
+    iced::widget::responsive(move |size| {
+        let place = Rect::new(
+            room.left as i32,
+            room.top as i32,
+            (size.width - room.x()).max(0.) as u32,
+            (size.height - room.y()).max(0.) as u32,
+        );
+        let mark = mark_on(place.and_then(|at| card.badge(at, direction)), alpha);
+        let Some(place) = place.filter(|_| shadow) else {
+            return mark;
+        };
+        let edge = container(iced::widget::Space::new())
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .style(move |_theme| container::Style {
+                background: None,
+                border: iced::Border::default().rounded(card.radius as f32),
+                ..card_style(&card, alpha)
+            });
+        iced::widget::stack![at(edge.into(), place, CARD), mark].into()
+    })
+    .into()
 }
 
 /// The badge at `place` in its window, over its own shadow. It takes no press.

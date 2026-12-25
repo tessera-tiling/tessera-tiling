@@ -30,7 +30,11 @@ pub(super) fn view(state: &State, window: window::Id) -> Element<'_, Message> {
                 Report::Drag(step) => Message::Drag(window, step),
             }),
         )
+        .background(|theme: &iced::Theme| theme.palette().background.into())
         .into();
+    }
+    if let Some(badge) = state.badge_view(window) {
+        return badge;
     }
     let slot = state
         .windows
@@ -41,9 +45,16 @@ pub(super) fn view(state: &State, window: window::Id) -> Element<'_, Message> {
         return iced::widget::text("").into();
     };
     let age = slot.shown.elapsed();
-    let card = hud_draw::card_element(&slot.view, age, |index| {
+    let mut own = slot.view.clone();
+    if slot.badge.is_some() {
+        // The window of the badge draws the shadow, which reaches past this one.
+        own.card.shadow.alpha_percent = 0;
+    }
+    let card = hud_draw::card_element(&own, age, |index| {
         Message::Press(window, slot.view.press.clone(), index)
     });
-    let mark = slot.view.card.badge(place, slot.view.direction);
+    let mark = slot.badge.is_none();
+    let mark = mark.then(|| slot.view.card.badge(place, slot.view.direction));
+    let mark = mark.flatten();
     hud_draw::placed(card, place, mark, hud_draw::card_alpha(&slot.view, age))
 }

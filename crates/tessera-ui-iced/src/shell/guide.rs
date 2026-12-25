@@ -21,6 +21,8 @@ pub(crate) struct GuideWindow {
     pub look: HudCard,
     /// Whether the keyboard is on the one control of the guide.
     pub focused: bool,
+    /// The window of the badge, where it has one of its own.
+    pub badge: Option<window::Id>,
 }
 
 /// What a key does in the guide.
@@ -58,6 +60,7 @@ impl GuideWindow {
             canvas,
             look,
             focused: false,
+            badge: None,
         }
     }
 
@@ -111,7 +114,7 @@ pub(crate) fn window_frame(
     look: &HudCard,
 ) -> (iced::Size, Option<iced::Point>) {
     let (size, origin) = frame(canvas, area);
-    let room = room(look);
+    let room = hud_draw::own_room(room(look));
     let origin = origin.map(|at| at - iced::Vector::new(room.left, room.top));
     (size.expand(room), origin)
 }
@@ -151,7 +154,7 @@ pub(super) fn apply_guide(
     let Some((panel, area)) = placed else {
         return state.guide.take().map_or_else(Task::none, |g| {
             a11y::adapter::detach(g.id);
-            window::close(g.id)
+            card_window::close(g.id, g.badge)
         });
     };
     let (look, canvas) = if platform::clear_window() {
@@ -184,10 +187,12 @@ pub(super) fn apply_guide(
     });
     a11y::adapter::expect(id, tree);
     let mut guide = GuideWindow::new(id, panel.title, canvas.clone(), look);
+    let (badge, badge_opens) = card_window::open_badge(room(&look));
+    guide.badge = badge;
     guide.direction = panel.direction;
     state.guide = Some(guide);
     let shared = Arc::clone(shared);
-    task.then(move |window| {
+    let shown = task.then(move |window| {
         let (shared, canvas) = (Arc::clone(&shared), canvas.clone());
         window::run(window, move |handle| {
             a11y::adapter::attach(handle, window, shared);
@@ -196,12 +201,13 @@ pub(super) fn apply_guide(
         .then(move |scale| place(window, &canvas, area, &look, scale))
         .chain(window::set_mode(window, window::Mode::Windowed))
         .chain(window::gain_focus(window))
-    })
+        .chain(Task::done(Message::Hold(window)))
+    });
+    Task::batch([badge_opens, shown])
 }
 
 pub(crate) fn guide_view<M: Clone + 'static>(g: &GuideWindow, change: M) -> Element<'_, M> {
-    let (look, direction) = (g.look, g.direction);
-    let room = room(&look);
+    let room = room(&g.look);
     iced::widget::stack![
         iced::widget::container(render(g, change, |picture| {
             iced::widget::canvas(crate::picture::CardPicture(picture.clone()))
@@ -209,22 +215,19 @@ pub(crate) fn guide_view<M: Clone + 'static>(g: &GuideWindow, change: M) -> Elem
                 .height(iced::Fill)
                 .into()
         }))
-        .padding(room),
-        iced::widget::responsive(move |size| {
-            let place = Rect::new(
-                0,
-                room.top as i32,
-                size.width as u32,
-                (size.height - room.y()).max(0.) as u32,
-            );
-            hud_draw::mark_on(place.and_then(|at| look.badge(at, direction)), 1.)
-        }),
+        .padding(hud_draw::own_room(room)),
+        (g.badge.is_none()).then(|| badge_view(g)),
     ]
     .into()
 }
 
 #[cfg(test)]
 mod observation;
+
+/// The badge of the guide in a window with its clear room.
+pub(crate) fn badge_view<M: 'static>(g: &GuideWindow) -> Element<'static, M> {
+    hud_draw::around(g.look, room(&g.look), g.direction, false, 1.)
+}
 
 fn render<M: Clone + 'static, R: iced::advanced::text::Renderer<Font = iced::Font> + 'static>(
     g: &GuideWindow,
@@ -377,7 +380,8 @@ mod tests {
     #[test]
     fn the_badge_stands_on_the_edge_of_the_guide() {
         use iced::advanced::{layout, renderer::Headless as _, widget::Tree};
-        let g = guide();
+        let mut g = guide();
+        g.badge = platform::OWN_BADGE.then(window::Id::unique);
         let area = Rect::new(1920, 30, 1024, 640);
         let (panel, at) = frame(&g.canvas, area);
         let (size, window) = window_frame(&g.canvas, area, &g.look);
@@ -404,8 +408,20 @@ mod tests {
             window.unwrap() + (scroll.position() - iced::Point::ORIGIN),
             at.unwrap()
         );
+        let room = room(&g.look);
+        if g.badge.is_some() {
+            assert_eq!(parts.of(hud_draw::MARK), None, "one badge");
+            let mut view: Element<'_, ()> = badge_view(&g);
+            let mut tree = Tree::new(&view);
+            let limits = layout::Limits::new(iced::Size::ZERO, panel.expand(room));
+            let node = view.as_widget_mut().layout(&mut tree, &renderer, &limits);
+            let layout = iced::advanced::Layout::new(&node);
+            view.as_widget_mut()
+                .operate(&mut tree, layout, &renderer, &mut parts);
+        }
         let mark = parts.of(hud_draw::MARK).expect("the badge");
-        let edge = Rect::new(0, scroll.y as i32, panel.width as u32, panel.height as u32).unwrap();
+        let top = room.top as i32;
+        let edge = Rect::new(0, top, panel.width as u32, panel.height as u32).unwrap();
         assert_eq!(Some(mark), HUD_CARD.badge(edge, TextDirection::Ltr));
         assert!(mark.y() >= 0, "the window does not cut it: {mark:?}");
     }
