@@ -56,6 +56,15 @@ fn connect_socket(fx: &Fixture) -> UnixStream {
 
 /// Drives `session` on `runtime` the way the poller does, counting ticks.
 fn drive_session(runtime: &FakeRuntime, session: &Rc<RefCell<App>>) -> Rc<Cell<usize>> {
+    drive_session_then(runtime, session, || {})
+}
+
+/// [`drive_session`], with `after_tick` run at the end of every tick.
+fn drive_session_then(
+    runtime: &FakeRuntime,
+    session: &Rc<RefCell<App>>,
+    mut after_tick: impl FnMut() + 'static,
+) -> Rc<Cell<usize>> {
     let ticks = Rc::new(Cell::new(0));
     let wake_fd = session
         .borrow()
@@ -67,6 +76,7 @@ fn drive_session(runtime: &FakeRuntime, session: &Rc<RefCell<App>>) -> Rc<Cell<u
         move || {
             ticks.set(ticks.get() + 1);
             session.borrow_mut().handle(Input::Tick).result.unwrap();
+            after_tick();
             true
         }
     };
@@ -243,15 +253,26 @@ fn an_earlier_deadline_arms_a_new_timer() {
     let shared = Arc::clone(&fx.shared);
     let session = Rc::new(RefCell::new(fx.session));
     let runtime = FakeRuntime::default();
-    drive_session(&runtime, &session);
+    let soon = Duration::from_millis(1);
+    let set_deadline = Rc::new(Cell::new(false));
+    // Set from inside the tick, the deadline is later than the tick's start on
+    // any machine, so the loop may not take it for one the tick already saw.
+    drive_session_then(&runtime, &session, {
+        let (shared, set_deadline) = (Arc::clone(&shared), Rc::clone(&set_deadline));
+        move || {
+            if set_deadline.get() {
+                *shared.next_deadline.lock().unwrap() = Some(Instant::now() + soon);
+            }
+        }
+    });
 
-    assert_eq!(runtime.armed(), POLL_INTERVAL, "the loop armed poll timer");
-    let deadline = Instant::now() + Duration::from_millis(2);
-    *shared.next_deadline.lock().unwrap() = Some(deadline);
+    runtime.fire_timers();
+    assert_eq!(runtime.armed(), HEARTBEAT, "the loop armed the heartbeat");
+    set_deadline.set(true);
     runtime.fire_readable();
 
     assert!(
-        runtime.armed() < POLL_INTERVAL,
+        runtime.armed() <= soon,
         "the earlier deadline replaced the timer, armed {:?}",
         runtime.armed()
     );
