@@ -91,36 +91,38 @@ fn every_control_beside_the_longest_session_is_inside_the_window() {
                         settle_page_layout();
                         let localizer = tessera_i18n::Localizer::with_locale(locale);
                         if selected == 6 {
-                            let switches: Vec<gtk4::Switch> =
-                                widgets_under(open.window.upcast_ref())
-                                    .into_iter()
-                                    .filter_map(|widget| widget.downcast::<gtk4::Switch>().ok())
-                                    .filter(|switch| {
-                                        is_shown(switch.upcast_ref())
-                                            && switch
-                                                .ancestor(gtk4::ScrolledWindow::static_type())
-                                                .is_some()
-                                    })
-                                    .collect();
+                            let launch = find_named(open.window.upcast_ref(), "launch")
+                                .and_downcast::<gtk4::Switch>()
+                                .expect("the launch missing applications switch");
+                            let scroller = launch
+                                .ancestor(gtk4::ScrolledWindow::static_type())
+                                .and_downcast::<gtk4::ScrolledWindow>()
+                                .expect("the page scroller");
+                            let switches: Vec<gtk4::Switch> = widgets_under(scroller.upcast_ref())
+                                .into_iter()
+                                .filter_map(|widget| widget.downcast::<gtk4::Switch>().ok())
+                                .filter(|switch| {
+                                    let name = switch.widget_name();
+                                    is_shown(switch.upcast_ref())
+                                        && (name == "launch" || name.starts_with("window-"))
+                                })
+                                .collect();
                             assert!(
-                                !switches.is_empty(),
-                                "{style} {locale} {width}: no switch on the page"
+                                switches
+                                    .iter()
+                                    .any(|switch| switch.widget_name() == "launch"),
+                                "{style} {locale} {width}: the launch switch is not on the page"
                             );
                             for switch in &switches {
-                                if let Some(scroller) = switch
-                                    .ancestor(gtk4::ScrolledWindow::static_type())
-                                    .and_downcast::<gtk4::ScrolledWindow>()
-                                {
-                                    let rect = switch
-                                        .compute_bounds(&scroller)
-                                        .expect("switch in scroller");
-                                    let adjustment = scroller.vadjustment();
-                                    adjustment.set_value(
-                                        adjustment.value() + f64::from(rect.y())
-                                            - f64::from(scroller.height()) / 2.0,
-                                    );
-                                    settle_page_layout();
-                                }
+                                let rect = switch
+                                    .compute_bounds(&scroller)
+                                    .expect("switch in scroller");
+                                let adjustment = scroller.vadjustment();
+                                adjustment.set_value(
+                                    adjustment.value() + f64::from(rect.y())
+                                        - f64::from(scroller.height()) / 2.0,
+                                );
+                                settle_page_layout();
                                 assert!(
                                     switch.is_sensitive(),
                                     "{style} {locale} {width}: switch is not sensitive"
@@ -145,12 +147,9 @@ fn every_control_beside_the_longest_session_is_inside_the_window() {
                                     switch.widget_name()
                                 );
                             }
-                            let switch = find_named(open.window.upcast_ref(), "launch")
-                                .and_downcast::<gtk4::Switch>()
-                                .expect("the launch missing applications switch");
-                            switch.grab_focus();
+                            launch.grab_focus();
                             settle();
-                            let before = switch.is_active();
+                            let before = launch.is_active();
                             press_keys(&open.window, &["space"]);
                             assert!(
                                 open.changes.borrow().contains(
