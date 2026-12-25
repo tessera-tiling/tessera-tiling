@@ -440,15 +440,11 @@ mod tests {
 
     #[test]
     fn a_former_folder_that_cannot_be_read_is_an_error_not_an_empty_one() {
-        use std::os::unix::fs::PermissionsExt;
         let temp = tempdir().unwrap();
         let (former, current) = (temp.path().join("former"), temp.path().join("current"));
-        std::fs::create_dir(&former).unwrap();
-        std::fs::write(former.join(CONFIG_FILE), "kept").unwrap();
-        let mode = |mode| std::fs::set_permissions(&former, std::fs::Permissions::from_mode(mode));
-        mode(0o000).unwrap();
+        // A link to itself: the package build runs as root, which reads past any mode.
+        relink(&former, &former).unwrap();
         let moved = migrate_config_dir(&former, &current);
-        mode(0o700).unwrap();
         assert!(moved.is_err(), "{moved:?}");
     }
 
