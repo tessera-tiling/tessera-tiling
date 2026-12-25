@@ -84,12 +84,22 @@ impl GtkFactory {
     /// Measures the cards of every grid of `tree` by the core's track rule, with the natural
     /// widths of their widgets, and lays each grid out again by it.
     pub(super) fn show_grids(&self, tree: &Tree) {
+        let mut pending = false;
         let mut grids = self.grids.borrow_mut();
         grids.retain(|_, grid| grid.wrap.upgrade().is_some());
         for node in tree.nodes() {
             let Some(grid) = grids.get(&node.id) else {
                 continue;
             };
+            let Some(wrap) = grid.wrap.upgrade() else {
+                continue;
+            };
+            // Until the grid joins a window, CSS scoped under `window.tessera-preferences`
+            // does not match its labels yet.
+            if wrap.root().is_none() {
+                pending = true;
+                continue;
+            }
             let Some(track) = tessera_ui::toolkit::layout::grid_track(
                 tree,
                 node,
@@ -102,9 +112,20 @@ impl GtkFactory {
                 continue;
             };
             grid.track.set(track);
-            if let Some(wrap) = grid.wrap.upgrade() {
-                lay_out_grid(&wrap, grid.least, track, grid.columns);
-            }
+            lay_out_grid(&wrap, grid.least, track, grid.columns);
+        }
+        drop(grids);
+        if pending {
+            self.pending_grids.replace(Some(tree.clone()));
+        } else {
+            self.pending_grids.take();
+        }
+    }
+
+    /// Measures grids realized before their widgets joined a window.
+    pub(crate) fn show_pending_grids(&self) {
+        if let Some(tree) = self.pending_grids.take() {
+            self.show_grids(&tree);
         }
     }
 

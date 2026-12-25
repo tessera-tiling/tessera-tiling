@@ -434,6 +434,19 @@ impl PreferencesHost for IcedRuntime {
                 open(&host, Some(section)),
             );
         }
+        self.add_action(tessera_ui::ASK_INTEGRATION_INSTALL_ACTION, {
+            let host = Rc::downgrade(&host);
+            Rc::new(move || {
+                if let Some(host) = host.upgrade()
+                    && let Ok(mut host) = host.try_borrow_mut()
+                {
+                    host.present(Some(SectionId::Session));
+                    host.handle_input(
+                        tessera_ui::preferences::window_controller::WindowInput::AskIntegrationInstall,
+                    );
+                }
+            })
+        });
         self.add_action(tessera_ui::PREFERENCES_RELOADED_ACTION, {
             let host = Rc::downgrade(&host);
             Rc::new(move || {
@@ -627,6 +640,36 @@ mod tests {
             assert_eq!(arguments.trim(), spoken, "{action}");
         }
         std::fs::remove_dir_all(&dir).expect("the directory is removed");
+    }
+
+    /// The tray's consent action exists where a window of this process can answer it.
+    fn integration_action_of_a_runtime(placement: HudPlacement) -> IcedRuntime {
+        let runtime = IcedRuntime::new(IcedRenderer::Software, placement);
+        runtime.configure_preferences(
+            tessera_ui::PreferencesModel::new(&tessera_i18n::Localizer::with_locale("en")),
+            Rc::new(|| {
+                tessera_ui::PreferencesModel::new(&tessera_i18n::Localizer::with_locale("en"))
+            }),
+            Rc::new(|| OpenWindows::Unsupported),
+            None,
+            Rc::new(|_| Ok(())),
+        );
+        runtime
+    }
+
+    #[test]
+    fn the_in_process_window_registers_the_tray_consent_action() {
+        let runtime = integration_action_of_a_runtime(HudPlacement::Unsupported);
+        assert!(runtime.has_action(tessera_ui::ASK_INTEGRATION_INSTALL_ACTION));
+    }
+
+    /// The layer-shell daemon holds no window: the controller keeps the request for the window
+    /// process, so the daemon must not claim the action.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_layer_shell_daemon_registers_no_tray_consent_action() {
+        let runtime = integration_action_of_a_runtime(HudPlacement::Surface);
+        assert!(!runtime.has_action(tessera_ui::ASK_INTEGRATION_INSTALL_ACTION));
     }
 
     /// Shutting the provider down asks the daemon to close every preferences window.

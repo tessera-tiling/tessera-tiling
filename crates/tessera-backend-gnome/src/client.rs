@@ -122,6 +122,8 @@ pub struct GnomeIpcClient {
     link: Option<ClientLink>,
     epoch: u64,
     supported_operations: Vec<String>,
+    /// Set by the first handshake that announced the indicator, and kept.
+    indicator_once: bool,
     /// Sequence check, resnapshot verdict, event backlog and last known frames (snapshot, then
     /// pushed ones: what a move is compared against).
     gate: EventGate<GnomeEvent>,
@@ -270,6 +272,7 @@ impl GnomeIpcClient {
             link: None,
             epoch: 1,
             supported_operations: Vec::new(),
+            indicator_once: false,
             gate: EventGate::new(),
             metadata: HashMap::new(),
             wake_pipe: Arc::new(wake_pipe),

@@ -811,6 +811,7 @@ fn search(window: HWND, placeholder: &str, text: &str) -> bool {
                         .map(|name| String::from_utf16_lossy(&name))?
                         == placeholder
                 {
+                    let _ = element.SetFocus();
                     element
                         .GetCurrentPattern(UIA_ValuePatternId)?
                         .cast::<IUIAutomationValuePattern>()?
@@ -822,6 +823,39 @@ fn search(window: HWND, placeholder: &str, text: &str) -> bool {
         }
     })
     .unwrap_or(false)
+}
+
+/// Presses Return in the foreground window so `AutoSuggestBox` submits the marked hit.
+fn press_return(window: HWND) -> bool {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VK_RETURN,
+    };
+    if !common::uia::bring_to_foreground(window) {
+        return false;
+    }
+    let inputs = [
+        INPUT {
+            r#type: INPUT_KEYBOARD,
+            Anonymous: INPUT_0 {
+                ki: KEYBDINPUT {
+                    wVk: VK_RETURN,
+                    ..Default::default()
+                },
+            },
+        },
+        INPUT {
+            r#type: INPUT_KEYBOARD,
+            Anonymous: INPUT_0 {
+                ki: KEYBDINPUT {
+                    wVk: VK_RETURN,
+                    dwFlags: KEYEVENTF_KEYUP,
+                    ..Default::default()
+                },
+            },
+        },
+    ];
+    // SAFETY: `inputs` lives for the synchronous call.
+    unsafe { SendInput(&inputs, size_of::<INPUT>() as i32) as usize == inputs.len() }
 }
 
 /// The names of the open list items that contain `part`.
@@ -918,6 +952,7 @@ fn two_monitors_show_the_note_whole_one_where_to_use_and_find_the_arrangement() 
             })
             .unwrap_or_else(|| panic!("the search suggests {arrangement:?}"));
             assert!(search(window, &placeholder, &hit), "choose {hit:?}");
+            assert!(press_return(window), "submit {hit:?}");
             let focused = || {
                 with_uia(window, |automation, _| {
                     // SAFETY: reads the element that has the keyboard focus.

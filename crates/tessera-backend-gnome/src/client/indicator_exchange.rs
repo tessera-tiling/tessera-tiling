@@ -16,6 +16,12 @@ impl GnomeIpcClient {
                 .any(|op| op == INDICATOR_OPERATION)
     }
 
+    /// Whether an extension of this client ever announced the panel indicator, also after that
+    /// connection is gone: its menu is what the person presses once the next one is up.
+    pub fn indicator_was_announced(&self) -> bool {
+        self.indicator_once
+    }
+
     /// Where activations of indicator entries go; `None` drops them.
     pub fn set_indicator_sink(&mut self, sink: Option<ActivationSink>) {
         self.indicator_sink = sink;

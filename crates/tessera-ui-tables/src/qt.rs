@@ -43,17 +43,13 @@ impl QtTable {
             mono: units["mono"],
         }
     }
-    /// The contrast of the text on its ground from which a colour scheme counts as one of high
-    /// contrast: yellow on black has 19.6, black on the light grey of Qt's own palette 18.3.
-    const HIGH_CONTRAST_RATIO: f64 = 19.0;
-
     /// The least share of the text colour `ink` that an outline on `ground` keeps: `frame`, the
     /// share in the frames of the desktop, in a colour scheme of high contrast, and none in any
     /// other. Plasma has no switch for more contrast; its colour scheme is the one sign.
     #[must_use]
     pub fn outline_floor(ink: [u8; 3], ground: [u8; 3], frame: f64) -> f64 {
         let ratio = tessera_ui::wcag::contrast_ratio(ink.map(f64::from), ground.map(f64::from));
-        if ratio >= Self::HIGH_CONTRAST_RATIO {
+        if ratio >= tessera_ui::wcag::HIGH_CONTRAST_PALETTE_RATIO {
             frame
         } else {
             0.0

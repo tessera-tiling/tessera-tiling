@@ -216,15 +216,17 @@ fn a_card_shows_only_after_its_accessibility_adapter_is_attached() {
     let (runtime, hud) = hud_of_the_shell(Duration::from_secs(8));
     hud.show(&Hud::tree(&HudNotice::told(Level::Info, "Work")));
     let mut state = State::default();
-    let _ = update(&mut state, Message::Tick, &runtime.shared);
+    let _ = update(&mut state, Message::Tick(Instant::now()), &runtime.shared);
     let window = state.slots.values().next().and_then(|slot| slot.window);
     let window = window.expect("the card opens a window");
+    // `None` is a turn of the timer, due when it is handled.
     for early in [
-        Message::Tick,
-        Message::Resized(window, size(300.0, 120.0)),
-        Message::Opened(window),
-        Message::Tick,
+        None,
+        Some(Message::Resized(window, size(300.0, 120.0))),
+        Some(Message::Opened(window)),
+        None,
     ] {
+        let early = early.unwrap_or_else(|| Message::Tick(Instant::now()));
         let step = format!("{early:?}");
         let _ = update(&mut state, early, &runtime.shared);
         assert!(!state.may_dress() && !state.dressed, "{step}");
@@ -240,7 +242,11 @@ fn the_request_to_quit_waits_for_a_turn_of_its_own() {
     use iced::futures::{FutureExt, StreamExt, executor::block_on};
     let (runtime, _hud) = hud_of_the_shell(Duration::from_secs(8));
     runtime.shared.request_quit();
-    let task = update(&mut State::default(), Message::Tick, &runtime.shared);
+    let task = update(
+        &mut State::default(),
+        Message::Tick(Instant::now()),
+        &runtime.shared,
+    );
     let mut actions = iced_runtime::task::into_stream(task).expect("a task");
     assert!(
         actions.next().now_or_never().is_none(),
@@ -250,6 +256,32 @@ fn the_request_to_quit_waits_for_a_turn_of_its_own() {
         block_on(actions.next()),
         Some(iced_runtime::Action::Exit)
     ));
+}
+/// The library queues a tick every period, however long the last one took. A timer callback
+/// slower than the period would put them in front of the message that shows a new card.
+#[test]
+fn a_tick_that_came_due_while_the_last_one_ran_does_no_work() {
+    let shared = Shared::new();
+    let runs = std::rc::Rc::new(std::cell::Cell::new(0));
+    let ran = std::rc::Rc::clone(&runs);
+    shared.every(
+        Duration::ZERO,
+        Box::new(move || {
+            ran.set(ran.get() + 1);
+            true
+        }),
+    );
+    let mut state = State::default();
+    let due = Instant::now();
+    let _ = update(&mut state, Message::Tick(due), &shared);
+    let _ = update(&mut state, Message::Tick(due), &shared);
+    assert_eq!(
+        runs.get(),
+        1,
+        "the second was due before the first was done"
+    );
+    let _ = update(&mut state, Message::Tick(Instant::now()), &shared);
+    assert_eq!(runs.get(), 2);
 }
 /// The dress finds the cards by their title, so it waits for the last one that opens.
 #[test]
@@ -267,7 +299,7 @@ fn two_cards_of_one_turn_show_together() {
         hud.show(&Hud::tree(&HudNotice::told(Level::Info, "Work")));
     }
     let mut state = State::default();
-    let _ = update(&mut state, Message::Tick, &runtime.shared);
+    let _ = update(&mut state, Message::Tick(Instant::now()), &runtime.shared);
     let windows: Vec<_> = state
         .slots
         .values()
@@ -322,7 +354,11 @@ fn check_notice_press(screen_reader: bool) {
     tessera_ui_test_support::conformance::assert_notice_press_with_title(
         &*hud,
         || {
-            let _ = update(&mut state.borrow_mut(), Message::Tick, shared);
+            let _ = update(
+                &mut state.borrow_mut(),
+                Message::Tick(Instant::now()),
+                shared,
+            );
         },
         |label, button| {
             if screen_reader {

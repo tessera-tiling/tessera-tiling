@@ -83,6 +83,9 @@ pub struct AdwDialogHandle {
     sizing: Option<(LayoutSpec, DialogHeight)>,
     /// Holds the footer of a form under what scrolls, so its buttons stay in view.
     foot: Option<gtk4::Box>,
+    /// The wrapper at the top of the content's chain of parents, held for the life of the
+    /// handle ([`held_root`]).
+    held: gtk4::Widget,
 }
 
 impl AdwDialogHandle {
@@ -176,6 +179,7 @@ impl AdwDialogHandle {
             title_widget,
             Some((node.layout, declared.height)),
             Some(foot),
+            held_root(content),
         )
     }
 
@@ -186,7 +190,7 @@ impl AdwDialogHandle {
         let alert = new_widget("AdwAlertDialog");
         alert.set_property("heading", title);
         alert.set_property("extra-child", content);
-        Self::wrap(adw, alert.clone(), alert, None, None)
+        Self::wrap(adw, alert.clone(), alert, None, None, held_root(content))
     }
 
     /// Makes Escape run `press`, which presses the node the core names
@@ -227,6 +231,7 @@ impl AdwDialogHandle {
         title: gtk4::Widget,
         sizing: Option<(LayoutSpec, DialogHeight)>,
         foot: Option<gtk4::Box>,
+        held: gtk4::Widget,
     ) -> Rc<Self> {
         let handle = Rc::new_cyclic(|me| Self {
             me: me.clone(),
@@ -240,6 +245,7 @@ impl AdwDialogHandle {
             escape: RefCell::new(None),
             sizing,
             foot,
+            held,
         });
         if let Some(child) = handle.dialog.property::<Option<gtk4::Widget>>("child") {
             let drawn = Rc::clone(&handle.drawn);
@@ -273,6 +279,18 @@ impl AdwDialogHandle {
         handle.dialog.add_controller(escape);
         handle
     }
+}
+
+/// The wrapper at the top of `content`'s chain of parents, held by the handle of its dialog.
+/// Until the dialog presents it, `content` hangs under the wrapper of the dialog's content box,
+/// which has no parent of its own and only its floating reference: a walker up the chain of
+/// parents (the Tab stops around a control) takes that reference over and drops it, which
+/// destroys the box and leaves the question of GNOME opening empty. Holding the wrapper here
+/// gives the box the owner every other widget of the tree already has.
+fn held_root(content: &gtk4::Widget) -> gtk4::Widget {
+    let mut chain: Vec<gtk4::Widget> =
+        std::iter::successors(Some(content.clone()), gtk4::Widget::parent).collect();
+    chain.pop().unwrap_or_else(|| content.clone())
 }
 
 /// What a scrolling widget holds, however many scrolls and viewports wrap it: the scroll asks

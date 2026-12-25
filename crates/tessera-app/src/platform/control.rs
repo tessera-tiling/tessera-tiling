@@ -295,6 +295,12 @@ impl ControlPort {
         self.hub.as_ref().is_some_and(|hub| hub.activate(page))
     }
 
+    pub(crate) fn activate_integration_install(&self, await_window: bool) -> bool {
+        self.hub
+            .as_ref()
+            .is_some_and(|hub| hub.activate_integration_install(await_window))
+    }
+
     /// Whether a second start asked this instance to open Preferences since the last call.
     pub(crate) fn take_open_preferences(&self) -> bool {
         self.preferences.swap(false, Ordering::Relaxed)

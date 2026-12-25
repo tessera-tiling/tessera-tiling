@@ -107,22 +107,6 @@ pub(crate) fn render_focused(
     render_with_focus(node, localizer, context, (compact, room), focus, button)
 }
 
-pub(crate) fn focus_in_tree(root: &TreeNode, requested: Option<&NodeId>) -> Option<NodeId> {
-    let node = crate::preferences::window::find_node(root, requested?)?;
-    // A rule row is a panel. Give its Edit button the native focus instead.
-    if node.look == Look::RuleRow {
-        return node
-            .nodes()
-            .find(|child| {
-                child.kind == NodeKind::Button
-                    && child.symbol == Some(Symbol::Edit)
-                    && child.enabled
-            })
-            .map(|edit| edit.id.clone());
-    }
-    Some(node.id.clone())
-}
-
 /// Draws `node` and everything under it with UI Automation IDs and spoken names exposed on
 /// every node wrapper (used by live UI Automation conformance tests).
 pub(crate) fn render_inspectable(
@@ -373,12 +357,7 @@ impl Painter<'_, '_> {
             | NodeKind::Number
             | NodeKind::Color => self.row(node),
             NodeKind::Info if node.look == Look::Keycap => self.keycap(node),
-            NodeKind::Note | NodeKind::Info | NodeKind::Chip
-                if matches!(
-                    node.look,
-                    Look::Tag(_) | Look::Here | Look::Effect | Look::NavBadge(_)
-                ) =>
-            {
+            NodeKind::Note | NodeKind::Info | NodeKind::Chip if node.look.is_tag() => {
                 self.tag(node)
             }
             NodeKind::Button if matches!(node.look, Look::AddRow) => self.add_row(node),

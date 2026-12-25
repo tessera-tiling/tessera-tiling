@@ -133,6 +133,12 @@ pub fn spoken_text(tree: &Tree, localizer: &Localizer) -> String {
         .resolve(localizer)
 }
 
+/// Whether a card may be activated or take the keyboard focus. A press with the pointer never
+/// does that. A request with the pointer elsewhere, as a screen reader makes it, may.
+pub const fn card_may_take_focus(pointer_on_card: bool) -> bool {
+    !pointer_on_card
+}
+
 /// Toolkit-independent surface required by the application HUD facade.
 pub trait HudSurface {
     /// Pointer target of a card that can take a press without taking focus.

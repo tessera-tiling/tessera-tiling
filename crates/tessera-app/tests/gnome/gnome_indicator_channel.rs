@@ -20,11 +20,7 @@ use tessera_core::layout::LayoutId;
 use tessera_i18n::Localizer;
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::tray::tray_menu;
-use tessera_ui::tray::{TrayAction, TrayMenuModel};
-use tessera_ui_platform_freedesktop::gnome::{
-    INDICATOR_IMAGE_BYTES, INDICATOR_IMAGE_HEIGHT, INDICATOR_IMAGE_WIDTH, MAX_INDICATOR_DEPTH,
-    MAX_INDICATOR_ITEMS, MAX_INDICATOR_TEXT,
-};
+use tessera_ui::tray::{ShellIndicatorChannel, TrayAction, TrayMenuModel};
 
 const UID: u32 = 1000;
 
@@ -44,17 +40,57 @@ impl PeerVerifier for SameUid {
     }
 }
 
-/// The limits the UI service validates against are the ones the shipped extension enforces.
+/// The channel hands the UI service the limits of `tessera-backend`, which the shipped
+/// extension enforces on receipt.
 #[test]
-fn the_ui_service_limits_equal_the_extension_policy() {
+fn the_channel_reports_the_backend_limits_the_extension_enforces() {
+    let channel = GnomeShellIndicator::new(GnomeWaylandAdapter::new().client());
+    let limits = channel.limits();
+    assert_eq!(
+        limits.max_items,
+        tessera_backend::limits::MAX_INDICATOR_ITEMS
+    );
+    assert_eq!(
+        limits.max_depth,
+        tessera_backend::limits::MAX_INDICATOR_DEPTH
+    );
+    assert_eq!(limits.max_text, tessera_backend::limits::MAX_INDICATOR_TEXT);
+    assert_eq!(
+        limits.image_width,
+        tessera_backend::limits::INDICATOR_IMAGE_WIDTH
+    );
+    assert_eq!(
+        limits.image_height,
+        tessera_backend::limits::INDICATOR_IMAGE_HEIGHT
+    );
     let policy = &extension_policy()["indicator"];
     let number = |name: &str| policy[name].as_u64().expect(name) as usize;
-    assert_eq!(number("max_items"), MAX_INDICATOR_ITEMS);
-    assert_eq!(number("max_depth"), MAX_INDICATOR_DEPTH);
-    assert_eq!(number("max_text"), MAX_INDICATOR_TEXT);
-    assert_eq!(number("image_width"), INDICATOR_IMAGE_WIDTH);
-    assert_eq!(number("image_height"), INDICATOR_IMAGE_HEIGHT);
-    assert_eq!(number("image_bytes"), INDICATOR_IMAGE_BYTES);
+    assert_eq!(number("max_items"), limits.max_items);
+    assert_eq!(number("max_depth"), limits.max_depth);
+    assert_eq!(number("max_text"), limits.max_text);
+    assert_eq!(number("image_width"), limits.image_width);
+    assert_eq!(number("image_height"), limits.image_height);
+    assert_eq!(
+        number("image_bytes"),
+        limits.image_width * limits.image_height * 4
+    );
+}
+
+/// The menu thumbnails the UI service rasterizes are the images the extension accepts.
+#[test]
+fn a_menu_thumbnail_has_the_indicator_image_size_of_the_backend() {
+    let thumbnail = tessera_ui::thumbnail::layout_thumbnail(LayoutId::Tall, &DrawnValues::DEFAULT)
+        .expect("the tall layout has a thumbnail");
+    let limits = GnomeShellIndicator::new(GnomeWaylandAdapter::new().client()).limits();
+    assert_eq!(
+        (thumbnail.width, thumbnail.height),
+        (limits.image_width, limits.image_height)
+    );
+    assert_eq!(thumbnail.rgba.len(), limits.image_bytes());
+    assert_eq!(
+        limits.image_bytes(),
+        tessera_backend::limits::INDICATOR_IMAGE_BYTES
+    );
 }
 
 #[test]

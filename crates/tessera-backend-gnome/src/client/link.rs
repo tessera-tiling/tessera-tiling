@@ -309,6 +309,7 @@ impl GnomeIpcClient {
                 self.older_protocol = version != PROTOCOL_VERSION;
                 self.link = Some(link);
                 self.supported_operations = ack.supported_operations.clone();
+                self.indicator_once |= self.indicator_announced();
                 self.epoch = ack.session_epoch;
                 self.session_token = token;
                 // Nothing of the previous connection survives: no replay of its events or frames.

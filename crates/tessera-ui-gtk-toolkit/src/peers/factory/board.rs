@@ -309,16 +309,17 @@ pub(super) fn board(read: &Rc<RefCell<Option<BoardRead>>>) -> (Built, gtk4::Flow
 /// A card the user presses: a focusable box, named by its text, whose content is its children.
 /// the card is one drawn node, so its children sit in the card itself,
 /// never in a native list.
-pub(super) fn card(interactive: bool) -> Built {
-    let root = gtk4::Box::builder()
-        .focusable(interactive)
-        .accessible_role(if interactive {
-            gtk4::AccessibleRole::ToggleButton
-        } else {
-            gtk4::AccessibleRole::Group
-        })
-        .valign(gtk4::Align::Fill)
-        .build();
+/// `pressed`: the role of a card the user presses; `None` for a card that only holds.
+pub(super) fn card(pressed: Option<gtk4::AccessibleRole>) -> Built {
+    let root = gtk4::glib::Object::builder::<super::super::card_box::CardBox>()
+        .property("focusable", pressed.is_some())
+        .property(
+            "accessible-role",
+            pressed.unwrap_or(gtk4::AccessibleRole::Group),
+        )
+        .property("valign", gtk4::Align::Fill)
+        .build()
+        .upcast::<gtk4::Box>();
     root.add_css_class(CARD_CLASS);
     let content = flow(gtk4::Orientation::Vertical);
     content.set_hexpand(true);

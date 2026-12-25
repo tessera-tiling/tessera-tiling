@@ -10,7 +10,9 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use crate::support::fixtures::{OpenWindow, Probe, keep_both_schemes};
+use crate::support::fixtures::{
+    KEY_DOWN, KEY_RETURN, KEY_UP, OpenWindow, Probe, keep_both_schemes,
+};
 use crate::support::{self, rerun};
 use tessera_i18n::ids;
 use tessera_ui::SectionId;
@@ -495,6 +497,29 @@ fn point_size(open: &OpenWindow, path: &[&'static str]) -> f64 {
 }
 
 crate::support::qt_tests! {
+    fn the_arrows_and_enter_open_a_contributed_page_from_the_sidebar() {
+        if !in_the_child("the_arrows_and_enter_open_a_contributed_page_from_the_sidebar") {
+            return;
+        }
+        let open = open("1120", "780");
+        let pages = open.state.pages();
+        let target = pages.iter().position(|page| page.section == SECTION).expect("the page has a row");
+        // From the first and from the last row, so both arrows are used.
+        for start in [0, pages.len() - 1].into_iter().filter(|start| *start != target) {
+            open.show(pages[start].section);
+            support::settle();
+            assert!(open.root.emit("sections", "forceActiveFocus"));
+            support::settle();
+            let key = if start < target { KEY_DOWN } else { KEY_UP };
+            for _ in 0..start.abs_diff(target) {
+                assert!(open.root.press_key("sections", key, 0, ""));
+            }
+            assert!(open.root.press_key("sections", KEY_RETURN, 0, ""));
+            support::settle();
+            assert_eq!(open.text("page-title", "text"), pages[target].title, "from row {start}");
+        }
+    }
+
     fn a_wide_window_puts_the_copy_beside_the_picture_and_a_compact_one_stacks_them() {
         if !in_the_child("a_wide_window_puts_the_copy_beside_the_picture_and_a_compact_one_stacks_them") {
             return;

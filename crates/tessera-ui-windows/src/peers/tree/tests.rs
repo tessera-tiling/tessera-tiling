@@ -541,33 +541,6 @@ fn a_key_cap_takes_the_drawn_key_cap_padding_radius_and_bottom_border() {
 }
 
 #[test]
-fn a_rule_row_returns_focus_to_its_edit_button() {
-    let row = NodeId::root(Surface::Preferences).keyed("row", "1");
-    let edit = row.child("edit");
-    let tree = TreeNode::new(row.clone(), NodeKind::ListRow)
-        .with_look(Look::RuleRow)
-        .with_child(
-            TreeNode::new(row.child("remove"), NodeKind::Button).with_symbol(Symbol::Remove),
-        )
-        .with_child(TreeNode::new(edit.clone(), NodeKind::Button).with_symbol(Symbol::Edit));
-    assert_eq!(focus_in_tree(&tree, Some(&row)), Some(edit));
-}
-
-#[test]
-fn sheet_focus_is_scoped_to_the_open_tree() {
-    let root = NodeId::root(Surface::Preferences);
-    let card = root.child("clients").keyed("client", "selected");
-    let close = root.child("close");
-    let sheet = TreeNode::new(root.clone(), NodeKind::Group)
-        .with_child(TreeNode::new(card.clone(), NodeKind::Radio))
-        .with_child(TreeNode::new(close.clone(), NodeKind::Button));
-    for target in [card, close] {
-        assert_eq!(focus_in_tree(&sheet, Some(&target)), Some(target.clone()));
-    }
-    assert_eq!(focus_in_tree(&sheet, Some(&root.child("undo"))), None);
-}
-
-#[test]
 fn checked_levels_and_cards_remain_exclusive_choices() {
     let root = NodeId::root(Surface::Preferences);
     for kind in [NodeKind::Chip, NodeKind::Radio] {
@@ -693,4 +666,161 @@ fn accent_primary_preserves_system_contrast() {
         (rgb(ON_BLACK.highlight), rgb(ON_BLACK.highlight_text))
     );
     theme::set_contrast(None);
+}
+
+#[test]
+fn every_searchable_control_kind_binds_the_focus_reference() {
+    use crate::preferences::window::{OwnerChannel, WinUiInit};
+    use tessera_ui::preferences::{OpenWindows, PreferencesModel, navigation::SectionId};
+    use tessera_ui::toolkit::component::{
+        MonitorRect, MonitorTopology, NodeState, NumberState, Tree,
+    };
+    use windows_reactor::{
+        component,
+        test::{ComponentHost, RecordingAdapter},
+    };
+
+    let root = NodeId::root(Surface::Preferences);
+    let id = |name: &'static str| root.child(name);
+    let number = || {
+        NodeState::Number(NumberState {
+            value: 4,
+            low: 0,
+            high: 16,
+            step: 1,
+            draft: None,
+        })
+    };
+    let cases: Vec<(&str, TreeNode)> = vec![
+        ("switch", TreeNode::new(id("switch"), NodeKind::Switch)),
+        (
+            "checkbox",
+            TreeNode::new(id("checkbox"), NodeKind::Switch).with_look(Look::Checkbox),
+        ),
+        ("choice", TreeNode::new(id("choice"), NodeKind::Choice)),
+        ("color", TreeNode::new(id("color"), NodeKind::Color)),
+        (
+            "number-pair",
+            TreeNode::new(id("number-pair"), NodeKind::Number).with_state(number()),
+        ),
+        (
+            "number-knob-line",
+            TreeNode::new(id("number-knob-line"), NodeKind::Number)
+                .with_state(number())
+                .with_look(Look::KnobLine),
+        ),
+        (
+            "number-stepper",
+            TreeNode::new(id("number-stepper"), NodeKind::Number)
+                .with_state(number())
+                .with_stepper(),
+        ),
+        (
+            "number-box-only",
+            TreeNode::new(id("number-box-only"), NodeKind::Number)
+                .with_state(number())
+                .with_box_only(true),
+        ),
+        ("entry", TreeNode::new(id("entry"), NodeKind::Entry)),
+        (
+            "text-field",
+            TreeNode::new(id("text-field"), NodeKind::TextField),
+        ),
+        ("button", TreeNode::new(id("button"), NodeKind::Button)),
+        ("chip", TreeNode::new(id("chip"), NodeKind::Chip)),
+        (
+            "field-button",
+            TreeNode::new(id("field-button"), NodeKind::FieldButton),
+        ),
+        (
+            "menu-button",
+            TreeNode::new(id("menu-button"), NodeKind::MenuButton),
+        ),
+        (
+            "recorder",
+            TreeNode::new(id("recorder"), NodeKind::ShortcutRecorder),
+        ),
+        ("radio", TreeNode::new(id("radio"), NodeKind::Radio)),
+        ("fold", TreeNode::new(id("fold"), NodeKind::Fold)),
+        ("link", TreeNode::new(id("link"), NodeKind::Link)),
+        ("note", TreeNode::new(id("note"), NodeKind::Note)),
+        ("info", TreeNode::new(id("info"), NodeKind::Info)),
+        (
+            "group-container",
+            TreeNode::new(id("group"), NodeKind::Group)
+                .with_child(TreeNode::new(id("group").child("btn"), NodeKind::Button)),
+        ),
+        (
+            "list-container",
+            TreeNode::new(id("list"), NodeKind::List)
+                .with_child(TreeNode::new(id("list").child("btn"), NodeKind::Button)),
+        ),
+        (
+            "table-container",
+            TreeNode::new(id("table"), NodeKind::Table)
+                .with_child(TreeNode::new(id("table").child("btn"), NodeKind::Button)),
+        ),
+        (
+            "window-row-checkbox",
+            TreeNode::new(id("row"), NodeKind::ListRow)
+                .with_look(Look::WindowRow)
+                .with_child(
+                    TreeNode::new(id("row").child("says"), NodeKind::Group).with_child(
+                        TreeNode::new(id("row").child("says").child("select"), NodeKind::Switch)
+                            .with_look(Look::Checkbox),
+                    ),
+                )
+                .with_child(TreeNode::new(id("row").child("controls"), NodeKind::Group)),
+        ),
+        (
+            "monitor-button",
+            TreeNode::new(id("monitors"), NodeKind::Group)
+                .with_monitor_topology(MonitorTopology {
+                    monitors: vec![MonitorRect {
+                        id: 1,
+                        name: "DP-1".into(),
+                        connector: None,
+                        x: 0,
+                        y: 0,
+                        width: 1920,
+                        height: 1080,
+                        active: true,
+                        focused: true,
+                    }],
+                })
+                .with_child(TreeNode::new(
+                    id("monitors").keyed("monitor", "1"),
+                    NodeKind::Chip,
+                )),
+        ),
+        (
+            "card-container",
+            TreeNode::new(id("card"), NodeKind::Card)
+                .with_child(TreeNode::new(id("card").child("btn"), NodeKind::Button)),
+        ),
+    ];
+    let localizer = Localizer::with_locale("en");
+    for (name, tree) in cases {
+        let target = tree.id.clone();
+        let model = PreferencesModel::new(&localizer);
+        let (channel, _owner) = OwnerChannel::detached();
+        let input = WinUiInit::new(model, OpenWindows::Unsupported, channel, SectionId::Spacing)
+            .with_trees(vec![Tree::new(tree).expect("valid tree")])
+            .with_focus_probe(target);
+        let mut host = ComponentHost::mount(
+            RecordingAdapter::new(),
+            [component::<PreferencesWindow>("window", input)],
+        );
+        let (tx, rx) = std::sync::mpsc::channel();
+        assert!(
+            host.sender::<PreferencesWindow>(&"window".into())
+                .unwrap()
+                .send(Message::ReadFocusProbe(tx))
+        );
+        host.drain(100);
+        assert!(
+            rx.recv().expect("focus probe answers"),
+            "{name}: render_with_focus never bound ElementRef"
+        );
+    }
 }

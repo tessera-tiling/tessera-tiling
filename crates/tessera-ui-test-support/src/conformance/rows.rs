@@ -65,6 +65,31 @@ pub enum Drive {
         recorded: bool,
     },
 }
+/// An arrow key from a stored value between the main-pane slider's steps.
+#[derive(Clone, Copy, Debug)]
+pub struct MainPaneArrowCase {
+    pub initial: u32,
+    pub increase: bool,
+    pub expected: u32,
+}
+
+/// The shared arrow-key cases; the core's list must still have the five advertised steps.
+pub fn main_pane_arrow_cases() -> [MainPaneArrowCase; 2] {
+    use tessera_ui::preferences::pages::layouts::MAIN_PANE_SIZES;
+    assert_eq!(MAIN_PANE_SIZES, [30, 40, 50, 60, 70]);
+    [
+        MainPaneArrowCase {
+            initial: 57,
+            increase: true,
+            expected: MAIN_PANE_SIZES[3],
+        },
+        MainPaneArrowCase {
+            initial: 57,
+            increase: false,
+            expected: MAIN_PANE_SIZES[2],
+        },
+    ]
+}
 
 /// One row of the table.
 pub struct PreferenceRow {

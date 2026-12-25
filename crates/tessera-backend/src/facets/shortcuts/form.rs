@@ -60,6 +60,46 @@ impl ShortcutForm<'_> {
     }
 }
 
+/// The keys of layout `current` as KDE reads them for a shortcut. A key that types no Latin-1
+/// character with Shift (a dead key, a letter of another script) stands for what the first
+/// other layout types there, unless a layout before that one has that character on a key of its
+/// own. `layouts` are all the layouts in the order of the person, each with the same keys in the
+/// same order.
+#[must_use]
+pub fn latin_keys(layouts: &[Vec<LayoutKey>], current: usize) -> Vec<LayoutKey> {
+    let latin = |text: &str| {
+        let mut characters = text.chars();
+        matches!(characters.next(), Some('\u{20}'..='\u{ff}')) && characters.next().is_none()
+    };
+    let Some(keys) = layouts.get(current) else {
+        return Vec::new();
+    };
+    let borrowed = |position: usize| {
+        let (found, text) = layouts.iter().enumerate().find_map(|(index, layout)| {
+            let text = &layout.get(position)?.shifted;
+            (index != current && latin(text)).then_some((index, text))
+        })?;
+        let taken = layouts[..found]
+            .iter()
+            .flatten()
+            .any(|key| key.plain == *text);
+        (!taken).then(|| text.clone())
+    };
+    keys.iter()
+        .enumerate()
+        .map(|(position, key)| {
+            let mut key = key.clone();
+            if !key.shifted.is_empty()
+                && !latin(&key.shifted)
+                && let Some(text) = borrowed(position)
+            {
+                key.shifted = text;
+            }
+            key
+        })
+        .collect()
+}
+
 /// Whether an entry of the shortcut list of the system is still Tessera's to change or remove:
 /// it holds exactly the keys Tessera gave it (none, for a new one). Other keys are the person's
 /// choice and stay.
@@ -148,6 +188,23 @@ mod tests {
         ] {
             assert_eq!(registered(&layout, key, shift), (key.to_owned(), shift));
         }
+    }
+
+    #[test]
+    fn a_dead_key_stands_for_what_another_layout_types_there() {
+        let us = layout(&[("6", "^"), ("`", "~")]);
+        let abnt2 = layout(&[("6", "dead_diaeresis"), ("'", "\"")]);
+        let form = |layouts: &[Vec<LayoutKey>], current| {
+            registered(&latin_keys(layouts, current), "6", true).0
+        };
+        assert_eq!(form(&[us.clone(), abnt2.clone()], 1), "^", "us first");
+        assert_eq!(form(&[abnt2.clone(), us.clone()], 0), "^", "us second");
+        assert_eq!(form(std::slice::from_ref(&abnt2), 0), "dead_diaeresis");
+        assert_eq!(form(&[us, abnt2.clone()], 0), "^", "us in use");
+        // A layout before the lender types the character on a key of its own.
+        let taken = layout(&[("6", "dead_diaeresis"), ("^", "¨")]);
+        let lender = layout(&[("6", "^"), ("`", "~")]);
+        assert_eq!(form(&[taken, lender], 0), "dead_diaeresis");
     }
 
     #[test]

@@ -29,7 +29,7 @@ use crate::toolkit::component::{
 };
 use crate::toolkit::fold::{Fold, FoldState};
 use crate::toolkit::id::NodeId;
-use crate::toolkit::layout::{Align, Axis, Compact, LayoutSpec, SizeRule, Weight};
+use crate::toolkit::layout::{Align, Axis, Compact, GiveWay, LayoutSpec, SizeRule, Weight};
 use crate::toolkit::names::{Measure, Spacing, Text};
 use crate::view_model::IntegrationStrip;
 

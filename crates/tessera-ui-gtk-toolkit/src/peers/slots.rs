@@ -173,6 +173,19 @@ impl Slots {
         position: usize,
         is_grid: bool,
     ) -> gtk4::Widget {
+        let placed = self.place(slot, widget, after, position, is_grid);
+        super::text_sink::watch_stops(&placed);
+        placed
+    }
+
+    fn place(
+        &self,
+        slot: Slot,
+        widget: &gtk4::Widget,
+        after: Option<&gtk4::Widget>,
+        position: usize,
+        is_grid: bool,
+    ) -> gtk4::Widget {
         if slot == Slot::Overlay
             && let Some(overlay) = self.window_overlay()
         {
@@ -220,6 +233,11 @@ impl Slots {
                         vec![ROW_CLASS]
                     })
                     .build();
+                // A row with nothing to show is no row, for the eye and for Tab.
+                widget
+                    .bind_property("visible", &row, "visible")
+                    .sync_create()
+                    .build();
                 if let Some(label) = text_label(widget) {
                     row.update_relation(&[gtk4::accessible::Relation::LabelledBy(&[
                         label.upcast_ref()
@@ -230,10 +248,10 @@ impl Slots {
             }
             Self::Wrap(wrap) => {
                 // A FlowBox answers Tab itself: when Tab reaches a child with nothing to
-                // focus, the box keeps the focus there and Tab never leaves it. A line of text
-                // is such a child, so it is the stop; a control is its own.
+                // focus, the box keeps the focus there and Tab never leaves it. `mind_stops`
+                // decides whether the child is that stop.
                 let item = gtk4::FlowBoxChild::builder()
-                    .focusable(text_label(widget).is_some())
+                    .focusable(false)
                     .child(widget)
                     .css_classes(["tessera-flow-child"])
                     .build();
@@ -242,6 +260,10 @@ impl Slots {
                 if !is_grid && wrap.has_css_class(factory::BOARD_CLASS) {
                     least_width::LeastWidth::apply(&item);
                 }
+                widget
+                    .bind_property("visible", &item, "visible")
+                    .sync_create()
+                    .build();
                 wrap.insert(&item, i32::try_from(position).unwrap_or(-1));
                 item.upcast()
             }
@@ -260,6 +282,14 @@ impl Slots {
     }
 
     pub(super) fn take(&self, slot: Slot, placed: &gtk4::Widget) {
+        let holder = placed.parent();
+        self.unplace(slot, placed);
+        if let Some(holder) = holder {
+            super::text_sink::mind_stops(&holder);
+        }
+    }
+
+    fn unplace(&self, slot: Slot, placed: &gtk4::Widget) {
         if slot == Slot::Overlay
             && let Some(overlay) = self.window_overlay()
         {

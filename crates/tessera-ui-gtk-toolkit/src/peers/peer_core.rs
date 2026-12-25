@@ -215,7 +215,7 @@ impl Core {
         {
             control.set_tooltip_text(Some(reason));
         }
-        mind_row_stop(&control);
+        watch_stops(&control);
         if let Some(dropdown) = control.downcast_ref::<gtk4::DropDown>() {
             // A drop-down cannot show "none chosen": its first entry then says what the
             // control does, and picking it reports nothing.

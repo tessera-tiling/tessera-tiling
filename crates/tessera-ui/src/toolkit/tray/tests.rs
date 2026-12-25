@@ -2,6 +2,74 @@
 use super::*;
 use tessera_core::layout::LayoutId;
 
+#[rstest::rstest]
+#[case::absent(
+    crate::IntegrationState::Absent,
+    tessera_i18n::ids::UI_INTEGRATION_TRAY_INSTALL,
+    true
+)]
+#[case::unreadable(crate::IntegrationState::Unreadable("unreadable".into()), tessera_i18n::ids::UI_INTEGRATION_TRAY_INSTALL, false)]
+#[case::outdated(
+    crate::IntegrationState::Outdated,
+    tessera_i18n::ids::UI_INTEGRATION_TRAY_UPDATE,
+    false
+)]
+#[case::installed(
+    crate::IntegrationState::Installed,
+    tessera_i18n::ids::UI_INTEGRATION_TRAY_ENABLE,
+    false
+)]
+#[case::waiting(
+    crate::IntegrationState::Waiting,
+    tessera_i18n::ids::UI_INTEGRATION_SCRIPT_WAITING,
+    false
+)]
+#[case::connected(
+    crate::IntegrationState::Connected,
+    tessera_i18n::ids::UI_INTEGRATION_SCRIPT_WAITING,
+    false
+)]
+fn tray_integration_state_offers_consent_only_when_install_is_available(
+    #[case] state: crate::IntegrationState,
+    #[case] text: tessera_i18n::Message,
+    #[case] asks_consent: bool,
+) {
+    for waiting_for_answer in [false, true] {
+        let mut model = TrayMenuModel::new(false, LayoutId::Grid, vec![]);
+        model.waiting_for_answer = waiting_for_answer;
+        model.integration = Some(crate::IntegrationStatus {
+            kind: crate::IntegrationKind::script(),
+            state: state.clone(),
+            location: String::new(),
+        });
+        let tree = tray_menu(&model);
+        let item = tree.get(&tray_menu_id().child("organize")).unwrap();
+        assert_eq!(item.text, Some(TextRef::new(text)));
+        let expected = if waiting_for_answer {
+            TrayAction::OpenWelcome
+        } else if asks_consent {
+            TrayAction::AskIntegrationInstall
+        } else {
+            TrayAction::OpenPage(SectionId::Session)
+        };
+        assert_eq!(
+            item.action,
+            Some(expected),
+            "{state:?}, welcome={waiting_for_answer}"
+        );
+        assert!(item.enabled);
+    }
+}
+
+#[test]
+fn tray_integration_absent_from_model_keeps_organize_action() {
+    let model = TrayMenuModel::new(true, LayoutId::Grid, vec![]);
+    let tree = tray_menu(&model);
+    let item = tree.get(&tray_menu_id().child("organize")).unwrap();
+    assert_eq!(item.action, Some(TrayAction::ToggleTiling));
+    assert!(item.enabled);
+}
+
 #[test]
 fn a_missing_permission_marks_the_items_that_need_the_user_with_the_warning_glyph() {
     let tree = tray_menu(

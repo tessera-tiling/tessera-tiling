@@ -27,10 +27,102 @@ pub enum ShellChannelError {
     Connection(String),
 }
 
+/// Bounds supplied by the connected indicator channel.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct IndicatorLimits {
+    pub max_items: usize,
+    pub max_depth: usize,
+    pub max_text: usize,
+    pub image_width: usize,
+    pub image_height: usize,
+}
+
+/// Why a menu, text or image is outside the indicator's bounds.
+#[derive(Debug, Eq, Error, PartialEq)]
+pub enum IndicatorExcess {
+    #[error("the indicator exceeds {limit}: {found}")]
+    TooLarge { limit: &'static str, found: usize },
+    #[error("the indicator carries an image that is not the indicator image size in RGBA")]
+    BadImage,
+}
+
+/// One entry of an indicator menu, as far as the bounds see it.
+pub trait IndicatorEntry: Sized {
+    /// Every string the entry shows or speaks.
+    fn texts(&self) -> impl Iterator<Item = &str>;
+    /// The entry's image pixels, empty without one.
+    fn image(&self) -> &[u8];
+    /// The entries of the menu this entry opens.
+    fn children(&self) -> &[Self];
+}
+
+impl IndicatorLimits {
+    /// Bytes of one indicator image in straight-alpha RGBA.
+    #[must_use]
+    pub const fn image_bytes(&self) -> usize {
+        self.image_width * self.image_height * 4
+    }
+
+    /// Refuses a text of more than `max_text` characters.
+    pub fn check_text(&self, value: &str) -> Result<(), IndicatorExcess> {
+        let found = value.chars().count();
+        if found > self.max_text {
+            return Err(IndicatorExcess::TooLarge {
+                limit: "the text length",
+                found,
+            });
+        }
+        Ok(())
+    }
+
+    /// Refuses pixels that are neither empty nor one image of the indicator size.
+    pub fn check_image(&self, bytes: &[u8]) -> Result<(), IndicatorExcess> {
+        if !bytes.is_empty() && bytes.len() != self.image_bytes() {
+            return Err(IndicatorExcess::BadImage);
+        }
+        Ok(())
+    }
+
+    /// Refuses a menu nested deeper than `max_depth`, holding more than `max_items` entries
+    /// across all its levels, or carrying a text or image outside the bounds.
+    pub fn check_menu<E: IndicatorEntry>(&self, entries: &[E]) -> Result<(), IndicatorExcess> {
+        self.check_level(entries, 1, &mut 0)
+    }
+
+    fn check_level<E: IndicatorEntry>(
+        &self,
+        entries: &[E],
+        depth: usize,
+        count: &mut usize,
+    ) -> Result<(), IndicatorExcess> {
+        if !entries.is_empty() && depth > self.max_depth {
+            return Err(IndicatorExcess::TooLarge {
+                limit: "the submenu depth",
+                found: depth,
+            });
+        }
+        for entry in entries {
+            *count += 1;
+            if *count > self.max_items {
+                return Err(IndicatorExcess::TooLarge {
+                    limit: "the entry count",
+                    found: *count,
+                });
+            }
+            entry.texts().try_for_each(|text| self.check_text(text))?;
+            self.check_image(entry.image())?;
+            self.check_level(entry.children(), depth + 1, count)?;
+        }
+        Ok(())
+    }
+}
+
 /// The channel to the indicator of the shell extension a session is connected to.
 pub trait ShellIndicatorChannel: Send + Sync {
     /// Whether the connected extension announced that it draws the indicator.
     fn available(&self) -> bool;
+    /// The limits enforced by the extension.
+    fn limits(&self) -> IndicatorLimits;
     /// Where picked entries go. Replaces the previous sink.
     fn set_sink(&self, sink: ActivationSink);
     /// Stops reporting picked entries.

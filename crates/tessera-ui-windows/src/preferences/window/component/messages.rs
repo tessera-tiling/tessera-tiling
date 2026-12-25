@@ -29,6 +29,10 @@ impl PreferencesWindow {
     pub(super) fn handle_message(&mut self, message: Message) {
         match message {
             #[cfg(test)]
+            Message::ReadFocusProbe(reply) => {
+                let _ = reply.send(self.page_item.request_focus());
+            }
+            #[cfg(test)]
             Message::ReadPage(reply) => {
                 let _ = reply.send(self.app.page_tree());
             }
@@ -135,6 +139,11 @@ impl PreferencesWindow {
             Message::RecorderStep(id, report) => {
                 if let Some(report) = report {
                     self.recorder_input(id, report);
+                }
+            }
+            Message::FocusPage(seq) => {
+                if self.app.host().focus_seq() == seq {
+                    let _ = self.page_item.request_focus();
                 }
             }
             Message::FocusNav => {

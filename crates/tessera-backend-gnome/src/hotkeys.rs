@@ -85,14 +85,6 @@ pub fn keysym_name(key: &str) -> Option<String> {
         .filter(|name| name.len() > 1 || name.chars().all(|c| c.is_ascii_alphanumeric()))
 }
 
-/// Accelerators one registration may carry.
-pub const MAX_HOTKEYS_PER_REQUEST: usize = 256;
-/// Accelerators grabbed at once, every connection together; more are refused as grabbed.
-pub const MAX_GRABS: usize = 256;
-/// `Shell.ActionMode` bits a grabbed accelerator works in: normal and overview, not on the lock
-/// screen and not in a modal dialog.
-pub const HOTKEY_MODES: u32 = 3;
-
 /// The prefix of the media keys (`XF86AudioPlay`), none of which types text.
 const MEDIA_KEY_PREFIX: &str = "xf86";
 
@@ -130,9 +122,9 @@ pub fn extension_rule() -> serde_json::Value {
     serde_json::json!({
         "non_text_keysyms": non_text,
         "max_function_key": keys::MAX_FUNCTION_KEY,
-        "max_hotkeys": MAX_HOTKEYS_PER_REQUEST,
-        "max_grabs": MAX_GRABS,
-        "modes": HOTKEY_MODES,
+        "max_hotkeys": tessera_backend::limits::MAX_HOTKEYS_PER_REQUEST,
+        "max_grabs": tessera_backend::limits::MAX_HOTKEY_GRABS,
+        "modes": tessera_backend::limits::HOTKEY_MODES,
         "non_text_prefix": MEDIA_KEY_PREFIX,
         "refusals": {
             "occupied": GnomeHotkeyRefusal::Occupied,

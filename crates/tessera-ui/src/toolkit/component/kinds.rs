@@ -208,6 +208,58 @@ impl NodeKind {
             | Self::Separator => false,
         }
     }
+
+    /// Whether a control of this kind takes keyboard focus directly. A container passes the focus
+    /// to its first control that does; a disabled first control ends the search
+    /// ([`TreeNode::focus_target`](super::TreeNode::focus_target)).
+    pub(super) const fn takes_focus(self) -> bool {
+        match self {
+            Self::Search
+            | Self::NavItem
+            | Self::Switch
+            | Self::Choice
+            | Self::Radio
+            | Self::Entry
+            | Self::TextField
+            | Self::Number
+            | Self::Color
+            | Self::Button
+            | Self::Chip
+            | Self::FieldButton
+            | Self::MenuButton
+            | Self::Link
+            | Self::ShortcutRecorder
+            | Self::Fold
+            | Self::MenuItem => true,
+            Self::Window
+            | Self::Header
+            | Self::Footer
+            | Self::Sidebar
+            | Self::Page
+            | Self::Group
+            | Self::Card
+            | Self::List
+            | Self::ListRow
+            | Self::Diagram
+            | Self::Preview
+            | Self::Note
+            | Self::Feedback
+            | Self::Info
+            | Self::Notification
+            | Self::Banner
+            | Self::Table
+            | Self::Dialog
+            | Self::Question
+            | Self::Sheet
+            | Self::Toast
+            | Self::SecondarySurface
+            | Self::Hud
+            | Self::TrayMenu
+            | Self::AreaBoard
+            | Self::SearchPopup
+            | Self::Separator => false,
+        }
+    }
 }
 
 /// An argument of a catalog message.

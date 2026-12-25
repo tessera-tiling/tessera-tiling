@@ -265,6 +265,16 @@ impl InlineFlow {
         }
     }
 
+    /// Gives `line` its box layout back, running along `orientation`, where this layout has it.
+    pub fn release(line: &gtk4::Box, orientation: gtk4::Orientation) {
+        if line
+            .layout_manager()
+            .is_some_and(|manager| manager.is::<Self>())
+        {
+            line.set_layout_manager(Some(gtk4::BoxLayout::new(orientation)));
+        }
+    }
+
     pub fn set_column_gap(line: &gtk4::Box, gap: i32) {
         if let Some(manager) = line.layout_manager().and_downcast::<Self>() {
             manager.imp().column_gap.set(gap);
