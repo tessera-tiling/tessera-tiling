@@ -37,6 +37,11 @@ pub trait RealizedHud {
     /// Where the realized window, card and badge stand, in logical pixels of one space whose y
     /// grows downwards, read back from the widgets.
     fn drawn_badge(&self) -> DrawnBadge;
+    /// The card the core declares for the window the display gives: a display that cannot blend
+    /// gets [`HudCard::without_clear_window`].
+    fn look(&self) -> HudCard {
+        crate::toolkit::drawn::DrawnValues::DEFAULT.hud
+    }
 }
 
 /// What a provider reads back about the badge of its realized card.
@@ -123,7 +128,7 @@ pub fn assert_hud_conforms(hud: &mut impl RealizedHud, localizer: &Localizer) {
         !hud.accessible_text().contains(&count),
         "HUD conformance: the accessible text exposes a window count the model hides"
     );
-    let card = crate::toolkit::drawn::DrawnValues::DEFAULT.hud;
+    let card = hud.look();
     let layout = [(Symbol::BrandMark, BADGE.image)];
     assert_symbols(hud, &layout, "a layout card");
     assert_badge(hud, card);

@@ -3,7 +3,7 @@
 use super::Panel;
 use super::picture::{self, Picture};
 use crate::accent::legible_text;
-use crate::hud::HudColor;
+use crate::hud::{HUD_CARD, HudColor};
 use crate::preview::{PicturePlan, PreviewPalette};
 use crate::toolkit::appearance::EnvironmentAppearance;
 use crate::toolkit::drawn::DrawnValues;
@@ -222,6 +222,22 @@ impl Scene {
             width,
             height,
         )
+    }
+
+    /// The scene in a window that cannot have a see-through part: the badge stands inside the
+    /// panel, and every part on the ground moves down by the room it takes, as in
+    /// [`HudCard::without_clear_window`](crate::hud::HudCard::without_clear_window).
+    #[must_use]
+    pub fn without_clear_window(mut self) -> Self {
+        let room = (HUD_CARD.without_clear_window().padding_top - HUD_CARD.padding_top) as i32;
+        self.height += room;
+        if let Some((ground, parts)) = self.cells.split_first_mut() {
+            ground.height += room;
+            for part in parts {
+                part.y += room;
+            }
+        }
+        self
     }
 
     /// Whether only colours changed since `earlier`, so a toolkit keeps its widgets and with

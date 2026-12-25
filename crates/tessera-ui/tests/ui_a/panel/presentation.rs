@@ -237,3 +237,18 @@ fn edit_action_has_room_for_button_chrome_and_descenders() {
     assert_eq!(edit.x + edit.width, scene.width - 14);
     assert_eq!(edit.y + edit.height / 2, esc.y + esc.height / 2);
 }
+
+#[test]
+fn a_window_without_a_clear_part_gives_the_badge_its_room_inside_the_panel() {
+    let plain = panel("en").scene(&[]);
+    let inside = plain.clone().without_clear_window();
+    let room = inside.height - plain.height;
+    let look = tessera_ui::hud::HUD_CARD;
+    let more = look.without_clear_window().padding_top - look.padding_top;
+    assert_eq!(room, more as i32);
+    assert_eq!(inside.cells[0].height, inside.height);
+    assert_eq!(inside.cells[0].y, 0);
+    for (new, old) in inside.cells.iter().zip(&plain.cells).skip(1) {
+        assert_eq!((new.y, new.height), (old.y + room, old.height));
+    }
+}
