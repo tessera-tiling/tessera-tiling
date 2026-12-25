@@ -78,11 +78,6 @@ pub enum HotkeyUnregisterOutcome {
 
 impl HotkeyUnregisterOutcome {
     #[must_use]
-    pub const fn is_noop(self) -> bool {
-        matches!(self, Self::NoOp)
-    }
-
-    #[must_use]
     pub const fn is_executed(self) -> bool {
         matches!(self, Self::Executed)
     }

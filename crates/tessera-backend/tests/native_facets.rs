@@ -8,7 +8,6 @@
 //! (4) dynamic queries return truthful results without mock echoes.
 
 use std::collections::HashSet;
-use std::sync::Mutex;
 
 use tessera_backend::{
     Availability, BackendError, BackendEvent, BackendFactory, BackendOperation, BackendRegistry,
@@ -435,7 +434,6 @@ fn static_registration_matches_declared_compile_time_facets() {
 /// full support for all facets.
 struct TruthfulSubsetDriver {
     snapshot: Snapshot,
-    last_applied_rect: Mutex<Option<Rect>>,
     clock: FakeClock,
 }
 
@@ -443,7 +441,6 @@ impl TruthfulSubsetDriver {
     fn new(snapshot: Snapshot) -> Self {
         Self {
             snapshot,
-            last_applied_rect: Mutex::new(None),
             clock: FakeClock::new(),
         }
     }
@@ -487,8 +484,6 @@ impl GeometryRequest for TruthfulSubsetDriver {
         window: WindowId,
         target: Rect,
     ) -> Result<OperationResult<GeometryOutcome>, BackendError> {
-        let mut guard = self.last_applied_rect.lock().unwrap();
-        *guard = Some(target);
         Ok(OperationResult::applied(
             GeometryOutcome::new(window, target, target, GeometryStatus::Applied),
             &self.clock,

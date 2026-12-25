@@ -203,9 +203,8 @@ fn scan(workspace: &Path) -> BTreeMap<String, usize> {
                     bump(&mut out, &format!("cfg-any-test:{rel}"));
                 }
             }
-            for span in oversized_test_modules(&lines) {
+            for _ in oversized_test_modules(&lines) {
                 bump(&mut out, &format!("oversized-unit:{rel}"));
-                let _ = span;
             }
         }
         if rel.starts_with("crates/tessera-app/tests/") {
@@ -240,7 +239,7 @@ fn scan(workspace: &Path) -> BTreeMap<String, usize> {
             {
                 bump(&mut out, &format!("part-file:{rel}"));
             }
-            for (index, line) in lines.iter().enumerate() {
+            for line in &lines {
                 if line.contains("#[path") && line.contains("../..") {
                     bump(&mut out, &format!("parent-path:{rel}"));
                 }
@@ -252,7 +251,6 @@ fn scan(workspace: &Path) -> BTreeMap<String, usize> {
                         bump(&mut out, &format!("unrun:{rel}"));
                     }
                 }
-                let _ = index;
             }
         }
         // Production retry/poll pacing is not a test sleep. Nested test files were
