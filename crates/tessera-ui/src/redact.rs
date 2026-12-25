@@ -183,7 +183,7 @@ pub fn redact_quoted(text: &str) -> String {
         let line = &value[..value.find('\n').unwrap_or(value.len())];
         let end = line
             .match_indices(quote)
-            .find(|(at, _)| trailing_backslashes(&line[..*at]) % close_modulus == 0)
+            .find(|(at, _)| trailing_backslashes(&line[..*at]).is_multiple_of(close_modulus))
             .map_or(line.len(), |(at, _)| at);
         out.push_str(head);
         out.push_str(REDACTED);
