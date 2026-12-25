@@ -193,6 +193,33 @@ QQC2.ScrollView {
         }
     }
 
+    // The fill and the focus ring of a row of the cycle, both parallel to the corners of its box.
+    component CycleRowGround: Rectangle {
+        id: ground
+
+        required property QQC2.AbstractButton owner
+        required property Flickable list
+        required property real boxRadius
+        objectName: owner.objectName + "-ground"
+        readonly property real above: owner.y - list.contentY
+        readonly property real below: list.height - above - owner.height
+        topLeftRadius: StyleCatalog.rowCorner(boxRadius, above)
+        topRightRadius: topLeftRadius
+        bottomLeftRadius: StyleCatalog.rowCorner(boxRadius, below)
+        bottomRightRadius: bottomLeftRadius
+
+        Rectangle {
+            objectName: ground.owner.objectName + "-ring"
+            anchors.fill: parent
+            z: 1
+            visible: ground.owner.visualFocus
+            color: "transparent"
+            radius: StyleCatalog.rowRingCorner(height, ground.boxRadius, Math.min(Math.abs(ground.above), Math.abs(ground.below)))
+            border.width: StyleCatalog.ringWidth()
+            border.color: Kirigami.Theme.highlightColor
+        }
+    }
+
     // The line under a stepper at the end of its range: the stepper says it to a reader.
     component LimitLine: QQC2.Label {
         textFormat: Text.PlainText
@@ -615,6 +642,7 @@ QQC2.ScrollView {
                     // One row per layout of the cycle: its grip, its picture, its name and where it
                     // is in use. The row of the layout the card shows is the checked one.
                     Flickable {
+                    id: cycleScroll
                     objectName: "layouts-cycle-scroll"
                     anchors.fill: parent
                     interactive: false
@@ -718,10 +746,11 @@ QQC2.ScrollView {
                                     Accessible.ignored: true
                                 }
 
-                                background: Rectangle {
+                                background: CycleRowGround {
+                                    owner: row
+                                    list: cycleScroll
+                                    boxRadius: galleryFrame.background.radius
                                     color: row.checked ? Ui.selectionColor : (row.hovered ? Qt.alpha(Kirigami.Theme.textColor, Translation.opacityHover) : "transparent")
-                                    border.width: row.visualFocus ? Translation.values.measureCardBorder : 0
-                                    border.color: Kirigami.Theme.highlightColor
 
                                     Kirigami.Separator {
                                         anchors.left: parent.left
@@ -879,7 +908,10 @@ QQC2.ScrollView {
                             onClicked: layouts.press(root.add.id)
 
                             // The last row's divider already sits above it; the control's own fill is a grey band.
-                            background: Rectangle {
+                            background: CycleRowGround {
+                                owner: addButton
+                                list: cycleScroll
+                                boxRadius: galleryFrame.background.radius
                                 color: addButton.hovered ? Qt.alpha(Kirigami.Theme.textColor, Translation.opacityHover) : "transparent"
                             }
 
