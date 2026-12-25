@@ -18,7 +18,7 @@ arch=("$(uname -m)")
 license=('GPL-3.0-or-later')
 # The base package carries no UI toolkit: the binary links neither GTK nor Qt and
 # the providers arrive as the plugin libraries the provider packages ship.
-depends=('gcc-libs' 'glibc' 'libdbus')
+depends=('gcc-libs' 'glibc' 'libdbus' 'libxkbcommon')
 makedepends=('rust>=1.101' 'cargo' 'python' 'pkgconf' 'dbus' 'qt6-base' 'qt6-declarative' 'qt6-svg' 'ki18n' 'cmake')
 optdepends=('systemd: optional user service (tessera.service)')
 options=('!lto')
@@ -76,7 +76,7 @@ package_tessera-tiling() {
     # No UI provider and no window manager is required: each provider is its own package
     # the app finds at run time, and xfwm4 is the window manager of Xfce sessions
     # only, so a KDE or GNOME install does not pull it. pacman only lists them as optional.
-    depends=('gcc-libs' 'glibc' 'libdbus')
+    depends=('gcc-libs' 'glibc' 'libdbus' 'libxkbcommon')
     replaces=('tessera')
     conflicts=('tessera')
     optdepends=('systemd: optional user service (tessera.service)'

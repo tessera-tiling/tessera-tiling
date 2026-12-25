@@ -17,3 +17,6 @@ windows-core = "0.101.0"
 windows-collections = "0.101.0"
 windows-future = "0.101.0"
 windows = { version = "0.101.0", features = ["Foundation"] }
+
+# Generated code: the rules of the workspace do not apply.
+[lints]
