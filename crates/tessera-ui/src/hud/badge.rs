@@ -5,6 +5,7 @@ use tessera_core::geometry::Rect;
 use tessera_i18n::TextDirection;
 
 use super::card::{HudCard, HudColor};
+use crate::Platform;
 
 /// The sizes of the badge, in logical pixels.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -40,6 +41,26 @@ pub const BADGE: Badge = Badge {
         alpha_percent: 40,
     },
 };
+
+/// The window the badge is drawn in; the room around a card must pass a click on.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum BadgeWindow {
+    /// The card's window, grown by the room, with an input region that is the card alone.
+    Card,
+    /// A window of its own that takes no click: the system gives a window the mouse as a whole.
+    Own,
+}
+
+impl BadgeWindow {
+    /// What `platform` needs. On Windows a see-through window either takes the clicks of its
+    /// room or passes those of the card too.
+    pub const fn of(platform: Platform) -> Self {
+        match platform {
+            Platform::Linux => Self::Card,
+            Platform::MacOs | Platform::Windows => Self::Own,
+        }
+    }
+}
 
 impl HudCard {
     /// The card in a window that cannot have a see-through part (X11 without a compositor):
@@ -104,6 +125,13 @@ mod tests {
         assert_eq!(HUD_CARD.padding_top, BADGE.side / 2 + BADGE.space);
         assert_eq!(HUD_CARD.padding_bottom, 16);
         assert_eq!(HUD_CARD.badge_room(), 23);
+    }
+
+    #[test]
+    fn only_linux_keeps_the_badge_in_the_window_of_its_card() {
+        assert_eq!(BadgeWindow::of(Platform::Linux), BadgeWindow::Card);
+        assert_eq!(BadgeWindow::of(Platform::MacOs), BadgeWindow::Own);
+        assert_eq!(BadgeWindow::of(Platform::Windows), BadgeWindow::Own);
     }
 
     #[test]
