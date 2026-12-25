@@ -27,14 +27,14 @@ export function wireState(facts) {
 }
 
 // One axis of a minimum or maximum size. A maximum axis that is not positive or is at or above
-// 16384 is "unlimited" and is sent as 0.
-export function wireLimitAxis(value, isMax) {
-    return isMax && (!(value > 0) || value >= 16384) ? 0 : Math.max(0, Math.round(value));
+// `unlimitedFrom` is "unlimited" and is sent as 0.
+export function wireLimitAxis(value, isMax, unlimitedFrom) {
+    return isMax && (!(value > 0) || value >= unlimitedFrom) ? 0 : Math.max(0, Math.round(value));
 }
 
 // A size limit as `[width, height]`, or null when neither axis limits the window.
-export function wireSizeLimit(width, height, isMax) {
-    const w = wireLimitAxis(width, isMax), h = wireLimitAxis(height, isMax);
+export function wireSizeLimit(width, height, isMax, unlimitedFrom) {
+    const w = wireLimitAxis(width, isMax, unlimitedFrom), h = wireLimitAxis(height, isMax, unlimitedFrom);
     return w === 0 && h === 0 ? null : [w, h];
 }
 // END GENERATED PRELUDE

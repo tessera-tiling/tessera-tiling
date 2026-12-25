@@ -134,6 +134,7 @@ pub(super) fn policy() -> tessera_backend_bridge::ExtensionPolicy {
                 "rate_per_second": tessera_backend::RATE_PER_SECOND,
                 "bytes_burst": tessera_backend::BYTES_BURST,
                 "bytes_per_second": tessera_backend::BYTES_PER_SECOND,
+                "unlimited_window_extent": tessera_backend::limits::UNLIMITED_WINDOW_EXTENT,
             }),
         )
         .with("card_application_id", tessera_core::shell::CARD_APPLICATION_ID)

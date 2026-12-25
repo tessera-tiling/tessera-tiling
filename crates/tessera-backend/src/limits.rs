@@ -65,6 +65,8 @@ pub const EXTENSION_HANDSHAKE_DEADLINE_S: u32 = 8;
 /// Seconds a handshaken peer may stay silent: the protocol has no keepalive, so a daemon that only
 /// listens is dropped too and the connector redials under a new epoch.
 pub const EXTENSION_IDLE_DEADLINE_S: u32 = 600;
+/// A declared maximum size at or above this, or not positive, limits nothing on that axis.
+pub const UNLIMITED_WINDOW_EXTENT: u32 = 16_384;
 
 #[cfg(test)]
 mod tests {

@@ -157,7 +157,7 @@ function windowType(w) {
 // `minSize` / `maxSize` as `[width, height]`; null when KWin reports no usable limit.
 function sizeLimit(size, isMax) {
     if (!size || !(size.width >= 0) || !(size.height >= 0)) return null;
-    return wireSizeLimit(size.width, size.height, isMax);
+    return wireSizeLimit(size.width, size.height, isMax, UNLIMITED_WINDOW_EXTENT);
 }
 
 function snapshotPage(pageIndex, withKeys) {

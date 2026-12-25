@@ -137,7 +137,8 @@ export const POLICY = {
     "max_windows_per_page": 256,
     "primary_output_fallback_index": 0,
     "rate_burst": 256.0,
-    "rate_per_second": 128.0
+    "rate_per_second": 128.0,
+    "unlimited_window_extent": 16384
   },
   "operations": {
     "announced": [
