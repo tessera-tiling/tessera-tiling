@@ -127,16 +127,14 @@ pub fn notice(
     } else {
         Level::Failure
     };
-    let mut notice = HudNotice::from(TextRef::lines(lines).resolve(l))
-        .with_level(level)
-        .with_actions(
-            NoticeAction {
-                label: label("ui-problem-view"),
-                action: TrayAction::OpenPage(SectionId::About),
-            },
-            None,
-            l,
-        );
+    let mut notice = HudNotice::told(level, TextRef::lines(lines).resolve(l)).with_actions(
+        NoticeAction {
+            label: label("ui-problem-view"),
+            action: TrayAction::OpenPage(SectionId::About),
+        },
+        None,
+        l,
+    );
     notice.unasked = true;
     notice
 }

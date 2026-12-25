@@ -523,7 +523,10 @@ fn gtk_hud_applies_custom_drawn_values_and_alternates_entrance_classes() {
         );
         let work = Rect::new(0, 0, 1280, 720).expect("valid work area");
         hud.place_within(work);
-        let tree = Hud::tree(&HudNotice::from("Layout: Tall".to_owned()));
+        let tree = Hud::tree(&HudNotice::told(
+            tessera_ui::toolkit::component::Level::Info,
+            "Layout: Tall",
+        ));
         hud.show(&tree);
         let context = gtk4::glib::MainContext::default();
         while context.pending() {
@@ -594,7 +597,10 @@ fn a_notice_opens_with_the_contrast_that_is_asked_for() {
         hud.place_within(Rect::new(0, 0, 1280, 720).expect("a work area"));
         let outlined = |asked: bool| {
             set_provider_high_contrast(asked);
-            hud.show(&Hud::tree(&HudNotice::from("Layout: Tall".to_owned())));
+            hud.show(&Hud::tree(&HudNotice::told(
+                tessera_ui::toolkit::component::Level::Info,
+                "Layout: Tall",
+            )));
             display_style_of(&hud).1.to_str().contains("inset")
         };
         assert!(!outlined(false), "no request, no outline");
@@ -687,8 +693,9 @@ fn a_show_with_no_area_named_shows_nothing() {
     }
     gtk4::test_synced(|| {
         let hud = hud_on("no_area");
-        let tree = tessera_ui::hud::Hud::tree(&tessera_ui::hud::HudNotice::from(
-            "Layout: Tall".to_owned(),
+        let tree = tessera_ui::hud::Hud::tree(&tessera_ui::hud::HudNotice::told(
+            tessera_ui::toolkit::component::Level::Info,
+            "Layout: Tall",
         ));
 
         hud.show(&tree);
@@ -813,7 +820,7 @@ fn a_failure_shows_the_mark_and_a_sign_before_its_first_word() {
         hud.place_within(Rect::new(0, 0, 420, 720).expect("a work area"));
         let text = "Tessera could not save the sizes of the windows of this workspace";
         let show = |level| {
-            let tree = Hud::tree(&HudNotice::from(text.to_owned()).with_level(level));
+            let tree = Hud::tree(&HudNotice::told(level, text.to_owned()));
             hud.show(&tree);
             pump_until("the card to have its size", || {
                 hud.window.card.is_mapped() && hud.window.card.width() > 1

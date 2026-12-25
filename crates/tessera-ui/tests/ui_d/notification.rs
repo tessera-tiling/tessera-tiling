@@ -7,6 +7,7 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use tessera_ui::toolkit::component::Level;
 
 use tessera_i18n::Localizer;
 use tessera_settings::NotificationStyle;
@@ -68,12 +69,12 @@ fn notifier_fallback_is_identical_for_text_and_content() {
         hud.0.take()
     };
     let text = record(&|n| {
-        let _ = n.try_notify("T", "Body", &Localizer::with_locale("en"));
+        let _ = n.try_notify(Level::Info, "T", "Body", &Localizer::with_locale("en"));
     });
     let content = record(&|n| {
         let _ = n.try_notify_content(
             "T",
-            &HudNotice::from(String::from("Body")),
+            &HudNotice::told(Level::Info, String::from("Body")),
             &Localizer::with_locale("en"),
         );
     });

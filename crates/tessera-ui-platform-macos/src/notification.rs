@@ -503,7 +503,12 @@ mod tests {
         );
         // The system path's refusal is reported, and the HUD shows the notice and why it is here.
         assert_eq!(
-            notifier.try_notify("T", "B", &localizer),
+            notifier.try_notify(
+                tessera_ui::toolkit::component::Level::Info,
+                "T",
+                "B",
+                &localizer
+            ),
             Ok(Some(NotificationError::NoAppBundle))
         );
         let refusal = NotificationError::NoAppBundle.text(&localizer);

@@ -5,6 +5,7 @@ use super::*;
 use tessera_core::footprint::{ClearsCustom, RelayoutReason};
 use tessera_core::gate::GateDecision;
 use tessera_ui::preferences::window_code;
+use tessera_ui::toolkit::component::Level;
 
 impl App {
     /// Applies one core command, keeping its effects for the reconciler.
@@ -377,7 +378,7 @@ impl App {
                     }
                     tessera_i18n::ids::ERROR_APP_COMMAND_NO_WINDOW
                     | tessera_i18n::ids::ERROR_APP_COMMAND_MONITOR_WITHOUT_WORKSPACES => {
-                        reason.render(&self.localizer).into()
+                        HudNotice::told(Level::Info, reason.render(&self.localizer))
                     }
                     _ => return,
                 };

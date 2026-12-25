@@ -108,7 +108,10 @@ impl GtkHud {
         let mut realizer = Realizer::new(GtkFactory::new(app, Rc::clone(&localizer), sink));
         realize(
             &mut realizer,
-            &Hud::tree(&HudNotice::from(String::new())),
+            &Hud::tree(&HudNotice::told(
+                tessera_ui::toolkit::component::Level::Info,
+                String::new(),
+            )),
             &drawn,
             &localizer,
         );
