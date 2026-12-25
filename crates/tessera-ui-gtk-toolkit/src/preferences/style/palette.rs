@@ -188,10 +188,6 @@ thread_local! {
     /// The widget whose computed foreground answers a theme-colour read: kept for
     /// the life of the thread so resolving a role never allocates a probe in a paint path.
     static PROBE: std::cell::RefCell<Option<gtk4::Box>> = const { std::cell::RefCell::new(None) };
-    /// The display the probe stylesheet is installed on, with its provider: one install
-    /// per display. Probe classes match no real widget, so the sheet stays up.
-    static PROBE_STYLE: std::cell::RefCell<Option<(gtk4::gdk::Display, gtk4::CssProvider)>> =
-        const { std::cell::RefCell::new(None) };
 }
 
 /// The probe stylesheet: every theme-named role paints the probe's foreground with
@@ -207,6 +203,22 @@ pub fn probe_stylesheet() -> String {
     css
 }
 
+/// The probe, with its stylesheet on itself alone. A provider added to the display marks the style
+/// of every widget as invalid; the first read happens while a card is drawn, and GTK would then
+/// free the style of the window it is drawing and still use it.
+#[allow(deprecated)] // GTK has no other way to give one widget a provider.
+fn new_probe() -> gtk4::Box {
+    use gtk4::prelude::*;
+
+    let provider = gtk4::CssProvider::new();
+    provider.load_from_string(&probe_stylesheet());
+    let probe = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
+    probe
+        .style_context()
+        .add_provider(&provider, gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION);
+    probe
+}
+
 pub fn probe_theme_color(role: Color) -> Option<tessera_ui::hud::HudColor> {
     use gtk4::prelude::*;
 
@@ -216,28 +228,8 @@ pub fn probe_theme_color(role: Color) -> Option<tessera_ui::hud::HudColor> {
     if !gtk4::is_initialized_main_thread() {
         return None;
     }
-    let display = gtk4::gdk::Display::default()?;
-    PROBE_STYLE.with(|slot| {
-        let mut slot = slot.borrow_mut();
-        let reinstall = slot
-            .as_ref()
-            .is_none_or(|(installed, _)| installed != &display);
-        if reinstall {
-            let provider = gtk4::CssProvider::new();
-            provider.load_from_string(&probe_stylesheet());
-            gtk4::style_context_add_provider_for_display(
-                &display,
-                &provider,
-                gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION,
-            );
-            *slot = Some((display.clone(), provider));
-        }
-    });
-    let probe = PROBE.with(|slot| {
-        slot.borrow_mut()
-            .get_or_insert_with(|| gtk4::Box::new(gtk4::Orientation::Horizontal, 0))
-            .clone()
-    });
+    gtk4::gdk::Display::default()?;
+    let probe = PROBE.with(|slot| slot.borrow_mut().get_or_insert_with(new_probe).clone());
     let class = format!("tessera-probe-{role:?}");
     let base = probe.color();
     probe.add_css_class(&class);
