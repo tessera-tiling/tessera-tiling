@@ -744,7 +744,7 @@ fn every_searchable_control_kind_binds_the_focus_reference() {
             "number-box-only",
             TreeNode::new(id("number-box-only"), NodeKind::Number)
                 .with_state(number())
-                .with_box_only(),
+                .with_box_only(true),
         ),
         ("entry", TreeNode::new(id("entry"), NodeKind::Entry)),
         (
@@ -794,18 +794,24 @@ fn every_searchable_control_kind_binds_the_focus_reference() {
     let localizer = Localizer::with_locale("en");
     for (name, tree) in cases {
         let target = tree.id.clone();
-        let reference = ElementRef::new();
         let model = PreferencesModel::new(&localizer);
         let (channel, _owner) = OwnerChannel::detached();
         let input = WinUiInit::new(model, OpenWindows::Unsupported, channel, SectionId::Spacing)
             .with_trees(vec![Tree::new(tree).expect("valid tree")])
-            .with_focus_probe(target, reference.clone());
-        let _host = ComponentHost::mount(
+            .with_focus_probe(target);
+        let mut host = ComponentHost::mount(
             RecordingAdapter::new(),
             [component::<PreferencesWindow>("window", input)],
         );
+        let (tx, rx) = std::sync::mpsc::channel();
         assert!(
-            reference.request_focus(),
+            host.sender::<PreferencesWindow>(&"window".into())
+                .unwrap()
+                .send(Message::ReadFocusProbe(tx))
+        );
+        host.drain(100);
+        assert!(
+            rx.recv().expect("focus probe answers"),
             "{name}: render_with_focus never bound ElementRef"
         );
     }

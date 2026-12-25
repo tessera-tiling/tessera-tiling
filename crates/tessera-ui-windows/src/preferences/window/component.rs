@@ -67,7 +67,7 @@ pub(crate) struct WinUiInit {
     custom_trees: Option<Vec<Tree>>,
     sections: Vec<std::sync::Arc<dyn tessera_ui::extension::SectionContribution>>,
     #[cfg(test)]
-    focus_probe: Option<(NodeId, ElementRef)>,
+    focus_probe: Option<NodeId>,
 }
 
 impl WinUiInit {
@@ -102,8 +102,8 @@ impl WinUiInit {
         self
     }
     #[cfg(test)]
-    pub(crate) fn with_focus_probe(mut self, target: NodeId, reference: ElementRef) -> Self {
-        self.focus_probe = Some((target, reference));
+    pub(crate) fn with_focus_probe(mut self, target: NodeId) -> Self {
+        self.focus_probe = Some(target);
         self
     }
 }
@@ -170,7 +170,7 @@ pub(crate) struct PreferencesWindow {
     marked: Option<String>,
     /// The width of the window in logical pixels, as it last reported it.
     #[cfg(test)]
-    focus_probe: Option<(NodeId, ElementRef)>,
+    focus_probe: Option<NodeId>,
     width: u32,
 }
 
@@ -221,6 +221,8 @@ pub(crate) fn dialog_title(dialog: &Tree, localizer: &Localizer) -> String {
 pub(crate) enum Message {
     #[cfg(test)]
     ReadPage(Sender<Option<TreeNode>>),
+    #[cfg(test)]
+    ReadFocusProbe(Sender<bool>),
     Undo,
     FieldFocus(bool),
     Hold(NodeId, bool, bool),

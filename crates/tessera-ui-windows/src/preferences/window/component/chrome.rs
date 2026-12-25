@@ -61,7 +61,7 @@ impl PreferencesWindow {
                 .enumerate()
                 .map(|(index, tree)| {
                     #[cfg(test)]
-                    if let Some((target, reference)) = &self.focus_probe {
+                    if let Some(target) = &self.focus_probe {
                         let resolved = crate::peers::tree::focus_in_tree(tree.root(), Some(target));
                         return KeyedView::new(
                             format!("test-{index}"),
@@ -71,7 +71,7 @@ impl PreferencesWindow {
                                 context,
                                 (compact, 600),
                                 None,
-                                resolved.map(|id| (id, reference)),
+                                resolved.map(|id| (id, &self.page_item)),
                             ),
                         );
                     }
