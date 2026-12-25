@@ -177,6 +177,15 @@ impl TickState {
                 Some(panel)
             },
             || self.session.borrow().panel_model(),
+            |window| {
+                let session = Rc::clone(&self.session);
+                let area = session.borrow().hud_area();
+                Box::new(move || {
+                    if let (Some(area), Ok(session)) = (area, session.try_borrow()) {
+                        session.place_panel(window, area);
+                    }
+                })
+            },
         ) {
             self.session.borrow_mut().close_panel();
             if matches!(event, tessera_ui::panel::PanelEvent::Change) {
