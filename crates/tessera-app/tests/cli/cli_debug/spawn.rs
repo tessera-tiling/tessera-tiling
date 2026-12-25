@@ -11,13 +11,11 @@ use tessera_i18n::Localizer;
 
 fn tessera(args: &[&str], envs: &[(&str, &str)]) -> Output {
     let mut command = Command::new(tessera_app_test_support::harness::cli::cli_test_binary());
+    let home = tempfile::tempdir().expect("a home for the binary");
+    tessera_app_test_support::test_env::own_home(&mut command, home.path());
     command
         .args(args)
         .env_remove("RUST_LOG")
-        .env(
-            "XDG_STATE_HOME",
-            concat!(env!("CARGO_TARGET_TMPDIR"), "/state"),
-        )
         .env("TESSERA_LANG", "en");
     for (key, value) in envs {
         command.env(key, value);
@@ -87,35 +85,16 @@ fn debug_info_without_an_x_server_still_prints_the_report_and_never_needs_gtk() 
     assert!(!text.to_lowercase().contains("gtk"), "{text}");
 }
 
-const HOME_PROBE: &str = "TESSERA_CLI_DEBUG_HOME_PROBE";
-
-/// Runs `body` with a `HOME` that is a fresh tempdir, whatever the ambient `HOME` is (unset,
-/// `/`, non-UTF-8): the redaction reads `HOME` from the process environment, so the test
-/// re-executes itself as a child with `HOME` set and `body` runs there. The parent fails if
-/// the child does not report exactly one passing test.
+/// Runs `body` in a child that has a home of its own, whatever the ambient `HOME` is: the
+/// redaction reads the home from the process environment.
 fn under_temp_home(test: &str, body: impl FnOnce(&std::path::Path)) {
-    if std::env::var_os(HOME_PROBE).is_some() {
-        // The home the product reads: `HOME` on Unix, the profile folder on Windows.
-        let home = tessera_app::platform::dirs()
-            .expect("home directory")
-            .home
-            .clone();
-        body(&home);
+    use tessera_app_test_support::test_env::{is_rerun, rerun_with_env};
+    if !is_rerun() {
+        assert!(rerun_with_env(&["--exact", test], &[], &[]).success());
         return;
     }
-    let dir = tempfile::tempdir().expect("tempdir");
-    let output = Command::new(std::env::current_exe().expect("current exe"))
-        .args(["--exact", test])
-        .env(HOME_PROBE, "1")
-        .env("HOME", dir.path())
-        .output()
-        .expect("run the probe");
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(
-        output.status.success() && stdout.contains("1 passed"),
-        "probe of {test} failed:\n{stdout}\n{stderr}"
-    );
+    let dirs = tessera_app::platform::dirs().expect("home directory");
+    body(&dirs.home);
 }
 
 /// The config path under the redacted home, with the host separator.

@@ -115,43 +115,6 @@ fn test_cli_helpers_execute_headlessly_without_initializing_gtk() {
     });
     assert_eq!(choice.locale, "pt-BR");
 
-    let resolved = dirs()
-        .and_then(|dirs| dirs.config_file())
-        .expect("config path resolves from environment");
-    assert!(resolved.is_absolute());
-    assert_eq!(
-        resolved.file_name().and_then(|f| f.to_str()),
-        Some(CONFIG_FILE)
-    );
-    // The XDG rules keep the configuration in the `tessera` directory; macOS
-    // uses `~/Library/Application Support/Tessera`; Windows falls back to the
-    // native `%APPDATA%\Tessera` directory when no legacy file exists, so both
-    // directory names are the Windows contract.
-    #[cfg(all(unix, not(target_os = "macos")))]
-    assert_eq!(
-        resolved
-            .parent()
-            .and_then(|p| p.file_name())
-            .and_then(|f| f.to_str()),
-        Some(CONFIG_DIRECTORY)
-    );
-    #[cfg(target_os = "macos")]
-    assert_eq!(
-        resolved
-            .parent()
-            .and_then(|p| p.file_name())
-            .and_then(|f| f.to_str()),
-        Some("Tessera")
-    );
-    #[cfg(windows)]
-    assert!(matches!(
-        resolved
-            .parent()
-            .and_then(|p| p.file_name())
-            .and_then(|f| f.to_str()),
-        Some(CONFIG_DIRECTORY) | Some("Tessera")
-    ));
-
     #[cfg(target_os = "linux")]
     assert!(
         !tessera_ui_gtk_toolkit::runtime_initialized(),
@@ -490,13 +453,19 @@ fn test_resolve_locale_blank_override_defers_to_posix_precedence() {
 
 #[test]
 fn test_config_constants_and_env_resolution() {
+    use tessera_app_test_support::test_env::{is_rerun, rerun_with_env};
+    if !is_rerun() {
+        let test = "cli::cli_args::test_config_constants_and_env_resolution";
+        assert!(rerun_with_env(&["--exact", test], &[], &[]).success());
+        return;
+    }
     assert_eq!(CONFIG_DIRECTORY, "tessera");
     assert_eq!(CONFIG_FILE, "tessera.yml");
 
     // platform::dirs().config_file() is the single production entry point
     let path = dirs()
         .and_then(|dirs| dirs.config_file())
-        .expect("cargo test runs with HOME (APPDATA on Windows)");
+        .expect("the child has a home (APPDATA on Windows)");
     assert!(path.is_absolute());
     assert_eq!(
         path.file_name().and_then(|f| f.to_str()),

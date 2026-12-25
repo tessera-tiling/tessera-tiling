@@ -244,11 +244,7 @@ impl Desk {
     /// The real session of this desktop. It tiles the two windows the caller opened with
     /// [`TITLES`] and no other window.
     pub fn live() -> Result<Self, String> {
-        // On a GNOME Shell session the extension serves only listed programs: list this test.
-        #[cfg(target_os = "linux")]
-        if tessera_backend_gnome::doubles::gnome_live::shell_answers() {
-            tessera_backend_gnome::doubles::gnome_live::admit_once();
-        }
+        crate::test_env::admit_live_peer();
         tessera_app::platform::serve_integrations(&tessera_app::ProcessLanguage::default())
             .map_err(|error| format!("the session integrations: {error}"))?;
         let registry = tessera_app::platform::backend_registry()
