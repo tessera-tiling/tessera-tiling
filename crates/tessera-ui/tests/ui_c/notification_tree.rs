@@ -6,6 +6,7 @@ use tessera_core::layout::LayoutId;
 use tessera_i18n::Localizer;
 use tessera_ui::APP_NAME;
 use tessera_ui::hud::{HudMessage, hud_text};
+use tessera_ui::toolkit::component::Level;
 use tessera_ui::toolkit::component::Symbol;
 use tessera_ui::toolkit::tray::{notification, notification_text};
 
@@ -53,7 +54,7 @@ fn notice_buttons_are_ordered_and_only_the_first_is_on_the_card() {
         tray::TrayAction::*,
     };
     let en = Localizer::with_locale("en");
-    let plain = HudNotice::from("Done".to_owned());
+    let plain = HudNotice::told(Level::Info, "Done");
     let button = |label: &str, action| NoticeAction {
         label: TextRef::verbatim(label),
         action,
@@ -114,7 +115,7 @@ fn a_notification_without_buttons_says_where_to_find_them() {
             label: TextRef::verbatim("Press"),
             action,
         };
-        let notice = HudNotice::from("Done".to_owned()).with_actions(button, None, &en);
+        let notice = HudNotice::told(Level::Info, "Done").with_actions(button, None, &en);
         let tree = notification_of("App", &notice);
         let (title, body) = notification_text_without_buttons(&tree, &en).unwrap();
         let place = place.map_or_else(String::new, |place| {

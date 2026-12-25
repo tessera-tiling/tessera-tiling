@@ -363,10 +363,10 @@ impl App {
         self.shortcuts.registration = None;
         let msg = self.localizer.text(LOG_EVENTS_SHORTCUT_REREGISTER_FAILED);
         tracing::warn!(%error, "{}", msg);
-        self.push_feedback(
-            tessera_ui::hud::HudNotice::from(msg)
-                .with_level(tessera_ui::toolkit::component::Level::Failure),
-        );
+        self.push_feedback(tessera_ui::hud::HudNotice::told(
+            tessera_ui::toolkit::component::Level::Failure,
+            msg,
+        ));
     }
 
     /// Registers the shortcuts again after a keyboard layout change.

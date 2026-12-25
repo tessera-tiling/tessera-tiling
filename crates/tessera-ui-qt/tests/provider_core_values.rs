@@ -506,7 +506,7 @@ Window {
         );
         hud.place_within(Rect::new(0, 0, 1280, 800).expect("a work area"));
         // The layer shows a card an announcement filled: announce one first.
-        hud.show(&Hud::tree(&HudNotice::from("Tall".to_owned())));
+        hud.show(&Hud::tree(&HudNotice::told(Level::Info, "Tall")));
         let window = support::track(shim::top_window("hud")).expect("the HUD window is loaded");
         assert_eq!(
             window.number("card", "scale"),

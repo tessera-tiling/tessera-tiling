@@ -117,14 +117,15 @@ fn card(cover: isize) -> ExitCode {
         Arc::clone(&localizer),
         super::DrawnValues::DEFAULT,
     );
-    let notice = HudNotice::from("Problem".to_owned()).with_actions(
-        NoticeAction {
-            label: TextRef::verbatim("Open"),
-            action: TrayAction::OpenPreferences,
-        },
-        None,
-        &localizer,
-    );
+    let notice = HudNotice::told(tessera_ui::toolkit::component::Level::Info, "Problem")
+        .with_actions(
+            NoticeAction {
+                label: TextRef::verbatim("Open"),
+                action: TrayAction::OpenPreferences,
+            },
+            None,
+            &localizer,
+        );
     surface.place_within(Rect::new(0, 0, 1024, 768).expect("work area"));
     // SAFETY: queries only, before opening any HUD.
     unsafe {

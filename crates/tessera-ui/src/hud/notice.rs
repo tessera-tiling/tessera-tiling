@@ -98,12 +98,6 @@ pub struct NoticeAction {
     pub action: crate::tray::TrayAction,
 }
 
-impl From<&str> for HudNotice {
-    fn from(text: &str) -> Self {
-        Self::from(text.to_owned())
-    }
-}
-
 impl From<&HudNotice> for HudNotice {
     fn from(notice: &HudNotice) -> Self {
         notice.clone()
@@ -133,6 +127,13 @@ impl HudNotice {
             unasked: false,
             always: false,
         }
+    }
+
+    /// A finished `text` that names no layout, carried verbatim: news of `level`.
+    pub fn told(level: Level, text: impl Into<String>) -> Self {
+        let text = text.into();
+        let summary = TextRef::verbatim(text.clone());
+        Self::worded(text, summary).with_level(level)
     }
 
     /// This notice as news of `level`.
@@ -313,14 +314,6 @@ impl HudNotice {
             layout: self.layout,
             level: self.level,
         }
-    }
-}
-
-/// A text that names no layout (an error, a warning): a finished string, carried verbatim.
-impl From<String> for HudNotice {
-    fn from(text: String) -> Self {
-        let summary = TextRef::verbatim(text.clone());
-        Self::worded(text, summary)
     }
 }
 

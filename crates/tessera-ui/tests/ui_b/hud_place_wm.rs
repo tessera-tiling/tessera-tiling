@@ -58,7 +58,10 @@ fn given_to(placement: HudPlacement) -> Option<Rect> {
     let strategy =
         HudNotificationStrategy::new(Rc::new(RefCell::new(Some(hud))), area_of_the_focused_window);
     strategy
-        .try_deliver("Tessera", &HudNotice::from("Tall".to_owned()))
+        .try_deliver(
+            "Tessera",
+            &HudNotice::told(tessera_ui::toolkit::component::Level::Info, "Tall"),
+        )
         .expect("the HUD exists");
     given.get()
 }

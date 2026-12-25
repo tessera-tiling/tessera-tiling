@@ -97,7 +97,7 @@ crate::support::qt_tests! {
         };
         let focus = || (xdotool(&["getwindowfocus", "-f"]), xdotool(&["getactivewindow"]));
         let en = tessera_i18n::Localizer::with_locale("en");
-        let problem = Hud::tree(&HudNotice::from("Problem".to_owned()).with_actions(
+        let problem = Hud::tree(&HudNotice::told(tessera_ui::toolkit::component::Level::Info, "Problem").with_actions(
             NoticeAction {
                 label: TextRef::verbatim("Open"),
                 action: TrayAction::OpenPreferences,

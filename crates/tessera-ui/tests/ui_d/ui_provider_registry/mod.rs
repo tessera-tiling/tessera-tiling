@@ -197,7 +197,10 @@ fn a_hud_shows_its_text_on_the_surface_the_runtime_creates() {
         std::sync::Arc::new(Localizer::with_locale("en")),
         tessera_ui::toolkit::drawn::DrawnValues::DEFAULT,
     );
-    hud.show(&Hud::tree(&HudNotice::from("Tall".to_owned())));
+    hud.show(&Hud::tree(&HudNotice::told(
+        tessera_ui::toolkit::component::Level::Info,
+        "Tall",
+    )));
 
     assert_eq!(*runtime.0.borrow(), ["Tall"]);
 }

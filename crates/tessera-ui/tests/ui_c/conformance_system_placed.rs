@@ -88,7 +88,10 @@ impl PeerInventory for Inventory {
 
 /// The desktop notification the app announces: the card the system shows and the body under it.
 fn tree() -> Tree {
-    notification_of("Tessera", "one")
+    notification_of(
+        "Tessera",
+        tessera_ui::hud::HudNotice::told(tessera_ui::toolkit::component::Level::Info, "one"),
+    )
 }
 
 /// An inventory that matches `tree` except for the peers `break_peer` changes.

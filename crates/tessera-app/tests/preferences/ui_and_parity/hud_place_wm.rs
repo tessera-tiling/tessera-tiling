@@ -27,7 +27,10 @@ fn given_with_focus_on_output_b(placement: HudPlacement) -> Option<Rect> {
     let (surface, told, _cards) = RecordingSurface::new(placement);
     let hud = Hud::from_surface(Box::new(surface));
     HudNotificationStrategy::new(Rc::new(RefCell::new(Some(hud))), move || area)
-        .try_deliver("Tessera", &HudNotice::from("Tall".to_owned()))
+        .try_deliver(
+            "Tessera",
+            &HudNotice::told(tessera_ui::toolkit::component::Level::Info, "Tall"),
+        )
         .expect("the HUD exists");
     told.borrow().iter().find_map(|call| match call {
         Told::PlacedWithin(area) => Some(*area),

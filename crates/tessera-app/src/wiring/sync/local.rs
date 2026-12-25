@@ -6,6 +6,7 @@
 use super::*;
 use crate::platform::{directory_identity, is_listed, open_regular_file};
 use tessera_config::{Bindings, CommandBinding, PRESETS_KEY, PROFILES_KEY};
+use tessera_ui::hud::HudNotice;
 
 /// The synced files of this computer, as one read found them.
 #[derive(Debug, Default)]
@@ -419,10 +420,7 @@ impl App {
                     .iter()
                     .map(|id| tessera_ui::preferences::command_label(id, &self.localizer));
                 let names = names.collect::<Vec<_>>().join(", ");
-                let notice = self
-                    .localizer
-                    .text_with_pairs("ui-shortcut-default-again", &[("names", names)]);
-                self.push_feedback(notice);
+                self.push_feedback(HudNotice::default_shortcuts_again(names, &self.localizer));
             }
         }
         // A first start writes the file too, but then nothing was synced before.

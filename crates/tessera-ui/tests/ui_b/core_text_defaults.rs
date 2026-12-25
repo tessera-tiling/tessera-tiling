@@ -33,7 +33,10 @@ fn every_hud_notice_speaks_its_summary() {
         HudNotice::layout_card(LayoutId::Grid, Some("DP-1"), Some(3), &en),
         HudNotice::layout_card(LayoutId::Tall, None, None, &en),
         HudNotice::new(HudMessage::PermissionRevoked, &en),
-        HudNotice::from("Could not save the rule".to_owned()),
+        HudNotice::told(
+            tessera_ui::toolkit::component::Level::Info,
+            "Could not save the rule",
+        ),
     ];
     for notice in &notices {
         let tree = Hud::tree(notice);

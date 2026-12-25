@@ -78,7 +78,10 @@ fn hud_lines(hud: &GtkHud) -> gtk4::Box {
 
 /// Shows the plain notice `text`: a finished string that names no layout, as an error does.
 pub fn show_text(hud: &GtkHud, text: &str) {
-    hud.show(&Hud::tree(&HudNotice::from(text.to_owned())));
+    hud.show(&Hud::tree(&HudNotice::told(
+        tessera_ui::toolkit::component::Level::Info,
+        text.to_owned(),
+    )));
 }
 
 /// Shows the card of `layout` with `place` under its name, worded in English.
