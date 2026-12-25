@@ -98,6 +98,13 @@ pub(super) fn takes_tab(widget: &gtk4::Widget) -> bool {
     false
 }
 
+/// Whether `widget` holds a control, whether or not it takes input now.
+fn holds_control(widget: &gtk4::Widget) -> bool {
+    (widget.is_focusable() && !widget.is::<gtk4::Box>() && !widget.is::<gtk4::ListBoxRow>())
+        || std::iter::successors(widget.first_child(), gtk4::Widget::next_sibling)
+            .any(|child| holds_control(&child))
+}
+
 /// Makes the row of `control` a Tab stop when nothing in it takes Tab. A list box moves Tab
 /// into the row it enters with and on to the next one only when that row takes the focus: a
 /// row of disabled controls would keep Tab out of every row after it.
@@ -130,7 +137,8 @@ pub(super) fn mind_row_stop(control: &gtk4::Widget) {
     if holds_list(&child) {
         return;
     }
-    let fallback = !takes_tab(&child);
+    // A list of text alone is passed as a whole: it has no control to keep Tab out of.
+    let fallback = !takes_tab(&child) && row.parent().as_ref().is_some_and(holds_control);
     if fallback {
         row.add_css_class(FALLBACK);
     } else {

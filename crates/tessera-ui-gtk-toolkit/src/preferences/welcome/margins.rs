@@ -69,12 +69,17 @@ fn welcome_keeps_a_margin_around_its_text_and_its_buttons() {
         let margin = px(GnomeHig.spacing(Spacing::Page)) as f32;
         let gap = px(GnomeHig.spacing(Spacing::Related)) as f32;
 
+        let footer = button(tessera_i18n::ids::UI_WELCOME_LATER)
+            .parent()
+            .unwrap();
+        // The line of the buttons, which centers them in its height.
+        let footer = bounds(&footer);
         assert_eq!(
             [
                 ("start of the content", bounds(&first).x()),
                 ("top of the content", bounds(&first).y()),
                 ("end of the buttons", width - main.x() - main.width()),
-                ("under the buttons", height - main.y() - main.height()),
+                ("under the buttons", height - footer.y() - footer.height()),
                 ("between the buttons", main.x() - later.x() - later.width()),
             ],
             [
@@ -85,7 +90,9 @@ fn welcome_keeps_a_margin_around_its_text_and_its_buttons() {
                 ("between the buttons", gap),
             ]
         );
-        assert!(bounds(&scrolled).x() == 0.0 && bounds(&scrolled).y() == 0.0);
+        assert!(
+            bounds(scrolled.upcast_ref()).x() == 0.0 && bounds(scrolled.upcast_ref()).y() == 0.0
+        );
         assert!(!button(tessera_i18n::ids::UI_WELCOME_LATER).is_ancestor(&scrolled));
         window.destroy();
     });

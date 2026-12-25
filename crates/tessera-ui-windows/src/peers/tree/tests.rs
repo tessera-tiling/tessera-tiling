@@ -644,7 +644,7 @@ fn accent_primary_and_tag_follow_the_core() {
         dark,
         [card.r, card.g, card.b],
         |paint| {
-            let color = |[r, g, b]| Color::rgb(r, g, b);
+            let color = |[r, g, b]: [u8; 3]| Color::rgb(r, g, b);
             for enabled in [true, false] {
                 let (fill, ink) = paint.action(enabled);
                 assert_eq!(primary_pair(enabled), (color(fill), color(ink)));
