@@ -66,6 +66,16 @@ impl qobject::StyleCatalog {
         })
     }
 
+    pub fn secondary_text_floor(&self, ink: &QString, window: &QString, tinted: &QString) -> f64 {
+        let rgb = |color: &QString| parse_hex_rgb(&color.to_string());
+        rgb(ink)
+            .zip(rgb(window))
+            .zip(rgb(tinted))
+            .map_or(0.0, |((ink, window), tinted)| {
+                tessera_ui::wcag::secondary_text_floor(ink, window, &[tinted])
+            })
+    }
+
     /// The corner of the fill of a row at `to_end` from an end of its box ([`InBox::corner`]).
     pub fn row_corner(&self, box_radius: f64, to_end: f64) -> f64 {
         row_in(box_radius, to_end).corner().unwrap_or_default()

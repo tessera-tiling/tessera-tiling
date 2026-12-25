@@ -391,6 +391,16 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "outlineFloor"]
         fn outline_floor(self: &StyleCatalog, ink: &QString, ground: &QString, frame: f64) -> f64;
+        /// The least share of the text colour `ink` that secondary text keeps on the window
+        /// ground `window` and on the ground `tinted` with the accent (all as `#rrggbb`).
+        #[qinvokable]
+        #[cxx_name = "secondaryTextFloor"]
+        fn secondary_text_floor(
+            self: &StyleCatalog,
+            ink: &QString,
+            window: &QString,
+            tinted: &QString,
+        ) -> f64;
         /// The corner of the fill of a row in a box with corners of `box_radius`, `to_end` away
         /// from the upper or the lower end of the box.
         #[qinvokable]
