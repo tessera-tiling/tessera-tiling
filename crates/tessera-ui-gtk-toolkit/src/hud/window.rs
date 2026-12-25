@@ -408,46 +408,54 @@ impl HudWindow {
         });
     }
 
-    /// X11 freezes the surface clock until MapNotify. A server round trip alone
-    /// only confirms delivery of MapRequest, before xfwm4 chooses its origin.
     pub(crate) fn after_map(&self, place: Box<dyn FnOnce()>) {
-        let Some(clock) = self.window.frame_clock() else {
-            return;
-        };
-        let window = self.window.downgrade();
-        let pending =
-            Rc::new(RefCell::<Option<(glib::SignalHandlerId, Box<dyn FnOnce()>)>>::new(None));
-        let ready = Rc::clone(&pending);
-        let id = clock.connect_after_paint(move |clock| {
-            let Some((id, place)) = ready.take() else {
-                return;
-            };
-            clock.disconnect(id);
-            if window.upgrade().is_some_and(|window| window.is_mapped()) {
-                place();
-            }
-        });
-        pending.replace(Some((id, place)));
-        self.window.queue_draw();
+        after_map(&self.window, place);
     }
 
-    /// The X11 window the backend moves; off X11 nothing can place a GTK toplevel.
     /// The size is the one the HUD is about to have, not the surface's, which lags one
     /// announcement behind (see `card_size`): a card centred with the stale size lands
     /// off-centre.
     pub(crate) fn placement(&self) -> HudPlacement {
-        let Some(surface) = self.window.surface() else {
-            return HudPlacement::Unsupported;
-        };
-        let Some(x11) = surface.downcast_ref::<gdk4_x11::X11Surface>() else {
-            return HudPlacement::Unsupported;
-        };
-        HudPlacement::WindowManager(NativeWindow {
-            id: x11.xid() as _,
-            width: super::paint::device_px(self.card_size.get().0, surface.scale_factor()),
-            height: super::paint::device_px(self.card_size.get().1, surface.scale_factor()),
-        })
+        placement(&self.window, self.card_size.get())
     }
+}
+
+/// X11 freezes the surface clock until MapNotify. A server round trip alone
+/// only confirms delivery of MapRequest, before xfwm4 chooses its origin.
+pub(crate) fn after_map(window: &gtk4::Window, place: Box<dyn FnOnce()>) {
+    let Some(clock) = window.frame_clock() else {
+        return;
+    };
+    let shown = window.downgrade();
+    let pending = Rc::new(RefCell::<Option<(glib::SignalHandlerId, Box<dyn FnOnce()>)>>::new(None));
+    let ready = Rc::clone(&pending);
+    let id = clock.connect_after_paint(move |clock| {
+        let Some((id, place)) = ready.take() else {
+            return;
+        };
+        clock.disconnect(id);
+        if shown.upgrade().is_some_and(|window| window.is_mapped()) {
+            place();
+        }
+    });
+    pending.replace(Some((id, place)));
+    window.queue_draw();
+}
+
+/// The X11 window the backend moves, at `size` in application pixels; off X11 nothing can place
+/// a GTK toplevel.
+pub(crate) fn placement(window: &gtk4::Window, size: (i32, i32)) -> HudPlacement {
+    let Some(surface) = window.surface() else {
+        return HudPlacement::Unsupported;
+    };
+    let Some(x11) = surface.downcast_ref::<gdk4_x11::X11Surface>() else {
+        return HudPlacement::Unsupported;
+    };
+    HudPlacement::WindowManager(NativeWindow {
+        id: x11.xid() as _,
+        width: super::paint::device_px(size.0, surface.scale_factor()),
+        height: super::paint::device_px(size.1, surface.scale_factor()),
+    })
 }
 
 impl HudWindow {

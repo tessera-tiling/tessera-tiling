@@ -37,7 +37,7 @@ pub use announcements::RecordedAnnouncements;
 pub use chord::{NativeRecorder, RECORDED_PRESSES, RecorderOutcome, assert_recorder_follows_core};
 pub use cycle_rows::{RealizedCycleRow, assert_cycle_rows_conform};
 pub use disabled_reason::{ReasonRow, ReasonStep, ShownReason, assert_disabled_reason_conforms};
-pub use guide::{check_guide_dump, guide_dump};
+pub use guide::{GuidePeer, check_guide_dump, guide_dump};
 pub use hud::{ManualTimers, RealizedHud, assert_hud_conforms, assert_hud_plays_timeline};
 pub use invariants::{
     LayoutInvariant, LayoutViolation, assert_layout_invariants, layout_violations,
@@ -356,28 +356,6 @@ impl TrayHost for NoopRuntime {
     }
 }
 
-/// A panel peer for testing the poll-loop controller without a desktop.
-#[derive(Clone, Default)]
-pub struct GuidePeer {
-    pub panels: Rc<std::cell::RefCell<Vec<tessera_ui::panel::Panel>>>,
-    pub scenes: std::rc::Rc<std::cell::RefCell<Vec<tessera_ui::panel::Scene>>>,
-    pub closed: std::rc::Rc<std::cell::Cell<usize>>,
-    pub events:
-        std::rc::Rc<std::cell::RefCell<std::collections::VecDeque<tessera_ui::panel::PanelEvent>>>,
-}
-impl tessera_ui::panel::PanelSurface for GuidePeer {
-    fn show(&mut self, panel: &tessera_ui::panel::Panel) {
-        self.panels.borrow_mut().push(panel.clone());
-        self.scenes.borrow_mut().push(panel.scene(&[]));
-    }
-    fn close(&mut self) {
-        self.closed.set(self.closed.get() + 1);
-    }
-    fn event(&mut self) -> Option<tessera_ui::panel::PanelEvent> {
-        self.events.borrow_mut().pop_front()
-    }
-}
-
 /// A press on a notice button runs its action once and takes the card away for good, and a
 /// target the provider installed for an earlier card runs nothing.
 ///
@@ -601,22 +579,22 @@ mod guide_tests {
         {
             let mut controller = Controller::default();
             for _ in 0..2 {
-                controller.update(true, make, || panel.clone());
+                controller.update(true, make, || panel.clone(), |_| Box::new(|| {}));
             }
             assert_eq!(&*peer.scenes.borrow(), &[panel.scene(&[])]);
             peer.events.borrow_mut().push_back(PanelEvent::Change);
             assert!(matches!(
-                controller.update(true, make, || panel.clone()),
+                controller.update(true, make, || panel.clone(), |_| Box::new(|| {})),
                 Some(PanelEvent::Change)
             ));
             assert_eq!(peer.closed.get(), 1);
-            controller.update(true, make, || panel.clone());
+            controller.update(true, make, || panel.clone(), |_| Box::new(|| {}));
             peer.events.borrow_mut().push_back(PanelEvent::Closed);
             assert!(matches!(
-                controller.update(true, make, || panel.clone()),
+                controller.update(true, make, || panel.clone(), |_| Box::new(|| {})),
                 Some(PanelEvent::Closed)
             ));
-            controller.update(true, make, || panel.clone());
+            controller.update(true, make, || panel.clone(), |_| Box::new(|| {}));
         }
         assert_eq!(peer.closed.get(), 3);
     }
