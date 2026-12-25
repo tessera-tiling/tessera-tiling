@@ -315,6 +315,7 @@ impl DrawnValues {
         choice_row_min_height: 32,
         // `.btn { min-height: 32px }`, the shared block.
         button_min_height: 32,
+        primary_button_fill_alpha: 0,
         // `.btn { padding: 5px 13px }`, the shared block. KDE does not override it.
         button_padding_inline: 13,
         // `.btn { gap: 7px }`, the shared block.

@@ -109,6 +109,15 @@ fn tree(content: &NodeId, model: &PreferencesModel) -> Tree {
                 .with_text(TextRef::new(ids::UI_SECTION_ACTIONS))
                 .with_look(Look::Tag(TagTone::Muted))
                 .with_live(Live::Polite),
+        )
+        .with_child(
+            TreeNode::new(copy_id.child("buy"), NodeKind::Button)
+                .with_text(TextRef::new(ids::UI_SECTION_ACTIONS))
+                .with_prominent(),
+        )
+        .with_child(
+            TreeNode::new(copy_id.child("secondary"), NodeKind::Button)
+                .with_text(TextRef::new(ids::UI_SECTION_ACTIONS)),
         );
     let artwork = TreeNode::new(id.child("artwork"), NodeKind::Diagram)
         .with_decorative(true)
@@ -465,7 +474,11 @@ fn in_the_child(test: &str) -> bool {
 fn open(width: &str, height: &str) -> OpenWindow {
     tessera_ui::register_sections(&SECTIONS).expect("the child registers the section once");
     let sections: Vec<Arc<dyn SectionContribution>> = vec![Arc::new(Section)];
-    let open = OpenWindow::builder().sections(sections).open();
+    let (r, g, b) = tessera_ui_qt::platform::shim::highlight();
+    let drawn =
+        tessera_ui::toolkit::drawn::DrawnValues::for_design(tessera_ui::provider::Design::Kde)
+            .with_accent(tessera_ui::preview::PreviewColor(r, g, b));
+    let open = OpenWindow::builder().sections(sections).drawn(drawn).open();
     assert!(open.root.set_text("preferences", "fixedWidth", width));
     assert!(open.root.set_text("preferences", "compactWidth", "680"));
     assert!(open.root.set_text("preferences", "openHeight", height));
@@ -535,6 +548,19 @@ crate::support::qt_tests! {
                 assert!(height >= 72.0, "{width} px: {key} is only {height} px high");
             }
         }
+    }
+
+    fn a_primary_action_paints_an_accent_face() {
+        if !in_the_child("a_primary_action_paints_an_accent_face") {
+            return;
+        }
+        let open = open("1120", "780");
+        let face = |part| {
+            let name = object(&["panel", "copy", part]);
+            let [_, _, _, height] = open.root.item_rect(&name).expect("the button is drawn");
+            open.root.item_pixel(&name, 5.0, height / 2.0).expect("the face is painted")
+        };
+        assert_ne!(face("buy"), face("secondary"));
     }
 
     fn a_wide_window_puts_the_copy_beside_the_picture_and_a_compact_one_stacks_them() {

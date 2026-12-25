@@ -128,7 +128,8 @@ Item {
     Component {
         id: buttonPart
 
-        QQC2.Button {
+        ActionButton {
+            primaryFill: view.node.primaryFill ?? 0
             objectName: view.node.id
             text: view.label
             checkable: view.kind === "Radio" || view.kind === "Chip"

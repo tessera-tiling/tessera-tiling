@@ -137,6 +137,8 @@ pub struct DrawnValues {
     pub choice_row_min_height: u32,
     /// The least height a button keeps (`.btn { min-height: 32px }`).
     pub button_min_height: u32,
+    /// Accent alpha (0–255) over the face of an enabled primary button. Zero uses native paint.
+    pub primary_button_fill_alpha: u8,
     /// Horizontal inset of a button (`.btn { padding: 5px 13px }`).
     pub button_padding_inline: u32,
     /// Space between a button's words and the arrow after them (`.btn { gap: 7px }`).

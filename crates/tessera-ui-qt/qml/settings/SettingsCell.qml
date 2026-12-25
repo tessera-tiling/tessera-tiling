@@ -367,8 +367,9 @@ Item {
                 Repeater {
                     model: cell.spec.buttons ?? []
 
-                    QQC2.Button {
+                    ActionButton {
                         required property var modelData
+                        primaryFill: modelData.primaryFill ?? 0
                         readonly property string nodeId: modelData.id
                         objectName: "settings-action-" + (modelData.key ?? cell.anchor + "-" + modelData.name)
                         enabled: modelData.enabled
@@ -665,8 +666,9 @@ Item {
         Item {
             implicitHeight: plain.implicitHeight
 
-            QQC2.Button {
+            ActionButton {
                 id: plain
+                primaryFill: cell.node?.primaryFill ?? 0
                 readonly property string nodeId: cell.node?.id ?? ""
                 objectName: "settings-button-" + cell.anchor
                 text: Ui.text(cell.node)
@@ -680,8 +682,9 @@ Item {
     Component {
         id: formButton
 
-        QQC2.Button {
+        ActionButton {
             readonly property var entry: parent ? parent.entry : null
+            primaryFill: entry?.primaryFill ?? 0
             readonly property string nodeId: entry?.id ?? ""
             objectName: "settings-row-" + cell.anchor + "-" + (entry ? entry.name : "")
             text: Ui.text(entry)
