@@ -60,7 +60,7 @@ define_class!(
                 // The tag of a button holds its step: the core says what the step comes to.
                 Some(field) => Some(Edit::Step {
                     by: sender.tag().signum() as i32,
-                    typed: field.stringValue().to_string(),
+                    typed: box_text(field),
                 }),
                 None => input_of(*kind, sender),
             };
@@ -78,7 +78,9 @@ define_class!(
         /// Escape in any other box is the page's to answer.
         #[unsafe(method(control:textView:doCommandBySelector:))]
         fn do_command(&self, control: &NSControl, _editor: &AnyObject, command: Sel) -> Bool {
-            if let Some(stepper) = &self.ivars().stepper {
+            if let Some(stepper) = &self.ivars().stepper
+                && let Some(field) = control.downcast_ref::<NSTextField>()
+            {
                 let key = if command == sel!(insertNewline:) {
                     Some(BoxKey::Return)
                 } else if command == sel!(cancelOperation:) {
@@ -90,7 +92,7 @@ define_class!(
                 } else {
                     None
                 };
-                let typed = control.stringValue().to_string();
+                let typed = box_text(field);
                 if let Some(act) = key.and_then(|key| box_act(key, stepper.edited(&typed))) {
                     match act {
                         // The text counts, also the number in use on Return: the core then takes
@@ -99,9 +101,8 @@ define_class!(
                         // The number in use comes back, and the window stays open.
                         BoxAct::Drop => {
                             let shown = stepper.shown();
-                            if let Some(field) = control.downcast_ref::<NSTextField>() {
-                                restore_text(field, &shown);
-                            }
+                            restore_text(field, &shown);
+                            stepper.typing();
                             stepper.follow(&shown);
                         }
                         BoxAct::Step(by) => self.report(Edit::Step { by, typed }),
@@ -140,8 +141,8 @@ define_class!(
             let Some(field) = object.downcast_ref::<NSTextField>() else {
                 return;
             };
-            let typed = field.stringValue().to_string();
-            if stepper.edited(&typed) {
+            let typed = box_text(field);
+            if stepper.edited(&typed) && !stepper.already(&typed) {
                 self.report(Edit::Text(typed));
             }
         }
@@ -154,7 +155,8 @@ define_class!(
                     .object()
                     .and_then(|object| object.downcast::<NSTextField>().ok())
             {
-                stepper.follow(&field.stringValue().to_string());
+                stepper.typing();
+                stepper.follow(&box_text(&field));
             }
         }
     }
@@ -166,6 +168,12 @@ define_class!(
 impl ControlTarget {
     /// What the reader did to the control, reported to the core as its node.
     fn report(&self, input: Edit) {
+        if let Some(stepper) = &self.ivars().stepper {
+            match &input {
+                Edit::Text(typed) | Edit::Step { typed, .. } => stepper.claimed(typed),
+                _ => {}
+            }
+        }
         (self.ivars().events)(UiEvent::Control {
             node: self.ivars().node.clone(),
             input,
@@ -203,6 +211,7 @@ impl ControlTarget {
         field: &Retained<NSTextField>,
         node: &ResolvedNode,
         events: &EventSink,
+        stepper: &Rc<Stepper>,
     ) -> Retained<Self> {
         Self::wire_over(
             button,
@@ -211,7 +220,7 @@ impl ControlTarget {
             events,
             None,
             Some(field),
-            None,
+            Some(stepper),
         )
     }
 
@@ -251,11 +260,19 @@ impl ControlTarget {
 }
 
 /// Puts `shown` back into the box of a stepper, its editor open or not.
-fn restore_text(field: &NSTextField, shown: &str) {
+pub(super) fn restore_text(field: &NSTextField, shown: &str) {
     let text = NSString::from_str(shown);
     match field.currentEditor() {
         Some(editor) => editor.setString(&text),
         None => field.setStringValue(&text),
+    }
+}
+
+/// What the box reads right now: the editor's text while the reader types in it.
+pub(super) fn box_text(field: &NSTextField) -> String {
+    match field.currentEditor() {
+        Some(editor) => editor.string().to_string(),
+        None => field.stringValue().to_string(),
     }
 }
 
