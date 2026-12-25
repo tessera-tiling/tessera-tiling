@@ -66,6 +66,9 @@ impl Guide {
             let Some(surface) = window.surface() else {
                 return;
             };
+            if let Some(x11) = surface.downcast_ref() {
+                crate::hud::keep_unlisted(x11);
+            }
             let window = window.downgrade();
             surface.connect_layout(move |surface, width, height| {
                 let Some(window) = window.upgrade() else {
