@@ -63,6 +63,63 @@ pub fn contrast_ratio(first: [f64; 3], second: [f64; 3]) -> f64 {
     (a.max(b) + 0.05) / (a.min(b) + 0.05)
 }
 
+/// Move only failing ink toward black or white. Search the rounded sRGB
+/// channels so a colour just below the threshold needs no full shade step.
+pub(crate) fn adjust(ink: [u8; 3], grounds: &[[u8; 3]], ratio: f64, light_ink: bool) -> [u8; 3] {
+    const SCALE: u32 = 65_536;
+    let fits = |candidate: [u8; 3]| {
+        grounds
+            .iter()
+            .all(|ground| contrast_ratio(candidate.map(f64::from), ground.map(f64::from)) >= ratio)
+    };
+    if fits(ink) {
+        return ink;
+    }
+    let mut end = if light_ink { 255 } else { 0 };
+    if !fits([end; 3]) {
+        end = 255 - end;
+    }
+    let mix = |share| {
+        ink.map(|v| {
+            ((u32::from(v) * (SCALE - share) + u32::from(end) * share + SCALE / 2) / SCALE) as u8
+        })
+    };
+    let (mut low, mut high) = (0, SCALE);
+    while low + 1 < high {
+        let mid = (low + high) / 2;
+        if fits(mix(mid)) {
+            high = mid;
+        } else {
+            low = mid;
+        }
+    }
+    mix(high)
+}
+
+/// Resolve foreground roles against the surfaces on which the provider paints them.
+#[must_use]
+pub fn readable(role: Color, ink: [u8; 3], grounds: &[[u8; 3]], high: bool) -> [u8; 3] {
+    let Some(ratio) = minimum_contrast(role, high) else {
+        return ink;
+    };
+    let light_ink = grounds
+        .first()
+        .is_some_and(|&g| crate::accent::on_accent(g) == [255; 3]);
+    adjust(ink, grounds, ratio, light_ink)
+}
+
+/// Minimum contrast for foreground ink. Decorative lines and disabled text keep their
+/// original paint in ordinary schemes. Focus and state marks always need 3:1.
+#[must_use]
+pub fn minimum_contrast(role: Color, high: bool) -> Option<f64> {
+    match role {
+        Color::Outline | Color::Separator | Color::DisabledText if !high => None,
+        Color::SecondaryText if high => Some(7.0),
+        Color::Outline | Color::Separator | Color::Focus | Color::Success => Some(3.0),
+        _ => Some(AA_NORMAL_TEXT_RATIO),
+    }
+}
+
 /// Contrast ratio between two semantic [`Color`] roles resolved through `palette` for `scheme`.
 #[must_use]
 pub fn role_contrast(
@@ -150,3 +207,6 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod preferences;
