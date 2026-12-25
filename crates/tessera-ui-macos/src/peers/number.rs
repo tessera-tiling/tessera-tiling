@@ -97,6 +97,18 @@ pub(super) struct Stepper {
 }
 
 impl Stepper {
+    /// What the box shows while the number stands in use.
+    pub(super) fn shown(&self) -> String {
+        self.number
+            .borrow()
+            .as_ref()
+            .map_or_else(String::new, |(number, _)| number.shown_text())
+    }
+
+    /// Whether `typed` is a text the number in use does not show.
+    pub(super) fn edited(&self, typed: &str) -> bool {
+        self.shown() != typed
+    }
     /// Takes the number of the node; each button keeps its step in its tag.
     fn show(&self, number: &NumberState, enabled: bool, typed: &str) {
         let step = number.step as isize;
@@ -139,7 +151,6 @@ impl AppKitFactory {
             Knob { slider, width }
         });
         // `.stepper`: minus, the box and plus.
-        // shortcut: a held button steps once, add `setContinuous` when a range grows long.
         let stepper = node.stepper.then(|| {
             let button = |sign: &str| {
                 // SAFETY: a button with no target yet, made on the main thread.
@@ -152,6 +163,9 @@ impl AppKitFactory {
                     )
                 };
                 button.setTranslatesAutoresizingMaskIntoConstraints(false);
+                // A held button steps again and again, as the buttons of the other systems do.
+                button.setContinuous(true);
+                button.setPeriodicDelay_interval(0.5, 0.1);
                 button.setContentCompressionResistancePriority_forOrientation(
                     NSLayoutPriorityRequired,
                     NSLayoutConstraintOrientation::Horizontal,

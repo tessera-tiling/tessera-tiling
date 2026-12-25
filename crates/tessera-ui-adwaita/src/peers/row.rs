@@ -213,9 +213,10 @@ impl AdwFactory {
     }
 
     pub(super) fn realize_number(&mut self, node: &ResolvedNode) -> AdwControl {
-        if node.value_box_width().is_some() {
+        if node.value_box_width().is_some() || node.stepper {
             // No libadwaita row takes the place of this row: its title, unit and note stay where
-            // the tree puts them, beside and under the plain spin button.
+            // the tree puts them, beside and under the plain spin button. A stepper draws its own
+            // minus, box and plus there, as on the other systems: `AdwSpinRow` has none.
             if let Some(parent) = node.parent.as_ref() {
                 self.links.remove(parent);
             }
