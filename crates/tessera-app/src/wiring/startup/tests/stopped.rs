@@ -228,7 +228,7 @@ fn a_stopped_tessera_keeps_the_connection_of_the_menu_alive() {
     // A tick each second, as the heartbeat gives them.
     for second in 1..=3 * limit {
         clock.advance(Duration::from_secs(1));
-        session.deliver_surface_presses();
+        let _ = session.deliver_surface_presses();
         let asked = shared
             .log
             .lock()
@@ -248,6 +248,148 @@ fn a_stopped_tessera_keeps_the_connection_of_the_menu_alive() {
         reads < 10,
         "a request now and then, not one a tick: {reads}"
     );
+}
+
+/// A Shell that restarts, or hangs, takes the panel menu with it: a stopped Tessera dials it
+/// again, draws the menu there, hears one press and then sleeps.
+#[cfg(target_os = "linux")]
+mod a_lost_shell {
+    use super::*;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+    use std::time::{Duration, Instant};
+    use tessera_app_test_support::harness::FakeRuntime;
+    use tessera_backend_gnome::adapter::GnomeWaylandAdapter;
+    use tessera_backend_gnome::connector::{ConnectorState, GnomeConnector, Redialer};
+    use tessera_backend_gnome::doubles::indicator_shell::IndicatorShell;
+    use tessera_backend_gnome::doubles::{fake_shell::Dir, gnome_live::uid};
+    use tessera_backend_gnome::indicator::GnomeIndicatorChannel;
+    use tessera_backend_gnome::transport::DefaultPeerVerifier;
+
+    #[derive(Clone, Copy, PartialEq)]
+    enum Loss {
+        Closes,
+        StopsAnswering,
+    }
+
+    /// One turn of the loop: the timers that are due and the descriptors that are ready.
+    fn turn(runtime: &FakeRuntime) -> usize {
+        runtime.fire_timers();
+        let watches = runtime.0.borrow().readable.len();
+        let mut woke = 0;
+        for at in 0..watches {
+            if runtime.wait_posted(at, Duration::from_millis(20)) > 0 {
+                runtime.fire_readable_at(at);
+                woke += 1;
+            }
+        }
+        woke
+    }
+
+    fn turn_until(runtime: &FakeRuntime, what: &str, mut done: impl FnMut() -> bool) {
+        let start = Instant::now();
+        while !done() {
+            assert!(start.elapsed() < Duration::from_secs(40), "no {what}");
+            turn(runtime);
+        }
+    }
+
+    fn restarts_from_the_panel_after(loss: Loss, tag: &str) {
+        let dir = Dir::new(tag);
+        let shell = IndicatorShell::start(&dir, true);
+        let adapter: &'static GnomeWaylandAdapter = Box::leak(Box::new(
+            GnomeWaylandAdapter::new().with_redial(Redialer::new(
+                GnomeConnector::new(dir.socket(), uid()),
+                DefaultPeerVerifier,
+            )),
+        ));
+        let state = GnomeConnector::new(dir.socket(), uid())
+            .connect(&mut adapter.client().lock().unwrap(), &DefaultPeerVerifier);
+        assert!(
+            matches!(state, ConnectorState::Connected { .. }),
+            "{state:?}"
+        );
+
+        let (tray, tray_requests) = std::sync::mpsc::channel();
+        let (waker, wakes) = crate::platform::wake_channel().expect("a wake channel");
+        let tray = crate::runtime::wakeup::waking_sender(tray, waker);
+        let presses = Arc::new(AtomicUsize::new(0));
+        let channel = GnomeIndicatorChannel::new(adapter.client());
+        let counted = Arc::clone(&presses);
+        channel.set_sink(Arc::new(move |_, _| {
+            counted.fetch_add(1, SeqCst);
+            tray(tessera_ui::tray::TrayAction::Relaunch);
+        }));
+
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("tessera.yml");
+        std::fs::write(&path, "layouts: [tall]\n").unwrap();
+        let registry = tessera_backend::BackendRegistry::new().register(adapter);
+        let (app, _) = App::load_with_registry(path, "en", &registry).expect("a session");
+        let session = Rc::new(RefCell::new(app));
+        let runtime = FakeRuntime::default();
+        let menu = br#"{"seq":1,"button_name":"b","tooltip":"t","icon_rgba":[],"organizing":true,"items":[]}"#;
+        poller::install(poller::PollContext {
+            tray_requests,
+            wakes: Some(wakes),
+            mirror_tray: Box::new(move |_, _| {
+                let _ = channel.publish(menu);
+            }),
+            ..poll_context(
+                ApplicationHandle::from_runtime(runtime.clone()),
+                Rc::clone(&session),
+                Rc::new(RefCell::new(silent_notifier())),
+            )
+        });
+        let drawn = |shell: &IndicatorShell| shell.script.lock().unwrap().published.len();
+        turn_until(&runtime, "first menu", || drawn(&shell) > 0);
+
+        if loss == Loss::StopsAnswering {
+            let mut script = shell.script.lock().unwrap();
+            (script.mute, script.silent) = (true, true);
+        }
+        let _ = session.borrow_mut().stop_arranging();
+        let shell = if loss == Loss::Closes {
+            for _ in 0..3 {
+                turn(&runtime);
+            }
+            shell.crash();
+            IndicatorShell::start(&dir, true)
+        } else {
+            turn_until(&runtime, "lost link", || {
+                !adapter.client().lock().unwrap().is_connected()
+            });
+            let mut script = shell.script.lock().unwrap();
+            (script.mute, script.silent) = (false, false);
+            script.published.clear();
+            drop(script);
+            shell
+        };
+        turn_until(&runtime, "menu on the new connection", || drawn(&shell) > 0);
+        for _ in 0..10 {
+            turn(&runtime);
+        }
+        assert_eq!(
+            turn(&runtime) + turn(&runtime),
+            0,
+            "a wake with nothing to do"
+        );
+
+        shell.pick(1, 1);
+        turn_until(&runtime, "press", || session.borrow().relaunch_requested());
+        assert_eq!(presses.load(SeqCst), 1);
+        shell.crash();
+    }
+
+    #[test]
+    fn a_closed_connection_is_dialed_again() {
+        restarts_from_the_panel_after(Loss::Closes, "stopped-closed");
+    }
+
+    #[test]
+    fn a_shell_that_stops_answering_is_dialed_again() {
+        restarts_from_the_panel_after(Loss::StopsAnswering, "stopped-hung");
+    }
 }
 
 /// The processor time this process used, in seconds.

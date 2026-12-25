@@ -38,6 +38,8 @@ use super::{
 /// Pattern: none; it is the poll loop's state, split out so each step of the
 /// tick is a method. [`TickState::tick`] runs the steps in a fixed order.
 pub(super) struct TickState {
+    /// The tray lost what it showed and draws it again, changed or not.
+    pub(super) redraw_tray: bool,
     pub(super) working_set: super::WorkingSetSurface,
     pub(super) panel: tessera_ui::panel::Controller,
     pub(super) session: Rc<RefCell<App>>,
@@ -187,7 +189,8 @@ impl TickState {
                 );
             }
         }
-        self.mirror_tray(tray.touched);
+        let redraw = std::mem::take(&mut self.redraw_tray);
+        self.mirror_tray(tray.touched || redraw);
         // After every input of the tick, so an open preferences window follows a shortcut, the
         // tray and an agent at once. A monitor plugged in or out rebuilds the window; any other
         // change only makes it read the session.
@@ -255,7 +258,8 @@ impl TickState {
     /// Reconciles the backend and counts the failure streak; a terminal streak stops the controller.
     fn reconcile(&mut self, feedback: &mut Vec<HudNotice>) -> ControlFlow<()> {
         if self.session.borrow().stopped() {
-            self.session.borrow().deliver_surface_presses();
+            // A connection that came back shows no menu until it is drawn again.
+            self.redraw_tray |= self.session.borrow().deliver_surface_presses();
             return ControlFlow::Continue(());
         }
         let handled = self.session.borrow_mut().handle(Input::Tick);

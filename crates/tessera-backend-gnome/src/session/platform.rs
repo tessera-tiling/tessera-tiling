@@ -40,7 +40,7 @@ impl CompositorPlatform for GnomePlatform {
     }
 
     fn carries_surface_presses(&self) -> bool {
-        lock_client(&self.client).indicator_announced()
+        lock_client(&self.client).indicator_was_announced()
     }
 
     fn held_windows(&self) -> HashSet<WindowId> {

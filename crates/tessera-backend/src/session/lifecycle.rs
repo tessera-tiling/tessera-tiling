@@ -140,6 +140,8 @@ pub struct BackendSession {
     reconnected: Option<Arc<AtomicBool>>,
     /// When [`Self::deliver_surface_presses`] last read the inventory.
     asked_at: std::cell::Cell<Option<Instant>>,
+    /// The connection that carries the menu of the system is gone, so each delivery dials it.
+    surface_down: std::cell::Cell<bool>,
 }
 
 /// Half the idle limit of the extension, so that a late tick still arrives in time.
@@ -161,6 +163,7 @@ impl BackendSession {
             own_pid: None,
             reconnected: None,
             asked_at: std::cell::Cell::new(None),
+            surface_down: std::cell::Cell::new(false),
         }
     }
 
@@ -383,23 +386,45 @@ impl BackendSession {
 
     /// The only read a caller that gave up on the windows makes: each press reaches its
     /// receiver, and what the connection says about windows is dropped. Now and then the read
-    /// is a request, because the extension drops a controller that only listens.
-    pub fn deliver_surface_presses(&self) {
+    /// is a request, because the extension drops a controller that only listens. A connection
+    /// that is gone is dialed again, at the pace of the adapter.
+    ///
+    /// Answers whether the connection came back: what it showed has to be drawn again.
+    #[must_use]
+    pub fn deliver_surface_presses(&self) -> bool {
         if !self.driver.carries_surface_presses() {
-            return;
+            return false;
         }
         let now = self.driver.trace_clock().now();
-        let due = self
-            .asked_at
-            .get()
-            .is_none_or(|at| now.saturating_duration_since(at) >= SURFACE_KEEPALIVE);
-        // A connection that fails here is gone, and its menu with it.
-        if due {
-            self.asked_at.set(Some(now));
-            let _ = self.driver.tick_fresh();
-        } else {
-            let _ = self.driver.events();
+        let due = self.surface_down.get()
+            || self
+                .asked_at
+                .get()
+                .is_none_or(|at| now.saturating_duration_since(at) >= SURFACE_KEEPALIVE);
+        let lost = |events: &[BackendEvent]| {
+            events
+                .iter()
+                .any(|event| matches!(event, BackendEvent::SessionInvalidated { .. }))
+        };
+        if !due && self.driver.events().is_ok_and(|events| !lost(&events)) {
+            return false;
         }
+        self.asked_at.set(Some(now));
+        let tick = self.driver.tick_fresh();
+        let down = tick
+            .as_ref()
+            .map_or(true, |tick| tick.snapshot.is_none() && !tick.no_inventory);
+        let was_down = self.surface_down.replace(down);
+        !down && (was_down || !due || tick.is_ok_and(|tick| lost(&tick.events)))
+    }
+
+    /// When a connection that is gone may be dialed again, for a caller that gave up on the
+    /// windows and still waits for the presses of the menu.
+    pub fn surface_deadline(&self) -> Option<Instant> {
+        self.driver
+            .carries_surface_presses()
+            .then(|| self.driver.next_deadline())
+            .flatten()
     }
 
     /// The windows a pointer drag holds right now, as the adapter reports

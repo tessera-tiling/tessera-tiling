@@ -16,8 +16,8 @@ impl App {
     }
 
     /// What a stopped session still does with its connection.
-    pub(crate) fn deliver_surface_presses(&self) {
-        self.backend.deliver_surface_presses();
+    pub(crate) fn deliver_surface_presses(&self) -> bool {
+        self.backend.deliver_surface_presses()
     }
 
     /// Whether the backend was re-opened since the last call. A re-opened
@@ -38,7 +38,10 @@ impl App {
     /// evaluator has no waker.
     pub fn next_deadline(&self) -> Option<Instant> {
         if self.stopped() {
-            return self.store.save_due();
+            return [self.store.save_due(), self.backend.surface_deadline()]
+                .into_iter()
+                .flatten()
+                .min();
         }
         let running = self.layouts.pending_jobs() > 0 || self.layouts.checking_scripts();
         let layouts = (running && !self.layouts.has_waker())
