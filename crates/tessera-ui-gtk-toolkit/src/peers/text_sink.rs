@@ -137,8 +137,8 @@ pub(super) fn mind_row_stop(control: &gtk4::Widget) {
     if holds_list(&child) {
         return;
     }
-    // A list of text alone is passed as a whole: it has no control to keep Tab out of.
-    let fallback = !takes_tab(&child) && row.parent().as_ref().is_some_and(holds_control);
+    let fallback = !takes_tab(&child)
+        && (row.is::<gtk4::FlowBoxChild>() || row.parent().as_ref().is_some_and(holds_control));
     if fallback {
         row.add_css_class(FALLBACK);
     } else {
