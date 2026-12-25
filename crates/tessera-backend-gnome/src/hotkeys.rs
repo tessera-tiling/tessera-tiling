@@ -9,12 +9,13 @@ use std::collections::HashSet;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use serde::{Deserialize, Serialize};
+use tessera_backend::Unanswered;
 use tessera_backend::facets::{
     BindingCollision, BindingOwner, HotkeyRegisterOutcome, HotkeyUnregisterOutcome, KeyBinding,
     KeyChord, Modifiers, ProtocolKeymap, ShortcutAction, UnresolvedReason,
     plan_shortcut_registration,
 };
-use tessera_backend::operation::{DiagnosticCode, OperationResult, SystemClock};
+use tessera_backend::operation::{OperationResult, SystemClock};
 use tessera_backend::registry::BackendError;
 use tessera_backend_bridge::{BridgeEventRouter, BridgeSessionCore};
 use tessera_core::actions::keys;
@@ -386,16 +387,14 @@ impl GnomePlatform {
             }
             Ok(HotkeyReply::Done(answer)) => answer,
             Ok(HotkeyReply::Unsupported) => {
-                return Ok(OperationResult::Unsupported {
-                    reason: DiagnosticCode::CapabilityUnavailable,
-                });
+                return Ok(Unanswered::Unavailable.into_result());
             }
             Ok(HotkeyReply::Denied(reason)) => {
-                return Ok(OperationResult::Denied { reason });
+                return Ok(Unanswered::Refused(reason).into_result());
             }
             Ok(HotkeyReply::TimedOut) => {
                 self.hotkeys.settle(base, bindings, &unanswered_ids());
-                return Ok(OperationResult::timed_out());
+                return Ok(Unanswered::TimedOut.into_result());
             }
         };
         let judged = judge_registration(bindings, &plan, &answer);
@@ -447,13 +446,11 @@ impl GnomePlatform {
             }
             Ok(HotkeyReply::Unsupported) => {
                 self.hotkeys.clear();
-                return Ok(OperationResult::Unsupported {
-                    reason: DiagnosticCode::CapabilityUnavailable,
-                });
+                return Ok(Unanswered::Unavailable.into_result());
             }
-            Ok(HotkeyReply::Denied(reason)) => return Ok(OperationResult::Denied { reason }),
+            Ok(HotkeyReply::Denied(reason)) => return Ok(Unanswered::Refused(reason).into_result()),
             Ok(HotkeyReply::TimedOut) => {
-                return Ok(OperationResult::timed_out());
+                return Ok(Unanswered::TimedOut.into_result());
             }
             Err(error) => {
                 // A lost connection takes its grabs with it; any other failure says nothing.
