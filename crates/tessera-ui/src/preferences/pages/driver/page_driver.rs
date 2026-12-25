@@ -21,27 +21,6 @@ impl<F: ToolkitFactory> PageDriver<F> {
         }
     }
 
-    /// Sets compact vs wide layout mode on the underlying [`Realizer`].
-    pub const fn set_compact(&mut self, compact: bool) {
-        self.realizer.set_compact(compact);
-    }
-
-    /// Updates [`DrawnValues`] used for subsequent realizations.
-    pub const fn set_drawn(&mut self, drawn: DrawnValues) {
-        self.drawn = drawn;
-    }
-
-    /// Updates the active [`Localizer`] used for subsequent realizations.
-    pub fn set_localizer(&mut self, localizer: Rc<Localizer>) {
-        self.localizer = localizer;
-    }
-
-    /// Borrows the underlying [`Realizer`].
-    #[must_use]
-    pub const fn realizer(&self) -> &Realizer<F> {
-        &self.realizer
-    }
-
     /// Mutably borrows the underlying [`Realizer`].
     #[must_use]
     pub const fn realizer_mut(&mut self) -> &mut Realizer<F> {
@@ -58,20 +37,6 @@ impl<F: ToolkitFactory> PageDriver<F> {
             .realize(page.tree(), &self.drawn, &self.localizer, placement)
     }
 
-    /// Dispatches `(node, input)` to `page`, applies tree/control realization effects,
-    /// and returns all emitted [`PageEffect`] values.
-    pub fn dispatch(
-        &mut self,
-        page: &mut dyn PreferencesPage,
-        node: &NodeId,
-        input: Edit,
-        placement: Placement<'_>,
-    ) -> Result<Vec<PageEffect>, RealizeError> {
-        let effects = page.handle_event(node, input).unwrap_or_default();
-        self.apply_effects(page, &effects, placement)?;
-        Ok(effects)
-    }
-
     /// Dispatches Escape to `page`, applies tree/control realization effects,
     /// and returns all emitted [`PageEffect`] values.
     pub fn escape(
@@ -80,17 +45,6 @@ impl<F: ToolkitFactory> PageDriver<F> {
         placement: Placement<'_>,
     ) -> Result<Vec<PageEffect>, RealizeError> {
         let effects = page.handle_escape();
-        self.apply_effects(page, &effects, placement)?;
-        Ok(effects)
-    }
-
-    /// Notifies `page` that the session changed, re-realizing its tree.
-    pub fn session_changed(
-        &mut self,
-        page: &mut dyn PreferencesPage,
-        placement: Placement<'_>,
-    ) -> Result<Vec<PageEffect>, RealizeError> {
-        let effects = page.session_changed();
         self.apply_effects(page, &effects, placement)?;
         Ok(effects)
     }

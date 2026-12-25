@@ -20,8 +20,6 @@ mod plan;
 mod shell_channel;
 mod shortcut;
 
-#[cfg(test)]
-pub use memory::InMemoryTrayBackend;
 pub use memory::UnsupportedTrayBackend;
 pub use menu::{
     TRAY_ACTIONS_MIN_COUNT, TrayAction, TrayIcon, TrayLayoutPlace, TrayMenuItem, TrayMenuModel,

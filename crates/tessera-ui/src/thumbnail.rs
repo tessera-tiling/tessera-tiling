@@ -168,12 +168,6 @@ impl RgbaCanvasPainter {
         }
     }
 
-    /// Returns the raw RGBA8888 pixel slice.
-    #[must_use]
-    pub fn pixels(&self) -> &[u8] {
-        &self.pixels
-    }
-
     /// Returns the `[r, g, b, a]` pixel at `(x, y)`, or `None` if out of bounds.
     #[must_use]
     pub fn pixel(&self, x: u32, y: u32) -> Option<[u8; 4]> {

@@ -4,8 +4,6 @@
 use std::sync::Arc;
 use tessera_i18n::Localizer;
 
-#[cfg(test)]
-use super::memory::InMemoryTrayBackend;
 use super::memory::UnsupportedTrayBackend;
 use super::{
     DrawnValues, TrayActionCallback, TrayAvailability, TrayError, TrayHandle, TrayIcon,
@@ -96,25 +94,6 @@ impl NativeTrayProvider {
     /// Creates a provider over an injectable native tray backend.
     pub fn with_backend(backend: Arc<dyn NativeTrayBackend + Send + Sync>) -> Self {
         Self { backend }
-    }
-
-    /// Creates an in-memory provider for tests.
-    #[cfg(test)]
-    pub fn in_memory() -> (Self, InMemoryTrayBackend) {
-        let backend = InMemoryTrayBackend::new();
-        let provider = Self::with_backend(Arc::new(backend.clone()));
-        (provider, backend)
-    }
-
-    /// Creates an explicitly unavailable provider for tests.
-    #[cfg(test)]
-    pub fn unavailable(reason: TrayError) -> Self {
-        Self::with_backend(Arc::new(InMemoryTrayBackend::unavailable(reason)))
-    }
-
-    /// Queries availability of the native tray service.
-    pub fn availability(&self) -> TrayAvailability {
-        self.backend.availability()
     }
 }
 

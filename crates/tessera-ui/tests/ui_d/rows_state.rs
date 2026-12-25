@@ -558,7 +558,6 @@ fn escape_drops_the_text_typed_into_a_number_row() {
 fn escape_on_a_row_with_no_draft_changes_nothing() {
     let session = Session::default();
     let mut state = session.state(SectionId::Layouts);
-    let (_, _) = width(&state);
     let before = state.tree().clone();
 
     assert_eq!(state.on_escape(), Ok(Escape::Pass));

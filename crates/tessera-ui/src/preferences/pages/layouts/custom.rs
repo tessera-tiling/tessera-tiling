@@ -80,17 +80,6 @@ impl CustomCliCommand {
         }
     }
 
-    /// Parses a segment key back to a [`CustomCliCommand`].
-    #[must_use]
-    pub fn from_key(key: &str) -> Option<Self> {
-        match key {
-            "new" => Some(Self::New),
-            "check" => Some(Self::Check),
-            "watch" => Some(Self::Watch),
-            _ => None,
-        }
-    }
-
     /// Fluent catalog id for this segment's label.
     #[must_use]
     pub const fn label_id(self) -> tessera_i18n::Message {

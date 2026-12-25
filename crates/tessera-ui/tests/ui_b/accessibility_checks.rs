@@ -6,8 +6,7 @@ use std::collections::HashSet;
 
 use tessera_i18n::{Localizer, shipped_locales};
 use tessera_ui::{
-    ArrangementChoice, LAYOUT_ENTRIES, PreferencesModel, ScopeChoice, layout_display_names,
-    layout_label, scope_output_label,
+    LAYOUT_ENTRIES, PreferencesModel, layout_display_names, layout_label, scope_output_label,
 };
 
 #[test]
@@ -75,10 +74,7 @@ fn headless_preferences_model_preserves_accessibility_mappings() {
     // without requiring an active GTK/X11 display.
     for locale in shipped_locales() {
         let localizer = Localizer::with_locale(locale);
-        let mut model = PreferencesModel::new(&localizer);
-        model.outputs = vec!["eDP-1".to_owned(), "HDMI-1".to_owned()];
-        model.scope = ScopeChoice::Output("eDP-1".to_owned());
-        model.arrangement = ArrangementChoice::IndependentPerOutput;
+        let model = PreferencesModel::new(&localizer);
 
         // Layouts in model must have non-empty localized accessible names.
         assert_eq!(model.layouts.entries.len(), LAYOUT_ENTRIES.len());

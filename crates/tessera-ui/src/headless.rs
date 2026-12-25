@@ -2,7 +2,7 @@
 //! OS-neutral headless [`ApplicationHandle`](crate::ApplicationHandle) runtime for
 //! daemon-only sessions and integration tests.
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
@@ -23,17 +23,7 @@ struct HeadlessHold;
 
 impl UiApplicationHold for HeadlessHold {}
 
-struct HeadlessHud {
-    last_area: Cell<Option<tessera_core::geometry::Rect>>,
-}
-
-impl HeadlessHud {
-    fn new() -> Self {
-        Self {
-            last_area: Cell::new(None),
-        }
-    }
-}
+struct HeadlessHud;
 
 impl HudSurface for HeadlessHud {
     fn show(&self, _tree: &Tree) {}
@@ -46,15 +36,12 @@ impl HudSurface for HeadlessHud {
         HudPlacement::Unsupported
     }
 
-    fn place_within(&self, area: tessera_core::geometry::Rect) {
-        self.last_area.set(Some(area));
-    }
+    fn place_within(&self, _area: tessera_core::geometry::Rect) {}
 }
 
 /// Headless, toolkit-free runtime implementing all required [`crate::ApplicationHandle`] traits.
 pub struct HeadlessRuntime {
     actions: ActionRegistry,
-    tray: Option<Box<dyn TrayHost>>,
 }
 
 impl Default for HeadlessRuntime {
@@ -69,16 +56,6 @@ impl HeadlessRuntime {
     pub fn new() -> Self {
         Self {
             actions: ActionRegistry::default(),
-            tray: None,
-        }
-    }
-
-    /// Creates a headless runtime delegating tray creation to `tray`.
-    #[must_use]
-    pub fn with_tray(tray: Box<dyn TrayHost>) -> Self {
-        Self {
-            actions: ActionRegistry::default(),
-            tray: Some(tray),
         }
     }
 }
@@ -149,7 +126,7 @@ impl HudHost for HeadlessRuntime {
         _localizer: Arc<tessera_i18n::Localizer>,
         _drawn: DrawnValues,
     ) -> Box<dyn HudSurface> {
-        Box::new(HeadlessHud::new())
+        Box::new(HeadlessHud)
     }
 }
 
@@ -168,26 +145,20 @@ impl PreferencesHost for HeadlessRuntime {
 impl TrayHost for HeadlessRuntime {
     fn create_tray(
         &self,
-        icon: TrayIcon,
-        tree: &Tree,
-        localizer: Arc<tessera_i18n::Localizer>,
-        on_action: TrayActionCallback,
-        drawn: DrawnValues,
+        _icon: TrayIcon,
+        _tree: &Tree,
+        _localizer: Arc<tessera_i18n::Localizer>,
+        _on_action: TrayActionCallback,
+        _drawn: DrawnValues,
     ) -> Result<Box<dyn TrayHandle>, TrayError> {
-        if let Some(tray) = &self.tray {
-            return tray.create_tray(icon, tree, localizer, on_action, drawn);
-        }
         Ok(Box::new(NoopTrayHandle))
     }
 
     fn create_notifier(
         &self,
-        drawn: DrawnValues,
-        callback: crate::tray::TrayActionCallback,
+        _drawn: DrawnValues,
+        _callback: crate::tray::TrayActionCallback,
     ) -> Rc<dyn NotificationStrategy> {
-        if let Some(tray) = &self.tray {
-            return tray.create_notifier(drawn, callback);
-        }
         Rc::new(HudNotificationStrategy::new(
             Rc::new(RefCell::new(None)),
             || None,

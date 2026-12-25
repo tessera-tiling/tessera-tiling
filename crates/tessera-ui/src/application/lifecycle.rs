@@ -125,9 +125,6 @@ pub trait AppLifecycle {
 /// Why acquiring a single-instance application lock failed.
 #[derive(Debug, thiserror::Error)]
 pub enum SingleInstanceError {
-    /// Another primary instance is already running for this session.
-    #[error("error-app-already-running")]
-    AlreadyRunning,
     /// Underlying lock or IPC failure.
     #[error(transparent)]
     Io(#[from] std::io::Error),

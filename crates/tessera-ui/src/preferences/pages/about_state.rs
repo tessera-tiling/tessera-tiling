@@ -200,22 +200,9 @@ impl AboutPageState {
         &self.status
     }
 
-    /// Inner [`AboutState`] model.
-    #[must_use]
-    pub const fn inner(&self) -> &AboutState {
-        &self.state
-    }
-
     /// Records the outcome of a copy action and rebuilds the tree.
     pub fn record_copy(&mut self, action: Action, outcome: Outcome) {
         self.status.copied(action, outcome);
-        let model = self.shown();
-        self.rebuild(&model);
-    }
-
-    /// Records a diagnostic refresh outcome and rebuilds the tree.
-    pub fn record_refresh(&mut self, known: bool) {
-        self.status.refreshed(known);
         let model = self.shown();
         self.rebuild(&model);
     }

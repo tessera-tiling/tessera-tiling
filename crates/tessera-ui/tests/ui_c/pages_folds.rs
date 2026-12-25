@@ -7,7 +7,6 @@ use tessera_ui::preferences::pages::about::page;
 use tessera_ui::preferences::pages::shortcuts;
 use tessera_ui::preferences::{AboutState, PreferencesModel};
 use tessera_ui::toolkit::component::{NodeKind, NodeState, Tree, TreeNode};
-use tessera_ui::toolkit::fold::FoldState;
 use tessera_ui::toolkit::id::{NodeId, Surface};
 
 fn content() -> NodeId {
@@ -115,16 +114,37 @@ fn a_search_that_names_a_row_inside_a_closed_fold_opens_that_fold_only() {
 
 #[test]
 fn the_folds_of_the_shortcuts_page_toggle_by_their_ids() {
-    let mut folds = FoldState::default();
+    use std::rc::Rc;
+    use tessera_ui::preferences::edit::Edit;
+
+    let english = Rc::new(Localizer::with_locale("en"));
+    let model = PreferencesModel::new(&english);
+    let mut state =
+        shortcuts::ShortcutsPageState::new(content(), english, Box::new(move || model.clone()));
     let page = shortcuts::page_id(&content());
     let bases = page.child("bases");
-    assert!(shortcuts::toggle_fold(&mut folds, &page, &bases));
-    assert!(folds.is_open(&bases, false));
-    assert!(!shortcuts::toggle_fold(
-        &mut folds,
-        &page,
-        &page.child("list")
-    ));
+    assert_eq!(
+        state.tree().get(&bases).map(|node| &node.state),
+        Some(&NodeState::Checked(false))
+    );
+
+    state.on_event(&bases, Edit::Press);
+    assert_eq!(
+        state.tree().get(&bases).map(|node| &node.state),
+        Some(&NodeState::Checked(true))
+    );
+
+    state.on_event(&page.child("list"), Edit::Press);
+    assert_eq!(
+        state.tree().get(&bases).map(|node| &node.state),
+        Some(&NodeState::Checked(true))
+    );
+
+    state.on_event(&bases, Edit::Press);
+    assert_eq!(
+        state.tree().get(&bases).map(|node| &node.state),
+        Some(&NodeState::Checked(false))
+    );
 }
 
 #[test]

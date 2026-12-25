@@ -314,14 +314,13 @@ fn the_open_bases_fold_hint_is_a_lone_part_that_wraps_in_the_page_width() {
     let localizer = Localizer::with_locale("pt-BR");
     let model = PreferencesModel::new(&localizer);
     let content = NodeId::root(Surface::Preferences).child("content");
-    let page = shortcuts::page_id(&content);
     let mut state = ShortcutsState::default();
     let closed = shortcuts::page(&content, &model, &[], &state);
     let fold = find(&closed, &|node| node.kind == NodeKind::Fold)
         .expect("the bases fold")
         .id
         .clone();
-    assert!(shortcuts::toggle_fold(&mut state.folds, &page, &fold));
+    assert!(state.folds.toggle(&fold, false));
     let open = shortcuts::page(&content, &model, &[], &state);
     let hint = find(&open, &|node| node.id == fold.child("hint")).expect("the open fold's hint");
 

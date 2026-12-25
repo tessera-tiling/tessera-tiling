@@ -117,11 +117,6 @@ impl WindowSession {
         self.spoken().text(id)
     }
 
-    /// The text of `id`, with its placeables filled from `args`.
-    pub fn text_with(&self, id: &str, args: &tessera_i18n::FluentArgs<'_>) -> String {
-        self.spoken().text_with(id, args)
-    }
-
     /// The notices this session records into, shared with a
     /// [`WindowController`](super::window_controller::WindowController) over the same window.
     pub fn shared_notices(&self) -> Rc<RefCell<NoticesState>> {
@@ -144,28 +139,8 @@ impl WindowSession {
         self.notices.borrow().voice()
     }
 
-    /// The toast goes: the window calls it when the
-    /// [`lifetime`](crate::preferences::pages::notices::lifetime) of the toast ends.
-    pub fn expire_toast(&self) {
-        self.notices.borrow_mut().expire();
-    }
-
     /// The toast on the window; `None` when there is none.
     pub fn toast(&self) -> Option<TreeNode> {
         self.notices.borrow().toast()
-    }
-
-    /// The failure band of the page; `None` while it has no line.
-    pub fn band(&self) -> Option<TreeNode> {
-        self.notices.borrow().band()
-    }
-
-    /// What the reader hears after a retry, in the words of the catalog; `None` when the last
-    /// change was not a retry.
-    pub fn announcement(&self) -> Option<String> {
-        self.notices
-            .borrow()
-            .announcement()
-            .map(|text| text.resolve(&self.spoken()))
     }
 }
