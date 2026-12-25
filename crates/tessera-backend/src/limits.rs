@@ -25,3 +25,16 @@ pub const MAX_TRACE_RECORDS: usize = 1024;
 pub const MAX_DRAIN_READS: usize = 1024;
 /// Bytes read in each wake-pipe drain call.
 pub const WAKE_DRAIN_BUFFER_BYTES: usize = 64;
+
+/// Indicator opacity when organization is off and on, respectively.
+pub const INDICATOR_ORGANIZING_OPACITY: [u8; 2] = [110, 255];
+
+#[cfg(test)]
+mod tests {
+    use super::INDICATOR_ORGANIZING_OPACITY;
+
+    #[test]
+    fn indicator_opacity_matches_organizing_state() {
+        assert_eq!(INDICATOR_ORGANIZING_OPACITY, [110, 255]);
+    }
+}

@@ -31,8 +31,6 @@ pub const INDICATOR_IMAGE_HEIGHT: usize = 19;
 /// Bytes of one raw RGBA image (the panel icon or a layout thumbnail).
 pub const INDICATOR_IMAGE_BYTES: usize = INDICATOR_IMAGE_WIDTH * INDICATOR_IMAGE_HEIGHT * 4;
 
-/// Opacity (0..=255) of the panel icon while windows are not organized.
-pub const INDICATOR_DIMMED_OPACITY: u8 = 110;
 /// The theme icon shown when the publication carries no pixels.
 pub const INDICATOR_FALLBACK_ICON: &str = "view-grid-symbolic";
 /// Opacity (0..=255) of the shortcut hint beside an entry, in the text colour of the Shell theme.

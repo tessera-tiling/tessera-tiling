@@ -116,7 +116,11 @@ export const POLICY = {
     ],
     "max_depth": 2,
     "max_items": 64,
-    "max_text": 256
+    "max_text": 256,
+    "organizing_opacity": {
+      "false": 110,
+      "true": 255
+    }
   },
   "limits": {
     "bytes_burst": 2097152.0,

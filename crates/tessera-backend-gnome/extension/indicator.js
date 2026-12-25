@@ -25,7 +25,6 @@ const MAX_INDICATOR_TEXT = POLICY.indicator.max_text; // characters of a label, 
 const INDICATOR_IMAGE_WIDTH = POLICY.indicator.image_width; // pixels of the panel icon and of a layout thumbnail
 const INDICATOR_IMAGE_HEIGHT = POLICY.indicator.image_height;
 const INDICATOR_IMAGE_BYTES = POLICY.indicator.image_bytes; // raw RGBA
-const INDICATOR_DIMMED_OPACITY = POLICY.indicator.dimmed_opacity; // the icon while windows are not organized
 const INDICATOR_KINDS = new Set(POLICY.indicator.kinds);
 
 // Raw straight-alpha RGBA, never an image file: the Shell's image loaders are not involved.
@@ -175,7 +174,7 @@ export class PanelIndicator {
         this._button.add_child(this._icon);
         this._icon.accessible_name = indicator.tooltip;
         this._button.accessible_name = indicator.button_name;
-        this._icon.opacity = indicator.organizing ? 255 : INDICATOR_DIMMED_OPACITY;
+        this._icon.opacity = POLICY.indicator.organizing_opacity[indicator.organizing];
         this._button.menu.removeAll();
         for (const item of indicator.items) this._add(this._button.menu, item, indicator.seq, onPick);
     }

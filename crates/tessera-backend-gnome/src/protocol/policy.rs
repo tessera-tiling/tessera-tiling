@@ -147,7 +147,11 @@ pub(super) fn policy() -> tessera_backend_bridge::ExtensionPolicy {
                 "max_depth": crate::indicator::MAX_INDICATOR_DEPTH,
                 "max_text": crate::indicator::MAX_INDICATOR_TEXT,
                 "image_width": crate::indicator::INDICATOR_IMAGE_WIDTH,
-                "dimmed_opacity": crate::indicator::INDICATOR_DIMMED_OPACITY,
+                "dimmed_opacity": tessera_backend::limits::INDICATOR_ORGANIZING_OPACITY[0],
+                "organizing_opacity": {
+                    "false": tessera_backend::limits::INDICATOR_ORGANIZING_OPACITY[0],
+                    "true": tessera_backend::limits::INDICATOR_ORGANIZING_OPACITY[1],
+                },
                 "fallback_icon": crate::indicator::INDICATOR_FALLBACK_ICON,
                 "hint_opacity": crate::indicator::INDICATOR_HINT_OPACITY,
                 "hint_padding_px": crate::indicator::INDICATOR_HINT_PADDING_PX,

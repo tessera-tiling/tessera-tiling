@@ -75,6 +75,7 @@ globalThis.__ui = ui;
 const Extension = await gnome.load(
     process.argv[2],
     src => src
+        .replace('export const POLICY =', 'export const POLICY = globalThis.__indicatorPolicy =')
         .replaceAll("import('resource:///org/gnome/shell/ui/main.js')", 'Promise.resolve(globalThis.__ui.Main)')
         .replace("import('resource:///org/gnome/shell/ui/panelMenu.js')", "(globalThis.__uiFails ? Promise.reject(new Error('no panel module')) : Promise.resolve(globalThis.__ui.PanelMenu))")
         .replace("import('resource:///org/gnome/shell/ui/popupMenu.js')", 'Promise.resolve(globalThis.__ui.PopupMenu)'),
@@ -162,6 +163,17 @@ const hint = it => it.children.find(c => c.style_class === 'tessera-indicator-hi
     assert.equal(button(), undefined, 'an observer draws nothing');
 }
 
+{
+    assert.deepEqual(POLICY.indicator.organizing_opacity, { false: 110, true: 255 });
+    const saved = { ...globalThis.__indicatorPolicy.indicator.organizing_opacity };
+    Object.assign(globalThis.__indicatorPolicy.indicator.organizing_opacity, { false: 81, true: 201 });
+    const h = await boot();
+    await h.first.command('indicator_publish', { indicator: publication() });
+    assert.equal(button().children[0].opacity, 201);
+    await h.first.command('indicator_publish', { indicator: publication(2, { organizing: false }) }, 2);
+    assert.equal(button().children[0].opacity, 81);
+    Object.assign(globalThis.__indicatorPolicy.indicator.organizing_opacity, saved);
+}
 // publish: one button in the status area, the model rendered as given.
 {
     const h = await boot();
