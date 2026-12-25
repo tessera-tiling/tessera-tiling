@@ -4,6 +4,8 @@ use crate::peers::json::{measure_name, symbol_word};
 use serde_json::{Value, json};
 use tessera_ui::preferences::{WelcomePress, edit::Edit, welcome};
 use tessera_ui::toolkit::component::{Look, NodeKind, TreeNode};
+use tessera_ui::toolkit::drawn::DrawnValues;
+use tessera_ui::toolkit::layout::container_form;
 use tessera_ui::toolkit::names::Spacing;
 
 #[test]
@@ -89,6 +91,9 @@ fn payload(model: &PreferencesModel, install: &welcome::Install) -> Option<Value
     let label = |n: &TreeNode| n.text.as_ref().map(|t| t.resolve(&l)).unwrap_or_default();
     let (content, answers, margin) = welcome::split(root.clone())?;
     let space = |name: Option<Spacing>| name.map(|name| format!("{name:?}").to_lowercase());
+    let gap = |node: &TreeNode| {
+        space(container_form(&node.layout, node.look, false, &DrawnValues::DEFAULT).gap)
+    };
     let part = |key| {
         content
             .children
@@ -162,8 +167,8 @@ fn payload(model: &PreferencesModel, install: &welcome::Install) -> Option<Value
     Some(json!({
         "width": welcome::WIDTH,
         "margin": space(margin),
-        "gap": space(content.layout.gap),
-        "buttonGap": space(footer.layout.gap),
+        "gap": gap(&content),
+        "buttonGap": gap(footer),
         "defaultAction": welcome::initial_focus(&answers).name()?,
         "title": label(&root),
         "head": head,
