@@ -52,7 +52,7 @@ pub struct WindowColors {
     pub fill: PreviewColor,
     /// Outline of the window.
     pub stroke: PreviewColor,
-    /// Title bar dots.
+    /// Title bar dots, held legible on the fill they are read on.
     pub dots: PreviewColor,
 }
 
@@ -80,7 +80,7 @@ impl PreviewPalette {
     }
 
     pub(crate) fn on_canvas(mut self, accent: PreviewColor, canvas_ink: f64) -> Self {
-        use crate::accent::{accent_fill, legible_accent};
+        use crate::accent::{accent_fill, legible_accent, legible_text};
         use crate::toolkit::appearance::classify_color_scheme;
 
         let rgb = |PreviewColor(r, g, b)| [r, g, b];
@@ -94,12 +94,12 @@ impl PreviewPalette {
         let wash = std::array::from_fn(|i| blend(canvas[i], rgb(self.ink)[i], canvas_ink));
         let stroke = color(legible_accent(rgb(accent), &[canvas, wash], scheme));
         let (fill, dots) = accent_fill(rgb(accent));
+        let window_fill: [u8; 3] =
+            std::array::from_fn(|i| blend(canvas[i], rgb(accent)[i], WINDOW_TINT));
         self.window = WindowColors {
-            fill: color(std::array::from_fn(|i| {
-                blend(canvas[i], rgb(accent)[i], WINDOW_TINT)
-            })),
+            fill: color(window_fill),
             stroke,
-            dots: stroke,
+            dots: color(legible_text(rgb(stroke), &[window_fill], scheme)),
         };
         self.accent = WindowColors {
             fill: color(fill),
@@ -193,6 +193,8 @@ mod tests {
             assert_ne!(themed.window.fill, palette.window.fill);
             let dots = contrast(themed.accent.dots, themed.accent.fill);
             assert!(dots >= 4.5, "dots on the accent {dots:.2}");
+            let dots = contrast(themed.window.dots, themed.window.fill);
+            assert!(dots >= 4.5, "dots on the window {dots:.2}");
             assert_eq!((themed.canvas, themed.ink), (palette.canvas, palette.ink));
         }
     }
