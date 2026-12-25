@@ -4,11 +4,13 @@
 //! rotation and `OutputId` meaning is the same for every adapter).
 
 use tessera_backend::facets::{
-    FrameExtents, OutputGeometry, OutputId, OutputInfo, WindowInfo, WindowState, WorkAreaSource,
+    FrameExtents, MaximumClientSize, MinimumClientSize, OutputGeometry, OutputId, OutputInfo,
+    WindowInfo, WindowState, WorkAreaSource, fit_frame_request,
 };
 use tessera_backend::{
-    BackendError, BackendEvent, BackendOperation, EdidIdentity, OutputHandle, ScreenSpace,
-    SessionDriver, Snapshot, UnsupportedReason, WindowId, unsupported_operation,
+    BackendError, BackendEvent, BackendOperation, DiagnosticCode, EdidIdentity, OutputHandle,
+    ScreenSpace, SessionDriver, Snapshot, UnsupportedReason, WindowId, WindowSizeLimits,
+    unsupported_operation,
 };
 use tessera_backend_test_support::contract::monitors::{NativeMonitor, monitor_key_violations};
 use tessera_backend_test_support::contract::{
@@ -265,5 +267,59 @@ fn an_adapter_that_names_a_monitor_in_its_own_way_is_a_violation() {
     assert_eq!(
         lost[0],
         "outputs.monitor-lost: serial number: 1 connected, 0 listed"
+    );
+}
+
+#[test]
+fn a_frame_request_is_refused_or_fitted_by_the_windows_own_limits() {
+    let held = rect(0, 0, 400, 300);
+    let mut decorated = window(false, held);
+    decorated.client = rect(5, 25, 390, 270);
+    let limits = WindowSizeLimits {
+        minimum: Some(MinimumClientSize {
+            width: 300,
+            height: 200,
+        }),
+        maximum: Some(MaximumClientSize {
+            width: 500,
+            height: 0,
+        }),
+    };
+    let fit = |target, window| fit_frame_request(target, window, limits);
+
+    // The limits are of the client area; a maximum of 0 limits nothing on its axis.
+    assert_eq!(
+        fit(rect(1, 2, 100, 2000), Some(&decorated)),
+        Ok(rect(1, 2, 310, 2000))
+    );
+    assert_eq!(
+        fit(rect(1, 2, 900, 100), Some(&decorated)),
+        Ok(rect(1, 2, 510, 230))
+    );
+    assert_eq!(fit(rect(1, 2, 100, 100), None), Ok(rect(1, 2, 100, 100)));
+
+    let mut fixed = decorated.clone();
+    fixed.state.fixed_size = Observed::Known(true);
+    let moved = rect(10, 10, 400, 300);
+    assert_eq!(fit(moved, Some(&fixed)), Ok(moved));
+    assert_eq!(
+        fit(rect(0, 0, 400, 301), Some(&fixed)),
+        Err(DiagnosticCode::WindowFixed)
+    );
+    assert_eq!(
+        fit(held, Some(&window(true, held))),
+        Err(DiagnosticCode::WindowFullscreen)
+    );
+
+    let above = WindowSizeLimits {
+        minimum: Some(MinimumClientSize {
+            width: 700,
+            height: 0,
+        }),
+        ..limits
+    };
+    assert_eq!(
+        fit_frame_request(rect(0, 0, 640, 480), Some(&window(false, held)), above),
+        Ok(rect(0, 0, 500, 480))
     );
 }

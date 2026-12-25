@@ -257,15 +257,16 @@ function moveResize(p, reply) {
     const max = w.maxSize;
     const extraWidth = current.width - Math.round(client.width);
     const extraHeight = current.height - Math.round(client.height);
+    // The same limits the snapshot reports: a maximum that is unlimited bounds nothing.
+    const fit = function (value, minimum, maximum, extra) {
+        const top = wireLimitAxis(maximum, true, UNLIMITED_WINDOW_EXTENT);
+        return Math.min(Math.max(value, minimum + extra), top === 0 ? Infinity : top + extra);
+    };
     const target = {
         x: p.frame.x,
         y: p.frame.y,
-        width: requestedResize
-            ? Math.min(Math.max(p.frame.width, min.width + extraWidth), max.width + extraWidth)
-            : current.width,
-        height: requestedResize
-            ? Math.min(Math.max(p.frame.height, min.height + extraHeight), max.height + extraHeight)
-            : current.height
+        width: requestedResize ? fit(p.frame.width, min.width, max.width, extraWidth) : current.width,
+        height: requestedResize ? fit(p.frame.height, min.height, max.height, extraHeight) : current.height
     };
     if ((target.x !== current.x || target.y !== current.y) && !w.moveable) {
         deny(DENIED_WINDOW_FIXED);

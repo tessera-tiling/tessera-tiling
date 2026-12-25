@@ -19,8 +19,6 @@ use tessera_core::WorkspaceId;
 use tessera_core::geometry::{Point, RationalScale, Rect, Rotation};
 use tessera_core::layout::WindowId;
 
-use crate::preapply::preapply;
-
 use super::{BridgeSessionDriver, CompositorPlatform};
 use crate::transport::{
     submit_activate_workspace, submit_decoration, submit_focus, submit_fullscreen, submit_maximize,
@@ -158,7 +156,7 @@ impl<P: CompositorPlatform> GeometryRequest for BridgeSessionDriver<P> {
         target: Rect,
     ) -> Result<OperationResult<GeometryOutcome>, BackendError> {
         let known = self.core.window_with_epoch(window);
-        let sent = match preapply(
+        let sent = match tessera_backend::facets::fit_frame_request(
             target,
             known.as_ref().map(|(_, info)| info),
             self.size_limits(window)?,

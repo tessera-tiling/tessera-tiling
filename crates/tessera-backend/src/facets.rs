@@ -41,7 +41,7 @@ pub use focus::{FocusOutcome, WarpOutcome, WindowFocusRead, WindowFocusRequest, 
 pub use fullscreen::WindowFullscreen;
 pub use geometry::{
     GeometryOutcome, GeometryRequest, GeometryStatus, GeometrySubmit, WindowMaximize,
-    WindowMinimize, WindowStateOutcome,
+    WindowMinimize, WindowStateOutcome, fit_frame_request, refuses_fixed_resize,
 };
 pub use inventory::{
     ApplicationName, FrameExtents, MaximumClientSize, MinimumClientSize, OutputId, OutputInfo,

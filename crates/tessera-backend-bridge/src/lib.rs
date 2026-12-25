@@ -21,7 +21,6 @@ mod events;
 mod hotkeys;
 mod kernel_edid;
 mod policy;
-mod preapply;
 mod prelude;
 mod session;
 mod transport;

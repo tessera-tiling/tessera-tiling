@@ -118,6 +118,16 @@ function observed(response) {
     assert.deepEqual({ ...written }, { x: 0, y: 0, width: 300, height: 400 });
 }
 
+// A maximum of 0, or of 16384 and above, limits nothing on that axis.
+{
+    let written;
+    const win = fakeWindow(start, (w, t) => { written = t; });
+    win.maxSize = { width: 0, height: 20000 };
+    const s = boot(win);
+    s.command('move_resize_window', { ...moveResize, frame: { x: 0, y: 0, width: 800, height: 20500 } });
+    assert.deepEqual({ ...written }, { x: 0, y: 0, width: 800, height: 20500 });
+}
+
 // 7. A full-screen window is refused with its own reason and nothing is written.
 {
     let wrote = false;
