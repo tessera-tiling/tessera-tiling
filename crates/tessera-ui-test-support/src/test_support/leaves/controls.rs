@@ -48,6 +48,7 @@ pub(super) fn control_leaves(values: &DrawnValues, out: &mut Vec<(&'static str, 
         layouts,
         rules,
         shortcut_row,
+        read_row,
         segmented_gap: _,
         identity,
         sidebar_selection,
@@ -206,6 +207,16 @@ pub(super) fn control_leaves(values: &DrawnValues, out: &mut Vec<(&'static str, 
             gap,
             min_height
         } = shortcut_row
+    );
+    leaves!(
+        out,
+        "read_row",
+        LookBox {
+            padding_inline,
+            padding_block,
+            gap,
+            min_height
+        } = read_row
     );
     leaves!(
         out,

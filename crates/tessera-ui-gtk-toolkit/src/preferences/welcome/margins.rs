@@ -55,30 +55,36 @@ fn welcome_keeps_a_margin_around_its_text_and_its_buttons() {
         .expect("the first text");
         let later = bounds(&button(tessera_i18n::ids::UI_WELCOME_LATER));
         let main = bounds(&button(tessera_i18n::ids::UI_WELCOME_ARRANGE));
+        // The content scrolls with its margin; the buttons stay.
+        let scrolled = text
+            .ancestor(gtk4::ScrolledWindow::static_type())
+            .and_downcast::<gtk4::ScrolledWindow>()
+            .expect("the content scrolls");
+        let viewport = scrolled.child().and_downcast::<gtk4::Viewport>();
+        let first = viewport
+            .and_then(|port| port.child())
+            .and_then(|page| page.first_child())
+            .expect("the first part of the content");
         let (width, height) = (content.width() as f32, content.height() as f32);
         let margin = px(GnomeHig.spacing(Spacing::Page)) as f32;
         let gap = px(GnomeHig.spacing(Spacing::Related)) as f32;
 
         assert_eq!(
             [
-                ("start of the text", bounds(&text).x()),
-                ("top of the text", bounds(&text).y()),
+                ("start of the content", bounds(&first).x()),
+                ("top of the content", bounds(&first).y()),
                 ("end of the buttons", width - main.x() - main.width()),
                 ("under the buttons", height - main.y() - main.height()),
                 ("between the buttons", main.x() - later.x() - later.width()),
             ],
             [
-                ("start of the text", margin),
-                ("top of the text", margin),
+                ("start of the content", margin),
+                ("top of the content", margin),
                 ("end of the buttons", margin),
                 ("under the buttons", margin),
                 ("between the buttons", gap),
             ]
         );
-        // The content scrolls with its margin; the buttons stay.
-        let scrolled = text
-            .ancestor(gtk4::ScrolledWindow::static_type())
-            .expect("the content scrolls");
         assert!(bounds(&scrolled).x() == 0.0 && bounds(&scrolled).y() == 0.0);
         assert!(!button(tessera_i18n::ids::UI_WELCOME_LATER).is_ancestor(&scrolled));
         window.destroy();

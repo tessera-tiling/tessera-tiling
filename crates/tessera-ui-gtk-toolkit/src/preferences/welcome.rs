@@ -6,11 +6,7 @@ use std::{cell::RefCell, rc::Rc};
 use tessera_ui::{
     preferences::{PreferencesChange as C, WelcomePress as P, welcome},
     toolkit::{
-        component::Tree,
-        drawn::DrawnValues,
-        event::UiEvent,
-        layout::{LayoutSpec, TranslationTable, container_form},
-        names::Spacing,
+        component::Tree, event::UiEvent, layout::TranslationTable, names::Spacing,
         realize::Placement,
     },
 };
@@ -29,22 +25,22 @@ fn welcome_window_uses_one_scroll_body_and_a_fixed_footer() {
         needs_permission: false,
     });
     let (body, footer, ..) = parts(welcome::tree(&model).unwrap());
-    assert!(
-        body.nodes()
-            .any(|n| n.kind == tessera_ui::toolkit::component::NodeKind::Switch)
-    );
-    assert!(footer.nodes().any(|n| n.id == welcome::main_button()));
+    assert!(body.nodes().any(|n| n.id == welcome::id().child("picture")));
+    // A low window still shows the login choice and both buttons.
+    for id in [
+        welcome::login(),
+        welcome::later_button(),
+        welcome::main_button(),
+    ] {
+        assert!(footer.nodes().any(|n| n.id == id), "{id}");
+        assert!(body.nodes().all(|n| n.id != id), "{id}");
+    }
 }
 
-/// The content, the answers, the margin around both and the space between them. The buttons of the
-/// answers stand as far apart as the parts of the content.
+/// The content, the answers, the margin around both and the space between them.
 fn parts(root: tessera_ui::toolkit::component::TreeNode) -> (Tree, Tree, i32, i32) {
-    let (body, mut footer, margin) = welcome::split(root).expect("welcome footer");
-    let gap = container_form(&body.layout, body.look, false, &DrawnValues::DEFAULT).gap;
-    footer.layout = LayoutSpec {
-        gap,
-        ..footer.layout
-    };
+    let (body, footer, margin) = welcome::split(root).expect("welcome footer");
+    let gap = footer.layout.gap;
     (Tree::of(body), Tree::of(footer), space(margin), space(gap))
 }
 
@@ -94,8 +90,8 @@ impl Host {
         if slot.is_none() {
             let window = gtk4::ApplicationWindow::builder()
                 .application(&self.app)
-                .default_width(640)
-                .default_height(540)
+                .default_width(welcome::WIDTH as i32)
+                .default_height(welcome::HEIGHT as i32)
                 .build();
             let close = services.on_change().clone();
             window.connect_close_request(move |win| {
@@ -175,7 +171,6 @@ impl Host {
             widget.set_margin_end(margin);
         }
         content.set_margin_top(margin);
-        answers.set_halign(gtk4::Align::End);
         answers.set_margin_top(gap);
         answers.set_margin_bottom(margin);
         // Unparenting a button cancels GTK's pending keyboard activation.

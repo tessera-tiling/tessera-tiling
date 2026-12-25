@@ -121,6 +121,9 @@ pub enum Shot {
     Window,
     /// The sheet with this catalog title.
     Sheet(&'static str),
+    /// The window of the first start, which opens in place of the preferences window and has a
+    /// size of its own.
+    FirstStart,
 }
 
 pub struct State {
@@ -136,6 +139,16 @@ pub struct State {
 }
 
 impl State {
+    /// The application action that opens the window of the state.
+    pub fn action(&self) -> String {
+        match self.shot {
+            Shot::FirstStart => crate::PREFERENCES_ACTION.to_owned(),
+            Shot::Window | Shot::Sheet(_) => {
+                crate::preferences::navigation::preferences_page_action(self.page)
+            }
+        }
+    }
+
     /// Whether a window of a session with these `terms` has the controls the steps drive.
     pub fn reachable_with(&self, terms: &SessionTerms) -> bool {
         self.notices
@@ -355,6 +368,15 @@ const fn sheet(shot: &'static str, state: State) -> State {
     }
 }
 
+/// The window of the first start, with the model prepared.
+const fn first(name: &'static str, prepare: fn(&mut PreferencesModel)) -> State {
+    State {
+        prepare,
+        shot: Shot::FirstStart,
+        ..on(name, SectionId::Application, Mode::Reject, &[])
+    }
+}
+
 const fn press(id: &'static str) -> Step {
     Step::Press(Text::Id(id), 0)
 }
@@ -571,6 +593,29 @@ pub fn missing_gnome_integration(model: &mut PreferencesModel) {
         ),
         "~/.local/share/gnome-shell/extensions/tessera-integration@tesseratiling.app",
     );
+}
+
+/// The first question of a session that can arrange windows.
+fn first_start(model: &mut PreferencesModel) {
+    model.welcome = Some(crate::preferences::Welcome {
+        can_arrange: true,
+        start_at_login: Some(true),
+        needs_permission: false,
+    });
+}
+
+/// The same while something is missing: the permission on a Mac, the integration elsewhere.
+fn first_start_missing(model: &mut PreferencesModel) {
+    let needs_permission =
+        model.about.window_manager == crate::preferences::WindowManagerId::MacosWindowServer;
+    if !needs_permission {
+        missing_integration(model);
+    }
+    model.welcome = Some(crate::preferences::Welcome {
+        can_arrange: false,
+        start_at_login: Some(true),
+        needs_permission,
+    });
 }
 
 fn missing(model: &mut PreferencesModel, kind: crate::IntegrationKind, location: &str) {

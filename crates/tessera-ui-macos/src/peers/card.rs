@@ -201,6 +201,7 @@ impl AppKitFactory {
             | Look::Carded
             | Look::FormRow
             | Look::ShortcutRow
+            | Look::ReadRow
             | Look::Pad
             | Look::Identity
             | Look::Help

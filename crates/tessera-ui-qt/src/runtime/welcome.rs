@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::*;
+use crate::peers::json::{measure_name, symbol_word};
 use serde_json::{Value, json};
 use tessera_ui::preferences::{WelcomePress, edit::Edit, welcome};
-use tessera_ui::toolkit::component::{NodeKind, TreeNode};
+use tessera_ui::toolkit::component::{Look, NodeKind, TreeNode};
+use tessera_ui::toolkit::names::Spacing;
 
 #[test]
 fn welcome_window_draws_the_shared_commands_and_both_previews() {
@@ -20,50 +22,186 @@ fn welcome_window_draws_the_shared_commands_and_both_previews() {
     assert_eq!(value["pictures"].as_array().unwrap().len(), 2);
     assert_eq!(value["enabled"], true);
     assert_eq!(value["defaultAction"], "main");
+    assert_eq!(
+        (&value["margin"], &value["gap"]),
+        (&json!("page"), &json!("related"))
+    );
+    assert_eq!(value["notice"], Value::Null);
+    assert_eq!(value["head"]["symbol"], "ownapplication");
+    assert_eq!(value["arrow"], "→");
+    for (figure, caption) in value["pictures"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .zip(["Before", "After"])
+    {
+        assert!(figure["caption"].as_str().unwrap().starts_with(caption));
+        for scheme in ["light", "dark"] {
+            let ops = figure["picture"][scheme].as_array().unwrap();
+            let named = |name| ops.iter().any(|op| op["o"] == "text" && op["text"] == name);
+            assert!(
+                ["Firefox", "Terminal", "Editor"].into_iter().all(named),
+                "{scheme}: {ops:?}"
+            );
+        }
+    }
+    for line in value["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .chain([&value["all"]])
+    {
+        assert!(
+            line["label"].is_string() && line["keys"].as_array().unwrap().len() > 1,
+            "{line}"
+        );
+    }
     model.welcome.as_mut().unwrap().can_arrange = false;
     let waiting = payload(&model, &welcome::Install::default()).unwrap();
     assert_eq!(waiting["defaultAction"], "later");
     assert!(waiting["waiting"].as_str().is_some_and(|s| !s.is_empty()));
+    let state = model.welcome.as_mut().unwrap();
+    state.needs_permission = true;
+    let lacking = payload(&model, &welcome::Install::default()).unwrap();
+    assert_eq!(lacking["notice"]["symbol"], "level(warning)");
+    assert!(
+        lacking["notice"]["detail"]
+            .as_str()
+            .is_some_and(|s| !s.is_empty())
+    );
     model.welcome = None;
     assert!(payload(&model, &welcome::Install::default()).is_none());
+}
+
+/// The nodes under `node` that hold no other node.
+fn leaves<'a>(node: &'a TreeNode, found: &mut Vec<&'a TreeNode>) {
+    if node.children.is_empty() {
+        found.push(node);
+    }
+    for child in &node.children {
+        leaves(child, found);
+    }
 }
 
 fn payload(model: &PreferencesModel, install: &welcome::Install) -> Option<Value> {
     let root = install.tree(model)?;
     let l = model.localizer();
     let label = |n: &TreeNode| n.text.as_ref().map(|t| t.resolve(&l)).unwrap_or_default();
-    let children = &root.children;
-    let rows: Vec<_> = children[2].children.iter().map(label).collect();
-    let notes: Vec<_> = children
+    let (content, answers, margin) = welcome::split(root.clone())?;
+    let space = |name: Option<Spacing>| name.map(|name| format!("{name:?}").to_lowercase());
+    let part = |key| {
+        content
+            .children
+            .iter()
+            .find(|n| n.id == welcome::id().child(key))
+    };
+    // A line of shortcuts: its words and its keys, each one a key cap.
+    let line = |node: &TreeNode| {
+        let mut texts = Vec::new();
+        leaves(node, &mut texts);
+        let of = |cap| {
+            texts
+                .iter()
+                .filter(move |n| (n.look == Look::Keycap) == cap)
+        };
+        json!({"label":of(false).next().map(|n| label(n)),"keys":of(true).map(|n| label(n)).collect::<Vec<_>>(),
+        "spoken":node.accessible_name.as_ref().map(|t| t.resolve(&l))})
+    };
+    let shortcuts = part("keys");
+    let rows: Vec<_> = shortcuts
         .iter()
-        .skip(3)
-        .filter(|n| n.kind == NodeKind::Note)
-        .map(label)
+        .flat_map(|n| &n.children[0].children)
+        .map(line)
         .collect();
-    let login = children.iter().find(|n| n.kind == NodeKind::Switch)?;
-    let actions = children.last()?;
-    let default_action = welcome::initial_focus(actions).name()?;
-    let footer = &actions.children;
-    let pictures: Vec<_> = children[1]
+    let drawn = model.drawn.with_accent_in_force();
+    // A figure: the picture and the words under it.
+    let pictures: Vec<_> = part("picture")?
         .children
         .iter()
-        .filter_map(|n| {
-            let layout = n.preview.as_ref()?.layout?;
-            let scene = tessera_ui::preview::build_scene(layout, &Default::default())?;
-            Some(tessera_ui::preview::render_svg(&scene, &model.drawn))
+        .filter_map(|figure| {
+            let [picture, caption] = figure.children.as_slice() else {
+                return None;
+            };
+            Some(json!({
+                "picture": crate::preferences::pictures::diagram::miniature_ops(picture.miniature.as_ref()?, &drawn),
+                "caption": label(caption),
+            }))
         })
         .collect();
-    Some(
-        json!({"defaultAction":default_action,"title":label(&root),"intro":label(&children[0]),"pictures":pictures,"five":label(&children[2]),"rows":rows,
-    "notes":notes,"login":label(login),"checked":model.welcome?.start_at_login.unwrap_or(false),"available":login.enabled,
-    "reason":login.disabled_reason.as_ref().map(|t|t.resolve(&l)), "later":label(&footer[0]),"main":label(&footer[1]),"enabled":footer[1].enabled,"waiting":footer[1].disabled_reason.as_ref().map(|t|t.resolve(&l))}),
-    )
+    let [mark, texts] = part("head")?.children.as_slice() else {
+        return None;
+    };
+    let head = json!({
+        "symbol": mark.symbol.map(symbol_word),
+        "size": measure_name(mark.layout.size),
+        "title": label(&texts.children[0]),
+        "intro": label(&texts.children[1]),
+    });
+    // What is missing, or how the installation goes: the sign, the title and the line under it.
+    let notice = content
+        .children
+        .iter()
+        .find(|n| n.kind == NodeKind::Banner)
+        .map(|card| {
+            let mut lines = card.children[0].children.iter().map(label);
+            json!({
+                "symbol": card.symbol.map(symbol_word),
+                "boxed": card.look == Look::StatusBanner,
+                "title": lines.next(),
+                "detail": lines.next().unwrap_or_default(),
+            })
+        });
+    let [login, footer] = answers.children.as_slice() else {
+        return None;
+    };
+    let [later, main] = footer.children.as_slice() else {
+        return None;
+    };
+    let values = crate::peers::json::drawn_json(&model.drawn);
+    let row = model.drawn.look_box(Look::ReadRow);
+    Some(json!({
+        "width": welcome::WIDTH,
+        "margin": space(margin),
+        "gap": space(content.layout.gap),
+        "buttonGap": space(footer.layout.gap),
+        "defaultAction": welcome::initial_focus(&answers).name()?,
+        "title": label(&root),
+        "head": head,
+        "pictures": pictures,
+        "arrow": part("picture").map(|n| label(&n.children[1])),
+        "five": shortcuts.map(label),
+        "rows": rows,
+        "row": row.map(|pad| json!({
+            "inline": pad.padding_inline,
+            "block": pad.padding_block,
+            "least": pad.min_height,
+        })),
+        "all": part("all").map(line),
+        "cap": values["keycap"],
+        "card": values["card"],
+        "notice": notice,
+        "login": label(login),
+        "checked": model.welcome?.start_at_login.unwrap_or(false),
+        "available": login.enabled,
+        "reason": login.disabled_reason.as_ref().map(|t| t.resolve(&l)),
+        "later": label(later),
+        "main": label(main),
+        "enabled": main.enabled,
+        "waiting": main.disabled_reason.as_ref().map(|t| t.resolve(&l)),
+    }))
 }
 
 #[derive(Default)]
 pub(super) struct Welcome {
     root: Cell<Option<shim::Root>>,
     install: RefCell<welcome::Install>,
+}
+
+/// Opens the window of the first start alone, for a capture: nothing answers its buttons.
+pub fn open_first_start(services: Services) -> Option<shim::Root> {
+    let welcome = Rc::new(Welcome::default());
+    welcome.show(services, true);
+    welcome.root.get()
 }
 
 impl Welcome {

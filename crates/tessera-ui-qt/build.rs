@@ -272,6 +272,7 @@ fn main() {
             "qml/PillSwitch.qml",
             "qml/Pill.qml",
             "qml/Keycap.qml",
+            "qml/KeycapRow.qml",
             "qml/ChoiceBox.qml",
             "qml/ChoiceRow.qml",
             "qml/ButtonRow.qml",

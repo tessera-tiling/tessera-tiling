@@ -22,6 +22,8 @@ pub const STATES: &[State] = &[
             &[],
         ),
     ),
+    first("boas-vindas", first_start),
+    first("boas-vindas-sem-integracao", first_start_missing),
     // Application (S3e, S5)
     with(
         |model| model.general.updates.answer = crate::preferences::VersionAnswer::Failed,
