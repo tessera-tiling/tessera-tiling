@@ -8,6 +8,8 @@ use tessera_ui::toolkit::layout::LayoutSpec;
 use tessera_ui::toolkit::names::{ColorSpec, Text};
 use tessera_ui_tables::windows::ContrastTheme;
 
+mod permission_paint;
+
 #[test]
 fn the_core_heading_levels_map_to_distinct_uia_heading_levels() {
     assert_eq!(

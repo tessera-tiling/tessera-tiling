@@ -418,4 +418,53 @@ mod accent_paint {
             });
         }
     }
+
+    #[test]
+    fn permission_and_secondary_paint() {
+        use super::super::{helpers::system_color, segmented::permission_colors};
+        use objc2_app_kit::{
+            NSAppearance, NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSWorkspace,
+        };
+        use tessera_ui::toolkit::names::Color;
+        use tessera_ui::wcag::composite;
+
+        let high = NSWorkspace::sharedWorkspace().accessibilityDisplayShouldIncreaseContrast();
+        let secondary = system_color(Color::SecondaryText);
+        let native = NSColor::secondaryLabelColor();
+        let painted = |color: &NSColor, ground| {
+            let srgb = color
+                .colorUsingColorSpace(&NSColorSpace::sRGBColorSpace())
+                .expect("label in sRGB");
+            let bytes = [
+                srgb.redComponent(),
+                srgb.greenComponent(),
+                srgb.blueComponent(),
+            ]
+            .map(|value| (value * 255.0).round() as u8);
+            composite(bytes, ground, srgb.alphaComponent())
+        };
+
+        // SAFETY: AppKit defines both appearance names for the process lifetime.
+        let names = unsafe {
+            [
+                (false, NSAppearanceNameAqua),
+                (true, NSAppearanceNameDarkAqua),
+            ]
+        };
+        for (dark, name) in names {
+            let appearance = NSAppearance::appearanceNamed(name).expect("a system appearance");
+            appearance.performAsCurrentDrawingAppearance(&block2::StackBlock::new(|| {
+                let ground = card_rgb(dark);
+                let text = Color::Text.srgb(dark);
+                tessera_ui_test_support::conformance::assert_permission_paint(
+                    accent_paint(dark, ground),
+                    text,
+                    painted(&native, ground),
+                    high,
+                    painted(&secondary, ground),
+                    |chosen| permission_colors(dark, chosen, text),
+                );
+            }));
+        }
+    }
 }

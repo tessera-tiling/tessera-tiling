@@ -119,3 +119,22 @@ pub fn assert_accent_paint(
     }
     crate::plugin::notify_accent(previous);
 }
+
+/// Compare the provider's exposed fill, label and secondary ink with the core output.
+pub fn assert_permission_paint(
+    paint: crate::accent::AccentPaint,
+    text: [u8; 3],
+    muted: [u8; 3],
+    high: bool,
+    secondary: [u8; 3],
+    level: impl Fn(bool) -> ([u8; 3], [u8; 3]),
+) {
+    assert_eq!(secondary, paint.secondary(muted, high), "secondary text");
+    for chosen in [false, true] {
+        assert_eq!(
+            level(chosen),
+            paint.permission(chosen, text),
+            "AI Agents chosen={chosen}"
+        );
+    }
+}

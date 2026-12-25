@@ -2,6 +2,45 @@
 use super::*;
 
 #[test]
+fn permission_and_secondary_paint() {
+    let bytes = |color: Rgb| {
+        let [r, g, b, _] = color.into_rgba8();
+        [r, g, b]
+    };
+    for dark in [false, true] {
+        let theme = theme(dark);
+        let paint = tessera_ui::accent::AccentPaint::new(
+            bytes(theme.extended_palette().primary.base.color),
+            dark,
+            bytes(role(Color::Card, dark)),
+        );
+        tessera_ui_test_support::conformance::assert_permission_paint(
+            paint,
+            bytes(role(Color::Text, dark)),
+            Color::SecondaryText.srgb(dark),
+            false,
+            bytes(look::role_in_theme(
+                Color::SecondaryText,
+                dark,
+                &theme,
+                || false,
+            )),
+            |chosen| {
+                let style = Style {
+                    levels: Some((DrawnValues::DEFAULT.levels(), chosen)),
+                    ..Style::default()
+                };
+                let level = button_style(&style, &theme, button::Status::Active, dark);
+                let Some(iced::Background::Color(fill)) = level.background else {
+                    panic!("missing level fill")
+                };
+                (bytes(fill), bytes(level.text_color))
+            },
+        );
+    }
+}
+
+#[test]
 fn ordinary_outlines_and_disabled_text_keep_their_paint() {
     for dark in [false, true] {
         let outline = theme(dark).extended_palette().background.strong.color;

@@ -364,7 +364,8 @@ mod accent_paint {
             let ground = tessera_ui::toolkit::names::Color::WindowBackground.srgb(dark);
             tessera_ui_test_support::conformance::assert_accent_paint(dark, ground, |paint| {
                 let ((r, g, b), (ir, ig, ib)) = super::highlight_pair(dark, ground).unwrap();
-                assert_eq!([ir, ig, ib], paint.action(true).1);
+                let text = tessera_ui::toolkit::names::Color::Text.srgb(dark);
+                assert_eq!(([r, g, b], [ir, ig, ib]), paint.permission(true, text));
                 [r, g, b]
             });
         }
