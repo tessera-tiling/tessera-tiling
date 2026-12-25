@@ -79,11 +79,7 @@ impl WindowMaximize for Xfwm4Session {
         let _op = TracedOp::begin(self);
         let raw = raw_window(window)?;
         let sent = ewmh::clear_maximized(&self.connection, self.root, raw, &self.atoms)?;
-        if !sent {
-            return self.window_state_noop(window);
-        }
-        // Sent but not yet confirmed: the state change arrives as a later event.
-        Xfwm4Session::unconfirmed()
+        OperationResult::after_unobserved_send(sent, || self.window_state_noop(window))
     }
 
     /// Maximizes both directions through the EWMH client message: an ADD of
@@ -97,10 +93,7 @@ impl WindowMaximize for Xfwm4Session {
         let _op = TracedOp::begin(self);
         let raw = raw_window(window)?;
         let sent = ewmh::request_maximized(&self.connection, self.root, raw, &self.atoms)?;
-        if !sent {
-            return self.window_state_noop(window);
-        }
-        Xfwm4Session::unconfirmed()
+        OperationResult::after_unobserved_send(sent, || self.window_state_noop(window))
     }
 }
 
@@ -123,11 +116,7 @@ impl tessera_backend::facets::WindowFullscreen for Xfwm4Session {
         } else {
             ewmh::clear_fullscreen(&self.connection, self.root, raw, &self.atoms)?
         };
-        if !sent {
-            return self.window_state_noop(window);
-        }
-        // Sent but not yet confirmed: the state change arrives as a later event.
-        Xfwm4Session::unconfirmed()
+        OperationResult::after_unobserved_send(sent, || self.window_state_noop(window))
     }
 }
 

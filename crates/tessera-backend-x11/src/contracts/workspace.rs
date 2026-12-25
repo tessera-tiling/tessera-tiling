@@ -273,19 +273,14 @@ impl WindowBackground for Xfwm4Session {
     ) -> Result<OperationResult<WindowBackgroundOutcome>, BackendError> {
         self.drive_reread(|| {
             let _op = TracedOp::begin(self);
-            if ewmh::install_background_image(
+            let installed = ewmh::install_background_image(
                 &self.connection,
                 raw_window(window)?,
                 width,
                 height,
                 pixels,
-            )? {
-                Ok(OperationResult::unconfirmed())
-            } else {
-                Ok(OperationResult::Unsupported {
-                    reason: tessera_backend::DiagnosticCode::CapabilityUnavailable,
-                })
-            }
+            )?;
+            Ok(OperationResult::unobserved_write(installed))
         })
     }
 
@@ -304,13 +299,8 @@ impl WindowBackground for Xfwm4Session {
         self.drive_reread(|| {
             let _op = TracedOp::begin(self);
             let raw = raw_window(window)?;
-            if ewmh::set_background_rgb(&self.connection, raw, rgb)? {
-                Ok(OperationResult::unconfirmed())
-            } else {
-                Ok(OperationResult::Unsupported {
-                    reason: tessera_backend::DiagnosticCode::CapabilityUnavailable,
-                })
-            }
+            let installed = ewmh::set_background_rgb(&self.connection, raw, rgb)?;
+            Ok(OperationResult::unobserved_write(installed))
         })
     }
 

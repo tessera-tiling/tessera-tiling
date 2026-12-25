@@ -28,7 +28,7 @@
 use tessera_backend::operation::Clock;
 use tessera_backend::{
     BackendError, DecorationFacet, DecorationOutcome, DecorationRefusal, Decorations,
-    OperationResult, WindowId, WindowType,
+    OperationResult, WindowId,
 };
 use x11rb::errors::ConnectionError;
 use x11rb::protocol::shape::ConnectionExt as _;
@@ -332,28 +332,18 @@ fn hide(
         atoms.motif_wm_hints,
         &saved.hidden(atoms.motif_wm_hints),
     )?;
-    // The write is a request: the frame is gone only once xfwm4 reports it.
-    if !frame_is(connection, raw, atoms, false)? {
-        return Ok(OperationResult::Partial {
-            observed: None,
-            detail: tessera_backend::DiagnosticCode::IncompleteObservation,
-        });
-    }
-    let outcome = if already_hidden {
-        DecorationOutcome::NoOp {
+    Ok(
+        match DecorationOutcome::confirm(
             window,
-            decorations: Decorations::Hidden,
-        }
-    } else {
-        DecorationOutcome::Executed {
-            window,
-            decorations: Decorations::Hidden,
-        }
-    };
-    Ok(OperationResult::Applied {
-        observed: outcome,
-        at: clock.now(),
-    })
+            Decorations::Hidden,
+            frame_is(connection, raw, atoms, false)?,
+            true,
+            already_hidden,
+        ) {
+            Some(observed) => OperationResult::applied(observed, clock),
+            None => OperationResult::unconfirmed(),
+        },
+    )
 }
 
 /// What `_MOTIF_WM_HINTS` holds now, as a memento would keep it.
@@ -382,48 +372,24 @@ fn refusal(
     raw: Window,
     atoms: &Atoms,
 ) -> Result<Option<DecorationRefusal>, BackendError> {
-    // A client-side-decorated window draws its own title bar, which Motif
-    // hints do not remove; `MWM_DECOR_ALL` would add a frame around it
-    // (`src/client.c:4381-4425`).
-    let client_side =
-        ewmh::read_property(connection, raw, atoms.gtk_frame_extents)?.is_some_and(|property| {
-            client_side_decorated(property.type_, property.format, &property.bytes)
-        });
-    if client_side {
-        return Ok(Some(DecorationRefusal::ClientSide));
-    }
-    let fullscreen = match ewmh::read_property(connection, raw, atoms.net_wm_state)? {
-        Some(property) => {
-            ewmh::parse_net_wm_state(&property.bytes, &atoms.table())
-                .map_err(malformed(ewmh::NET_WM_STATE))?
-                .fullscreen
-        }
-        None => false,
-    };
-    if fullscreen {
-        return Ok(Some(DecorationRefusal::Fullscreen));
-    }
-    if bounding_shaped(connection, raw)? {
-        return Ok(Some(DecorationRefusal::Shaped));
-    }
-    if never_decorated_type(&ewmh::read_window_types(connection, raw, atoms)?) {
-        return Ok(Some(DecorationRefusal::WindowType));
-    }
-    Ok(None)
-}
-
-/// Whether xfwm4 never decorates a window with these `_NET_WM_WINDOW_TYPE`
-/// values. The live Xfce test (xfwm4 4.20.0-1build1) shows a tooltip listed
-/// before a dock is skipped, and that desktop, dock and splash windows are
-/// never decorated. Any other leading type is not refused.
-fn never_decorated_type(types: &[WindowType]) -> bool {
-    let decisive = types
-        .iter()
-        .copied()
-        .find(|kind| *kind != WindowType::Tooltip);
-    matches!(
-        decisive,
-        Some(WindowType::Desktop | WindowType::Dock | WindowType::Splash)
+    DecorationRefusal::xfwm_evidence(
+        || {
+            Ok(
+                ewmh::read_property(connection, raw, atoms.gtk_frame_extents)?.is_some_and(
+                    |property| {
+                        client_side_decorated(property.type_, property.format, &property.bytes)
+                    },
+                ),
+            )
+        },
+        || match ewmh::read_property(connection, raw, atoms.net_wm_state)? {
+            Some(property) => ewmh::parse_net_wm_state(&property.bytes, &atoms.table())
+                .map(|state| state.fullscreen)
+                .map_err(malformed(ewmh::NET_WM_STATE)),
+            None => Ok(false),
+        },
+        || bounding_shaped(connection, raw),
+        || ewmh::read_window_types(connection, raw, atoms),
     )
 }
 
@@ -475,17 +441,24 @@ mod tests {
 #[cfg(test)]
 mod never_decorated_tests {
     use super::*;
+    use tessera_backend::WindowType;
 
     #[test]
     fn desktop_dock_and_splash_are_never_decorated() {
-        assert!(never_decorated_type(&[WindowType::Desktop]));
-        assert!(never_decorated_type(&[WindowType::Dock]));
-        assert!(never_decorated_type(&[WindowType::Splash]));
+        assert!(DecorationRefusal::xfwm_never_decorated_type(&[
+            WindowType::Desktop
+        ]));
+        assert!(DecorationRefusal::xfwm_never_decorated_type(&[
+            WindowType::Dock
+        ]));
+        assert!(DecorationRefusal::xfwm_never_decorated_type(&[
+            WindowType::Splash
+        ]));
     }
 
     #[test]
     fn tooltip_listed_before_dock_is_skipped() {
-        assert!(never_decorated_type(&[
+        assert!(DecorationRefusal::xfwm_never_decorated_type(&[
             WindowType::Tooltip,
             WindowType::Dock
         ]));
@@ -493,7 +466,9 @@ mod never_decorated_tests {
 
     #[test]
     fn ordinary_and_untyped_windows_are_decorated() {
-        assert!(!never_decorated_type(&[]));
-        assert!(!never_decorated_type(&[WindowType::Normal]));
+        assert!(!DecorationRefusal::xfwm_never_decorated_type(&[]));
+        assert!(!DecorationRefusal::xfwm_never_decorated_type(&[
+            WindowType::Normal
+        ]));
     }
 }

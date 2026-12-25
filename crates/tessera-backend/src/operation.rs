@@ -160,7 +160,41 @@ pub enum OperationResult<T> {
     },
 }
 
+/// Removing a feature the peer does not offer has already reached the requested absence.
+pub fn removal_of_optional_feature<E>(
+    result: Result<(), E>,
+    unsupported: impl FnOnce(&E) -> bool,
+) -> Result<(), E> {
+    match result {
+        Err(error) if unsupported(&error) => Ok(()),
+        result => result,
+    }
+}
+
 impl<T> OperationResult<T> {
+    /// An operation with no read-back can report only whether native representation exists.
+    pub const fn unobserved_write(representable: bool) -> Self {
+        if representable {
+            Self::unconfirmed()
+        } else {
+            Self::Unsupported {
+                reason: DiagnosticCode::CapabilityUnavailable,
+            }
+        }
+    }
+
+    /// A state request that sent nothing can report the original state.
+    pub fn after_unobserved_send<E>(
+        sent: bool,
+        unchanged: impl FnOnce() -> Result<Self, E>,
+    ) -> Result<Self, E> {
+        if sent {
+            Ok(Self::unconfirmed())
+        } else {
+            unchanged()
+        }
+    }
+
     /// The backend refused the request.
     #[must_use]
     pub const fn refused() -> Self {

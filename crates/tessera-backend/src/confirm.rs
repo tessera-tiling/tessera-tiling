@@ -38,6 +38,29 @@ use crate::operation::{Clock, OperationId, OperationResult};
 use crate::registry::BackendError;
 use crate::timing::BackendTimings;
 
+impl GeometryOutcome {
+    /// A refused write can still have changed the frame. Preserve its detail on a partial result.
+    pub fn after_refused_write(
+        clock: &dyn crate::operation::Clock,
+        window: WindowId,
+        target: Rect,
+        previous: Rect,
+        refusal: Option<crate::DiagnosticCode>,
+        reread: impl FnOnce() -> Option<Rect>,
+    ) -> Option<OperationResult<Self>> {
+        let detail = refusal?;
+        let observed = reread().filter(|frame| *frame != previous)?;
+        Some(
+            match Self::confirm(clock, window, target, observed, Some(previous)) {
+                OperationResult::Partial { observed, .. } => {
+                    OperationResult::Partial { observed, detail }
+                }
+                result => result,
+            },
+        )
+    }
+}
+
 mod ledger;
 
 use ledger::{Entry, Phase};

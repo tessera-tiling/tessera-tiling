@@ -247,3 +247,36 @@ pub trait DecorationFacet {
             .collect()
     }
 }
+
+impl DecorationRefusal {
+    /// Check the reasons in the order Xfwm4 preserves a window's decorations.
+    pub fn xfwm_evidence<E>(
+        client_side: impl FnOnce() -> Result<bool, E>,
+        fullscreen: impl FnOnce() -> Result<bool, E>,
+        shaped: impl FnOnce() -> Result<bool, E>,
+        window_types: impl FnOnce() -> Result<Vec<super::WindowType>, E>,
+    ) -> Result<Option<Self>, E> {
+        if client_side()? {
+            return Ok(Some(Self::ClientSide));
+        }
+        if fullscreen()? {
+            return Ok(Some(Self::Fullscreen));
+        }
+        if shaped()? {
+            return Ok(Some(Self::Shaped));
+        }
+        Ok(Self::xfwm_never_decorated_type(&window_types()?).then_some(Self::WindowType))
+    }
+
+    /// The first non-tooltip type determines whether xfwm4 can draw decorations.
+    pub fn xfwm_never_decorated_type(types: &[super::WindowType]) -> bool {
+        let decisive = types
+            .iter()
+            .copied()
+            .find(|kind| *kind != super::WindowType::Tooltip);
+        matches!(
+            decisive,
+            Some(super::WindowType::Desktop | super::WindowType::Dock | super::WindowType::Splash)
+        )
+    }
+}
