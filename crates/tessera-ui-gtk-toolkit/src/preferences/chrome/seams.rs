@@ -141,6 +141,7 @@ impl LookFactory for GtkFactory {
     }
     fn mounted(&mut self) {
         self.relate();
+        self.show_pending_grids();
     }
 }
 
