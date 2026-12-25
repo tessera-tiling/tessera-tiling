@@ -146,3 +146,40 @@ fn error_display_is_code_only() {
         assert!(!text.contains(prose), "{text}");
     }
 }
+
+#[test]
+fn reaching_a_clamped_frame_is_a_clamp_of_the_frame_asked_for() {
+    let clock = FakeClock::new();
+    let (asked, sent) = (r(0, 0, 900, 700), r(0, 0, 800, 600));
+    let reached = GeometryOutcome::confirm(&clock, WIN, sent, sent, None);
+    assert_eq!(
+        GeometryOutcome::against_request(reached.clone(), sent),
+        reached
+    );
+    assert_eq!(
+        GeometryOutcome::against_request(reached, asked),
+        OperationResult::Partial {
+            observed: Some(GeometryOutcome::new(
+                WIN,
+                asked,
+                sent,
+                GeometryStatus::Clamped
+            )),
+            detail: DiagnosticCode::IncompleteObservation,
+        }
+    );
+    let held = r(5, 5, 50, 50);
+    let ignored = GeometryOutcome::confirm(&clock, WIN, sent, held, Some(held));
+    assert_eq!(
+        GeometryOutcome::against_request(ignored, asked),
+        OperationResult::Partial {
+            observed: Some(GeometryOutcome::new(
+                WIN,
+                asked,
+                held,
+                GeometryStatus::Rejected
+            )),
+            detail: DiagnosticCode::IncompleteObservation,
+        }
+    );
+}
