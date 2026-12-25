@@ -323,6 +323,7 @@ impl HudWindow {
             .and_then(|surface| surface.downcast_ref::<gdk4_x11::X11Surface>())
         {
             x11.set_user_time(0);
+            keep_unlisted(x11);
             let mut first_paint = None;
             // GDK creates the X window without a background, so a manager that frames it
             // shows black until the first paint. Without a compositor the card is opaque:
@@ -440,6 +441,13 @@ pub(crate) fn after_map(window: &gtk4::Window, place: Box<dyn FnOnce()>) {
     });
     pending.replace(Some((id, place)));
     window.queue_draw();
+}
+
+/// Takes a window that comes and goes by itself out of the taskbar, the pager and the window
+/// switcher.
+pub(crate) fn keep_unlisted(surface: &gdk4_x11::X11Surface) {
+    surface.set_skip_taskbar_hint(true);
+    surface.set_skip_pager_hint(true);
 }
 
 /// The X11 window the backend moves, at `size` in application pixels; off X11 nothing can place

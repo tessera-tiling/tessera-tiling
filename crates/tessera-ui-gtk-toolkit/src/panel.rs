@@ -41,6 +41,11 @@ impl Guide {
             .resizable(true)
             .accessible_role(gtk::AccessibleRole::Dialog)
             .build();
+        window.connect_realize(|window| {
+            if let Some(x11) = window.surface().and_downcast_ref() {
+                crate::hud::keep_unlisted(x11);
+            }
+        });
         let event = Rc::new(Cell::new(None));
         let out = event.clone();
         window.connect_is_active_notify(move |w| {
