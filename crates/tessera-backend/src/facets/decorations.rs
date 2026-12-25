@@ -2,8 +2,9 @@
 //! The decorations facet.
 
 use tessera_core::layout::WindowId;
+use tessera_core::window::decoration_restore_needed;
 
-use crate::operation::OperationResult;
+use crate::operation::{DiagnosticCode, OperationResult};
 use crate::registry::BackendError;
 
 /// What a window-decorations request achieved.
@@ -44,6 +45,48 @@ impl DecorationOutcome {
     #[must_use]
     pub const fn is_executed(&self) -> bool {
         matches!(self, Self::Executed { .. })
+    }
+
+    /// Judges the state a peer read back: `hidden` whether the window has no border, `ours`
+    /// whether Tessera removed it. A hide is reached once the border is gone, a restore once no
+    /// border Tessera removed is still hidden. `unchanged` says it was so before the request.
+    #[must_use]
+    pub const fn confirm(
+        window: WindowId,
+        decorations: Decorations,
+        hidden: bool,
+        ours: bool,
+        unchanged: bool,
+    ) -> Option<Self> {
+        let reached = match decorations {
+            Decorations::Hidden => hidden,
+            Decorations::Restored => !decoration_restore_needed(hidden, ours),
+        };
+        match (reached, unchanged) {
+            (false, _) => None,
+            (true, true) => Some(Self::NoOp {
+                window,
+                decorations,
+            }),
+            (true, false) => Some(Self::Executed {
+                window,
+                decorations,
+            }),
+        }
+    }
+
+    /// Judges a settled decoration request: a hide never confirmed while the last state read
+    /// still showed the border (`border_kept`) is the client drawing its own title bar.
+    #[must_use]
+    pub fn settled(result: OperationResult<Self>, border_kept: bool) -> OperationResult<Self> {
+        match result {
+            OperationResult::Partial { observed: None, .. } if border_kept => {
+                OperationResult::Denied {
+                    reason: DiagnosticCode::ClientSideDecoratedRefused,
+                }
+            }
+            other => other,
+        }
     }
 }
 

@@ -20,7 +20,6 @@ use tessera_backend::timing::BackendTimings;
 use tessera_backend::{OperationId, OperationResult, Unanswered, WindowId};
 use tessera_core::WorkspaceId;
 use tessera_core::geometry::Rect;
-use tessera_core::window::decoration_restore_needed;
 
 use crate::IpcFault;
 use crate::session::CompositorBridgeClient;
@@ -381,7 +380,6 @@ pub fn submit_decoration<C: BridgeMutationTransport>(
     window: WindowId,
     decorations: Decorations,
 ) -> Result<OperationResult<DecorationOutcome>, C::Error> {
-    let hide = decorations == Decorations::Hidden;
     let command = BridgeCommand::SetDecorations {
         window,
         decorations,
@@ -391,28 +389,8 @@ pub fn submit_decoration<C: BridgeMutationTransport>(
         let Observation::Decoration { hidden, ours } = *observed else {
             return None;
         };
-        let reached = if hide {
-            hidden
-        } else {
-            !decoration_restore_needed(hidden, ours)
-        };
-        border_kept = hide && !reached;
-        reached.then_some(if unchanged {
-            DecorationOutcome::NoOp {
-                window,
-                decorations,
-            }
-        } else {
-            DecorationOutcome::Executed {
-                window,
-                decorations,
-            }
-        })
+        border_kept = decorations == Decorations::Hidden && !hidden;
+        DecorationOutcome::confirm(window, decorations, hidden, ours, unchanged)
     })?;
-    Ok(match result {
-        OperationResult::Partial { observed: None, .. } if border_kept => OperationResult::Denied {
-            reason: DiagnosticCode::ClientSideDecoratedRefused,
-        },
-        other => other,
-    })
+    Ok(DecorationOutcome::settled(result, border_kept))
 }
