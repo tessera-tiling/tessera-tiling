@@ -169,6 +169,7 @@ pub(crate) fn run_mode_with_ui_config(
         open_preferences,
         crate::platform::restarted_after_loss(),
     ));
+    startup_feedback.extend(crate::platform::duplicate_config_notice().map(Into::into));
     let initial_style = session
         .config()
         .preferences()

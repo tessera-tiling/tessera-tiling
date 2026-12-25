@@ -3,7 +3,10 @@
 //! configuration out of the former folder, and the notices for a
 //! disk-image launch (macOS) and for a start nobody can read the error of (macOS, Windows).
 
-use super::{ConfigMigration, dirs, fatal_alert_for, fatal_alert_title_id, migrate_config_dir};
+use super::{
+    ConfigMigration, dirs, fatal_alert_for, fatal_alert_title_id, layout_kept_in_both,
+    migrate_config_dir,
+};
 use crate::{AppError, ProcessLanguage, message_ids};
 
 /// Whether standard error is `/dev/null`: what LaunchServices hands an app started from
@@ -99,12 +102,41 @@ pub fn present_fatal(text: &str, language: &ProcessLanguage) {
     }
 }
 
-/// Moves the configuration and the custom layouts of the former folder (macOS and Windows) to
+static DUPLICATE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+/// The warning of [`move_former_config`] about two configurations, for a start notice.
+pub fn duplicate_config_notice() -> Option<String> {
+    DUPLICATE.get().cloned()
+}
+
+/// Whether another Tessera holds the instance claim. A claim that cannot be read counts.
+fn instance_runs(dirs: &super::PlatformDirs) -> bool {
+    #[cfg(target_os = "macos")]
+    return dirs
+        .instance_lock()
+        .is_ok_and(|lock| !matches!(super::single_instance::running_pid(&lock), Ok(None)));
+    #[cfg(windows)]
+    {
+        let _ = dirs;
+        super::native::controller_present()
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
+    {
+        let _ = dirs;
+        false
+    }
+}
+
+/// For a start of the desktop program only. Moves the configuration and the custom layouts of the former folder (macOS and Windows) to
 /// `~/.config`, once, replacing nothing there. A move that fails is an error: starting on
 /// defaults would hide the user's configuration. With a configuration file in both folders the
 /// current one is used and a warning names both.
 pub fn move_former_config() -> Result<(), AppError> {
     let dirs = dirs()?;
+    // A running instance reads and writes the former folder: nothing moves from under it.
+    if instance_runs(dirs) {
+        return Ok(());
+    }
     let Some(former) = dirs.former_config.as_deref() else {
         return Ok(());
     };
@@ -125,17 +157,14 @@ pub fn move_former_config() -> Result<(), AppError> {
                 ],
             )
     };
-    match moved {
-        ConfigMigration::NotNeeded => {}
-        ConfigMigration::KeptCurrent => {
-            tracing::warn!(
-                "{}",
-                say(message_ids::CONFIG_DUPLICATE, "former", "current")
-            );
-        }
-        ConfigMigration::Moved(_) => {
-            tracing::info!("{}", say(message_ids::CONFIG_MIGRATED, "from", "to"));
-        }
+    if let ConfigMigration::Moved(_) = moved {
+        tracing::info!("{}", say(message_ids::CONFIG_MIGRATED, "from", "to"));
+    }
+    if moved == ConfigMigration::KeptCurrent || layout_kept_in_both(former, &dirs.config) {
+        let warning = say(message_ids::CONFIG_DUPLICATE, "former", "current");
+        tracing::warn!("{warning}");
+        // Set once a start; a second set has nothing to add.
+        let _ = DUPLICATE.set(warning);
     }
     Ok(())
 }

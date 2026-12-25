@@ -46,7 +46,9 @@ exceptions = [
 ]
 
 [bans]
-multiple-versions = "warn"
+# Two versions of a crate come from the dependencies of our dependencies (iced, zbus, windows):
+# nothing here can join them, and the list hid the real findings. `cargo tree -d` prints it.
+multiple-versions = "allow"
 wildcards = "deny"
 # bitflags 1.x survives only on winit's macOS/redox path (core-graphics 0.23.2,
 # redox_syscall 0.4.1 under iced 0.14 / winit 0.30); everything else uses 2.x.
@@ -96,7 +98,6 @@ deny = [
     "tessera-ui",
     "tessera-ui-adwaita",
     "tessera-ui-platform-freedesktop",
-    "tessera-ui-gtk",
     "tessera-ui-gtk-toolkit",
     "tessera-ui-linux-test-support",
     "tessera-ui-iced",
@@ -142,7 +143,6 @@ deny = [
     "tessera-ui",
     "tessera-ui-adwaita",
     "tessera-ui-platform-freedesktop",
-    "tessera-ui-gtk",
     "tessera-ui-gtk-toolkit",
     "tessera-ui-iced",
     "tessera-ui-linux-test-support",
@@ -156,7 +156,6 @@ deny = [
     "tessera-mcp",
     "tessera-pro",
     "tessera-app",
-    "tessera-app-test-support",
   ], reason = "Workspace boundary: only these crates may depend on it (crate AGENTS.md charters)." },
 
   { crate = "tessera-frame", wrappers = [
@@ -190,7 +189,6 @@ deny = [
     "tessera-ui-windows",
   ], reason = "Workspace boundary: only these crates may depend on it (crate AGENTS.md charters)." },
   { crate = "tessera-backend-macos", wrappers = [
-    "tessera-pro",
     "tessera-app",
     "tessera-app-test-support",
     "tessera-backend-macos",

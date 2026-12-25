@@ -117,6 +117,41 @@ mod tests {
         assert!(!ask(dir.path(), None));
     }
 
+    /// "Not now" on a version that kept the settings elsewhere still holds after the move:
+    /// tiling stays off and the welcome window does not come back.
+    #[test]
+    fn an_answer_and_an_earlier_installation_move_with_the_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let (former, current) = (dir.path().join("former"), dir.path().join("current"));
+        std::fs::create_dir_all(&former).unwrap();
+        std::fs::write(former.join("tessera.yml"), "window-max-count: 3\n").unwrap();
+        super::remember(&former.join("tessera.yml"), false).unwrap();
+        std::fs::write(former.join("first-arrangement-notice"), "").unwrap();
+
+        crate::platform::migrate_config_dir(&former, &current).unwrap();
+
+        let file = current.join("tessera.yml");
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert_eq!(super::fallback(&file, Some(&text)), Some(false));
+        assert!(!ask(&file, None));
+        assert!(current.join("first-arrangement-notice").is_file());
+
+        // An installation that never saved a setting is not a first start either.
+        let (former, current) = (dir.path().join("older"), dir.path().join("newer"));
+        std::fs::create_dir_all(&former).unwrap();
+        std::fs::write(former.join("autostart-default"), "").unwrap();
+        crate::platform::migrate_config_dir(&former, &current).unwrap();
+        assert!(!ask(&current.join("tessera.yml"), None));
+
+        // An unanswered question stays unanswered after the move.
+        let (former, current) = (dir.path().join("asked"), dir.path().join("moved"));
+        std::fs::create_dir_all(&former).unwrap();
+        assert!(ask(&former.join("tessera.yml"), None));
+        std::fs::write(former.join("tessera.yml"), "{}").unwrap();
+        crate::platform::migrate_config_dir(&former, &current).unwrap();
+        assert!(ask(&current.join("tessera.yml"), None));
+    }
+
     #[test]
     fn first_start_flags_decide_one_run_only() {
         for enabled in [true, false] {

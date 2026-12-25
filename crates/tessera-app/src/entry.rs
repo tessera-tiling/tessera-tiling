@@ -98,7 +98,7 @@ fn execute(
     }
     let cli = crate::start_process(arguments, language)?;
 
-    // Only a run that opens Tessera moves files (Gui, Service); the read-only commands touch nothing.
+    // Only a start of the desktop program moves the configuration; no command does.
     let json = cli.is_json();
     let platform = crate::platform::host_platform();
     match cli.mode {
@@ -111,7 +111,6 @@ fn execute(
         // systemd user units and XDG autostart exist only on Linux; elsewhere the
         // subcommand reports the localized "unsupported" error, never success.
         CliMode::Service(command) => {
-            crate::platform::move_former_config()?;
             crate::platform::run_service(command, json, &mut std::io::stdout().lock())
         }
         CliMode::GnomeExtension(action) => {

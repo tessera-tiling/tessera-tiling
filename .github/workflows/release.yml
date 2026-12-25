@@ -126,7 +126,9 @@ jobs:
           cargo deny --all-features check || status=1
           for target in {x86_64,aarch64}-{unknown-linux-gnu,pc-windows-msvc,apple-darwin}; do
             echo "licenses, $target"
-            cargo deny --all-features --target "$target" check licenses || status=1
+            # One target never holds every listed licence; the union graph above still reports a dead entry.
+            cargo deny --all-features --target "$target" check \
+              -A license-not-encountered -A license-exception-not-encountered licenses || status=1
           done
           exit "$status"
 
@@ -225,7 +227,7 @@ jobs:
           set -euo pipefail
           npm install --prefix "${RUNNER_TEMP}/semantic-release" --no-save --no-audit --no-fund \
             semantic-release@25.0.9 conventional-changelog-conventionalcommits@9.3.1 \
-            @semantic-release/changelog@7.0.0 @semantic-release/git@11.0.1
+            @semantic-release/changelog@7.0.0 @semantic-release/exec@7.1.0 @semantic-release/git@11.0.1
           "${RUNNER_TEMP}/semantic-release/node_modules/.bin/semantic-release" --dry-run --no-ci | tee "${RUNNER_TEMP}/dry-run.log"
           version=$(sed -n 's/.*[Tt]he next release version is \([^ ]*\).*/\1/p' "${RUNNER_TEMP}/dry-run.log")
           echo "version=${version}" | tee -a "$GITHUB_OUTPUT"
@@ -686,8 +688,7 @@ jobs:
       images: ${{ needs.images.outputs.images }}
       version: ${{ needs.version.outputs.version }}
 
-  # One name for "every check is green". A check shows on GitHub only when its stage starts, so
-  # dependabot-automerge.yml waits for this one.
+  # One name for "every check is green". A check shows on GitHub only when its stage starts.
   green:
     name: All stages are green
     needs: [commits, lint, version, images, tests, build, build-arch, build-macos, build-windows, verify-binary-version, installation]
@@ -742,7 +743,7 @@ jobs:
         shell: bash
         run: bash .github/workflows/packages/release/core-source.sh
 
-      # Relicenses tracked recipes in place; @semantic-release/git commits only CHANGELOG.md.
+      # Relicenses tracked recipes in place; the release commit excludes them.
       - name: Prepare official licences and build output
         shell: bash
         run: bash .github/workflows/packages/release/prepare-official-tree.sh
@@ -813,7 +814,7 @@ jobs:
           node-version: 24
 
       # semantic-release publishes nothing when the branch moved past the built SHA; the release
-      # check then fails the run, and the queued run releases the new head. The CHANGELOG.md commit
+      # check then fails the run, and the queued run releases the new head. The release commit
       # goes out with a plain (never forced) push through the token in the repository URL, so a
       # branch that moves after that check rejects it and no tag is created.
       - name: Publish the tag, the release and its assets (semantic-release)
@@ -829,7 +830,7 @@ jobs:
           cp "${RUNNER_TEMP}"/SHA256SUMS* release-assets/
           npm install --prefix "${RUNNER_TEMP}/semantic-release" --no-save --no-audit --no-fund \
             semantic-release@25.0.9 conventional-changelog-conventionalcommits@9.3.1 \
-            @semantic-release/changelog@7.0.0 @semantic-release/git@11.0.1
+            @semantic-release/changelog@7.0.0 @semantic-release/exec@7.1.0 @semantic-release/git@11.0.1
           "${RUNNER_TEMP}/semantic-release/node_modules/.bin/semantic-release"
           gh release view "${RELEASE_VERSION}" > /dev/null
 

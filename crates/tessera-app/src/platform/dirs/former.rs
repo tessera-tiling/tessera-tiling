@@ -27,26 +27,44 @@ const MIGRATION_LOCK: &str = ".migration.lock";
 /// The custom layouts, beside the configuration file.
 const LAYOUTS_FOLDER: &str = "layouts";
 
-/// Whether the entry `rest`, a path below the former folder, is one that moves.
-fn travels(rest: &Path) -> bool {
-    rest.starts_with(LAYOUTS_FOLDER) || rest == Path::new(CONFIG_FILE)
+/// What Tessera keeps beside the configuration about the first start: the unanswered or "Not
+/// now" answer, the first arrangement notice, and the sign of an earlier installation.
+const RECORDS: [&str; 3] = [
+    "welcome-pending",
+    "first-arrangement-notice",
+    "autostart-default",
+];
+
+/// The entries that move, the configuration file last.
+fn entries() -> impl Iterator<Item = &'static str> {
+    [LAYOUTS_FOLDER]
+        .into_iter()
+        .chain(RECORDS)
+        .chain([CONFIG_FILE])
 }
 
-/// Moves `tessera.yml` and the custom layouts of the `former` folder into `current`, once: only
-/// while `former` has a configuration file and `current` has none. Every other entry of `former`
-/// (state, licence, locks) stays where it is. Nothing in `current` is replaced: a folder both
-/// have is joined, and an entry both have stays in both. The configuration file moves last: its
-/// move is the commit point, so a run that stops half way resumes on the next start. A link that
-/// names a file that does not move (a relative one that leaves the folder, an absolute one) is
-/// re-created pointing at the same file, and one that names a moved file points at the moved
-/// copy. A run takes an exclusive lock and checks both preconditions again under it.
+/// Whether the entry `rest`, a path below the former folder, is one that moves.
+fn travels(rest: &Path) -> bool {
+    entries().any(|name| rest.starts_with(name))
+}
+
+/// Moves what a person has in the `former` folder into `current`: the custom layouts, the first
+/// start records ([`RECORDS`]) and `tessera.yml`. Every other entry of `former` (state, licence,
+/// locks) stays where it is. Nothing in `current` is replaced: a folder both have is joined, and
+/// an entry both have stays in both. With a configuration file in both folders nothing moves. The
+/// configuration file moves last: its move is the commit point, so a run that stops half way
+/// resumes on the next start. A link that names a file that does not move (a relative one that
+/// leaves the folder, an absolute one) is re-created pointing at the same file, and one that
+/// names a moved file points at the moved copy. A run takes an exclusive lock and checks again
+/// under it.
 ///
 /// A `former` behind a link, itself or any folder above it (a dotfiles setup), or on another
 /// volume than `current` (a rename cannot cross it), is never emptied: the files stay, and each
-/// moved entry is linked from `current` instead. A link anywhere on the path counts, system ones
-/// such as macOS `/var` included: that only makes the move a set of links, which is safe.
+/// moved entry is linked from `current` instead. The records are Tessera's own and always move:
+/// their readers take only a file. A link anywhere on the path counts, system ones such as macOS
+/// `/var` included: that only makes the move a set of links, which is safe.
 pub fn migrate_config_dir(former: &Path, current: &Path) -> std::io::Result<ConfigMigration> {
-    if let Some(settled) = settled(former, current) {
+    if let Some(settled) = settled(former, current)? {
         return Ok(settled);
     }
     std::fs::create_dir_all(current)?;
@@ -57,7 +75,7 @@ pub fn migrate_config_dir(former: &Path, current: &Path) -> std::io::Result<Conf
         .open(current.join(MIGRATION_LOCK))?;
     lock.lock()?;
     // The lock is released when `lock` drops, after the folder is settled.
-    if let Some(settled) = settled(former, current) {
+    if let Some(settled) = settled(former, current)? {
         return Ok(settled);
     }
     let linked = behind_a_link(former) || on_another_volume(former, current)?;
@@ -71,10 +89,8 @@ pub fn migrate_config_dir(former: &Path, current: &Path) -> std::io::Result<Conf
         former: canonical,
         current,
     };
-    // The configuration file last.
-    let names = [LAYOUTS_FOLDER, CONFIG_FILE];
     let mut moved = Vec::new();
-    for name in names {
+    for name in entries() {
         let (source, target) = (root.join(name), current.join(name));
         let kind = match std::fs::symlink_metadata(&source) {
             Ok(metadata) => metadata.file_type(),
@@ -82,6 +98,13 @@ pub fn migrate_config_dir(former: &Path, current: &Path) -> std::io::Result<Conf
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
             Err(error) => return Err(error),
         };
+        if RECORDS.contains(&name) {
+            if !present(&target)? {
+                rename_or_copy(&source, &target)?;
+                moved.push(target);
+            }
+            continue;
+        }
         if !linked && kind.is_dir() {
             moving.pin_links(&source, 1)?;
         } else if !linked && kind.is_symlink() && !reaches_into(&source, &target) {
@@ -90,56 +113,89 @@ pub fn migrate_config_dir(former: &Path, current: &Path) -> std::io::Result<Conf
                 pin(&source, &pointed)?;
             }
         }
-        place(&source, &target, linked)?;
-        moved.push(target);
+        if place(&source, &target, linked)? {
+            moved.push(target);
+        }
     }
     // Only an emptied folder goes; one that kept an entry stays.
     if !linked {
         let _ = std::fs::remove_dir(former);
     }
-    Ok(ConfigMigration::Moved(moved))
+    Ok(if moved.is_empty() {
+        ConfigMigration::NotNeeded
+    } else {
+        ConfigMigration::Moved(moved)
+    })
 }
 
 /// Moves the former entry `source` to `target`, or links it from there when `linked`. A folder
-/// both sides have is joined entry by entry; any other entry at `target` is set aside first.
-fn place(source: &Path, target: &Path, linked: bool) -> std::io::Result<()> {
+/// both sides have is joined entry by entry; whatever else is at `target` stays. `true` when
+/// something changed.
+fn place(source: &Path, target: &Path, linked: bool) -> std::io::Result<bool> {
     let kind = source.symlink_metadata()?;
     // A former link into the current entry: the target is what it reaches.
     if kind.is_symlink() && reaches_into(source, target) {
-        return if linked {
-            Ok(())
-        } else {
-            std::fs::remove_file(source)
-        };
+        if linked {
+            return Ok(false);
+        }
+        std::fs::remove_file(source)?;
+        return Ok(true);
     }
-    // An earlier run that stopped linked it already.
+    // An earlier run linked it already.
     if linked && same_file(source, target) {
-        return Ok(());
+        return Ok(false);
     }
     if kind.is_dir() && target.symlink_metadata().is_ok_and(|found| found.is_dir()) {
         let names = std::fs::read_dir(source)?
             .map(|entry| entry.map(|entry| entry.file_name()))
             .collect::<std::io::Result<Vec<_>>>()?;
+        let mut changed = false;
         for name in names {
-            place(&source.join(&name), &target.join(&name), linked)?;
+            changed |= place(&source.join(&name), &target.join(&name), linked)?;
         }
-        return if linked {
-            Ok(())
-        } else {
+        if !linked {
             // One that kept an entry stays.
             let _ = std::fs::remove_dir(source);
-            Ok(())
-        };
+        }
+        return Ok(changed);
     }
     // What the current folder holds wins; the former one stays where it is.
-    if present(target) {
+    if present(target)? {
+        return Ok(false);
+    }
+    if !linked {
+        std::fs::rename(source, target)?;
+    } else if let Err(error) = relink(source, target) {
+        // Windows links only with a privilege: the file is copied there and stays behind.
+        if !cfg!(windows) {
+            return Err(error);
+        }
+        if source.is_dir() {
+            std::fs::create_dir(target)?;
+            return place(source, target, linked);
+        }
+        copy_in(source, target)?;
+    }
+    Ok(true)
+}
+
+/// Writes the content of `source` to `target`, whole or not at all, replacing nothing.
+fn copy_in(source: &Path, target: &Path) -> std::io::Result<()> {
+    let mut copy = tempfile::NamedTempFile::new_in(target.parent().unwrap_or(Path::new(".")))?;
+    std::io::copy(&mut std::fs::File::open(source)?, &mut copy)?;
+    copy.as_file().sync_all()?;
+    copy.persist_noclobber(target)
+        .map(drop)
+        .map_err(|error| error.error)
+}
+
+/// Moves the record `source`, across volumes too. The copy keeps its bytes.
+fn rename_or_copy(source: &Path, target: &Path) -> std::io::Result<()> {
+    if std::fs::rename(source, target).is_ok() {
         return Ok(());
     }
-    if linked {
-        relink(source, target)
-    } else {
-        std::fs::rename(source, target)
-    }
+    std::fs::copy(source, target)?;
+    std::fs::remove_file(source)
 }
 
 /// Whether both paths reach the same file or folder.
@@ -159,21 +215,38 @@ fn behind_a_link(path: &Path) -> bool {
         })
 }
 
-/// The outcome when there is nothing to move: no former configuration, or one in `current`
-/// already. The same file reached through both folders is not a duplicate.
-fn settled(former: &Path, current: &Path) -> Option<ConfigMigration> {
-    let old = former.join(CONFIG_FILE);
-    if !present(&old) {
-        return Some(ConfigMigration::NotNeeded);
+/// The outcome when there is nothing to move: the former folder holds nothing of the person, or
+/// both folders have a configuration file. The same file reached through both is not a duplicate.
+fn settled(former: &Path, current: &Path) -> std::io::Result<Option<ConfigMigration>> {
+    let (old, new) = (former.join(CONFIG_FILE), current.join(CONFIG_FILE));
+    if present(&old)? && present(&new)? {
+        return Ok(Some(if same(&old, &new) {
+            ConfigMigration::NotNeeded
+        } else {
+            ConfigMigration::KeptCurrent
+        }));
     }
-    let new = current.join(CONFIG_FILE);
-    if !present(&new) {
-        return None;
+    for name in entries() {
+        if present(&former.join(name))? {
+            return Ok(None);
+        }
     }
-    Some(if same_file(&old, &new) {
-        ConfigMigration::NotNeeded
-    } else {
-        ConfigMigration::KeptCurrent
+    Ok(Some(ConfigMigration::NotNeeded))
+}
+
+/// Whether both paths hold one thing: the same file, or a copy of it.
+fn same(a: &Path, b: &Path) -> bool {
+    same_file(a, b) || matches!((std::fs::read(a), std::fs::read(b)), (Ok(a), Ok(b)) if a == b)
+}
+
+/// Whether a custom layout stayed behind because the current folder has another of its name.
+pub fn layout_kept_in_both(former: &Path, current: &Path) -> bool {
+    let (former, current) = (former.join(LAYOUTS_FOLDER), current.join(LAYOUTS_FOLDER));
+    std::fs::read_dir(&former).is_ok_and(|entries| {
+        entries.flatten().any(|entry| {
+            let ours = current.join(entry.file_name());
+            ours.is_file() && !same(&entry.path(), &ours)
+        })
     })
 }
 
@@ -307,8 +380,15 @@ fn on_another_volume(a: &Path, b: &Path) -> std::io::Result<bool> {
 }
 
 #[cfg(not(unix))]
-fn on_another_volume(_a: &Path, _b: &Path) -> std::io::Result<bool> {
-    Ok(false)
+fn on_another_volume(former: &Path, current: &Path) -> std::io::Result<bool> {
+    // No volume number in std: an empty file is renamed across to ask.
+    let probe = tempfile::NamedTempFile::new_in(former)?.into_temp_path();
+    let landed = current.join(probe.file_name().unwrap_or_default());
+    match std::fs::rename(&probe, &landed) {
+        Ok(()) => std::fs::remove_file(landed).map(|()| false),
+        Err(error) if error.kind() == std::io::ErrorKind::CrossesDevices => Ok(true),
+        Err(error) => Err(error),
+    }
 }
 
 /// A link whose relative target leaves the folder it sits in, `depth` folders below the
@@ -329,8 +409,14 @@ fn escapes(depth: i32, link: &Path) -> bool {
 }
 
 /// Whether anything is there, a dangling link included.
-fn present(path: &Path) -> bool {
-    path.symlink_metadata().is_ok()
+fn present(path: &Path) -> std::io::Result<bool> {
+    use std::io::ErrorKind::{NotADirectory, NotFound};
+    match path.symlink_metadata() {
+        Ok(_) => Ok(true),
+        // Only absence is "not there": a folder that cannot be read may hold the settings.
+        Err(error) if matches!(error.kind(), NotFound | NotADirectory) => Ok(false),
+        Err(error) => Err(error),
+    }
 }
 
 #[cfg(unix)]
@@ -351,6 +437,41 @@ fn relink(to: &Path, at: &Path) -> std::io::Result<()> {
 mod tests {
     use super::*;
     use tempfile::tempdir;
+
+    #[test]
+    fn a_former_folder_that_cannot_be_read_is_an_error_not_an_empty_one() {
+        use std::os::unix::fs::PermissionsExt;
+        let temp = tempdir().unwrap();
+        let (former, current) = (temp.path().join("former"), temp.path().join("current"));
+        std::fs::create_dir(&former).unwrap();
+        std::fs::write(former.join(CONFIG_FILE), "kept").unwrap();
+        let mode = |mode| std::fs::set_permissions(&former, std::fs::Permissions::from_mode(mode));
+        mode(0o000).unwrap();
+        let moved = migrate_config_dir(&former, &current);
+        mode(0o700).unwrap();
+        assert!(moved.is_err(), "{moved:?}");
+    }
+
+    #[test]
+    fn a_copy_replaces_nothing_and_an_equal_one_is_not_a_second_configuration() {
+        let temp = tempdir().unwrap();
+        let (former, current) = (temp.path().join("former"), temp.path().join("current"));
+        for folder in [&former, &current] {
+            std::fs::create_dir_all(folder.join(LAYOUTS_FOLDER)).unwrap();
+        }
+        std::fs::write(former.join(CONFIG_FILE), "mine").unwrap();
+        copy_in(&former.join(CONFIG_FILE), &current.join(CONFIG_FILE)).unwrap();
+        assert_eq!(
+            migrate_config_dir(&former, &current).unwrap(),
+            ConfigMigration::NotNeeded
+        );
+        std::fs::write(current.join(CONFIG_FILE), "changed").unwrap();
+        assert!(copy_in(&former.join(CONFIG_FILE), &current.join(CONFIG_FILE)).is_err());
+        assert!(!layout_kept_in_both(&former, &current));
+        std::fs::write(former.join(LAYOUTS_FOLDER).join("a.yml"), "1").unwrap();
+        std::fs::write(current.join(LAYOUTS_FOLDER).join("a.yml"), "2").unwrap();
+        assert!(layout_kept_in_both(&former, &current));
+    }
 
     #[test]
     fn pin_replaces_only_the_link_and_leaves_no_staged_entry() {
@@ -386,6 +507,66 @@ mod tests {
             .find(|entry| entry != &path)
             .unwrap();
         assert_eq!(std::fs::read_link(staged).unwrap(), target);
+        assert_eq!(std::fs::read_dir(temp.path()).unwrap().count(), 2);
+    }
+}
+#[cfg(all(test, windows))]
+mod windows_tests {
+    use super::*;
+
+    /// The administrative share names the same disk as another device: a rename out of it
+    /// fails as across volumes.
+    fn through_the_share(path: &Path) -> PathBuf {
+        let text = path.to_str().unwrap();
+        let (drive, rest) = text.split_once(':').unwrap();
+        PathBuf::from(format!(r"\\localhost\{drive}${rest}"))
+    }
+
+    #[test]
+    fn a_former_folder_on_another_volume_or_behind_a_junction_is_kept_and_read() {
+        let temp = tempfile::tempdir().unwrap();
+        for case in ["volume", "junction"] {
+            let real = temp.path().join(case);
+            std::fs::create_dir_all(real.join(LAYOUTS_FOLDER)).unwrap();
+            std::fs::write(real.join(CONFIG_FILE), case).unwrap();
+            std::fs::write(real.join(LAYOUTS_FOLDER).join("a.yml"), case).unwrap();
+            let former = if case == "volume" {
+                through_the_share(&real)
+            } else {
+                let junction = temp.path().join("junction-to-former");
+                let made = std::process::Command::new("cmd")
+                    .args(["/c", "mklink", "/J"])
+                    .args([&junction, &real])
+                    .output()
+                    .unwrap();
+                assert!(made.status.success(), "{made:?}");
+                junction
+            };
+            let current = temp.path().join(format!("current-{case}"));
+            std::fs::create_dir_all(&current).unwrap();
+            if case == "volume" {
+                assert!(on_another_volume(&former, &current).unwrap());
+            }
+            migrate_config_dir(&former, &current).unwrap();
+            for file in [
+                PathBuf::from(CONFIG_FILE),
+                Path::new(LAYOUTS_FOLDER).join("a.yml"),
+            ] {
+                assert_eq!(std::fs::read_to_string(current.join(&file)).unwrap(), case);
+                assert_eq!(std::fs::read_to_string(real.join(&file)).unwrap(), case);
+            }
+        }
+    }
+
+    #[test]
+    fn a_copy_is_whole_and_replaces_nothing() {
+        let temp = tempfile::tempdir().unwrap();
+        let (source, target) = (temp.path().join("source"), temp.path().join("target"));
+        std::fs::write(&source, "mine").unwrap();
+        copy_in(&source, &target).unwrap();
+        std::fs::write(&source, "other").unwrap();
+        assert!(copy_in(&source, &target).is_err());
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "mine");
         assert_eq!(std::fs::read_dir(temp.path()).unwrap().count(), 2);
     }
 }
