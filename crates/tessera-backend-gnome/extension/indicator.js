@@ -176,8 +176,9 @@ export class PanelIndicator {
         // A panel button lays out one child: the icon and its warning sign share a box.
         this._box = new St.BoxLayout({ style_class: 'panel-status-indicators-box' });
         this._box.add_child(this._icon);
-        if (indicator.attention) {
-            this._box.add_child(new St.Icon({ icon_name: 'dialog-warning-symbolic', style_class: 'system-status-icon' }));
+        const attentionIcon = POLICY.indicator.attention_icon[Boolean(indicator.attention)];
+        if (attentionIcon) {
+            this._box.add_child(new St.Icon({ icon_name: attentionIcon, style_class: 'system-status-icon' }));
         }
         this._button.add_child(this._box);
         this._icon.accessible_name = indicator.tooltip;

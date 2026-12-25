@@ -169,9 +169,9 @@ const hint = it => it.children.find(c => c.style_class === 'tessera-indicator-hi
     Object.assign(globalThis.__indicatorPolicy.indicator.organizing_opacity, { false: 81, true: 201 });
     const h = await boot();
     await h.first.command('indicator_publish', { indicator: publication() });
-    assert.equal(button().children[0].opacity, 201);
+    assert.equal(button().children[0].children[0].opacity, 201);
     await h.first.command('indicator_publish', { indicator: publication(2, { organizing: false }) }, 2);
-    assert.equal(button().children[0].opacity, 81);
+    assert.equal(button().children[0].children[0].opacity, 81);
     Object.assign(globalThis.__indicatorPolicy.indicator.organizing_opacity, saved);
 }
 {
@@ -179,8 +179,9 @@ const hint = it => it.children.find(c => c.style_class === 'tessera-indicator-hi
     const saved = values.true;
     values.true = 'test-attention-symbolic';
     const h = await boot();
-    await h.first.command('indicator_publish', { indicator: publication() });
+    await h.first.command('indicator_publish', { indicator: publication(1, { attention: 'reason' }) });
     assert.ok(button().menu.items[4].children.some(c => c.icon_name === 'test-attention-symbolic'));
+    assert.equal(button().children[0].children[1].icon_name, 'test-attention-symbolic', 'the panel sign is the same');
     values.true = saved;
 }
 
@@ -234,7 +235,7 @@ const hint = it => it.children.find(c => c.style_class === 'tessera-indicator-hi
 {
     const h = await boot();
     await h.first.command('indicator_publish', { indicator: publication(1, { icon_rgba: [] }) });
-    assert.equal(button().children[0].icon_name, 'view-grid-symbolic');
+    assert.equal(button().children[0].children[0].icon_name, 'view-grid-symbolic');
 }
 
 // pick: the controller hears the entry and its publication, in the connection's event stream.
