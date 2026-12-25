@@ -10,6 +10,12 @@ use tessera_ui_test_support::conformance::{RealizedHud, assert_hud_conforms};
 use super::*;
 use crate::hud_draw::{CARD, MARK, PICTURE, Parts, SIGN};
 
+/// Whether the cards of [`hud_of_the_shell`] have a clear room. On Linux their session is not X11,
+/// so no compositor is asked for.
+fn clear() -> bool {
+    cfg!(target_os = "linux") || platform::clear_window()
+}
+
 struct Realized {
     runtime: crate::IcedRuntime,
     surface: Box<dyn tessera_ui::HudSurface>,
@@ -60,7 +66,7 @@ impl Realized {
 
 impl RealizedHud for Realized {
     fn look(&self) -> HudCard {
-        if platform::clear_window() {
+        if clear() {
             tessera_ui::hud::HUD_CARD
         } else {
             tessera_ui::hud::HUD_CARD.without_clear_window()
@@ -150,7 +156,7 @@ fn the_card_keeps_its_place_on_the_screen() {
     let bottom = size.height as i32 - card.y() - card.height() as i32;
     // The shadow reaches its blur to each side, less its way down at the top. A window without a
     // clear part is the card alone.
-    let clear = platform::clear_window();
+    let clear = clear();
     let reach = if clear {
         (40, 26, 40, 54)
     } else {

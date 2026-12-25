@@ -140,6 +140,9 @@ fn observe(g: &GuideWindow, theme: &Theme) -> Value {
     let moved = |value: &Value| json!(value.as_i64().expect("a length") as i32 - room);
     if let Some((ground, parts)) = recorder.cells.split_first_mut() {
         ground["height"] = moved(&ground["height"]);
+        // The core may also take the corners from a window without a clear part.
+        let cut = HUD_CARD.radius - g.look.radius;
+        ground["radius"] = json!(ground["radius"].as_u64().expect("a radius") as u32 + cut);
         for part in parts {
             part["y"] = moved(&part["y"]);
         }
