@@ -57,6 +57,10 @@ fn wide_letters_leave_every_button_its_height() {
         let bounds = button.bounds();
         let full = HUD_BUTTON.height as f32;
         assert!((bounds.height - full).abs() < 0.5, "{bounds:?} in {size:?}");
+        assert!(
+            bounds.width < size.width / 4.0,
+            "as wide as its label: {bounds:?}"
+        );
     }
 }
 

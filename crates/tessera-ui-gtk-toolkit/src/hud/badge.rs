@@ -5,7 +5,7 @@
 use super::style::css_rgba;
 use super::*;
 use tessera_i18n::TextDirection;
-use tessera_ui::hud::BADGE;
+use tessera_ui::hud::{BADGE, BADGE_ICON_NAME};
 
 /// `card` as a display draws it: one that does not blend has no see-through room for the badge.
 #[must_use]
@@ -20,7 +20,7 @@ pub fn look_on(card: HudCard, composited: bool) -> HudCard {
 /// The image of the badge: a picture alone, which takes no press.
 pub(crate) fn badge() -> gtk4::Image {
     gtk4::Image::builder()
-        .icon_name(tessera_ui::WINDOW_ICON_NAME)
+        .icon_name(BADGE_ICON_NAME)
         .pixel_size(px(BADGE.image))
         .can_target(false)
         .accessible_role(gtk4::AccessibleRole::Presentation)

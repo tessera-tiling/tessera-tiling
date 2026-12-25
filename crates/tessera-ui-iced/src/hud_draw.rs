@@ -12,7 +12,9 @@ use iced::{Color, Element, Length, Point, Size, alignment};
 
 use tessera_core::geometry::Rect;
 use tessera_i18n::TextDirection;
-use tessera_ui::hud::{BADGE, HUD_BUTTON, HudCard, HudColor, HudTimeline, fit_card};
+use tessera_ui::hud::{
+    BADGE, BADGE_RGBA, BADGE_RGBA_SIDE, HUD_BUTTON, HudCard, HudColor, HudTimeline, fit_card,
+};
 use tessera_ui::toolkit::component::{Level, Miniature, MiniaturePiece};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::layout::Weight;
@@ -71,14 +73,20 @@ fn text_size(view: &HudView, room: u32) -> TextMeasure {
         Some(detail) => title.height + card.spacing + detail.height,
         None => title.height,
     };
-    let width = view.labels.iter().fold(width, |w, label| {
-        let label = measure(label, HUD_BUTTON.font_size, HUD_BUTTON.font_weight, room);
-        w.max(label.width + 2 * HUD_BUTTON.padding)
-    });
+    let width = view
+        .labels
+        .iter()
+        .fold(width, |w, label| w.max(button_width(label, room)));
     TextMeasure {
         width,
         height: height + view.labels.len() as u32 * (card.spacing + HUD_BUTTON.height),
     }
+}
+
+/// How wide the button with `label` is in lines `room` wide.
+fn button_width(label: &str, room: u32) -> u32 {
+    let label = measure(label, HUD_BUTTON.font_size, HUD_BUTTON.font_weight, room);
+    HUD_BUTTON.width(label.width, room)
 }
 
 /// Where the sign starts in the first line of the title.
@@ -148,11 +156,9 @@ pub(crate) fn card_element<M: Clone + 'static>(
                 words(label.clone())
                     .size(HUD_BUTTON.font_size)
                     .font(font(HUD_BUTTON.font_weight))
-                    .width(Length::Fill)
                     .height(Length::Fill)
-                    .center(),
+                    .align_y(alignment::Vertical::Center),
             )
-            .width(Length::Fill)
             .height(HUD_BUTTON.height as f32)
             .padding([0.0, HUD_BUTTON.padding as f32])
             .style(move |_theme, status| button_style(&card, status, alpha))
@@ -260,10 +266,8 @@ pub(crate) fn around<M: 'static>(
 }
 
 /// The icon of Tessera. One handle: the renderer keeps its pixels by the handle's identity.
-static ICON: LazyLock<image::Handle> = LazyLock::new(|| {
-    let side = tessera_ui::ICON_RGBA_SIDE;
-    image::Handle::from_rgba(side, side, tessera_ui::ICON_RGBA.as_slice())
-});
+static ICON: LazyLock<image::Handle> =
+    LazyLock::new(|| image::Handle::from_rgba(BADGE_RGBA_SIDE, BADGE_RGBA_SIDE, BADGE_RGBA));
 
 /// The badge at `place` in its window, over its own shadow. It takes no press.
 pub(crate) fn mark_on<M: 'static>(place: Option<Rect>, alpha: f32) -> Element<'static, M> {
