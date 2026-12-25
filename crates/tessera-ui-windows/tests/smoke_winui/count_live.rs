@@ -43,8 +43,14 @@ impl WinUiCount {
                     let part = parts.GetElement(index)?;
                     if part.CurrentAutomationId()? == *id && !part.CurrentIsOffscreen()?.as_bool() {
                         let rect = part.CurrentBoundingRectangle()?;
-                        let middle = ((rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2);
-                        return Ok((middle, part.CurrentHasKeyboardFocus()?.as_bool()));
+                        let x = if id == TEXT {
+                            let inset = ((rect.right - rect.left) / 4).clamp(1, 12);
+                            rect.left + inset
+                        } else {
+                            (rect.left + rect.right) / 2
+                        };
+                        let target = (x, (rect.top + rect.bottom) / 2);
+                        return Ok((target, part.CurrentHasKeyboardFocus()?.as_bool()));
                     }
                 }
             }

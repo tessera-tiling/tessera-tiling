@@ -273,13 +273,6 @@ impl<P: CountPage, F: Fn() -> Option<Vec<Rect>>> Look for Scenario<P, F> {
                     self.before.clone_from(&self.last);
                     (self.change)(PreferencesChange::OnOutput {
                         output,
-                        change: Box::new(PreferencesChange::SelectLayout(
-                            tessera_core::layout::LayoutId::Tall,
-                        )),
-                    })
-                    .map_err(|error| format!("the layout of the monitor: {error:?}"))?;
-                    (self.change)(PreferencesChange::OnOutput {
-                        output,
                         change: Box::new(PreferencesChange::SetMainPaneRatio(SIZE)),
                     })
                     .map_err(|error| format!("the size of the monitor: {error:?}"))?;
