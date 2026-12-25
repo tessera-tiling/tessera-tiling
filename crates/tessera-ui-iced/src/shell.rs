@@ -156,24 +156,11 @@ mod pane;
 mod shared;
 mod view;
 mod welcome;
-use card_window::{apply, shape};
+use card_window::{Slot, apply, shape};
 use events::{subscription, undo_target};
 use pane::apply_pane;
 pub(crate) use shared::{Shared, register_wake};
 use view::{view, window_theme};
-
-/// One HUD card on screen.
-struct Slot {
-    view: HudView,
-    area: Option<Rect>,
-    window: Option<window::Id>,
-    /// The window of the badge, where it has one of its own.
-    badge: Option<window::Id>,
-    /// The accessibility adapter is attached, so the window may show.
-    attached: bool,
-    shown: Instant,
-    deadline: Option<Instant>,
-}
 
 #[derive(Default)]
 struct State {
@@ -184,37 +171,6 @@ struct State {
     /// The newest HUD window got its platform dress; a window the system had not named yet
     /// when it opened is dressed on a later tick.
     dressed: bool,
-}
-
-impl State {
-    /// What `window` shows when it is the one of a badge.
-    fn badge_view(&self, window: window::Id) -> Option<Element<'static, Message>> {
-        if let Some(g) = self.guide.as_ref().filter(|g| g.badge == Some(window)) {
-            return Some(guide::badge_view(g));
-        }
-        let mut slots = self.slots.values();
-        let slot = slots.find(|slot| slot.badge == Some(window))?;
-        let view = &slot.view;
-        let alpha = hud_draw::card_alpha(view, slot.shown.elapsed());
-        let room = hud_draw::room(&view.card);
-        Some(hud_draw::around(
-            view.card,
-            room,
-            view.direction,
-            true,
-            alpha,
-        ))
-    }
-
-    /// Whether the HUD window may be dressed: the platform finds it by its title, so every card
-    /// that has a window must be ready to show.
-    fn may_dress(&self) -> bool {
-        !self.windows.is_empty()
-            && self
-                .slots
-                .values()
-                .all(|slot| slot.window.is_none() || slot.attached)
-    }
 }
 
 /// The painted windows: one per caller key, so a repaint never leaks a second window.
