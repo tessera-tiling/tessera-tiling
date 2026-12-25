@@ -7,9 +7,10 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::rc::Rc;
 use std::time::Duration;
 
-use tessera_i18n::Localizer;
+use tessera_core::geometry::Rect;
+use tessera_i18n::{Localizer, TextDirection};
 use tessera_ui::accent::{AccentPart, AccentUptake, accent_in_force};
-use tessera_ui::hud::{HUD_CARD, HudDriver, HudWindowLayer, spoken_text, texts};
+use tessera_ui::hud::{BADGE, HUD_CARD, HudDriver, HudWindowLayer, spoken_text, texts};
 use tessera_ui::plugin::connect_accent_changed;
 use tessera_ui::preferences::SessionTerms;
 use tessera_ui::preferences::chord::{ChordKey, ChordMods, NamedKey, RecordedChord, record_chord};
@@ -26,6 +27,7 @@ use tessera_ui::toolkit::hud::HudParts;
 use tessera_ui::toolkit::id::{NodeId, Surface};
 use tessera_ui::toolkit::profile::{Profile, RoleSite};
 use tessera_ui_test_support::adapters::FakeSystemAppearance;
+use tessera_ui_test_support::conformance::hud::DrawnBadge;
 use tessera_ui_test_support::conformance::{
     AccessibleFacts, NativeKeyboard, NativeRecorder, RealizedAccent, RealizedHud, RecorderOutcome,
     ReferenceHost, WindowHarness, assert_accent_refresh_conforms, assert_hud_conforms,
@@ -281,11 +283,13 @@ fn the_accent_suite_fails_a_part_answered_tinted_that_paints_the_system_accent()
 }
 
 /// A HUD card that draws the title and detail of the tree, or (`always_counts`) also a window
-/// count of its own, or (`no_sign`) leaves out the sign of a level.
+/// count of its own, or (`no_sign`) leaves out the sign of a level, or
+/// (`cuts_badge`) has a window that ends at the card.
 struct Card {
     tree: Option<Tree>,
     always_counts: bool,
     no_sign: bool,
+    cuts_badge: bool,
 }
 
 impl RealizedHud for Card {
@@ -316,11 +320,24 @@ impl RealizedHud for Card {
     fn drawn_symbols(&self) -> Vec<(Symbol, u32)> {
         let hud = DrawnValues::DEFAULT.hud;
         let parts = HudParts::of(self.tree.as_ref().expect("shown")).expect("a card");
-        let side = parts.mark.map_or(hud.thumbnail_mark, |_| hud.mark);
         let sign = parts.sign().filter(|_| !self.no_sign);
-        std::iter::once((Symbol::BrandMark, side))
+        std::iter::once((Symbol::BrandMark, BADGE.image))
             .chain(sign.map(|level| (Symbol::Level(level), hud.sign)))
             .collect()
+    }
+    fn drawn_badge(&self) -> DrawnBadge {
+        let look = DrawnValues::DEFAULT.hud;
+        let card = Rect::new(40, 40, 300, 90).expect("a card");
+        DrawnBadge {
+            window: if self.cuts_badge {
+                card
+            } else {
+                Rect::new(0, 0, 380, 184).expect("a window")
+            },
+            card,
+            badge: look.badge(card, TextDirection::Ltr).expect("a badge"),
+            content_top: card.y() + look.padding_top as i32,
+        }
     }
 }
 
@@ -332,6 +349,7 @@ fn the_hud_suite_fails_a_card_that_shows_a_count_the_model_hides() {
             tree: None,
             always_counts: false,
             no_sign: false,
+            cuts_badge: false,
         },
         &localizer,
     );
@@ -340,6 +358,7 @@ fn the_hud_suite_fails_a_card_that_shows_a_count_the_model_hides() {
             tree: None,
             always_counts: true,
             no_sign: false,
+            cuts_badge: false,
         },
         &localizer,
     )));
@@ -351,6 +370,21 @@ fn the_hud_suite_fails_a_card_without_the_sign_of_its_level() {
         tree: None,
         always_counts: false,
         no_sign: true,
+        cuts_badge: false,
+    };
+    assert!(fails(|| assert_hud_conforms(
+        &mut card,
+        &Localizer::with_locale("en")
+    )));
+}
+
+#[test]
+fn the_hud_suite_fails_a_window_that_cuts_the_badge() {
+    let mut card = Card {
+        tree: None,
+        always_counts: false,
+        no_sign: false,
+        cuts_badge: true,
     };
     assert!(fails(|| assert_hud_conforms(
         &mut card,
