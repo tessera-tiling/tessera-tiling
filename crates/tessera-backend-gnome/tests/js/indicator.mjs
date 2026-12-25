@@ -25,6 +25,7 @@ class Actor {
     }
 }
 gi.St = {
+    BoxLayout: class extends Actor {},
     Icon: class extends Actor {},
     Label: class extends Actor {},
     Widget: class extends Actor {},
@@ -172,7 +173,9 @@ const hint = it => it.children.find(c => c.style_class === 'tessera-indicator-hi
     const b = button();
     assert.ok(b, 'the indicator is in the status area');
     assert.equal(b.dontCreateMenu, false);
-    const icon = b.children[0];
+    assert.equal(b.children.length, 1, 'a panel button lays out one child');
+    const [icon, ...signs] = b.children[0].children;
+    assert.deepEqual(signs, [], 'no reason, no warning sign');
     const panel = imageOf(icon);
     assert.deepEqual([panel.w, panel.h, panel.stride, panel.format], [30, 19, 120, 'rgba-8888-pre'], 'a 30x19 image');
     assert.deepEqual([icon.width, icon.height], [30, 19], 'drawn at its own size, not scaled');
@@ -232,7 +235,19 @@ const hint = it => it.children.find(c => c.style_class === 'tessera-indicator-hi
     assert.deepEqual(first.menu.items.map(i => i.label.text), ['Só um']);
     assert.deepEqual(h.first.frames('indicator_published').map(f => f.payload.seq), [1, 2]);
     await h.first.command('indicator_publish', { indicator: publication(3, { organizing: false }) }, 3);
-    assert.ok(first.children[0].opacity < 255, 'the icon is dimmed while windows are not organized');
+    assert.ok(first.children[0].children[0].opacity < 255, 'the icon is dimmed while windows are not organized');
+}
+
+// The reason the daemon gives for Tessera as a whole is a warning sign beside the icon, and it goes
+// with the reason.
+{
+    const h = await boot();
+    const shown = () => button().children[0].children.slice(1).map(c => c.icon_name);
+    await h.first.command('indicator_publish', { indicator: publication(1, { attention: 'Tiling paused: error on line 2' }) }, 1);
+    assert.deepEqual(shown(), ['dialog-warning-symbolic']);
+    await h.first.command('indicator_publish', { indicator: publication(2) }, 2);
+    assert.deepEqual(shown(), []);
+    assert.equal(button().children.length, 1, 'the earlier box is gone');
 }
 
 // remove, controller loss and disable() all take the icon away.
@@ -269,7 +284,7 @@ const hint = it => it.children.find(c => c.style_class === 'tessera-indicator-hi
     gi.St.ImageContent.needsContext = true;
     const h = await boot();
     await h.first.command('indicator_publish', { indicator: publication(1) }, 1);
-    assert.deepEqual(imageOf(button().children[0]).bytes.data, PREMULTIPLIED, 'drawn on a Shell that takes the context');
+    assert.deepEqual(imageOf(button().children[0].children[0]).bytes.data, PREMULTIPLIED, 'drawn on a Shell that takes the context');
     gi.St.ImageContent.needsContext = false;
 }
 
@@ -287,6 +302,7 @@ const hint = it => it.children.find(c => c.style_class === 'tessera-indicator-hi
         ['an oversized image', { indicator: publication(1, { icon_rgba: IMAGE.concat([0]) }) }],
         ['a thumbnail of the wrong size', { indicator: publication(1, { items: [item(0, 'action', 'x', { thumbnail_rgba: [1, 2, 3, 4] })] }) }],
         ['a long label', { indicator: publication(1, { items: [item(0, 'action', 'x'.repeat(POLICY.indicator.max_text + 1))] }) }],
+        ['a long reason', { indicator: publication(1, { attention: 'x'.repeat(POLICY.indicator.max_text + 1) }) }],
         ['an unknown kind', { indicator: publication(1, { items: [item(0, 'eval', 'x')] }) }],
         ['no items', { indicator: { seq: 1, button_name: 'b', tooltip: 't', icon_rgba: [], organizing: true } }],
         ['no indicator', {}],

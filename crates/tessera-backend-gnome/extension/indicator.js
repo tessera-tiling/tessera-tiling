@@ -57,6 +57,7 @@ function validIndicatorItems(items, depth, counter) {
 function validIndicator(indicator) {
     return !!indicator && typeof indicator === 'object' && Number.isInteger(indicator.seq) && indicator.seq >= 0 &&
         validIndicatorText(indicator.tooltip) && validIndicatorText(indicator.button_name) && validIndicatorImage(indicator.icon_rgba) &&
+        (indicator.attention == null || validIndicatorText(indicator.attention)) &&
         typeof indicator.organizing === 'boolean' &&
         validIndicatorItems(indicator.items, 1, { n: 0 });
 }
@@ -118,6 +119,7 @@ export class PanelIndicator {
     destroy() {
         this._button?.destroy();
         this._button = null;
+        this._box = null;
         this._icon = null;
         this._owner = null;
     }
@@ -168,11 +170,17 @@ export class PanelIndicator {
             Main.panel.addToStatusArea(INDICATOR_ROLE, this._button);
         }
         // No pixels (a layout the thumbnail cannot draw): the theme's symbolic icon, never a blank one.
-        this._icon?.destroy();
+        this._box?.destroy();
         this._icon = indicator.icon_rgba.length
             ? indicatorImage(indicator.icon_rgba)
             : new St.Icon({ icon_name: POLICY.indicator.fallback_icon, style_class: 'system-status-icon' });
-        this._button.add_child(this._icon);
+        // A panel button lays out one child: the icon and its warning sign share a box.
+        this._box = new St.BoxLayout({ style_class: 'panel-status-indicators-box' });
+        this._box.add_child(this._icon);
+        if (indicator.attention) {
+            this._box.add_child(new St.Icon({ icon_name: 'dialog-warning-symbolic', style_class: 'system-status-icon' }));
+        }
+        this._button.add_child(this._box);
         this._icon.accessible_name = indicator.tooltip;
         this._button.accessible_name = indicator.button_name;
         this._icon.opacity = indicator.organizing ? 255 : INDICATOR_DIMMED_OPACITY;
