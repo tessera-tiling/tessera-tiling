@@ -161,7 +161,13 @@ QQC2.ScrollView {
                 // The core declares the frame: a framed group is a titled card under its heading,
                 // an untitled group of a card is the card alone (its heading draws nothing).
                 items.push({ type: "heading", node: node, group: tree, owner: node.id });
-                membersOf(node).forEach(child => add(child, node));
+                node.children.forEach(part => unfold(part).forEach(child => {
+                    const item = itemOf(child, node);
+                    if (item) {
+                        item.cardMember = part.kind === "Card" && part.boxed === true;
+                        items.push(item);
+                    }
+                }));
             } else if (node.kind === "Card") {
                 unfold(node).forEach(child => add(child, tree));
             } else if (node.kind === "Group" && node.name !== "actions" && Ui.part(node, "tool") === null) {
@@ -226,7 +232,12 @@ QQC2.ScrollView {
         });
         const wanted = blocks.map(block => {
             const card = block.group !== "" ? block.items[0].node.children.find(child => child.kind === "Card") : null;
-            return { key: block.key, group: block.group, members: JSON.stringify(block.items.map(item => item.key)), card: card ? card.id : "" };
+            const boxed = card?.boxed === true;
+            const first = boxed ? block.items.findIndex(item => item.cardMember) : 1;
+            const cardStart = first < 0 ? block.items.length : first;
+            const cardEnd = boxed ? cardStart + block.items.filter(item => item.cardMember).length : block.items.length;
+            return { key: block.key, group: block.group, members: JSON.stringify(block.items.map(item => item.key)),
+                     card: card ? card.id : "", boxed, cardStart, cardEnd };
         });
         root.keep(blockModel, wanted);
     }
@@ -434,6 +445,9 @@ QQC2.ScrollView {
                 required property string group
                 required property string members
                 required property string card
+                required property bool boxed
+                required property int cardStart
+                required property int cardEnd
                 readonly property var keys: JSON.parse(members)
                 readonly property bool grouped: group !== ""
                 // The node this block draws, read by the peer-frame test.
@@ -444,7 +458,7 @@ QQC2.ScrollView {
                 spacing: Translation.spacingNone
 
                 Repeater {
-                    model: block.grouped ? block.keys.slice(0, 1) : block.keys
+                    model: block.grouped ? block.keys.slice(0, block.cardStart) : block.keys
                     delegate: cellComponent
                 }
 
@@ -453,8 +467,9 @@ QQC2.ScrollView {
 
                     // The node this card draws, read by the peer-frame test.
                     readonly property string nodeId: block.card
+                    objectName: block.boxed ? block.card : ""
 
-                    visible: block.grouped
+                    visible: block.grouped && block.cardStart < block.cardEnd
                     Layout.fillWidth: true
                     // `.group>h3` leaves the heading gap above a flush list.
                     Layout.topMargin: root.cards && Ui.text(root.specs[block.keys[0]] ? root.specs[block.keys[0]].node : null) !== "" ? Translation.values.spacingHeading : 0
@@ -463,7 +478,7 @@ QQC2.ScrollView {
                     CardSegment {
                         position: "only"
                         card: root.drawn ? root.drawn.card : null
-                        visible: root.cards
+                        visible: root.cards || block.boxed
                     }
 
                     // The card of the rows, without the heading the block puts above it.
@@ -473,10 +488,15 @@ QQC2.ScrollView {
                         spacing: root.cards ? Translation.values.measureHairline : Translation.spacingNone
 
                         Repeater {
-                            model: block.grouped ? block.keys.slice(1) : []
+                            model: block.grouped ? block.keys.slice(block.cardStart, block.cardEnd) : []
                             delegate: cellComponent
                         }
                     }
+                }
+
+                Repeater {
+                    model: block.grouped ? block.keys.slice(block.cardEnd) : []
+                    delegate: cellComponent
                 }
             }
         }

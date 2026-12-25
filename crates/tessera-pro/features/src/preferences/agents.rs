@@ -161,6 +161,13 @@ pub(super) fn page(
     if let Some(group) = find_mut(&mut nodes, &id.keyed("group", "ui-mcp-permission-title")) {
         group.text = None;
         group.heading = None;
+        if let Some(card) = group
+            .children
+            .iter_mut()
+            .find(|node| node.kind == NodeKind::Card)
+        {
+            card.look = Look::Boxed;
+        }
     }
     strip_of_listener(&id, &mut nodes, &McpSectionState::of(&model.general));
     if model.general.mcp_listener == McpListenerState::Failed

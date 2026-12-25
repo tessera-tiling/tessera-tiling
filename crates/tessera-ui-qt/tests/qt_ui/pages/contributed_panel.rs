@@ -162,6 +162,24 @@ fn tree(content: &NodeId, model: &PreferencesModel) -> Tree {
         .with_child(features)
         .with_child(foot)
         .with_children(lists(&content.child("tree-panel")))
+        .with_child({
+            let group = content.child("tree-panel").child("listener");
+            let card = group.child("card");
+            let row = card.keyed("row", "listener");
+            let switch = TreeNode::new(row.child("control"), NodeKind::Switch)
+                .with_state(NodeState::Checked(true));
+            TreeNode::new(group, NodeKind::Group).with_child(
+                card_at(
+                    card,
+                    vec![
+                        TreeNode::new(row, NodeKind::ListRow)
+                            .with_text(TextRef::new(ids::UI_SECTION_ACTIONS))
+                            .with_child(switch),
+                    ],
+                )
+                .with_look(Look::Boxed),
+            )
+        })
         .with_children(loose(&content.child("tree-panel")))
         .with_child({
             let group = content.child("tree-panel").child("group");
@@ -235,7 +253,8 @@ fn lists(page: &NodeId) -> [TreeNode; 3] {
                     .with_heading(HeadingLevel::Two),
             )
             .with_child(card_at(list.child("card"), lines.into()).with_look(Look::RowList)),
-        card_at(access, vec![levels]),
+        TreeNode::new(access.clone(), NodeKind::Group)
+            .with_child(card_at(access.child("card"), vec![levels]).with_look(Look::Boxed)),
     ]
 }
 
@@ -561,6 +580,19 @@ crate::support::qt_tests! {
             open.root.item_pixel(&name, 5.0, height / 2.0).expect("the face is painted")
         };
         assert_ne!(face("buy"), face("secondary"));
+    }
+
+    fn agent_permissions_have_a_card_face() {
+        if !in_the_child("agent_permissions_have_a_card_face") {
+            return;
+        }
+        let open = open("1120", "1080");
+        for group in ["access", "listener"] {
+            let name = object(&[group, "card"]);
+            let [_, _, width, height] = open.root.item_rect(&name).expect("the card is laid out");
+            let pixel = open.root.item_pixel(&name, width - 8.0, height / 2.0).expect("the card is drawn");
+            assert_eq!(pixel[0], 255, "{group} paints an opaque card face");
+        }
     }
 
     fn a_wide_window_puts_the_copy_beside_the_picture_and_a_compact_one_stacks_them() {

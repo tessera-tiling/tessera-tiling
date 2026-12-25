@@ -1040,3 +1040,14 @@ fn agents_monitors_only_offer_actions_available_without_workspaces() {
         );
     }
 }
+
+#[test]
+fn agent_switch_and_permissions_declare_card_faces() {
+    let tree = tree_in(McpMode::ReadOnly, &[]);
+    let page = agents::page_id(&content());
+    for key in ["ui-mcp-permission-title", "ui-mcp-tools-title"] {
+        let id = page.keyed("group", key).child("card");
+        let card = tree.nodes().find(|node| node.id == id).expect("the card");
+        assert_eq!((card.kind, card.look), (NodeKind::Card, Look::Boxed));
+    }
+}
