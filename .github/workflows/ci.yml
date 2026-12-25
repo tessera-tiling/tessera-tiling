@@ -11,7 +11,6 @@ on:
 
 permissions:
   contents: read
-  actions: read
 
 env:
   CARGO_TERM_COLOR: always
@@ -19,9 +18,8 @@ env:
 
 # A red check hides no later one: the later steps run with `!cancelled()`, and the job still ends red.
 #
-# Each system runs lint and test slices in parallel; Linux also runs Qt slices.
-# Jobs try to restore a system-specific dependency cache and compile workspace crates from the checkout.
-# One beta test slice per system can save after a best-effort repository budget check.
+# The macOS and Windows jobs share a dependency cache within each system.
+# One beta test slice per system may save; Linux stays uncached to limit storage.
 jobs:
   linux:
     name: Linux (Debian 13), ${{ matrix.part }} ${{ matrix.slice }}
@@ -69,8 +67,7 @@ jobs:
       - name: Set up Rust (pinned toolchain and cache)
         uses: ./.github/actions/setup-rust # zizmor: ignore[self-repository]
         with:
-          cache-key: ci-test-deps-v1
-          cache-save: "false"
+          cache: "false"
 
       - name: Install cargo-nextest (pinned in mise.toml)
         if: ${{ matrix.slice }}
@@ -140,24 +137,6 @@ jobs:
             exit 1
           fi
 
-      - name: Remove workspace artifacts before saving dependencies
-        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/beta' && matrix.part == 'tests' && matrix.slice == '1/2' }}
-        run: cargo clean --workspace --locked
-
-      - name: Check dependency cache budget
-        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/beta' && matrix.part == 'tests' && matrix.slice == '1/2' }}
-        id: cache-budget
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python3 .github/scripts/ci-cache-budget.py
-
-      - name: Save dependency cache
-        if: ${{ steps.cache-budget.outputs.save == 'true' }}
-        uses: ./.github/actions/setup-rust # zizmor: ignore[self-repository]
-        with:
-          cache-key: ci-test-deps-v1
-          cache-only: "true"
-
   macos:
     name: macOS arm64, ${{ matrix.part }} ${{ matrix.slice }}
     runs-on: xcode-27
@@ -182,8 +161,9 @@ jobs:
         uses: ./.github/actions/setup-rust # zizmor: ignore[self-repository]
         with:
           targets: aarch64-apple-darwin
+          cache: "true"
           cache-key: ci-test-deps-v1
-          cache-save: "false"
+          cache-save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/beta' && matrix.part == 'tests' && matrix.slice == '1/2' }}
 
       - name: Install cargo-nextest (pinned in mise.toml)
         if: ${{ matrix.slice }}
@@ -218,27 +198,6 @@ jobs:
         if: ${{ !cancelled() && matrix.slice == '1/2' }}
         run: env -u LANGUAGE -u TESSERA_LANG cargo test -p tessera-ui-macos --all-targets --locked --no-fail-fast --target aarch64-apple-darwin
 
-      - name: Remove workspace artifacts before saving dependencies
-        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/beta' && matrix.part == 'tests' && matrix.slice == '1/2' }}
-        run: |
-          cargo clean --workspace --locked
-          cargo clean --workspace --locked --target aarch64-apple-darwin
-
-      - name: Check dependency cache budget
-        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/beta' && matrix.part == 'tests' && matrix.slice == '1/2' }}
-        id: cache-budget
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python3 .github/scripts/ci-cache-budget.py
-
-      - name: Save dependency cache
-        if: ${{ steps.cache-budget.outputs.save == 'true' }}
-        uses: ./.github/actions/setup-rust # zizmor: ignore[self-repository]
-        with:
-          cache-key: ci-test-deps-v1
-          cache-only: "true"
-          targets: aarch64-apple-darwin
-
   windows:
     name: Windows x64, ${{ matrix.part }} ${{ matrix.slice }}
     runs-on: windows-2025
@@ -272,7 +231,8 @@ jobs:
         with:
           targets: x86_64-pc-windows-msvc
           cache-key: ci-test-deps-v1
-          cache-save: "false"
+          cache: "true"
+          cache-save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/beta' && matrix.part == 'tests' && matrix.slice == '1/3' }}
 
       - name: Install cargo-nextest (pinned in mise.toml)
         if: ${{ matrix.slice }}
@@ -359,24 +319,3 @@ jobs:
           fi
           cargo nextest run "${tests[@]}" --partition "slice:$SLICE" || status=${status:-$?}
           exit "${status:-0}"
-
-      - name: Remove workspace artifacts before saving dependencies
-        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/beta' && matrix.part == 'tests' && matrix.slice == '1/3' }}
-        run: |
-          cargo clean --workspace --locked
-          cargo clean --workspace --locked --target x86_64-pc-windows-msvc
-
-      - name: Check dependency cache budget
-        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/beta' && matrix.part == 'tests' && matrix.slice == '1/3' }}
-        id: cache-budget
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python .github/scripts/ci-cache-budget.py
-
-      - name: Save dependency cache
-        if: ${{ steps.cache-budget.outputs.save == 'true' }}
-        uses: ./.github/actions/setup-rust # zizmor: ignore[self-repository]
-        with:
-          cache-key: ci-test-deps-v1
-          cache-only: "true"
-          targets: x86_64-pc-windows-msvc

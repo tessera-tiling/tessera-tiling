@@ -25,11 +25,6 @@ inputs:
     required: false
     default: "true"
 
-  cache-only:
-    description: Run only the cache steps.
-    required: false
-    default: "false"
-
   sccache:
     description: Cache compiled crates in the GitHub cache with sccache ("false" for release and package builds, which must stay reproducible).
     required: false
@@ -39,14 +34,12 @@ runs:
   using: composite
   steps:
     - name: Read the pinned Rust toolchain
-      if: inputs.cache-only != 'true'
       id: pin
       shell: bash
       # rust-toolchain.toml is the only place the version lives.
       run: echo "channel=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
 
     - name: Install the pinned Rust toolchain
-      if: inputs.cache-only != 'true'
       uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # The Rust version is the `toolchain` input below.
       with:
         toolchain: ${{ steps.pin.outputs.channel }}
@@ -58,13 +51,14 @@ runs:
       uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       with:
         key: ${{ inputs.cache-key }}
-        cache-workspace-crates: "false"
+        cache-bin: ${{ inputs.cache-key == '' }}
         # Pull requests and Dependabot branches only read the cache, so they cannot evict it from
         # the repository's cache quota. The same holds for sccache below.
         save-if: ${{ inputs.cache-save == 'true' && github.event_name != 'pull_request' }}
         cache-on-failure: ${{ inputs.cache-key == '' }}
 
-    - name: Clean workspace artifacts after restoring the test cache
+    - name: Clean restored workspace artifacts
+      # A fresh checkout can reuse stale artifacts if the cache still contains them.
       if: inputs.cache == 'true' && inputs.cache-key != ''
       env:
         CLEAN_TARGET: ${{ inputs.targets }}

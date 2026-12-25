@@ -4,7 +4,7 @@
 **Generated:** 2026-12-11 · **Updated:** 2026-12-11
 
 ## Purpose
-Composite action that installs the pinned Rust toolchain and restores the cargo cache. `targets` selects compilation targets and `components` selects toolchain components. `cache` enables rust-cache, `cache-key` separates a caller's cache, `cache-save` controls writes, and `cache-only` skips toolchain setup. `sccache` is off by default. CI test jobs attempt to restore dependency caches, remove restored workspace artifacts, and save only from guarded beta jobs. Pull requests do not save through this action.
+This action installs the pinned Rust toolchain. `targets` selects compilation targets and `components` selects toolchain components. `cache` enables rust-cache. `cache-key` isolates test dependencies and excludes Cargo-installed binaries from that cache. `cache-save` controls writes. The macOS and Windows test matrices try to restore dependencies and remove restored workspace artifacts before compiling. Only the first test slice per system can save on a push to `beta`. Linux jobs do not use a cache. `sccache` is off by default.
 
 ## Key Files
 | File | Description |
