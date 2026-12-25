@@ -300,12 +300,6 @@ impl PreferencesHost for QtRuntime {
         click_picker: Option<Rc<dyn WindowPicker>>,
         on_change: Rc<dyn Fn(PreferencesChange) -> Result<(), ChangeFailure>>,
     ) {
-        let core = Rc::downgrade(&self.core);
-        let run_action = Rc::new(move |name: &str| {
-            if let Some(core) = core.upgrade() {
-                core.registry.run(name);
-            }
-        });
         let opener = self
             .opener
             .borrow()
@@ -316,8 +310,7 @@ impl PreferencesHost for QtRuntime {
                 .with_open_windows(open_windows)
                 .with_click_picker(click_picker)
                 .with_opener(opener)
-                .with_sections(self.sections.borrow().clone())
-                .with_run_action(run_action),
+                .with_sections(self.sections.borrow().clone()),
         );
         let opening = Rc::clone(&self.preferences);
         self.add_action(

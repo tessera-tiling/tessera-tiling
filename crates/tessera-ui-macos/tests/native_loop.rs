@@ -9,18 +9,6 @@
 mod common;
 
 #[cfg(target_os = "macos")]
-#[path = "common/new_pages.rs"]
-mod new_pages;
-
-#[cfg(target_os = "macos")]
-#[path = "common/narrow_form.rs"]
-mod narrow_form;
-
-#[cfg(target_os = "macos")]
-#[path = "common/sheet_windows.rs"]
-mod sheet_windows;
-
-#[cfg(target_os = "macos")]
 #[path = "appkit/appkit_loop_readable.rs"]
 mod appkit_loop_readable;
 

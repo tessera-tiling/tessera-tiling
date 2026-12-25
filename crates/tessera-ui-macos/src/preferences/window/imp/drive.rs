@@ -153,9 +153,7 @@ impl App {
                 self.open_target(tessera_ui::OpenTarget::ThirdPartyLicenses);
             }
             // The core omits the integration group where the session offers none (macOS).
-            _ => {
-                let _ = AboutState::new(model, self.ctx.spoken());
-            }
+            _ => {}
         }
     }
 

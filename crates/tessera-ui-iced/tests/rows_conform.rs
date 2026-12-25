@@ -22,10 +22,6 @@ impl BuiltAnchors for Built<'_> {
     }
 }
 
-/// The rows the iced provider leaves out beyond the conditions every page has, each with the
-/// reason. Empty: the mirror realizes every row the states build.
-const WINDOW_EXEMPTS: &[(&str, &str)] = &[];
-
 #[test]
 fn iced_rows_conform_to_the_shared_table() {
     let mut prefs = UiModel::for_locale("en").preferences;
@@ -36,20 +32,13 @@ fn iced_rows_conform_to_the_shared_table() {
     prefs.general.window_margins = true;
     let localizer = Rc::new(tessera_i18n::Localizer::with_locale("en"));
     let mut operate = operate_through_state::<IcedProfile>(&prefs, &localizer);
-    // The rows the pages do not draw under the model the tests drive (the shared conditions)
-    // and those the iced provider leaves out, with the code that drops each.
-    let exempt: Vec<(&str, &str)> = page_conditions()
-        .iter()
-        .copied()
-        .chain(WINDOW_EXEMPTS.iter().copied())
-        .collect();
     provider_rows_conform(
         &localizer,
         &Built {
             prefs: &prefs,
             localizer: &localizer,
         },
-        &exempt,
+        page_conditions(),
         &mut *operate,
     );
 }

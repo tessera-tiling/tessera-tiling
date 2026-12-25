@@ -92,11 +92,6 @@ fn keyboard_move_and_undo(
         .iter()
         .position(|e| e.starts_with("Workspace 2"))
         .expect("Workspace 2 is a destination");
-    eprintln!(
-        "probe: move entries {:?} selected {:?} dest {dest}",
-        entries(&chooser),
-        chooser.selected()
-    );
     tab_to(
         &window,
         &keyboard,
@@ -109,7 +104,6 @@ fn keyboard_move_and_undo(
     }
     support::press_keys(&window, &["Return"]);
     support::settle();
-    eprintln!("probe: selected after {:?}", chooser.selected());
 
     if partial {
         assert_eq!(

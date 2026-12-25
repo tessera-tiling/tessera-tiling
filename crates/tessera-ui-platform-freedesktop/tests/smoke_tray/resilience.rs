@@ -23,7 +23,7 @@ use tessera_i18n::Localizer;
 use tessera_ui::hud::HudNotice;
 use tessera_ui::notification::{NotificationError, NotificationStrategy};
 use tessera_ui::toolkit::tray::tray_menu;
-use tessera_ui::tray::{TrayAction, TrayActionCallback, TrayError, TrayProvider};
+use tessera_ui::tray::{TrayActionCallback, TrayError, TrayProvider};
 use tessera_ui_platform_freedesktop::{sni_tray_provider, system_notification_provider};
 use zbus::Connection;
 
@@ -84,11 +84,7 @@ fn watcher_disconnect_and_reconnect_re_registers_without_panic() {
     let watcher_1 = start_watcher(items_1.clone());
 
     let localizer = Arc::new(Localizer::with_locale("en"));
-    let activations = Arc::new(Mutex::new(Vec::<TrayAction>::new()));
-    let on_action: TrayActionCallback = {
-        let activations = activations.clone();
-        Arc::new(move |action| activations.lock().expect("activations lock").push(action))
-    };
+    let on_action: TrayActionCallback = Arc::new(|_| {});
 
     let handle = sni_tray_provider(&tessera_ui::toolkit::drawn::DrawnValues::DEFAULT)
         .spawn(

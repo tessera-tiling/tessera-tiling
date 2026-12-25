@@ -3,7 +3,6 @@
 //! and the timer/wake scheduler.
 
 use std::collections::{HashMap, VecDeque};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -47,7 +46,6 @@ pub(crate) struct Shared {
     pub(super) queue: Mutex<VecDeque<Queued>>,
     sched: Mutex<SchedState>,
     pub(super) events: Mutex<VecDeque<PaneEvent>>,
-    pub(super) quit: AtomicBool,
 }
 
 impl Shared {
@@ -58,7 +56,6 @@ impl Shared {
             queue: Mutex::new(VecDeque::new()),
             sched: Mutex::new(SchedState::default()),
             events: Mutex::new(VecDeque::new()),
-            quit: AtomicBool::new(false),
         })
     }
 
@@ -93,7 +90,6 @@ impl Shared {
     }
 
     pub(crate) fn request_quit(&self) {
-        self.quit.store(true, Ordering::Release);
         self.push(Queued::Quit);
     }
 

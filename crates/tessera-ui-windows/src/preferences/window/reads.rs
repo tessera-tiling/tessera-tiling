@@ -20,11 +20,6 @@ impl WinUiApp {
         self.host.borrow()
     }
 
-    /// The controller's current renderer.
-    pub fn renderer(&self) -> Ref<'_, WinUiRenderer> {
-        self.renderer.borrow()
-    }
-
     /// The window's shared notices state.
     pub fn notices(&self) -> Ref<'_, NoticesState> {
         self.notices.borrow()
@@ -177,12 +172,6 @@ impl WinUiApp {
     #[must_use]
     pub fn has_modal(&self) -> bool {
         self.host.borrow().question_open() || self.page_dialog().is_some()
-    }
-
-    /// The non-blocking [`ChangePort`] backing this window.
-    #[must_use]
-    pub const fn change_port(&self) -> &WinUiChangePort {
-        &self.port
     }
 }
 

@@ -17,9 +17,6 @@ QQC2.ApplicationWindow {
     // The section the page shows, an index into the sidebar's sections.
     property int section: 0
 
-    // The `panel` role of the rules section: an id, not text.
-    readonly property string rulesRole: "rules"
-
     // The rich panel open over the section page: the `panel` role of its section, "" when none.
     property string panel: ""
 
@@ -59,16 +56,6 @@ QQC2.ApplicationWindow {
     function panelOf(index) {
         const item = sectionRoles.itemAt(index);
         return item ? item.panel : "";
-    }
-
-    // The position of the section whose `panel` role is `name`; the open section when none is.
-    function sectionOfPanel(name) {
-        for (let index = 0; index < sectionRoles.count; index++) {
-            if (panelOf(index) === name) {
-                return index;
-            }
-        }
-        return window.section;
     }
 
     // Whether the panel of the section at `index` is part of its page (no button opens it).

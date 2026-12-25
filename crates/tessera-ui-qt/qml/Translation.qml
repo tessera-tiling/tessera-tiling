@@ -38,8 +38,6 @@ QtObject {
     readonly property real spacingBand: values.spacingBand
     // `.group>h3 { margin: 0 0 8px 2px }`: the space under a group's title.
     readonly property real spacingTitleBelow: values.spacingTitleBelow
-    // The inset of a keycap's words (`.key`).
-    readonly property real spacingKeyCapH: values.spacingKeyCapH
     // The sidebar rule, as DrawnValues::sidebar_separator draws it on KDE (the default
     // 10 above the line, 4 below, a line of 1). Not the list gap.
     readonly property real spacingSidebarSepAbove: values.spacingSidebarSepAbove
@@ -95,9 +93,8 @@ QtObject {
     readonly property real fontPointSizeNav: fontPointSizeBody
     readonly property real fontPointSizeNavCaption: 8.25
     // The keycap of a combination (`.key`, 0.85em).
-    // Page title (`h1`, 1.35em) and description (14 px), in points.
+    // Page title (`h1`, 1.35em), in points.
     readonly property real fontPointSizeTitle: fontPointSizeBody * 1.35
-    readonly property real fontPointSizeDescription: 10.5
     readonly property real fontPointSizeCardTitle: fontPointSizeBody * 1.15 // `Text::CARD_TITLE_EM`
     readonly property real fontPointSizeCaption: fontPointSizeBody * 0.9 // `Text::CAPTION_EM`
     readonly property real fontPointSizeKey: fontPointSizeBody * 0.85
@@ -117,29 +114,17 @@ QtObject {
     readonly property color colorText: Kirigami.Theme.textColor
     readonly property color colorSecondaryText: Qt.rgba(colorText.r, colorText.g, colorText.b, opacitySecondaryText)
     readonly property color colorOutline: Qt.tint(colorWindowBackground, Qt.rgba(colorText.r, colorText.g, colorText.b, opacityOutlineSoft))
-    readonly property color colorSeparator: Kirigami.Theme.alternateBackgroundColor
     readonly property color colorAccent: Kirigami.Theme.highlightColor
     readonly property color colorDanger: Kirigami.Theme.negativeTextColor
     readonly property color colorOnAccent: Kirigami.Theme.highlightedTextColor
     readonly property color colorField: Kirigami.Theme.backgroundColor
     readonly property color colorCard: Kirigami.Theme.backgroundColor
     readonly property color colorSidebar: Kirigami.Theme.backgroundColor
-    readonly property color colorInset: Kirigami.Theme.alternateBackgroundColor
-    readonly property color colorOnSelection: Kirigami.Theme.highlightedTextColor
-    readonly property color colorSurface: Kirigami.Theme.backgroundColor
-    readonly property color colorOverlayAccent: Kirigami.Theme.highlightColor
-    readonly property color colorToastFill: Qt.rgba(38 / 255, 38 / 255, 43 / 255, 1)
-    readonly property color colorToastErrorFill: Qt.rgba(92 / 255, 31 / 255, 27 / 255, 1)
-    readonly property color colorToastOsdFill: Qt.rgba(34 / 255, 34 / 255, 34 / 255, 1)
-    readonly property color colorSelection: Kirigami.Theme.highlightColor
     readonly property color colorHover: Kirigami.Theme.hoverColor
     readonly property color colorFocus: Kirigami.Theme.focusColor
     readonly property color colorDisabledText: Qt.rgba(colorText.r, colorText.g, colorText.b, opacityDisabledText)
     readonly property color colorSuccess: Kirigami.Theme.positiveTextColor
     readonly property color colorWarning: Kirigami.Theme.neutralTextColor
-    readonly property color colorOnDanger: Kirigami.Theme.highlightedTextColor
-    readonly property color colorOverlay: Kirigami.Theme.textColor
-    readonly property color colorOnOverlay: Kirigami.Theme.backgroundColor
 
     // Floor of a settings row, mirroring the core's `row_size`: a description selects the
     // core's described-row height, a row with none keeps the one-line floor, in a fold or out.
@@ -157,18 +142,10 @@ QtObject {
     // Native Kirigami corner radius for form delegate backgrounds.
     readonly property real measureCornerRadius: Kirigami.Units.cornerRadius
     readonly property real measureControlBorder: values.measureControlBorder
-    readonly property real measureCaptionWidthHold: values.measureCaptionWidthHold
-    readonly property real measureKnobWidthPriority: values.measureKnobWidthPriority
     readonly property real measureSearchRadius: values.measureSearchRadius
     // `.page-head p`: 62ch.
     // The widest the description under a page title runs before it wraps.
     readonly property real measureDescriptionMaxWidth: values.measureDescriptionMaxWidth
-    readonly property real measureRowMinWidthPriority: values.measureRowMinWidthPriority
-    readonly property real measureRatioSliderWidth: values.measureRatioSliderWidth
-    // The title line of a window in the spacing picture (`PreviewValues::title_bar`, logical
-    // units from its top): the core names no `Measure` for it.
-    readonly property real measurePreviewTitleLine: values.measurePreviewTitleLine
-    readonly property real measurePreviewTitleThickness: values.measurePreviewTitleThickness
     // The colour swatch of a colour row: the width the core names (`Measure::SwatchWidth`, 50 on
     // KDE) and the height of the prototype's colour input.
     readonly property real measureSwatchHeight: values.measureSwatchHeight
@@ -179,24 +156,15 @@ QtObject {
     readonly property real measureFieldMinWidth: values.measureFieldMinWidth
     readonly property real measureFieldNarrowWidth: values.measureFieldNarrowWidth
     readonly property real measureAreaGlyphSize: values.measureAreaGlyphSize
-    readonly property real measureSearchWidth: values.measureSearchWidth
     // The indent of the second line of a row in the compact form: the core names it
     // `Spacing::CompactIndent`, so the number lives there.
     readonly property real measureCompactIndent: values.measureCompactIndent
     readonly property real measureNavigationWidth: values.measureNavigationWidth
     readonly property real measureHeaderStateMaxWidth: values.measureHeaderStateMaxWidth
-    readonly property real measureNoticeMaxWidth: values.measureNoticeMaxWidth
     readonly property real measureOrdinalWidth: values.measureOrdinalWidth
     readonly property real measureThumbWidth: values.measureThumbWidth
-    readonly property real measureThumbHeight: values.measureThumbHeight
-    readonly property real measureWhereThumbHeight: values.measureWhereThumbHeight
-    readonly property real measureAddCardWidth: values.measureAddCardWidth
-    readonly property real measureAddCardImageHeight: values.measureAddCardImageHeight
-    readonly property real measureNoMatchInset: values.measureNoMatchInset
     readonly property real measureKeyHintRadius: values.measureKeyHintRadius
     readonly property real measureOrigin: values.measureOrigin
-    readonly property real measureSharpRadius: values.measureSharpRadius
-    readonly property real measureNoMatchPadding: values.measureNoMatchPadding
     readonly property real opacityHint: values.opacityHint
     // The least share of an outline: a colour scheme of high contrast asks for that of the
     // desktop's own frames.
@@ -210,10 +178,7 @@ QtObject {
     readonly property real opacityNavHover: values.opacityNavHover
     readonly property real opacitySecondaryText: values.opacitySecondaryText
     readonly property real opacityDescription: values.opacityDescription
-    // The title line of a window in the spacing picture (`TitleBarValues::line_opacity`).
-    readonly property real opacityPreviewTitle: values.opacityPreviewTitle
     readonly property real opacityPillOutline: Math.max(values.opacityPillOutline, opacityOutlineFloor)
-    readonly property real opacityCardOutline: values.opacityCardOutline
     // The dimmed control: a disabled button of a row.
     readonly property real opacityDisabled: values.opacityDisabled
     // Disabled text keeps this share of the text colour (`Color::DisabledText`, 50%).
@@ -235,7 +200,7 @@ QtObject {
     readonly property real measureInfoRowMinHeight: values.measureInfoRowMinHeight
     readonly property real measureEntryRowMinHeight: values.measureEntryRowMinHeight
     // The insets the search band, the shortcut hint of the search field, the no-match line and
-    // the rows of the search popup keep, and the bar of a status band.
+    // the rows of the search popup keep.
     readonly property real measureBandBlockInset: values.measureBandBlockInset
     readonly property real measureBandInlineInset: values.measureBandInlineInset
     readonly property real measureKeyHintInlineInset: values.measureKeyHintInlineInset
@@ -243,8 +208,6 @@ QtObject {
     readonly property real measureNoMatchLineInset: values.measureNoMatchLineInset
     readonly property real measureResultBlockInset: values.measureResultBlockInset
     readonly property real measureResultInlineInset: values.measureResultInlineInset
-    readonly property real measureStatusBarWidth: values.measureStatusBarWidth
-    readonly property real measureStatusBarRadius: values.measureStatusBarRadius
     // The map of monitors on the Areas page: a node's border, its gap to the next, its padding
     // and the gap between its two lines; the scope band's padding; the fills as fractions of
     // the hairline colour (node, band) or the brand colour (the active node); and the type
@@ -263,7 +226,4 @@ QtObject {
     readonly property real scaleMonitorConnector: values.scaleMonitorConnector
     readonly property real scaleMonitorHead: values.scaleMonitorHead
     readonly property real measureAreaBoardGap: values.measureAreaBoardGap
-
-    // The tint behind a chip (a rule's key hint), which the colour roles above do not name.
-    readonly property color chipBackground: Kirigami.Theme.alternateBackgroundColor
 }

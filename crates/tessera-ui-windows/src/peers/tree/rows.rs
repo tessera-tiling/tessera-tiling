@@ -113,7 +113,6 @@ impl Painter<'_, '_> {
             return self.note(node);
         }
         let control = self.control(node);
-        let _ = self.send(&node.id, Edit::Press);
         // `.knob-line`: the title with the value and unit at the end of its line, and the
         // knob alone on the line below, across the row.
         if let (Look::KnobLine, NodeState::Number(number)) = (&node.look, &node.state) {

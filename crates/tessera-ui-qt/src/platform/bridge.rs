@@ -157,29 +157,6 @@ pub mod qobject {
         unsafe fn rows_end_reset_model(self: Pin<&mut RowsModel>);
 
         #[inherit]
-        #[cxx_name = "beginInsertRows"]
-        unsafe fn rows_begin_insert_rows(
-            self: Pin<&mut RowsModel>,
-            parent: &QModelIndex,
-            first: i32,
-            last: i32,
-        );
-        #[inherit]
-        #[cxx_name = "endInsertRows"]
-        unsafe fn rows_end_insert_rows(self: Pin<&mut RowsModel>);
-        #[inherit]
-        #[cxx_name = "beginRemoveRows"]
-        unsafe fn rows_begin_remove_rows(
-            self: Pin<&mut RowsModel>,
-            parent: &QModelIndex,
-            first: i32,
-            last: i32,
-        );
-        #[inherit]
-        #[cxx_name = "endRemoveRows"]
-        unsafe fn rows_end_remove_rows(self: Pin<&mut RowsModel>);
-
-        #[inherit]
         fn index(self: &RowsModel, row: i32, column: i32, parent: &QModelIndex) -> QModelIndex;
 
         #[inherit]
@@ -354,10 +331,6 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "inlinePanel"]
         fn inline_panel(self: &ShellActions, slug: &QString) -> bool;
-        /// Runs recovery command action.
-        #[qinvokable]
-        #[cxx_name = "runAction"]
-        fn run_action(self: &ShellActions, name: &QString);
         /// The reader flipped the header's organization switch to `on`: the controller sends the
         /// change the core declares for it.
         #[qinvokable]
@@ -403,11 +376,6 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "whereLineColumns"]
         fn where_line_columns(self: &ShellActions, stacked: bool, choices: i32) -> i32;
-        /// The measures and colours of the HUD card as a JSON object `HudCard.qml` is
-        /// dressed with.
-        #[qinvokable]
-        #[cxx_name = "hudCardStyle"]
-        fn hud_card_style(self: &StyleCatalog) -> QString;
         #[qinvokable]
         #[cxx_name = "styleValues"]
         fn style_values(self: &StyleCatalog, units: &QString) -> QString;

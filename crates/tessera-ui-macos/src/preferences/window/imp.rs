@@ -23,7 +23,7 @@ use tessera_ui::preferences::pages::shell_state::ShellState;
 use tessera_ui::preferences::window_controller::{
     TimerId, WindowCommand, WindowController, WindowInput,
 };
-use tessera_ui::preferences::{AboutState, DiagnosticsState, PreferencesModel};
+use tessera_ui::preferences::{DiagnosticsState, PreferencesModel};
 use tessera_ui::stacking::Presentation;
 use tessera_ui::toolkit::component::{NodeKind, Tree, TreeNode};
 use tessera_ui::toolkit::event::{EventSink, UiEvent};
