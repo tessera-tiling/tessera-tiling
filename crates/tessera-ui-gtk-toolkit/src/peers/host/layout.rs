@@ -85,14 +85,20 @@ impl Host {
             group.set_orientation(orientation);
         }
         if let Some(flow) = self.slots.flow() {
-            // A group that wraps in the compact form lays its children on lines.
-            if hint.wrap && matches!(self.slots, Slots::Flow(_) | Slots::Row { .. }) {
+            // A group that wraps lays its children on lines while its form runs across; a form
+            // that stacks them has the box's own layout back.
+            if hint.wrap
+                && hint.axis == Axis::Horizontal
+                && matches!(self.slots, Slots::Flow(_) | Slots::Row { .. })
+            {
                 let gap = hint
                     .drawn_gap
                     .unwrap_or_else(|| hint.gap.map_or(0, |g| table.spacing(g)));
                 let line = hint.line_gap.map_or(gap, |g| table.spacing(g));
                 inline_flow::InlineFlow::ensure_row(flow, px(line));
                 inline_flow::InlineFlow::set_column_gap(flow, px(gap));
+            } else {
+                inline_flow::InlineFlow::release(flow, orientation);
             }
             for entry in self.entries.borrow().iter() {
                 self.mark_flow(entry, &hint);

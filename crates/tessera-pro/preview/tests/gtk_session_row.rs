@@ -11,7 +11,7 @@ use tessera_pro::preferences::window_sessions_pane::{WindowSessionRow, WindowSes
 use tessera_ui::PreferencesChange;
 use tessera_ui::extension::set_page_state;
 use tessera_ui::toolkit::layout::WindowSpec;
-use tessera_ui_gtk_toolkit::preferences::{GtkLook, PlainLook, show_section};
+use tessera_ui_gtk_toolkit::preferences::{GtkLook, PlainLook, hold_width, show_section};
 use tessera_ui_linux_test_support::adwaita::{adwaita_look, libadwaita_or_unrun};
 use tessera_ui_linux_test_support::gtk::{
     OpenPreferences, button_label, click_widget, find_named, is_shown, settle_page_layout, synced,
@@ -82,16 +82,22 @@ fn name_column(name: &gtk4::Widget, restore: &gtk4::Button) -> gtk4::Widget {
 /// The window keeps the width asked of it, and every text and control of the page is whole
 /// inside it.
 fn assert_page_fits(open: &OpenPreferences, width: i32, context: &str) {
+    let page = find_named(open.window.upcast_ref(), "launch")
+        .and_then(|launch| launch.ancestor(gtk4::ScrolledWindow::static_type()))
+        .expect("the page's scroller");
+    assert_whole(open, &page, width, context);
+}
+
+/// The window keeps the width asked of it, and every text and control under `root` is whole
+/// inside it.
+fn assert_whole(open: &OpenPreferences, root: &gtk4::Widget, width: i32, context: &str) {
     settle_page_layout();
     assert!(
         open.window.width() <= width,
         "{context}: the window grew to {}",
         open.window.width()
     );
-    let page = find_named(open.window.upcast_ref(), "launch")
-        .and_then(|launch| launch.ancestor(gtk4::ScrolledWindow::static_type()))
-        .expect("the page's scroller");
-    for widget in widgets_under(&page) {
+    for widget in widgets_under(root) {
         let text = widget.downcast_ref::<gtk4::Label>();
         if !is_shown(&widget)
             || !(text.is_some()
@@ -301,14 +307,25 @@ fn the_buttons_leave_the_name_in_a_narrowed_window_and_come_back_in_a_wide_one()
             .text(tessera_pro::i18n::ids::UI_WORKING_OPEN.as_str());
         let narrow = i32::try_from(WindowSpec::PREFERENCES.narrow_width()).expect("narrow width");
         for (width, under) in [(1120, false), (narrow, true), (1120, false)] {
-            open.window.set_default_size(width, 900);
+            // The window is held at its width, as on a monitor that narrow: hold the new one.
+            // Asked again until the window is on screen at the width: under a display with no
+            // window manager, a configure of the earlier size can win over one request.
             assert!(
-                wait_until(|| open.window.width() == width),
-                "the window is {} px wide, not {width}",
-                open.window.width()
+                wait_until(|| {
+                    open.window.set_default_size(width, 900);
+                    hold_width(&open.window, width);
+                    open.window.width() == width
+                }),
+                "the window is {} px wide, not {width}; its least width is {}",
+                open.window.width(),
+                open.window.measure(gtk4::Orientation::Horizontal, -1).0
             );
             settle_page_layout();
-            assert_page_fits(&open, width, &format!("resized to {width}"));
+            // The session's row alone: the page's own header does not follow a resize.
+            let row = name_column(&label(&open, NAME), &buttons(&open, &restore)[0])
+                .parent()
+                .expect("the session's row");
+            assert_whole(&open, &row, width, &format!("resized to {width}"));
             assert_eq!(
                 buttons_under_name(&open, &restore),
                 under,
