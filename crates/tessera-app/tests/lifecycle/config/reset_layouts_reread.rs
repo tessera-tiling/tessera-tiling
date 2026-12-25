@@ -63,7 +63,22 @@ fn a_read_warning_in_the_file_is_reported_after_the_reset() {
     });
 
     result.unwrap();
-    assert!(log.contains("nonesuch"), "the warning was dropped: {log:?}");
+    assert!(
+        !log.contains("nonesuch"),
+        "the reset warning leaked the configured layout value"
+    );
+    assert!(
+        log.contains("error-config-unknown-layout"),
+        "the unknown-layout warning code was dropped"
+    );
+    assert!(
+        log.contains("layouts"),
+        "the unknown-layout warning field was dropped"
+    );
+    assert_eq!(
+        fx.session.state().effective(None).layout(),
+        LayoutId::Column
+    );
 }
 
 /// The session holds a window limit that no save could write. While the file is blocked, the
