@@ -147,7 +147,8 @@ pub fn log_line(line: &str) -> String {
         let end = path_end(rest);
         rest[..end].find(": ").unwrap_or(end)
     };
-    let line = redact_paths_until(line, end);
+    let line = redact_quoted(line);
+    let line = redact_paths_until(&line, end);
     let mut commands = line.split(CUSTOM_LAYOUT_ACTION_PREFIX);
     let mut out = commands.next().unwrap_or_default().to_owned();
     for command in commands {
@@ -155,7 +156,7 @@ pub fn log_line(line: &str) -> String {
         out.push_str(REDACTED);
         out.push_str(&command[end(command)..]);
     }
-    redact_quoted(&out)
+    out
 }
 
 /// `text` without the value a parser says it did not expect (`invalid type: string "…"`) and
@@ -164,23 +165,25 @@ pub fn log_line(line: &str) -> String {
 /// once more; an unclosed one runs to the end of the line.
 #[must_use]
 pub fn redact_quoted(text: &str) -> String {
-    const QUOTES: [(&str, &str); 3] = [
-        ("string \"", "\""),
-        ("string \\\"", "\\\""),
-        ("mapping key `", "`"),
+    const QUOTES: [(&str, &str, usize); 3] = [
+        ("string \"", "\"", 2),
+        ("string \\\"", "\\\"", 4),
+        ("mapping key `", "`", 2),
     ];
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
-    while let Some((at, quote)) = QUOTES
+    while let Some((at, quote, close_modulus)) = QUOTES
         .into_iter()
-        .filter_map(|(open, quote)| Some((rest.find(open)? + open.len(), quote)))
-        .min()
+        .filter_map(|(open, quote, close_modulus)| {
+            Some((rest.find(open)? + open.len(), quote, close_modulus))
+        })
+        .min_by_key(|(at, _, _)| *at)
     {
         let (head, value) = rest.split_at(at);
         let line = &value[..value.find('\n').unwrap_or(value.len())];
         let end = line
             .match_indices(quote)
-            .find(|(at, _)| !line[..*at].ends_with('\\'))
+            .find(|(at, _)| trailing_backslashes(&line[..*at]) % close_modulus == 0)
             .map_or(line.len(), |(at, _)| at);
         out.push_str(head);
         out.push_str(REDACTED);
@@ -188,6 +191,10 @@ pub fn redact_quoted(text: &str) -> String {
     }
     out.push_str(rest);
     out
+}
+
+fn trailing_backslashes(prefix: &str) -> usize {
+    prefix.bytes().rev().take_while(|&b| b == b'\\').count()
 }
 
 fn redact_paths_until(text: &str, path_end: impl Fn(&str) -> usize) -> String {
@@ -286,7 +293,7 @@ mod tests {
 
     #[test]
     fn a_log_line_keeps_the_cause_and_loses_the_words_of_the_person() {
-        for (line, kept) in [
+        for (index, (line, kept)) in [
             (
                 "WARN app: cannot read /home/ana/My Bank/a.yaml: disk full",
                 "WARN app: cannot read <redacted>: disk full",
@@ -297,7 +304,27 @@ mod tests {
             ),
             (
                 r#"WARN app: lost error="invalid type: string \"My Bank\", expected a map""#,
-                r#"WARN app: lost error="invalid type: string \"<redacted>\", expected a map""#,
+                r#"WARN app: lost error="invalid type: string <redacted>"<redacted>\", expected a map""#,
+            ),
+            (
+                r#"WARN app: lost error="invalid type: string \"My \\\"Bank\\\"\", expected a map""#,
+                r#"WARN app: lost error="invalid type: string <redacted>"<redacted>\", expected a map""#,
+            ),
+            (
+                r#"WARN app: invalid type: string "My\\", expected a map"#,
+                r#"WARN app: invalid type: string "<redacted>", expected a map"#,
+            ),
+            (
+                r#"WARN app: invalid type: string "My\\\"Bank", expected a map"#,
+                r#"WARN app: invalid type: string "<redacted>", expected a map"#,
+            ),
+            (
+                r#"WARN app: lost error="invalid type: string \"My\\\\\", expected a map""#,
+                r#"WARN app: lost error="invalid type: string <redacted>"<redacted>\", expected a map""#,
+            ),
+            (
+                r#"WARN app: lost error="invalid type: string \"My\\\\\\\"Bank\", expected a map""#,
+                r#"WARN app: lost error="invalid type: string <redacted>"<redacted>\", expected a map""#,
             ),
             (
                 "WARN app: duplicate mapping key `My Bank` is not allowed here",
@@ -315,8 +342,12 @@ mod tests {
                 r"INFO app: tiled 1/2 on \\.\DISPLAY1",
                 r"INFO app: tiled 1/2 on \\.\DISPLAY1",
             ),
-        ] {
-            assert_eq!(log_line(line), kept);
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let actual = log_line(line);
+            assert!(actual == kept, "log_line case {index} mismatch");
         }
     }
 }
