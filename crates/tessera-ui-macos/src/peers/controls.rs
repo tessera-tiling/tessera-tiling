@@ -408,6 +408,9 @@ mod accent_tests {
 
 #[cfg(test)]
 mod accent_paint {
+    use super::*;
+    use objc2_app_kit::{NSColor, NSColorSpace};
+
     #[test]
     fn accent_paints_the_supported_native_parts() {
         for dark in [false, true] {
@@ -430,7 +433,6 @@ mod accent_paint {
 
         let high = NSWorkspace::sharedWorkspace().accessibilityDisplayShouldIncreaseContrast();
         let secondary = system_color(Color::SecondaryText);
-        let native = NSColor::secondaryLabelColor();
         let painted = |color: &NSColor, ground| {
             let srgb = color
                 .colorUsingColorSpace(&NSColorSpace::sRGBColorSpace())
