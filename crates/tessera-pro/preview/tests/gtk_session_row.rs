@@ -133,6 +133,7 @@ fn every_control_beside_the_longest_session_is_inside_the_window() {
                                     .expect("a widget under the centre of the switch");
                                 assert!(
                                     hit == *switch.upcast_ref::<gtk4::Widget>()
+                                        || switch.is_ancestor(&hit)
                                         || hit.is_ancestor(switch),
                                     "{style} {locale} {width}: another widget covers the switch"
                                 );

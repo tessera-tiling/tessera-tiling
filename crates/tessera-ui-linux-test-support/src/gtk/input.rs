@@ -354,8 +354,8 @@ impl Drop for MutterKeyboard {
 /// the live-session harness. Needs the `x11` live session (private Xvfb and xfwm4) and `xdotool`;
 /// neither is optional.
 ///
-/// A `GtkSwitch` does not answer this click: its own click and pan gestures get no motion between
-/// the press and the release, so the switch stays as it was (seen with the switches of the
+/// A `GtkSwitch` does not answer this click: its state stays as it was, with a plain click, with a
+/// delayed release and with a pointer motion between the two (seen with the switches of the
 /// Application and Window sessions pages). Drive a switch with the keyboard or with `set_active`.
 pub fn click_widget(window: &impl IsA<gtk4::Window>, widget: &impl IsA<gtk4::Widget>) {
     hover_widget(window, widget);
