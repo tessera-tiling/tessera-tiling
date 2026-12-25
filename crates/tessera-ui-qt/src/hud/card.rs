@@ -309,6 +309,18 @@ fn read_number(root: Root, object: &str, property: &str) -> f64 {
         .unwrap_or_default()
 }
 
+/// Makes each button of the card as wide as the core says for the label Qt measured.
+fn size_buttons(root: Root, room: u32) {
+    for index in 0.. {
+        let button = format!("hudButton{index}");
+        let Some(label) = root.text_of(&format!("{button}Label"), "implicitWidth") else {
+            return;
+        };
+        let label = label.parse::<f64>().unwrap_or_default().ceil() as u32;
+        root.set_text(&button, "width", &HUD_BUTTON.width(label, room).to_string());
+    }
+}
+
 /// Shows `content` on a card the core fits: the text wraps in the room [`fit_card`] leaves in
 /// the work area, then the card takes the rectangle the core fits around the text Qt laid out
 /// and the window is put where that rectangle sits, its room around it. `area` is the work
@@ -329,11 +341,9 @@ pub fn show_card(
     };
     let screens = screens(root);
     let thumbnail = !content.frames.is_empty();
-    set_card_number(
-        root,
-        "textRoom",
-        f64::from(fit_card(&drawn.hud, work, thumbnail, None).text_room),
-    );
+    let text_room = fit_card(&drawn.hud, work, thumbnail, None).text_room;
+    set_card_number(root, "textRoom", f64::from(text_room));
+    size_buttons(root, text_room);
     root.invoke_text("present", &content.json(), milliseconds);
     let text = measured_text(root, !content.detail.is_empty());
     let line = read_number(root, "message", "firstLineHeight");
