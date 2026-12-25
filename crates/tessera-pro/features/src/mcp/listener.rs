@@ -219,11 +219,6 @@ impl McpHost {
     pub fn activity(&self) -> tessera_core::mcp::activity::AgentActivity {
         self.log.snapshot()
     }
-    /// Returns the broadcast sender used to publish session change topics.
-    pub fn events(&self) -> &broadcast::Sender<SessionChangeTopic> {
-        &self.events
-    }
-
     /// Publishes a session change topic to any subscribed MCP connections.
     pub fn notify_change(&self, topic: SessionChangeTopic) {
         let _ = self.events.send(topic);

@@ -4,7 +4,9 @@
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+#[cfg(test)]
+use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
@@ -75,6 +77,7 @@ impl SeatStore for OnFirstUse {
 static PLATFORM_STORE: AtomicBool = AtomicBool::new(false);
 
 /// How often this process opened the platform credential store.
+#[cfg(test)]
 static NATIVE_OPENS: AtomicUsize = AtomicUsize::new(0);
 
 /// Lets this process keep the seat in the platform credential store; the
@@ -93,6 +96,7 @@ fn store(fallback: PathBuf) -> Arc<dyn SeatStore> {
     if !PLATFORM_STORE.load(Ordering::SeqCst) {
         return Arc::new(FileStore(fallback));
     }
+    #[cfg(test)]
     NATIVE_OPENS.fetch_add(1, Ordering::SeqCst);
     let entry = native_store().and_then(|store| store.build(SERVICE, ACCOUNT, None).ok());
     match entry.map(Arc::new) {
