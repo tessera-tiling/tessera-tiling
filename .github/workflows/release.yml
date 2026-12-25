@@ -813,7 +813,7 @@ jobs:
           node-version: 24
 
       # semantic-release publishes nothing when the branch moved past the built SHA; the release
-      # check then fails the run, and the queued run releases the new head. The CHANGELOG.md commit
+      # check then fails the run, and the queued run releases the new head. The release commit
       # goes out with a plain (never forced) push through the token in the repository URL, so a
       # branch that moves after that check rejects it and no tag is created.
       - name: Publish the tag, the release and its assets (semantic-release)
