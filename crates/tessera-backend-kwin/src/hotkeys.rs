@@ -332,4 +332,82 @@ mod tests {
             [entry("tessera:Ctrl+DEAD_DIAERESIS", 0x0500_1257)]
         );
     }
+
+    #[test]
+    fn all_default_shift_and_sign_shortcuts_and_a_recorded_sign_plan_for_us_and_abnt2() {
+        let chord = |key: &str, control| KeyBinding {
+            chord: KeyChord {
+                key: key.to_owned(),
+                modifiers: Modifiers {
+                    control,
+                    alt: true,
+                    shift: true,
+                    super_key: false,
+                },
+            },
+            action: ShortcutAction::ToggleFloat,
+        };
+        let bindings = [
+            chord("/", false),
+            chord(",", false),
+            chord(".", false),
+            chord("1", true),
+            chord("2", true),
+            chord("3", true),
+            chord("4", true),
+            chord("5", true),
+            chord("6", true),
+            chord("7", true),
+            chord("8", true),
+            chord("9", true),
+            chord("0", true),
+            chord("minus", false),
+        ];
+        let us = [
+            "Alt+?",
+            "Alt+<",
+            "Alt+>",
+            "Ctrl+Alt+!",
+            "Ctrl+Alt+@",
+            "Ctrl+Alt+#",
+            "Ctrl+Alt+$",
+            "Ctrl+Alt+%",
+            "Ctrl+Alt+^",
+            "Ctrl+Alt+&",
+            "Ctrl+Alt+*",
+            "Ctrl+Alt+(",
+            "Ctrl+Alt+)",
+            "Alt+_",
+        ];
+        let br = [
+            "Alt+?",
+            "Alt+<",
+            "Alt+>",
+            "Ctrl+Alt+!",
+            "Ctrl+Alt+@",
+            "Ctrl+Alt+#",
+            "Ctrl+Alt+$",
+            "Ctrl+Alt+%",
+            "Ctrl+Alt+DEAD_DIAERESIS",
+            "Ctrl+Alt+&",
+            "Ctrl+Alt+*",
+            "Ctrl+Alt+(",
+            "Ctrl+Alt+)",
+            "Alt+_",
+        ];
+        for (layout, expected) in [("us", us), ("br", br)] {
+            let plan = plan_registration(&bindings, 0, Some(system_layout(layout).into()));
+            assert_eq!(sequences(&plan), expected, "{layout}");
+            assert!(plan.refused.is_empty(), "{layout}");
+            assert_eq!(plan.stale.len(), bindings.len(), "{layout}");
+        }
+        let br_plan = plan_registration(&bindings, 0, Some(system_layout("br").into()));
+        assert_eq!(
+            br_plan.unspelled,
+            [ListedShortcut {
+                name: "tessera:Ctrl+Alt+DEAD_DIAERESIS".to_owned(),
+                keys: 0x0D00_1257,
+            }]
+        );
+    }
 }
