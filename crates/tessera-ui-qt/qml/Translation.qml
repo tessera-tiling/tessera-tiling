@@ -188,8 +188,10 @@ QtObject {
     readonly property real opacitySelection: values.opacitySelection
     // `--hover` of the KDE sidebar row: the accent at 15 %.
     readonly property real opacityNavHover: values.opacityNavHover
-    readonly property real opacitySecondaryText: values.opacitySecondaryText
-    readonly property real opacityDescription: values.opacityDescription
+    // A colour scheme of high contrast fades secondary text no further than the core allows.
+    readonly property real opacitySecondaryFloor: StyleCatalog.secondaryTextFloor(String(colorText), String(colorWindowBackground), String(Qt.tint(colorWindowBackground, Qt.alpha(colorAccent, opacitySelection))))
+    readonly property real opacitySecondaryText: Math.max(values.opacitySecondaryText, opacitySecondaryFloor)
+    readonly property real opacityDescription: Math.max(values.opacityDescription, opacitySecondaryFloor)
     readonly property real opacityPillOutline: Math.max(values.opacityPillOutline, opacityOutlineFloor)
     // The dimmed control: a disabled button of a row.
     readonly property real opacityDisabled: values.opacityDisabled
