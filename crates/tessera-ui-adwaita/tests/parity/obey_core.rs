@@ -348,6 +348,101 @@ fn a_question_presses_the_cancel_the_core_names_on_escape() {
     });
 }
 
+/// The question of GNOME opens with its text and both buttons inside its alert. The content of
+/// an alert is a guest of the dialog until the dialog presents it: a walker that takes the
+/// floating reference of the wrapper holding it drops that wrapper, the question opens empty and
+/// its Cancel is nowhere to press. No GTK and no Adwaita says CRITICAL while the question opens.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn a_question_shows_its_text_and_both_buttons_inside_the_alert_and_no_critical_while_it_opens() {
+    static CRITICALS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+    glib::log_set_writer_func(|level, fields| {
+        if matches!(level, glib::LogLevel::Critical | glib::LogLevel::Error) {
+            let said = fields
+                .iter()
+                .find(|field| field.key() == "MESSAGE")
+                .and_then(glib::LogField::value_str)
+                .unwrap_or("a critical with no message")
+                .to_owned();
+            CRITICALS
+                .lock()
+                .expect("the record of criticals")
+                .push(said);
+        }
+        glib::LogWriterOutput::Unhandled
+    });
+    crate::support::synced(|| {
+        gtk4::init().expect("GTK display is available");
+        let Some(adw) = libadwaita(
+            "a_question_shows_its_text_and_both_buttons_inside_the_alert_and_no_critical_while_it_opens",
+        ) else {
+            return;
+        };
+        let app = application();
+        let factory = AdwFactory::new(adw, &app, Rc::new(en_localizer()), Rc::new(|_| {}))
+            .expect("libadwaita initializes");
+        let mut realizer = Realizer::new(factory);
+        let question = NodeId::root(Surface::Preferences).child("question");
+        let tree = Tree::new(
+            TreeNode::new(question.clone(), NodeKind::Question)
+                .with_text(TextRef::new(tessera_i18n::ids::UI_LABEL_LANGUAGE))
+                .with_child(TreeNode::new(question.child("cancel"), NodeKind::Button))
+                .with_child(TreeNode::new(question.child("confirm"), NodeKind::Button)),
+        )
+        .expect("the ids are unique and nested");
+        realizer
+            .realize(
+                &tree,
+                &DrawnValues::DEFAULT,
+                &en_localizer(),
+                Placement::Containers,
+            )
+            .expect("a question realizes with container placement");
+        let (_host, anchor) = shown_window();
+        let alert = realizer
+            .factory()
+            .dialog(&question)
+            .expect("a question has the alert of the look");
+        alert.present(anchor.upcast_ref());
+        settle();
+
+        let alert_type = glib::types::Type::from_name("AdwAlertDialog")
+            .expect("libadwaita registers its alert dialog");
+        let cancel = realizer
+            .factory()
+            .native(&question.child("cancel"))
+            .expect("the cancel button of the question");
+        let confirm = realizer
+            .factory()
+            .native(&question.child("confirm"))
+            .expect("the confirm button of the question");
+        let alert_widget = cancel
+            .ancestor(alert_type)
+            .expect("the cancel button of the question is inside its alert");
+        assert!(
+            confirm.ancestor(alert_type).is_some(),
+            "the confirm button of the question is inside its alert"
+        );
+        let text = realizer
+            .factory()
+            .native(&question)
+            .expect("the window of the question")
+            .property::<Option<String>>("title")
+            .unwrap_or_default();
+        assert!(!text.is_empty(), "the question carries its text");
+        assert_eq!(
+            alert_widget.property::<String>("heading"),
+            text,
+            "the alert shows the text of the question"
+        );
+        let criticals = CRITICALS.lock().expect("the record of criticals");
+        assert!(
+            criticals.is_empty(),
+            "no GTK or Adwaita says CRITICAL while the question opens: {criticals:?}"
+        );
+    });
+}
+
 /// A window holds no reference on its default widget: the window of a question names the button
 /// the core makes its default, which the alert of the look holds, and lets go of it when the
 /// button goes, or disposing the window touches the freed button.
