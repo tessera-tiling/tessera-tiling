@@ -140,6 +140,254 @@ fn a_stopped_loop_sleeps_over_unread_events_and_wakes_for_the_tray() {
     );
 }
 
+/// A menu that the compositor draws is pressed over the connection itself: the stopped loop
+/// still reads it.
+#[cfg(unix)]
+#[test]
+fn a_press_that_arrives_on_the_connection_restarts_a_stopped_tessera() {
+    use std::io::Write as _;
+    use std::time::Duration;
+    use tessera_app_test_support::harness::{Factory, FakeRuntime, Shared};
+    let shared = std::sync::Arc::new(Shared::default());
+    let (mut server, client) = std::os::unix::net::UnixStream::pair().unwrap();
+    client.set_nonblocking(true).unwrap();
+    shared.socket.set(client).expect("no descriptor yet");
+    let (tray, tray_requests) = std::sync::mpsc::channel();
+    let (waker, wakes) = crate::platform::wake_channel().expect("a wake channel");
+    let tray = crate::runtime::wakeup::waking_sender(tray, waker);
+    assert!(
+        shared
+            .surface_press
+            .set(Box::new(move || tray(
+                tessera_ui::tray::TrayAction::Relaunch
+            )))
+            .is_ok()
+    );
+    let factory: &'static Factory = Box::leak(Box::new(Factory(std::sync::Arc::clone(&shared))));
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    std::fs::write(&path, "layouts: [tall]\n").unwrap();
+    let session = Rc::new(RefCell::new(scripted_session(path, factory)));
+    let runtime = FakeRuntime::default();
+    poller::install(poller::PollContext {
+        tray_requests,
+        wakes: Some(wakes),
+        ..poll_context(
+            ApplicationHandle::from_runtime(runtime.clone()),
+            Rc::clone(&session),
+            Rc::new(RefCell::new(silent_notifier())),
+        )
+    });
+    *shared.faults.fail_snapshot.lock().unwrap() = true;
+    for _ in 0..30 {
+        if session.borrow().stopped() {
+            break;
+        }
+        runtime.fire_timers();
+    }
+    assert!(session.borrow().stopped(), "ten failed ticks stop it");
+
+    server.write_all(&[1]).unwrap();
+    // First the connection is ready, then the wake channel that the press went through.
+    for _ in 0..10 {
+        if session.borrow().relaunch_requested() {
+            break;
+        }
+        let watches = runtime.0.borrow().readable.len();
+        if let Some(ready) =
+            (0..watches).find(|&at| runtime.wait_posted(at, Duration::from_millis(300)) > 0)
+        {
+            runtime.fire_readable_at(ready);
+        }
+    }
+    assert!(
+        session.borrow().relaunch_requested(),
+        "the press in the menu restarts it"
+    );
+}
+
+/// The extension drops a controller that sends no request for its idle limit, and with it the
+/// menu that restarts Tessera: a stopped Tessera still asks for something within that limit.
+#[test]
+fn a_stopped_tessera_keeps_the_connection_of_the_menu_alive() {
+    use std::time::Duration;
+    use tessera_app_test_support::harness::{Factory, ManualClock, Shared};
+    let shared = std::sync::Arc::new(Shared::default());
+    assert!(shared.surface_press.set(Box::new(|| {})).is_ok());
+    let clock = ManualClock::new();
+    *shared.clock.lock().unwrap() = Some(clock.clone());
+    let factory: &'static Factory = Box::leak(Box::new(Factory(std::sync::Arc::clone(&shared))));
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    std::fs::write(&path, "layouts: [tall]\n").unwrap();
+    let mut session = scripted_session(path, factory);
+    let _ = session.stop_arranging();
+
+    let limit = u64::from(tessera_backend::limits::EXTENSION_IDLE_DEADLINE_S);
+    let (mut read_at, mut reads) = (0, 0);
+    // A tick each second, as the heartbeat gives them.
+    for second in 1..=3 * limit {
+        clock.advance(Duration::from_secs(1));
+        let _ = session.deliver_surface_presses();
+        let asked = shared
+            .log
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|entry| *entry == "fresh read")
+            .count();
+        if asked > reads {
+            (read_at, reads) = (second, asked);
+        }
+        assert!(
+            second - read_at < limit,
+            "no request since second {read_at}"
+        );
+    }
+    assert!(
+        reads < 10,
+        "a request now and then, not one a tick: {reads}"
+    );
+}
+
+/// A Shell that restarts, or hangs, takes the panel menu with it: a stopped Tessera dials it
+/// again, says so for the menu to be drawn there, hears one press and then sleeps.
+#[cfg(target_os = "linux")]
+mod a_lost_shell {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+    use tessera_app_test_support::harness::ManualClock;
+    use tessera_backend::{BackendRegistry, BackendSession};
+    use tessera_backend_gnome::adapter::GnomeWaylandAdapter;
+    use tessera_backend_gnome::connector::{ConnectorState, GnomeConnector, Redialer};
+    use tessera_backend_gnome::doubles::indicator_shell::IndicatorShell;
+    use tessera_backend_gnome::doubles::{fake_shell::Dir, gnome_live::uid};
+    use tessera_backend_gnome::indicator::GnomeIndicatorChannel;
+    use tessera_backend_gnome::transport::DefaultPeerVerifier;
+
+    #[derive(Clone, Copy, PartialEq)]
+    enum Loss {
+        Closes,
+        StopsAnswering,
+    }
+
+    /// Heartbeats of a stopped loop until `done`, at most so many: each moves the manual clock
+    /// past every backoff. Answers whether a delivery asked for the menu to be drawn again.
+    fn beat_until(
+        session: &BackendSession,
+        clock: &ManualClock,
+        what: &str,
+        mut done: impl FnMut(bool) -> bool,
+    ) {
+        for _ in 0..900 {
+            clock.advance(tessera_core::timing::HEARTBEAT);
+            if done(session.deliver_surface_presses()) {
+                return;
+            }
+        }
+        panic!("no {what}");
+    }
+
+    /// Whether the connection has something to read, waiting at most `millis` for it.
+    fn readable(session: &BackendSession, millis: i64) -> bool {
+        let fd = session.surface_wake_fd().expect("the watched connection");
+        let mut fds = [rustix::event::PollFd::new(
+            &fd,
+            rustix::event::PollFlags::IN,
+        )];
+        let wait = rustix::event::Timespec {
+            tv_sec: 0,
+            tv_nsec: millis * 1_000_000,
+        };
+        rustix::event::poll(&mut fds, Some(&wait)).expect("poll the wake pipe") > 0
+    }
+
+    fn hears_the_panel_after(loss: Loss, tag: &str) {
+        let dir = Dir::new(tag);
+        let shell = IndicatorShell::start(&dir, true);
+        // The extension the adapter compares with is the shipped one, not the machine's.
+        let home = tempfile::tempdir().unwrap();
+        let installed = tessera_backend_gnome::extension::installed_script(home.path());
+        std::fs::create_dir_all(installed.parent().unwrap()).unwrap();
+        std::fs::write(
+            &installed,
+            tessera_backend_gnome::integrity::SHIPPED_EXTENSION_JS,
+        )
+        .unwrap();
+        let clock = ManualClock::new();
+        let adapter: &'static GnomeWaylandAdapter = Box::leak(Box::new(
+            GnomeWaylandAdapter::new()
+                .with_data_home(home.path())
+                .with_clock(Arc::new(clock.clone()))
+                .with_redial(Redialer::new(
+                    GnomeConnector::new(dir.socket(), uid()),
+                    DefaultPeerVerifier,
+                )),
+        ));
+        let state = GnomeConnector::new(dir.socket(), uid())
+            .connect(&mut adapter.client().lock().unwrap(), &DefaultPeerVerifier);
+        assert!(
+            matches!(state, ConnectorState::Connected { .. }),
+            "{state:?}"
+        );
+        let session = BackendRegistry::new()
+            .register(adapter)
+            .select(None)
+            .expect("a session");
+        let channel = GnomeIndicatorChannel::new(adapter.client());
+        let presses = Arc::new(AtomicUsize::new(0));
+        let counted = Arc::clone(&presses);
+        channel.set_sink(Arc::new(move |_, _| {
+            counted.fetch_add(1, SeqCst);
+        }));
+        let menu = br#"{"seq":1,"button_name":"b","tooltip":"t","icon_rgba":[],"organizing":true,"items":[]}"#;
+        channel.publish(menu).expect("the first menu");
+        // A Shell that hangs is noticed at the first delivery, which asks for the inventory.
+        if loss == Loss::StopsAnswering {
+            let mut script = shell.script.lock().unwrap();
+            (script.mute, script.silent) = (true, true);
+        }
+        let _ = session.deliver_surface_presses();
+        assert_eq!(
+            adapter.client().lock().unwrap().is_connected(),
+            loss == Loss::Closes
+        );
+        // The fake serves one connection: the Shell that comes back is a new one.
+        shell.crash();
+        beat_until(&session, &clock, "notice of the loss", |_| {
+            !adapter.client().lock().unwrap().is_connected()
+        });
+        let shell = IndicatorShell::start(&dir, true);
+        beat_until(&session, &clock, "new connection", |back| back);
+        channel
+            .publish(menu)
+            .expect("the menu on the new connection");
+        assert_eq!(shell.script.lock().unwrap().published.len(), 1);
+        let _ = session.deliver_surface_presses();
+        assert!(!readable(&session, 0), "a wake with nothing to do");
+        assert_eq!(session.surface_deadline(), None, "no dial is pending");
+
+        shell.pick(1, 1);
+        assert!(
+            (0..50).any(|_| readable(&session, 100)),
+            "the press wakes the loop"
+        );
+        let _ = session.deliver_surface_presses();
+        assert_eq!(presses.load(SeqCst), 1);
+        shell.crash();
+    }
+
+    #[test]
+    fn a_closed_connection_is_dialed_again() {
+        hears_the_panel_after(Loss::Closes, "stopped-closed");
+    }
+
+    #[test]
+    fn a_shell_that_stops_answering_is_dialed_again() {
+        hears_the_panel_after(Loss::StopsAnswering, "stopped-hung");
+    }
+}
+
 /// The processor time this process used, in seconds.
 #[cfg(target_os = "linux")]
 fn processor_seconds() -> f64 {

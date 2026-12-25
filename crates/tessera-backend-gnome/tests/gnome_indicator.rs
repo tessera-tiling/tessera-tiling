@@ -82,9 +82,10 @@ fn bytes(payload: &serde_json::Value) -> Vec<u8> {
 fn an_extension_that_does_not_announce_the_indicator_has_none() {
     let dir = Dir::new("indicator-old");
     let _shell = IndicatorShell::start(&dir, false);
-    let (adapter, _driver) = session(&dir);
+    let (adapter, driver) = session(&dir);
     let link = link(&adapter);
     assert!(!link.available());
+    assert!(!driver.carries_surface_presses());
     let result = link.publish(&bytes(&publication(1)));
     assert!(
         matches!(result, Err(IndicatorChannelError::Unsupported)),
@@ -155,6 +156,7 @@ fn an_activation_reaches_the_sink_with_its_publication_and_entry() {
         sink.lock().unwrap().push((publish_seq, id));
     }));
     link.publish(&bytes(&publication(5))).unwrap();
+    assert!(driver.carries_surface_presses());
     shell.pick(5, 4);
     let deadline = Instant::now() + SETTLE;
     while seen.lock().unwrap().is_empty() && Instant::now() < deadline {

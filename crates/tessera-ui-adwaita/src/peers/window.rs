@@ -98,16 +98,7 @@ impl AdwFactory {
     pub(super) fn realize_card(&mut self, node: &ResolvedNode) -> GtkCard {
         // a card is the drawn node of `tessera-ui`, never a boxed list or
         // an `AdwPreferencesGroup`.
-        let card = self.gtk.card(node);
-        if node.text.is_none()
-            && node.accessible_name.is_none()
-            && matches!(node.state, NodeState::None)
-            && let Some(widget) = self.gtk.native(&node.id)
-        {
-            widget.set_focusable(false);
-            widget.set_accessible_role(gtk4::AccessibleRole::Group);
-        }
-        card
+        self.gtk.card(node)
     }
 
     /// A group the core frames holds its children as the rows of its list; a bare one only

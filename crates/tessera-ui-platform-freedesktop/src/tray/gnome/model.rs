@@ -70,6 +70,10 @@ pub struct IndicatorPublish {
     pub button_name: String,
     /// The accessible name of the panel icon (the panel has no tooltip).
     pub tooltip: String,
+    /// Why Tessera as a whole needs the user, already localized: the extension draws a
+    /// warning sign beside the panel icon.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attention: Option<String>,
     /// The panel icon, as raw RGBA pixels of the indicator image size (empty: the theme's icon).
     pub icon_rgba: Vec<u8>,
     /// Whether windows are being organized; the icon is drawn dimmed when not.
@@ -94,6 +98,9 @@ impl IndicatorPublish {
     pub fn validate(&self, limits: IndicatorLimits) -> Result<(), IndicatorError> {
         limits.check_text(&self.tooltip)?;
         limits.check_text(&self.button_name)?;
+        self.attention
+            .as_deref()
+            .map_or(Ok(()), |reason| limits.check_text(reason))?;
         limits.check_image(&self.icon_rgba)?;
         Ok(limits.check_menu(&self.items)?)
     }
@@ -144,6 +151,7 @@ mod tests {
             seq: 1,
             button_name: "b".to_owned(),
             tooltip: "t".to_owned(),
+            attention: None,
             icon_rgba: Vec::new(),
             organizing: true,
             items,

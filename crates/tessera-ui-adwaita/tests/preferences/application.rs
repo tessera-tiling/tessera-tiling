@@ -535,3 +535,51 @@ fn the_about_hint_sets_its_command_in_monospace() {
         }
     })
 }
+
+/// The first window as the application opens it: Tab meets the three answers, not the scroll
+/// area around the text.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn tab_stops_only_on_the_controls_of_the_open_first_window() {
+    use tessera_ui::preferences::{PreferencesModel, Welcome};
+    use tessera_ui_linux_test_support::gtk::audit::stop_labels;
+
+    crate::support::synced(|| {
+        let app = crate::application("FirstWindowStops");
+        let localizer = tessera_i18n::Localizer::with_locale("en");
+        let mut model =
+            PreferencesModel::from_config(tessera_settings::Settings::default(), &localizer);
+        model.welcome = Some(Welcome {
+            can_arrange: true,
+            start_at_login: Some(true),
+            needs_permission: false,
+        });
+        let session = model.clone();
+        tessera_ui_gtk_toolkit::configure_application_with_look(
+            &app,
+            crate::support::adwaita_look(),
+            model,
+            tessera_ui_gtk_toolkit::preferences::PreferencesServices::new(
+                Rc::new(move || session.clone()),
+                Rc::new(|_| Ok(())),
+            ),
+        );
+        app.activate_action(tessera_ui::PREFERENCES_ACTION, None);
+        crate::support::settle();
+        let window = app.windows().pop().expect("the first window");
+        window.present();
+        assert!(
+            crate::support::wait_until(|| window.is_active()),
+            "Tab starts in the active window"
+        );
+        assert_eq!(
+            stop_labels(&window, gtk4::DirectionType::TabForward),
+            [
+                "Open Tessera when I log in",
+                "Not now",
+                "Arrange my windows"
+            ]
+        );
+        window.destroy();
+    });
+}

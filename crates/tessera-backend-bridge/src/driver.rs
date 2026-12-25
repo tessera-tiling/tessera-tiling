@@ -89,6 +89,10 @@ impl<P: CompositorPlatform> SessionDriver for BridgeSessionDriver<P> {
         self.platform.reports_mouse_resize()
     }
 
+    fn carries_surface_presses(&self) -> bool {
+        self.platform.carries_surface_presses()
+    }
+
     fn held_windows(&self) -> HashSet<WindowId> {
         self.platform.held_windows()
     }

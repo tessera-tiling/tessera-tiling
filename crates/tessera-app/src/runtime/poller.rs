@@ -344,6 +344,7 @@ pub(crate) fn install(context: PollContext) {
         .extensions()
         .mcp_listener(mcp_waker.clone());
     let mut state = TickState {
+        redraw_tray: false,
         working_set: WorkingSetSurface::new(mcp_waker.clone().ok()),
         panel: Default::default(),
         session,

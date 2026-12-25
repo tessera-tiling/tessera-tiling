@@ -178,6 +178,7 @@ impl Host {
                 && let Some(group) = self.fraction_flow.borrow().as_ref()
             {
                 group.insert_child_after(&entry.widget, after.as_ref());
+                text_sink::watch_stops(&entry.widget);
                 entry.widget.clone()
             } else {
                 self.slots.put(
@@ -223,6 +224,7 @@ impl Host {
                 && let Some(group) = self.fraction_flow.borrow().as_ref()
             {
                 group.remove(&placed);
+                text_sink::mind_stops(group.upcast_ref());
             } else {
                 self.slots.take(slot, &placed);
             }

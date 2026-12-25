@@ -244,6 +244,15 @@ pub enum Look {
 }
 
 impl Look {
+    /// Whether the user presses a card of this look as a whole. Every other card only holds
+    /// what it shows, however it is named.
+    #[must_use]
+    pub const fn pressable_card(self) -> bool {
+        matches!(self, Self::AreaCard | Self::CatalogCard)
+    }
+}
+
+impl Look {
     /// Whether a chip, a note or an info line with this look is drawn as a tag or a badge:
     /// words, not a control.
     pub const fn is_tag(self) -> bool {
