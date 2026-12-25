@@ -64,7 +64,8 @@ pub use sweep::{
 };
 pub use undo::assert_undo_conforms;
 pub use window::{
-    ReferenceHost, WindowHarness, assert_tiling_search_hits_header, assert_window_conforms,
+    BackgroundProjection, ReferenceHost, WindowHarness, assert_pro_withdrawal_in_background,
+    assert_tiling_search_hits_header, assert_window_conforms,
 };
 
 use std::rc::Rc;

@@ -495,18 +495,22 @@ fn pro_pages_follow_without_moving_the_open_page() {
         assert!(tessera_ui_linux_test_support::gtk::wait_until(|| {
             foreground.is_active()
         }));
-        assert!(!window.is_active());
-        update(&mut model, false);
-        state.replace(model.clone());
-        native.post(WindowInput::ModelChanged);
-        settle();
-        assert_eq!(native.section(), Some(activate));
-        assert_eq!(
-            native.focused(),
-            Some(tessera_ui::preferences::pages::nav::item_id(activate))
+        tessera_ui_test_support::conformance::assert_pro_withdrawal_in_background(
+            activate,
+            sync,
+            || tessera_ui_test_support::conformance::BackgroundProjection {
+                section: native.section(),
+                focused: native.focused(),
+                preferences_active: window.is_active(),
+                other_active: foreground.is_active(),
+            },
+            || {
+                update(&mut model, false);
+                state.replace(model.clone());
+                native.post(WindowInput::ModelChanged);
+                settle();
+            },
         );
-        assert!(!window.is_active());
-        assert!(foreground.is_active());
         foreground.close();
 
         let spec = tessera_ui::toolkit::layout::WindowSpec::PREFERENCES;

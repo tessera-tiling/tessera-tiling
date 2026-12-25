@@ -240,6 +240,30 @@ pub fn assert_window_conforms<H: WindowHarness>(window: &mut WindowController, h
         |h| h.visible() && h.section() == Some(OPENING_PAGE),
     );
 }
+/// What the native desktop reports while Preferences is behind another window.
+pub struct BackgroundProjection {
+    pub section: Option<SectionId>,
+    pub focused: Option<NodeId>,
+    pub preferences_active: bool,
+    pub other_active: bool,
+}
+
+/// A lost Pro page moves focus to Activate without bringing Preferences forward.
+pub fn assert_pro_withdrawal_in_background(
+    activate: SectionId,
+    pro_page: SectionId,
+    read: impl Fn() -> BackgroundProjection,
+    withdraw: impl FnOnce(),
+) {
+    let before = read();
+    assert_eq!(before.section, Some(pro_page));
+    assert!(before.other_active && !before.preferences_active);
+    withdraw();
+    let after = read();
+    assert_eq!(after.section, Some(activate));
+    assert_eq!(after.focused, Some(nav_item_id(activate)));
+    assert!(after.other_active && !after.preferences_active);
+}
 
 /// A provider whose window draws the Tiling switch in its header finds it by search: `search`
 /// is the provider's own search, answering the anchors of its hits, best first. The core keeps
