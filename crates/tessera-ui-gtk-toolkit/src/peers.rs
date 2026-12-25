@@ -20,6 +20,7 @@ use flow_widget::FlowWidget;
 pub use factory::{GroupFrame, GtkFactory, PeerRecord};
 pub use hud::GtkHudWindow;
 pub use recorder::GtkRecorder;
+pub(crate) use recorder::press_of;
 pub use tessera_ui_tables::gtk::XfceGreybird;
 
 use std::cell::{Cell, RefCell};

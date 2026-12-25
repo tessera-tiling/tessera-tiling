@@ -432,13 +432,18 @@ impl App {
 /// when the entry took the focus: a look that hides the entry (a collapsed
 /// sidebar) gets the key afterwards and brings it back. The controller
 /// rides the bubble phase, so a focused shortcut recorder claims Ctrl+K first.
-fn search_shortcut(shell: &NavigationShell) -> gtk4::EventControllerKey {
+fn search_shortcut(
+    window: &gtk4::ApplicationWindow,
+    shell: &NavigationShell,
+) -> gtk4::EventControllerKey {
     let key_controller = gtk4::EventControllerKey::new();
     let search = shell.search.clone();
-    key_controller.connect_key_pressed(move |_, keyval, _, modifier| {
-        if modifier.contains(gtk4::gdk::ModifierType::CONTROL_MASK)
-            && (keyval == gtk4::gdk::Key::k || keyval == gtk4::gdk::Key::K)
-            && search.grab_focus()
+    let design = shell.design;
+    let window = window.downgrade();
+    key_controller.connect_key_pressed(move |_, keyval, keycode, state| {
+        if window.upgrade().is_some_and(|window| {
+            starts_search(window.upcast_ref(), design, keyval, keycode, state)
+        }) && search.grab_focus()
         {
             gtk4::glib::Propagation::Stop
         } else {
@@ -446,6 +451,25 @@ fn search_shortcut(shell: &NavigationShell) -> gtk4::EventControllerKey {
         }
     });
     key_controller
+}
+
+/// Whether the core starts the search for this press in `window`, drawn in `design`. A recorder
+/// that records claims its keys before a controller of the window sees them, so none records here.
+pub fn starts_search(
+    window: &gtk4::Window,
+    design: tessera_ui::Design,
+    keyval: gtk4::gdk::Key,
+    keycode: u32,
+    state: gtk4::gdk::ModifierType,
+) -> bool {
+    crate::peers::press_of(keyval, keycode, state).is_some_and(|stroke| {
+        tessera_ui::preferences::navigation::starts_search(
+            design,
+            &stroke,
+            false,
+            open_layer(window).is_some(),
+        )
+    })
 }
 
 /// Escape in the window, wherever the focus is: the controller decides which layer answers it
