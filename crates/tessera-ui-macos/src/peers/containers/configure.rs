@@ -66,7 +66,12 @@ pub(in crate::peers) fn configure_stack(
     } else {
         NSUserInterfaceLayoutOrientation::Horizontal
     });
-    stack.setAlignment(match (vertical, hint.align) {
+    // A text over its room stands where the core puts it on its line.
+    let align = match child_form(&node.layout, node.compact).text_align {
+        Align::Center if vertical && node.text.is_some() => Align::Center,
+        _ => hint.align,
+    };
+    stack.setAlignment(match (vertical, align) {
         (true, Align::Start) => NSLayoutAttribute::Leading,
         (true, Align::Center) => NSLayoutAttribute::CenterX,
         (true, Align::End) => NSLayoutAttribute::Trailing,

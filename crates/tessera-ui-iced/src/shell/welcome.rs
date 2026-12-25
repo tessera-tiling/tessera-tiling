@@ -5,8 +5,8 @@ use tessera_ui::preferences::welcome;
 
 #[test]
 fn welcome_window_keyboard_cycles_enabled_controls() {
-    let login = welcome::id().child("login");
-    let later = welcome::id().child("footer").child("later");
+    let login = welcome::login();
+    let later = welcome::later_button();
     let main = welcome::main_button();
     let controls = [&login, &later, &main];
     assert_eq!(advance(&controls, None, false), Some(&main));

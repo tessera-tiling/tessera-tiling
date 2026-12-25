@@ -64,7 +64,9 @@ pub(crate) mod imp {
     use tessera_ui::view_model::UiStyleChoice;
     use tessera_ui::{ChangeFailure, Design, PreferencesChange, PreferencesModel};
     use tessera_ui_gtk_toolkit::preferences::{GtkLook, PlainLook, PreferencesServices};
-    use tessera_ui_gtk_toolkit::present_preferences_with_services;
+    use tessera_ui_gtk_toolkit::{
+        configure_application_with_look, present_preferences_with_services,
+    };
     use tessera_ui_test_support::test_support::extension::PreviewExtension;
 
     /// The design the GTK provider draws on the desktop `xdg` (`XDG_CURRENT_DESKTOP`) names.
@@ -414,10 +416,10 @@ pub(crate) mod imp {
             (state.prepare)(&mut model);
         }
         // The look the real application draws with on the session's desktop.
-        let look: Box<dyn GtkLook> = if design == Design::Xfce {
-            Box::new(PlainLook::xfce())
+        let look: Rc<dyn GtkLook> = if design == Design::Xfce {
+            Rc::new(PlainLook::xfce())
         } else {
-            Box::new(PlainLook)
+            Rc::new(PlainLook)
         };
         let snapshot = Rc::new(RefCell::new(model));
         let taken = Rc::clone(&snapshot);
@@ -457,11 +459,23 @@ pub(crate) mod imp {
                 // The sheet offers "Clicar numa janela" only when a picker is wired; the
                 // pick itself is not part of any capture, so a scripted one stands in.
                 .with_click_picker(Rc::new(super::fakes::ScriptedPicker::default()));
-        let window = present_preferences_with_services(&app, &*look, &services);
-        window.set_default_size(width, height);
-        if let Some(width) = hold {
-            tessera_ui_gtk_toolkit::preferences::hold_width(&window, width);
-        }
+        let first_start = state.filter(|state| matches!(state.shot, Shot::FirstStart));
+        let window = if let Some(state) = first_start {
+            let model = snapshot.borrow().clone();
+            configure_application_with_look(&app, look, model, services);
+            app.activate_action(&state.action(), None);
+            app.windows()
+                .into_iter()
+                .find_map(|window| window.downcast::<gtk4::ApplicationWindow>().ok())
+                .expect("the window of the first start opens")
+        } else {
+            let window = present_preferences_with_services(&app, &*look, &services);
+            window.set_default_size(width, height);
+            if let Some(width) = hold {
+                tessera_ui_gtk_toolkit::preferences::hold_width(&window, width);
+            }
+            window
+        };
         window.present();
         driver::settle_rounds(20, Duration::from_millis(25));
         if let Some(target) = cfg.switch_to() {

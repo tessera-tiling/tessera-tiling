@@ -510,3 +510,63 @@ mod tests {
         assert_eq!(std::fs::read_dir(temp.path()).unwrap().count(), 2);
     }
 }
+#[cfg(all(test, windows))]
+mod windows_tests {
+    use super::*;
+
+    /// The administrative share names the same disk as another device: a rename out of it
+    /// fails as across volumes.
+    fn through_the_share(path: &Path) -> PathBuf {
+        let text = path.to_str().unwrap();
+        let (drive, rest) = text.split_once(':').unwrap();
+        PathBuf::from(format!(r"\\localhost\{drive}${rest}"))
+    }
+
+    #[test]
+    fn a_former_folder_on_another_volume_or_behind_a_junction_is_kept_and_read() {
+        let temp = tempfile::tempdir().unwrap();
+        for case in ["volume", "junction"] {
+            let real = temp.path().join(case);
+            std::fs::create_dir_all(real.join(LAYOUTS_FOLDER)).unwrap();
+            std::fs::write(real.join(CONFIG_FILE), case).unwrap();
+            std::fs::write(real.join(LAYOUTS_FOLDER).join("a.yml"), case).unwrap();
+            let former = if case == "volume" {
+                through_the_share(&real)
+            } else {
+                let junction = temp.path().join("junction-to-former");
+                let made = std::process::Command::new("cmd")
+                    .args(["/c", "mklink", "/J"])
+                    .args([&junction, &real])
+                    .output()
+                    .unwrap();
+                assert!(made.status.success(), "{made:?}");
+                junction
+            };
+            let current = temp.path().join(format!("current-{case}"));
+            std::fs::create_dir_all(&current).unwrap();
+            if case == "volume" {
+                assert!(on_another_volume(&former, &current).unwrap());
+            }
+            migrate_config_dir(&former, &current).unwrap();
+            for file in [
+                PathBuf::from(CONFIG_FILE),
+                Path::new(LAYOUTS_FOLDER).join("a.yml"),
+            ] {
+                assert_eq!(std::fs::read_to_string(current.join(&file)).unwrap(), case);
+                assert_eq!(std::fs::read_to_string(real.join(&file)).unwrap(), case);
+            }
+        }
+    }
+
+    #[test]
+    fn a_copy_is_whole_and_replaces_nothing() {
+        let temp = tempfile::tempdir().unwrap();
+        let (source, target) = (temp.path().join("source"), temp.path().join("target"));
+        std::fs::write(&source, "mine").unwrap();
+        copy_in(&source, &target).unwrap();
+        std::fs::write(&source, "other").unwrap();
+        assert!(copy_in(&source, &target).is_err());
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "mine");
+        assert_eq!(std::fs::read_dir(temp.path()).unwrap().count(), 2);
+    }
+}

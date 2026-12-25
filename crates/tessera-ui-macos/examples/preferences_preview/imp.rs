@@ -507,7 +507,7 @@ fn reach_state(runtime: &Rc<AppKitRuntimeAdapter>, locale: &'static str, state: 
                         Duration::from_millis(700),
                         Box::new(move || {
                             let sheet = match state.shot {
-                                Shot::Window => None,
+                                Shot::Window | Shot::FirstStart => None,
                                 Shot::Sheet(title) => {
                                     Some(Localizer::with_locale(locale).text(title))
                                 }
@@ -521,8 +521,16 @@ fn reach_state(runtime: &Rc<AppKitRuntimeAdapter>, locale: &'static str, state: 
     );
 }
 
-/// `TESSERA_PREVIEW_SIZE=<w>x<h>`: sets the content size of `window` in points.
+/// `TESSERA_PREVIEW_SIZE=<w>x<h>`: sets the content size of `window` in points. The window of the
+/// first start keeps the size the core declares.
 fn resize_from_env(window: &NSWindow) {
+    if std::env::var("TESSERA_PREVIEW_STATE")
+        .ok()
+        .and_then(|name| capture::find(&name))
+        .is_some_and(|state| matches!(state.shot, Shot::FirstStart))
+    {
+        return;
+    }
     if let Some((w, h)) = std::env::var("TESSERA_PREVIEW_SIZE")
         .ok()
         .and_then(|s| s.split_once('x').map(|(w, h)| (w.to_owned(), h.to_owned())))
@@ -1090,14 +1098,15 @@ pub(crate) fn main(extension: PreviewExtension) {
                 if let Some(mtm) = MainThreadMarker::new() {
                     force_appearance(mtm);
                 }
-                let page = state.map(|state| state.page).or_else(|| {
-                    std::env::var("TESSERA_PREVIEW_PAGE")
-                        .ok()
-                        .and_then(|id| SectionId::all().iter().copied().find(|s| s.id() == id))
-                });
-                match page {
-                    Some(section) => runtime.activate_action(&preferences_page_action(section)),
-                    None => runtime.activate_action(PREFERENCES_ACTION),
+                let page = std::env::var("TESSERA_PREVIEW_PAGE")
+                    .ok()
+                    .and_then(|id| SectionId::all().iter().copied().find(|s| s.id() == id));
+                match (state, page) {
+                    (Some(state), _) => runtime.activate_action(&state.action()),
+                    (None, Some(section)) => {
+                        runtime.activate_action(&preferences_page_action(section));
+                    }
+                    (None, None) => runtime.activate_action(PREFERENCES_ACTION),
                 }
                 runtime.once_after(
                     Duration::from_millis(300),

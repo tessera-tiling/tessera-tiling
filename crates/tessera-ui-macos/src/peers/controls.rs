@@ -4,7 +4,7 @@
 pub(super) use crate::preferences::widgets::system_symbol;
 use objc2::rc::Retained;
 use objc2_app_kit::{
-    NSBezelStyle, NSButton, NSCellImagePosition, NSColor, NSColorSpace, NSColorWell,
+    NSButton, NSCellImagePosition, NSColor, NSColorSpace, NSColorWell,
     NSLayoutConstraintOrientation, NSLayoutPriorityDefaultHigh, NSLineBreakMode, NSTextField,
 };
 use objc2_foundation::NSString;
@@ -89,10 +89,6 @@ pub(super) fn card_rgb(dark: bool) -> [u8; 3] {
 
 pub(super) fn accent_paint(dark: bool, ground: [u8; 3]) -> tessera_ui::accent::AccentPaint {
     tessera_ui::accent::AccentPaint::new(accent_rgb(dark), dark, ground)
-}
-
-fn bezel_fill(dark: bool, card: [u8; 3]) -> [u8; 3] {
-    accent_paint(dark, card).action(true).0
 }
 
 fn accent_for(dark: bool) -> Retained<objc2_app_kit::NSColor> {
@@ -193,7 +189,7 @@ pub(super) fn sf_symbol(symbol: Symbol) -> Option<&'static str> {
 fn decorate_button(button: &NSButton, node: &ResolvedNode) {
     if node.opens.is_some() {
         // A text link keeps no bezel; a button that opens a section is bordered.
-        button.setBordered(node.kind != NodeKind::Link);
+        button.setBordered(node.kind != NodeKind::Link && !node.prominent);
         button.setImage(system_symbol("chevron.right").as_deref());
         button.setImagePosition(NSCellImagePosition::ImageTrailing);
         // It is as wide as its title and chevron, above the 250 at which the text column of a
@@ -267,18 +263,22 @@ impl AppKitFactory {
                 Retained::into_super(AddRowButton::new(self.mtm)),
             );
         }
-        // The accent button, the borderless one and the disclosure one keep the system's own
-        // look; every other button draws the face the core declares.
-        let button = if node.look == Look::Borderless || node.prominent || node.opens.is_some() {
+        // The borderless button and the disclosure one keep the system's own look; every other
+        // button draws the face the core declares, and the main action the accent in force.
+        let button = if !node.prominent && (node.look == Look::Borderless || node.opens.is_some()) {
             // SAFETY: a button with no target and no action is valid; `reporting` sets both.
             unsafe {
                 NSButton::buttonWithTitle_target_action(&NSString::new(), None, None, self.mtm)
             }
         } else {
-            Retained::into_super(FaceButton::new(self.mtm, node.drawn.clone()))
+            Retained::into_super(FaceButton::new(
+                self.mtm,
+                node.drawn.clone(),
+                node.prominent,
+            ))
         };
         decorate_button(&button, node);
-        if node.look == Look::Borderless {
+        if node.look == Look::Borderless && !node.prominent {
             button.setBordered(false);
             // An unbordered title draws dimmed by default; is the text colour,
             // and AppKit still dims it when the button is disabled.
@@ -291,8 +291,8 @@ impl AppKitFactory {
         if let Some(content) = self.scene.borrow().escapes.get(&node.id) {
             content.set_escape(&button);
         }
-        // A default button that is also the prominent one draws as the system default; one that
-        // is not (a question's cancel, beside a prominent confirm) is only pressed by Return.
+        // A default button that is also the prominent one takes Return itself; one that is not (a
+        // question's cancel, beside a prominent confirm) is only pressed by Return.
         if role == Some(DialogButton::Default) {
             if node.prominent {
                 button.setKeyEquivalent(&NSString::from_str("\r"));
@@ -301,15 +301,6 @@ impl AppKitFactory {
             }
         }
         button.setHasDestructiveAction(role == Some(DialogButton::Destructive));
-        // The automatic bezel ignores a bezel colour. The push bezel paints the accent
-        // colour, and it does not take Return. A disabled button keeps the plain bezel.
-        // The system draws that button grey.
-        if node.prominent && role != Some(DialogButton::Default) && node.enabled {
-            button.setBezelStyle(NSBezelStyle::Push);
-            button.setBezelColor(Some(&super::helpers::declared_color(|dark| {
-                bezel_fill(dark, card_rgb(dark))
-            })));
-        }
         // `.btn` keeps a min-height the button's own bezel is under.
         button
             .heightAnchor()
@@ -417,15 +408,13 @@ mod accent_tests {
 
 #[cfg(test)]
 mod accent_paint {
-    use super::*;
-
     #[test]
     fn accent_paints_the_supported_native_parts() {
         for dark in [false, true] {
             let card = tessera_ui::toolkit::names::Color::Card.srgb(dark);
             tessera_ui_test_support::conformance::assert_accent_paint(dark, card, |paint| {
                 assert_eq!(super::super::number::track_rgb(dark, card), paint.mark());
-                bezel_fill(dark, card)
+                super::accent_paint(dark, card).action(true).0
             });
         }
     }

@@ -33,7 +33,10 @@ impl PreferencesWindow {
             self.app.window_title()
         });
         let (width, height) = if secondary {
-            (640., 540.)
+            (
+                f64::from(tessera_ui::preferences::welcome::WIDTH),
+                f64::from(tessera_ui::preferences::welcome::HEIGHT),
+            )
         } else {
             (
                 f64::from(WindowSpec::PREFERENCES.width()),

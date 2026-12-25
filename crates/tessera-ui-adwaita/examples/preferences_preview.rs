@@ -204,7 +204,8 @@ pub(crate) mod imp {
         (extension.reference)(&mut model);
         if let Some(state) = state {
             (state.prepare)(&mut model);
-            if state.name == "areas-sem-integracao" {
+            // The table names the script of KWin; this look belongs to GNOME.
+            if model.debug.integration.is_some() {
                 capture::missing_gnome_integration(&mut model);
             }
         }
@@ -243,15 +244,22 @@ pub(crate) mod imp {
         );
         runtime.activate();
         pump();
-        let action = tessera_ui::preferences::navigation::preferences_page_action(section);
+        let action = state.map_or_else(
+            || tessera_ui::preferences::navigation::preferences_page_action(section),
+            |state| state.action(),
+        );
         runtime.activate_action(&action);
 
         let window = wait_window();
-        window.set_visible(false);
-        tessera_ui_gtk_toolkit::preferences::hold_width(&window, width);
-        window.set_default_size(width, height);
-
-        show_page(&window, section.id());
+        let (width, height) = if state.is_some_and(|state| matches!(state.shot, Shot::FirstStart)) {
+            (window.width(), window.height())
+        } else {
+            window.set_visible(false);
+            tessera_ui_gtk_toolkit::preferences::hold_width(&window, width);
+            window.set_default_size(width, height);
+            show_page(&window, section.id());
+            (width, height)
+        };
         window.present();
         let compact =
             width <= tessera_ui::toolkit::layout::WindowSpec::PREFERENCES.compact_width() as i32;

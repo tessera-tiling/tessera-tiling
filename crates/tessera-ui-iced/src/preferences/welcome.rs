@@ -172,14 +172,15 @@ mod tests {
                 host.present(None);
                 host.resized(430, 540);
                 assert!(host.welcome.active);
-                host.welcome_event(&welcome::id().child("login"), Edit::Toggle(false));
+                host.welcome_event(&welcome::login(), Edit::Toggle(false));
                 match answer {
                     Some(WelcomePress::Closed) => {
                         host.escape();
                         host.closed();
                     }
-                    Some(WelcomePress::NotNow) => host
-                        .welcome_event(&welcome::id().child("footer").child("later"), Edit::Press),
+                    Some(WelcomePress::NotNow) => {
+                        host.welcome_event(&welcome::later_button(), Edit::Press)
+                    }
                     Some(WelcomePress::Arrange) => {
                         host.welcome_event(&welcome::main_button(), Edit::Press)
                     }
