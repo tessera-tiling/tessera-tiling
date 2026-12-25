@@ -44,7 +44,7 @@ const STEPS: usize = 140;
 #[test]
 fn the_profiles_page_works_with_the_keyboard_only() {
     let _live = common::uia::live_window();
-    let pages = tessera_pro_preview::pro().sections;
+    let pages = tessera_pro_preview::for_capture_page("profiles").sections;
     let localizer = Localizer::with_locale("en");
     let search = localizer.text("ui-nav-search-placeholder");
     let new = localizer.text("ui-pe-new");

@@ -76,6 +76,7 @@ impl WindowHost for ReferenceHost {
             WindowCommand::Focus(node) => self.focused = Some(node.clone()),
             WindowCommand::Form { narrow } => self.narrow = *narrow,
             WindowCommand::Render
+            | WindowCommand::AskPermission
             | WindowCommand::ClearSearch
             | WindowCommand::Retext
             | WindowCommand::SetScheme

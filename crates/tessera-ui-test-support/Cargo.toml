@@ -41,8 +41,13 @@ objc2-app-kit = { workspace = true, features = [
   "NSStatusItem",
   "NSView",
   "NSWindow",
+  "objc2-core-foundation",
 ] }
-objc2-foundation = { workspace = true, features = ["NSArray", "NSEnumerator", "NSGeometry"] }
+objc2-foundation = { workspace = true, features = [
+  "NSArray",
+  "NSEnumerator",
+  "NSGeometry",
+] }
 
 [lints]
 workspace = true

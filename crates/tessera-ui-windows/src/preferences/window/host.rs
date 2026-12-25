@@ -182,6 +182,7 @@ impl WindowHost for WinUiHost {
                 self.announce_seq = self.announce_seq.wrapping_add(1);
             }
             WindowCommand::Render
+            | WindowCommand::AskPermission
             | WindowCommand::Refresh(_)
             | WindowCommand::ClearSearch
             | WindowCommand::Retext

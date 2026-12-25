@@ -189,6 +189,7 @@ deny = [
     "tessera-ui-windows",
   ], reason = "Workspace boundary: only these crates may depend on it (crate AGENTS.md charters)." },
   { crate = "tessera-backend-macos", wrappers = [
+    "tessera-pro",
     "tessera-app",
     "tessera-app-test-support",
     "tessera-backend-macos",

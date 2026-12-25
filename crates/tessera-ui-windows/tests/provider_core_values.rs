@@ -1798,19 +1798,26 @@ fn permission_level_colors() {
     use tessera_ui::toolkit::names::Color;
     use tessera_ui_windows::preferences::WinUiThemePalette;
     use windows_reactor::{Border, TextBlock};
-    let (track, fill, ink) = DrawnValues::for_design(tessera_ui::Design::Windows).levels();
+    let (track, fill, _) = DrawnValues::for_design(tessera_ui::Design::Windows).levels();
+    // Without a report the role falls back to the Fluent default, and the pill reads the system.
+    tessera_ui::accent::report_system_accent([0xc4, 0x2b, 0x1c]);
+    let accent = WinUiThemePalette::brush(fill);
+    let (filled, lettered) = tessera_ui::accent::accent_fill([accent.r, accent.g, accent.b]);
     for checked in [false, true] {
+        let (ground, text) = if checked {
+            (
+                windows_reactor::Color::rgb(filled[0], filled[1], filled[2]),
+                windows_reactor::Color::rgb(lettered[0], lettered[1], lettered[2]),
+            )
+        } else {
+            (
+                WinUiThemePalette::brush(track),
+                WinUiThemePalette::brush(Color::Text),
+            )
+        };
         let expected = Border::new()
-            .background(WinUiThemePalette::brush(if checked { fill } else { track }))
-            .content(
-                TextBlock::new()
-                    .text("See")
-                    .foreground(WinUiThemePalette::brush(if checked {
-                        ink
-                    } else {
-                        Color::Text
-                    })),
-            );
+            .background(ground)
+            .content(TextBlock::new().text("See").foreground(text));
         assert_eq!(
             WinUiThemePalette::level_label("See".to_owned(), checked),
             expected

@@ -33,6 +33,14 @@ impl PermissionPane {
         }
     }
 
+    /// The catalog id of the line that says where to turn Tessera on, after it was asked for.
+    pub const fn turn_on_id(self) -> tessera_i18n::Message {
+        match self {
+            Self::Accessibility => tessera_i18n::ids::UI_WELCOME_MISSING_ASKED,
+            Self::AppProtectionOverride => tessera_i18n::ids::UI_WELCOME_MISSING_ASKED_OVERRIDE,
+        }
+    }
+
     /// The catalog id of the second step of the checklist, which names the pane.
     pub const fn step_2_id(self) -> tessera_i18n::Message {
         match self {
