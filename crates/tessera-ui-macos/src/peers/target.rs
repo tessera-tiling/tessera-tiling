@@ -8,25 +8,29 @@ use objc2::runtime::{AnyObject, Bool, ProtocolObject, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
     NSButton, NSColorWell, NSControl, NSControlStateValueOn, NSControlTextEditingDelegate,
-    NSPopUpButton, NSStepper, NSSwitch, NSTextField, NSTextFieldDelegate,
+    NSPopUpButton, NSSwitch, NSTextField, NSTextFieldDelegate,
 };
-use objc2_foundation::{NSObject, NSObjectProtocol};
+use objc2_foundation::{NSNotification, NSObject, NSObjectProtocol};
 use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::pages::state::Escape;
 use tessera_ui::toolkit::component::NodeKind;
 use tessera_ui::toolkit::event::{EventSink, UiEvent};
 use tessera_ui::toolkit::factory::ResolvedNode;
 use tessera_ui::toolkit::id::NodeId;
+use tessera_ui::toolkit::input::{BoxAct, BoxKey, box_act};
 
 use super::EscapeHook;
+use super::number::Stepper;
 
 pub(super) struct TargetIvars {
     pub(super) node: NodeId,
     pub(super) kind: NodeKind,
     pub(super) events: EventSink,
     pub(super) escape: Option<EscapeHook>,
-    /// The box beside the arrows this target reports for.
+    /// The box between the buttons this target reports for.
     pub(super) stepped_box: Option<Retained<NSTextField>>,
+    /// Minus and plus of the box this target reports for.
+    pub(super) stepper: Option<Rc<Stepper>>,
 }
 
 define_class!(
@@ -52,9 +56,13 @@ define_class!(
                 stepped_box,
                 ..
             } = self.ivars();
-            let input = match (stepped_box, sender.downcast_ref::<NSStepper>()) {
-                (Some(field), Some(arrows)) => Some(step_of(arrows, field)),
-                _ => input_of(*kind, sender),
+            let input = match stepped_box {
+                // The tag of a button holds its step: the core says what the step comes to.
+                Some(field) => Some(Edit::Step {
+                    by: sender.tag().signum() as i32,
+                    typed: field.stringValue().to_string(),
+                }),
+                None => input_of(*kind, sender),
             };
             if let Some(input) = input {
                 events(UiEvent::Control {
@@ -68,6 +76,25 @@ define_class!(
         /// nothing to drop the window of the box closes. Any other key is the box's own.
         #[unsafe(method(control:textView:doCommandBySelector:))]
         fn do_command(&self, control: &NSControl, _editor: &AnyObject, command: Sel) -> Bool {
+            let key = if command == sel!(moveUp:) {
+                Some(BoxKey::Up)
+            } else if command == sel!(moveDown:) {
+                Some(BoxKey::Down)
+            } else {
+                None
+            };
+            if self.ivars().stepper.is_some()
+                && let Some(BoxAct::Step(by)) = key.and_then(|key| box_act(key, false))
+            {
+                (self.ivars().events)(UiEvent::Control {
+                    node: self.ivars().node.clone(),
+                    input: Edit::Step {
+                        by,
+                        typed: control.stringValue().to_string(),
+                    },
+                });
+                return Bool::YES;
+            }
             let Some(escape) = self.ivars().escape.as_ref() else {
                 return Bool::NO;
             };
@@ -83,8 +110,21 @@ define_class!(
         }
     }
 
-    // SAFETY: `NSControlTextEditingDelegate` only has optional methods.
-    unsafe impl NSControlTextEditingDelegate for ControlTarget {}
+    // SAFETY: `controlTextDidChange:` takes the `NSNotification` and returns nothing, the
+    // declared signature; every other method is optional.
+    unsafe impl NSControlTextEditingDelegate for ControlTarget {
+        /// The reader typed: minus and plus follow the number now in the box.
+        #[unsafe(method(controlTextDidChange:))]
+        fn typed(&self, notification: &NSNotification) {
+            if let Some(stepper) = &self.ivars().stepper
+                && let Some(field) = notification
+                    .object()
+                    .and_then(|object| object.downcast::<NSTextField>().ok())
+            {
+                stepper.follow(&field.stringValue().to_string());
+            }
+        }
+    }
 
     // SAFETY: `NSTextFieldDelegate` adds only optional methods.
     unsafe impl NSTextFieldDelegate for ControlTarget {}
@@ -101,18 +141,37 @@ impl ControlTarget {
         events: &EventSink,
         escape: Option<&EscapeHook>,
     ) -> Retained<Self> {
-        Self::wire_over(control, node, kind, events, escape, None)
+        Self::wire_over(control, node, kind, events, escape, None, None)
     }
 
-    /// Makes `arrows` report each step to `events` as `node`, with what the `field` beside them
+    /// As [`wire`](Self::wire) for the box of a number, which also tells `stepper` what is typed.
+    pub(super) fn wire_box(
+        field: &NSTextField,
+        node: &ResolvedNode,
+        events: &EventSink,
+        escape: Option<&EscapeHook>,
+        stepper: Option<&Rc<Stepper>>,
+    ) -> Retained<Self> {
+        Self::wire_over(field, node, NodeKind::Number, events, escape, None, stepper)
+    }
+
+    /// Makes `button` report its step to `events` as `node`, with what the `field` beside it
     /// reads.
     pub(super) fn wire_step(
-        arrows: &NSStepper,
+        button: &NSButton,
         field: &Retained<NSTextField>,
         node: &ResolvedNode,
         events: &EventSink,
     ) -> Retained<Self> {
-        Self::wire_over(arrows, node, NodeKind::Number, events, None, Some(field))
+        Self::wire_over(
+            button,
+            node,
+            NodeKind::Number,
+            events,
+            None,
+            Some(field),
+            None,
+        )
     }
 
     fn wire_over(
@@ -122,6 +181,7 @@ impl ControlTarget {
         events: &EventSink,
         escape: Option<&EscapeHook>,
         stepped_box: Option<&Retained<NSTextField>>,
+        stepper: Option<&Rc<Stepper>>,
     ) -> Retained<Self> {
         let this = Self::alloc(MainThreadMarker::from(control)).set_ivars(TargetIvars {
             node: node.id.clone(),
@@ -129,6 +189,7 @@ impl ControlTarget {
             events: Rc::clone(events),
             escape: escape.cloned(),
             stepped_box: stepped_box.cloned(),
+            stepper: stepper.cloned(),
         });
         // SAFETY: `NSObject`'s `init` is valid for a freshly allocated subclass instance.
         let this: Retained<Self> = unsafe { msg_send![super(this), init] };
@@ -138,24 +199,13 @@ impl ControlTarget {
             control.setTarget(Some(&this));
             control.setAction(Some(sel!(act:)));
         }
-        if escape.is_some()
+        if (escape.is_some() || stepper.is_some())
             && let Some(field) = control.downcast_ref::<NSTextField>()
         {
             // SAFETY: the target is held by the peer, which outlives the field's use of it.
             unsafe { field.setDelegate(Some(ProtocolObject::from_ref(&*this))) };
         }
         this
-    }
-}
-
-/// How many steps the reader took on `arrows`, with what the `field` beside them reads. The arrows go
-/// back to where they rest, their tag: the core says what the step comes to.
-fn step_of(arrows: &NSStepper, field: &NSTextField) -> Edit {
-    let way = arrows.integerValue() - arrows.tag();
-    arrows.setIntegerValue(arrows.tag());
-    Edit::Step {
-        by: (way / arrows.increment() as isize) as i32,
-        typed: field.stringValue().to_string(),
     }
 }
 
