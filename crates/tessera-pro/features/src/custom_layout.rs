@@ -29,3 +29,9 @@ pub use script::*;
 /// the UI responsive even when the sidecar misbehaves; a miss is reported, never
 /// replaced by a native layout.
 pub const CUSTOM_LAYOUT_DEADLINE: Duration = Duration::from_millis(250);
+/// Wall-clock budget for the background Layouts-page check of one script.
+///
+/// Wider than [`CUSTOM_LAYOUT_DEADLINE`] because it runs in an isolated worker
+/// without placing windows, so a terminating script passes even on a loaded
+/// machine while a non-terminating script still hits the deadline.
+pub const CUSTOM_LAYOUT_CHECK_DEADLINE: Duration = Duration::from_secs(2);
