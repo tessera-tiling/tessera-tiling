@@ -125,6 +125,7 @@ pub use wake::pipe::{DrainOutcome, WakePipe, WakeSender};
 pub use tessera_core::layout::WindowId;
 
 pub use limits::{BYTES_BURST, BYTES_PER_SECOND, RATE_BURST, RATE_PER_SECOND};
+pub use limits::{HOTKEY_MODES, MAX_HOTKEY_GRABS, MAX_HOTKEYS_PER_REQUEST};
 pub use limits::{INDICATOR_ATTENTION_ICON, INDICATOR_ORGANIZING_OPACITY};
 pub use limits::{MAX_SNAPSHOT_PAGES, MAX_WINDOWS_PER_PAGE};
 

@@ -32,6 +32,13 @@ pub const INDICATOR_ORGANIZING_OPACITY: [u8; 2] = [110, 255];
 /// Indicator menu icon when attention is absent and present, respectively.
 pub const INDICATOR_ATTENTION_ICON: [Option<&str>; 2] = [None, Some("dialog-warning-symbolic")];
 
+/// Maximum accelerators submitted in one request.
+pub const MAX_HOTKEYS_PER_REQUEST: usize = 256;
+/// Maximum accelerators held concurrently by one extension.
+pub const MAX_HOTKEY_GRABS: usize = 256;
+/// Shell modes in which registered accelerators are active.
+pub const HOTKEY_MODES: u32 = 3;
+
 #[cfg(test)]
 mod tests {
     use super::{INDICATOR_ATTENTION_ICON, INDICATOR_ORGANIZING_OPACITY};
@@ -47,5 +54,12 @@ mod tests {
             INDICATOR_ATTENTION_ICON,
             [None, Some("dialog-warning-symbolic")]
         );
+    }
+
+    #[test]
+    fn accelerator_policy_limits_registration_and_active_grabs() {
+        assert_eq!(super::MAX_HOTKEYS_PER_REQUEST, 256);
+        assert_eq!(super::MAX_HOTKEY_GRABS, 256);
+        assert_eq!(super::HOTKEY_MODES, 3);
     }
 }
