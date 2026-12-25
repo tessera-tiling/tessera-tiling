@@ -58,6 +58,14 @@ pub const INDICATOR_HINT_PADDING_PX: u32 = 24;
 /// Fallback indicator icon when image pixels are absent.
 pub const INDICATOR_FALLBACK_ICON: &str = "view-grid-symbolic";
 
+/// Concurrent peers a shell extension tracks; beyond it a newcomer needs a peer to make room.
+pub const MAX_EXTENSION_CONNECTIONS: usize = 8;
+/// Seconds from accept to a completed handshake before a shell extension drops the peer.
+pub const EXTENSION_HANDSHAKE_DEADLINE_S: u32 = 8;
+/// Seconds a handshaken peer may stay silent: the protocol has no keepalive, so a daemon that only
+/// listens is dropped too and the connector redials under a new epoch.
+pub const EXTENSION_IDLE_DEADLINE_S: u32 = 600;
+
 #[cfg(test)]
 mod tests {
     use super::{INDICATOR_ATTENTION_ICON, INDICATOR_ORGANIZING_OPACITY};
@@ -80,6 +88,13 @@ mod tests {
         assert_eq!(super::MAX_HOTKEYS_PER_REQUEST, 256);
         assert_eq!(super::MAX_HOTKEY_GRABS, 256);
         assert_eq!(super::HOTKEY_MODES, 3);
+    }
+
+    #[test]
+    fn extension_peer_limits_bound_connections_and_silence() {
+        assert_eq!(super::MAX_EXTENSION_CONNECTIONS, 8);
+        assert_eq!(super::EXTENSION_HANDSHAKE_DEADLINE_S, 8);
+        assert_eq!(super::EXTENSION_IDLE_DEADLINE_S, 600);
     }
 
     #[test]

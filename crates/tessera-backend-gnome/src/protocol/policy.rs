@@ -126,9 +126,9 @@ pub(super) fn policy() -> tessera_backend_bridge::ExtensionPolicy {
             "limits",
             serde_json::json!({
                 "max_queued_bytes": tessera_backend_bridge::MAX_FRAME_BYTES,
-                "max_connections": MAX_CONNECTIONS,
-                "handshake_deadline_s": HANDSHAKE_DEADLINE_S,
-                "idle_deadline_s": IDLE_DEADLINE_S,
+                "max_connections": tessera_backend::limits::MAX_EXTENSION_CONNECTIONS,
+                "handshake_deadline_s": tessera_backend::limits::EXTENSION_HANDSHAKE_DEADLINE_S,
+                "idle_deadline_s": tessera_backend::limits::EXTENSION_IDLE_DEADLINE_S,
                 "primary_output_fallback_index": tessera_backend::facets::PRIMARY_OUTPUT_FALLBACK_INDEX,
                 "rate_burst": tessera_backend::RATE_BURST,
                 "rate_per_second": tessera_backend::RATE_PER_SECOND,
