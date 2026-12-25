@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
 set -euo pipefail
 config=${2:?usage: cross_uid_setup.sh prepare\|remove /path/to/vm-ssh.config}
 ssh_cmd=(ssh -F "$config")
