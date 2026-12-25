@@ -810,3 +810,23 @@ fn every_searchable_control_kind_binds_the_focus_reference() {
         );
     }
 }
+
+#[test]
+fn focus_in_tree_never_skips_a_disabled_control_to_a_neighbor() {
+    let root = NodeId::root(Surface::Preferences);
+    let disabled_num = TreeNode::new(root.child("first"), NodeKind::Number).with_enabled(false);
+    let enabled_btn = TreeNode::new(root.child("second"), NodeKind::Button);
+    let group = TreeNode::new(root.child("group"), NodeKind::Group)
+        .with_child(disabled_num.clone())
+        .with_child(enabled_btn);
+    // Targeting the disabled control directly stays on that control.
+    assert_eq!(
+        focus_in_tree(&group, Some(&disabled_num.id)),
+        Some(disabled_num.id.clone())
+    );
+    // Targeting a container whose first control is disabled stays on the container.
+    assert_eq!(
+        focus_in_tree(&group, Some(&group.id)),
+        Some(group.id.clone())
+    );
+}

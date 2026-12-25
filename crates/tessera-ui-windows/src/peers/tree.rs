@@ -126,7 +126,8 @@ pub(crate) fn focus_in_tree(root: &TreeNode, requested: Option<&NodeId>) -> Opti
         && let Some(control) = node
             .nodes()
             .skip(1)
-            .find(|child| child.enabled && child.kind.takes_focus())
+            .find(|child| child.kind.takes_focus())
+            .filter(|child| child.enabled)
     {
         return Some(control.id.clone());
     }

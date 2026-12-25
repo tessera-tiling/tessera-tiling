@@ -14,7 +14,9 @@ use tessera_ui::preferences::{OpenWindows, PreferencesChange, PreferencesModel};
 use tessera_ui::{ActionBus, PreferencesHost};
 use tessera_ui_windows::{Win32RuntimeAdapter, platform};
 use windows::Win32::Foundation::HWND;
-use windows::Win32::UI::Accessibility::UIA_EditControlTypeId;
+use windows::Win32::UI::Accessibility::{
+    TreeScope_Descendants, UIA_EditControlTypeId, UIA_ListItemControlTypeId,
+};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY,
     VK_CONTROL, VK_DOWN, VK_RETURN,
@@ -209,6 +211,53 @@ fn a_result_opens_by_the_keyboard_in_the_narrow_window() {
     let _live = uia::live_window();
     let _restore = crate::common::work_area::narrow_work_area();
     a_result_opens_by_the_keyboard();
+}
+
+#[test]
+#[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
+fn a_suggestion_opens_on_mouse_click() {
+    let _live = uia::live_window();
+    let open = open(SectionId::Rules);
+    open.wait_for("the page is shown", || {
+        uia::has_named_element(open.window, &open.texts.text("ui-rules-new"))
+    });
+    open.search();
+    let target = open.shown(0);
+    let (x, y) = uia::wait_until(WAIT, || {
+        // SAFETY: the desktop window is always live.
+        let desktop = unsafe { GetDesktopWindow() };
+        uia::with_uia(desktop, |automation, root| {
+            // SAFETY: plain reads of the live UI Automation tree.
+            unsafe {
+                let all =
+                    root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
+                for index in 0..all.Length()? {
+                    let element = all.GetElement(index)?;
+                    if element.CurrentControlType()? == UIA_ListItemControlTypeId
+                        && !element.CurrentIsOffscreen()?.as_bool()
+                        && element.CurrentName()?.display().to_string() == target
+                    {
+                        let rect = element.CurrentBoundingRectangle()?;
+                        return Ok(((rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2));
+                    }
+                }
+            }
+            Err(windows::core::Error::empty())
+        })
+    })
+    .unwrap_or_else(|| panic!("suggestion {target:?} never appeared on screen"));
+    assert!(
+        uia::bring_to_foreground(open.window) && uia::click_at(x, y),
+        "click suggestion {target:?}"
+    );
+    open.wait_for("clicking a suggestion opens the first result", || {
+        open.on_result(0)
+    });
+    assert!(
+        open.sent.borrow().is_empty(),
+        "opening a suggestion changes no setting: {:?}",
+        open.sent.borrow()
+    );
 }
 
 /// A recorder that listens takes Ctrl+K as the shortcut it records.
