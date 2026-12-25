@@ -79,6 +79,7 @@ objc2-app-kit = { workspace = true, features = [
   "NSTitlebarAccessoryViewController",
   "NSMenu",
   "NSMenuItem",
+  "NSMenuItemCell",
   "NSOpenPanel",
   "NSSavePanel",
   "NSPanel",
