@@ -470,7 +470,10 @@ fn the_preferences_window_is_on_the_normal_layer_and_the_hud_above_it() {
         // The library picks no screen: the core names the work area before every
         // announcement, and without one the card stays hidden and asks for nothing.
         hud.place_within(tessera_core::geometry::Rect::new(0, 0, 3840, 2000).expect("a work area"));
-        hud.show(&Hud::tree(&HudNotice::told(Level::Info, "Layout: columns")));
+        hud.show(&Hud::tree(&HudNotice::told(
+            tessera_ui::toolkit::component::Level::Info,
+            "Layout: columns",
+        )));
         support::settle_for(60, std::time::Duration::from_millis(10));
         let calls = stacking.calls();
         assert_eq!(calls.len(), 1, "one request for the map: {calls:?}");
