@@ -271,6 +271,53 @@ fn the_window_draws_the_core_shell() {
     );
 }
 
+/// Return in the search field opens the first result; a query that finds nothing opens nothing.
+#[test]
+fn return_in_the_search_opens_the_first_result() {
+    use crate::input::{IcedInput, to_neutral};
+    use tessera_ui::preferences::navigation::search_node;
+    let mut host = host(Rc::default());
+    host.handle_input(WindowInput::Open { page: None });
+    host.open(SectionId::About);
+    for (query, opens) in [("qqqq", false), ("gap", true)] {
+        host.event(to_neutral(&search_node(), IcedInput::Text(query.into())));
+        host.event(to_neutral(&search_node(), IcedInput::Press));
+        assert_eq!(
+            host.controller.shown() != SectionId::About,
+            opens,
+            "{query}"
+        );
+    }
+}
+
+/// The key the field shows puts the focus into it, and with Shift it does not.
+#[test]
+fn the_search_key_focuses_the_search_field() {
+    use tessera_ui::preferences::chord::{ChordKey, ChordMods};
+    use tessera_ui::preferences::navigation::search_node;
+    use tessera_ui::toolkit::recorder::RawKeyStroke;
+    let focused = Rc::new(RefCell::new(Vec::new()));
+    let mut host = host(Rc::default());
+    let seen = Rc::clone(&focused);
+    host.services.focus = Box::new(move |id| seen.borrow_mut().push(id));
+    host.handle_input(WindowInput::Open { page: None });
+    host.resized(1120, 780);
+    focused.borrow_mut().clear();
+    let press = |shift| RawKeyStroke {
+        key: ChordKey::Char('k'),
+        mods: ChordMods {
+            control: true,
+            shift,
+            ..ChordMods::default()
+        },
+        pressed: true,
+    };
+    host.chord(&press(true));
+    assert!(focused.borrow().is_empty(), "{:?}", focused.borrow());
+    host.chord(&press(false));
+    assert_eq!(*focused.borrow(), [search_node()]);
+}
+
 /// A heading keeps the proportional system face in bold: narrow letters take less room than
 /// wide ones, as in the body text, never the fixed advance of a monospace fallback.
 #[test]

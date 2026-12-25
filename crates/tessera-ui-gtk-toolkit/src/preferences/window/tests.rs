@@ -441,11 +441,22 @@ fn add_to_cycle_sheet_adds_chosen_layout_and_returns_focus_to_cycle_row() {
                 .expect("add button")
                 .id
                 .clone();
+            let search_key = || {
+                super::starts_search(
+                    window.upcast_ref(),
+                    tessera_ui::Design::Gnome,
+                    gtk4::gdk::Key::k,
+                    0,
+                    gtk4::gdk::ModifierType::CONTROL_MASK,
+                )
+            };
+            assert!(search_key(), "Ctrl+K starts the search over the bare page");
             shown.input(&add, Edit::Press);
             assert!(shown.app.question_open.get());
 
             let sheet = crate::preferences::sheet::open_layer(window.upcast_ref())
                 .expect("AddToCycle sheet opened");
+            assert!(!search_key(), "Ctrl+K stays with the open question");
             let mut cards = Vec::new();
             fn collect_cards(root: &gtk4::Widget, out: &mut Vec<gtk4::Widget>) {
                 if root.has_css_class("tessera-catalog-card") {

@@ -22,6 +22,7 @@ use crate::a11y;
 use crate::hud_draw;
 use crate::surface_draw::{self, Drag, Item, Msg, Report, RowDrag};
 use tessera_ui::toolkit::id::NodeId;
+use tessera_ui::toolkit::recorder::RawKeyStroke;
 
 /// The title of a pane window, and the name of its accessibility root when the core names none.
 pub(crate) const PANE_TITLE: &str = "Tessera";
@@ -89,6 +90,8 @@ pub(crate) enum PaneEvent {
     },
     Undo(Option<NodeId>),
     Escape,
+    /// A press with Control or Command.
+    Chord(RawKeyStroke),
     /// The reader closed the window of this pane key (title bar, window manager).
     Closed(u64),
     /// The system theme is dark.
@@ -136,6 +139,7 @@ enum Message {
     CheckUndo,
     Undo,
     Escape,
+    Chord(RawKeyStroke),
     Closed(window::Id),
     Moved(window::Id, iced::Point),
     Dark(bool),
@@ -470,6 +474,7 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
             Some(PaneEvent::Undo(scene.and_then(|s| s.focus.clone())))
         }
         Message::Escape => Some(PaneEvent::Escape),
+        Message::Chord(stroke) => Some(PaneEvent::Chord(*stroke)),
         Message::Control(_, msg) => Some(PaneEvent::Control(msg.clone())),
         Message::Dark(dark) => Some(PaneEvent::Dark(*dark)),
         _ => None,

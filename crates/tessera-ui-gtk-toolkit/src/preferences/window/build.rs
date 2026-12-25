@@ -167,7 +167,7 @@ impl App {
         );
         // The toast floats over the sections; the window owns it.
         let toasts = Toasts::install(&self.app, look, &stack, &self.session, &post);
-        window.add_controller(search_shortcut(&shell));
+        window.add_controller(search_shortcut(&window, &shell));
         window.add_controller(escape_key(
             &window,
             &post,

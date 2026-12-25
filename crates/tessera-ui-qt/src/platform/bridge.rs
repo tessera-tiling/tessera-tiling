@@ -230,6 +230,10 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "searchText"]
         fn search_text(self: &SectionsModel) -> QString;
+        /// The row Return opens when the arrows marked row `marked` (-1: none); -1 without rows.
+        #[qinvokable]
+        #[cxx_name = "answerToOpen"]
+        fn answer_to_open(self: &SectionsModel, marked: i32) -> i32;
         /// Shows the rows of section `section`.
         #[qinvokable]
         #[cxx_name = "showSection"]
@@ -303,6 +307,15 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "tilingEnabled"]
         fn tiling_enabled(self: &ShellActions) -> bool;
+        /// The keys that start the search, as a `Shortcut` reads them.
+        #[qinvokable]
+        #[cxx_name = "searchSequence"]
+        fn search_sequence(self: &ShellActions) -> QString;
+        /// Whether the search key is live, asked at the press; `recording`: a recorder holds
+        /// the keyboard.
+        #[qinvokable]
+        #[cxx_name = "searchListens"]
+        fn search_listens(self: &ShellActions, recording: bool) -> bool;
         #[qinvokable]
         #[cxx_name = "tilingReason"]
         fn tiling_reason(self: &ShellActions) -> QString;
