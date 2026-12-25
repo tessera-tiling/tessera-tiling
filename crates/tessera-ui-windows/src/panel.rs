@@ -471,16 +471,7 @@ mod tests {
         };
         let host = ComponentHost::mount(
             RecordingAdapter::new(),
-            [
-                component::<Window>("panel", input),
-                component::<PanelBadge>(
-                    "badge",
-                    PanelBadgeInput {
-                        bounds: (0, 0, 50, 50),
-                        ended: Arc::default(),
-                    },
-                ),
-            ],
+            [component::<Window>("panel", input)],
         );
         let graph = host.runtime().graph();
         let aligned = |id, property, value: &str| {
@@ -489,13 +480,29 @@ mod tests {
                     && matches!(&p.value, PropertyValue::Enum {variant,..} if *variant == value)
             })
         };
-        let marks = graph.objects().filter(|&id| {
-            let known = graph.properties(id).unwrap_or_default();
-            known
-                .iter()
-                .any(|p| format!("{:?}", p.value).contains("BrandMark"))
+        // The badge has a window of its own.
+        let badge = ComponentHost::mount(
+            RecordingAdapter::new(),
+            [component::<PanelBadge>(
+                "badge",
+                PanelBadgeInput {
+                    bounds: (0, 0, 50, 50),
+                    ended: Arc::default(),
+                },
+            )],
+        );
+        let marks = [&host, &badge].map(|host| {
+            let graph = host.runtime().graph();
+            let known = |id| graph.properties(id).unwrap_or_default();
+            graph
+                .objects()
+                .filter(|&id| {
+                    let mut known = known(id).iter();
+                    known.any(|p| format!("{:?}", p.value).contains("BrandMark"))
+                })
+                .count()
         });
-        assert_eq!(marks.count(), 1, "one badge on the panel");
+        assert_eq!(marks, [0, 1], "one badge, in its own window");
         let button = graph
             .objects()
             .find(|&id| graph.kind(id) == Some(ObjectType::Button))
