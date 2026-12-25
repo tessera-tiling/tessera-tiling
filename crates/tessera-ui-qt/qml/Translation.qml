@@ -182,7 +182,7 @@ QtObject {
     readonly property bool moreContrast: Qt.styleHints.accessibility?.contrastPreference === 1 // Qt.HighContrast
     // The least share of an outline: a colour scheme of high contrast asks for that of the
     // desktop's own frames.
-    readonly property real opacityOutlineFloor: StyleCatalog.outlineFloor(String(colorText), String(colorWindowBackground), String(colorCard), String(colorInset), String(Qt.tint(colorWindowBackground, Qt.alpha(colorAccent, opacitySelection))), Kirigami.Theme.frameContrast, moreContrast)
+    readonly property real opacityOutlineFloor: StyleCatalog.outlineFloor(String(colorText), String(colorWindowBackground), [String(colorCard), String(colorInset), String(Qt.tint(colorWindowBackground, Qt.alpha(colorAccent, opacitySelection)))], Kirigami.Theme.frameContrast, moreContrast)
     readonly property real opacityOutline: Math.max(values.opacityOutline, opacityOutlineFloor)
     readonly property real opacityOutlineSoft: Math.max(values.opacityOutlineSoft, opacityOutlineFloor)
     readonly property real opacityOutlineMid: Math.max(values.opacityOutlineMid, opacityOutlineFloor)
