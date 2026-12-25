@@ -27,6 +27,7 @@ pub(super) fn view(state: &State, window: window::Id) -> Element<'_, Message> {
             scene.content().map(move |report| match report {
                 Report::Hover(node, held) => Message::Hover(node, held),
                 Report::Control(msg) => Message::Control(window, msg),
+                Report::Typing(node, text) => Message::Typing(window, node, text),
                 Report::Drag(step) => Message::Drag(window, step),
             }),
         )

@@ -129,6 +129,115 @@ fn main_pane_arrow_keys_follow_the_shared_cases() {
     }
 }
 
+/// The box and the buttons of a stepper.
+struct Stepper {
+    minus: gtk4::Button,
+    shown: gtk4::Entry,
+    plus: gtk4::Button,
+}
+
+impl Stepper {
+    /// The first stepper in `widget`, which may be the box of one.
+    #[track_caller]
+    fn under(widget: &gtk4::Widget) -> Self {
+        let shown: gtk4::Entry = support::find_by(widget, |entry: &gtk4::Entry| {
+            entry.has_css_class("tessera-stepper-value")
+        })
+        .unwrap_or_else(|| panic!("no stepper with a box in {:?}", widget.widget_name()));
+        Self {
+            minus: shown.prev_sibling().and_downcast().expect("minus"),
+            plus: shown.next_sibling().and_downcast().expect("plus"),
+            shown,
+        }
+    }
+
+    #[track_caller]
+    fn of_the_main_windows(page: &Page) -> Self {
+        Self::under(&find_named(&page.scope, "session.main-pane-count").expect("the number"))
+    }
+}
+
+/// The number of main windows takes a typed number on Return and when the reader leaves the box,
+/// steps from the text in the box, and shows the number in use again after Escape and after a
+/// text that is no number.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn the_number_of_main_windows_can_be_typed() {
+    each_page(|page| {
+        let style = page.style;
+        let number = || Stepper::of_the_main_windows(page);
+        // The number in use, what its box shows, and how many changes the page asked for.
+        let state = || {
+            (
+                page._open.session.borrow().main_pane_count,
+                number().shown.text().to_string(),
+                page.emitted.borrow().len(),
+            )
+        };
+        // Wide is in use, so its card is shown and its number can be changed.
+        let (first, shown, asked) = state();
+        assert_eq!(shown, first.to_string(), "{style}");
+
+        number().shown.set_text("3");
+        number().shown.emit_activate();
+        settle();
+        assert_eq!(state(), (3, "3".into(), asked + 1), "{style}: Return");
+
+        // A click on plus leaves the focus in the box and counts from the text in it.
+        number().shown.grab_focus();
+        number().shown.set_text("1");
+        assert!(
+            !number().minus.is_sensitive(),
+            "{style}: minus at the least"
+        );
+        assert!(!number().plus.gets_focus_on_click(), "{style}");
+        number().plus.emit_clicked();
+        settle();
+        assert_eq!(state(), (2, "2".into(), asked + 2), "{style}: a step");
+
+        number().shown.grab_focus();
+        number().shown.set_text("3");
+        number().plus.grab_focus();
+        settle();
+        assert_eq!(state(), (3, "3".into(), asked + 3), "{style}: left the box");
+
+        number().shown.set_text("none");
+        number().shown.emit_activate();
+        settle();
+        assert_eq!(state(), (3, "3".into(), asked + 3), "{style}: a wrong text");
+        // The reason leads with the sign of a failure until the reader confirms a good number.
+        let signs = || {
+            let icon = |image: &gtk4::Image| {
+                image.is_mapped() && image.icon_name().as_deref() == Some("dialog-warning-symbolic")
+            };
+            support::find_by(&page.shown_card(), icon).is_some()
+        };
+        assert!(signs(), "{style}: the reason has no sign");
+        number().shown.emit_activate();
+        settle();
+        assert!(!signs(), "{style}: the reason stayed");
+        assert_eq!(state(), (3, "3".into(), asked + 3), "{style}: nothing new");
+
+        number().shown.grab_focus();
+        number().shown.set_text("1");
+        press_keys(&page.window, &["Escape"]);
+        settle();
+        assert_eq!(state(), (3, "3".into(), asked + 3), "{style}: Escape");
+        assert!(
+            page.window.is_visible(),
+            "{style}: Escape closed the window"
+        );
+        // The arrows step from the number in the box.
+        number().shown.grab_focus();
+        press_keys(&page.window, &["Down"]);
+        settle();
+        assert_eq!(state(), (2, "2".into(), asked + 4), "{style}: Down");
+        press_keys(&page.window, &["Up"]);
+        settle();
+        assert_eq!(state(), (3, "3".into(), asked + 5), "{style}: Up");
+    });
+}
+
 /// Each control of the card, used through its widget while the page shows monitor A: the change
 /// goes to the session for that monitor, and the widget shows what the session then holds.
 #[test]
@@ -194,18 +303,19 @@ fn every_control_of_the_card_sends_its_change_and_shows_the_answer() {
                 "{style}: the numbers under the slider: {shown:?}"
             );
 
-            row("session.main-pane-count").spin(gtk4::SpinType::StepForward, 1.0);
+            let count = || Stepper::of_the_main_windows(page);
+            count().plus.emit_clicked();
             settle();
             on_monitor(PreferencesChange::SetMainPaneCount(2));
-            assert_eq!(row("session.main-pane-count").value(), 2.0, "{style}");
+            assert_eq!(count().shown.text(), "2", "{style}");
 
-            // The stepper under the picture is the first number field of the card.
+            // The stepper under the picture is the first of the card.
             let before = card.saved();
-            let sample = || spin(&page.shown_card());
-            assert_eq!(sample().value(), 4.0, "{style}: the sample windows");
-            sample().spin(gtk4::SpinType::StepForward, 1.0);
+            let sample = || Stepper::under(&page.shown_card());
+            assert_eq!(sample().shown.text(), "4", "{style}: the sample windows");
+            sample().plus.emit_clicked();
             settle();
-            assert_eq!(sample().value(), 5.0, "{style}");
+            assert_eq!(sample().shown.text(), "5", "{style}");
 
             assert_eq!(card.saved(), before);
             row("layouts.resize-interval").set_value(12.0);

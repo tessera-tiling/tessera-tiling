@@ -2703,6 +2703,24 @@ pub(crate) mod generated_declarations {
         reference_methods!(DropDownButton);
     }
 
+    // Tessera patch: a repeat button can leave the keyboard focus where it is, as the buttons of
+    // a number box do.
+    impl RepeatButton {
+        pub fn is_tab_stop(mut self, is_tab_stop: bool) -> Self {
+            self.0 = self
+                .0
+                .property(PropertyId::IsTabStop, PropertyValue::Bool(is_tab_stop));
+            self
+        }
+        pub fn allow_focus_on_interaction(mut self, allow_focus_on_interaction: bool) -> Self {
+            self.0 = self.0.property(
+                PropertyId::AllowFocusOnInteraction,
+                PropertyValue::Bool(allow_focus_on_interaction),
+            );
+            self
+        }
+    }
+
     // Tessera patch: a navigation view takes resource overrides, as a button does, so an
     // application can restyle the parts its template draws.
     impl NavigationView {

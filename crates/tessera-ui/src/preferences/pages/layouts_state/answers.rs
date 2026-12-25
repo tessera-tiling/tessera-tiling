@@ -2,6 +2,7 @@
 //! A change the page asks the session for, and what the answer does to the control that asked.
 
 use super::LayoutsPageState;
+use crate::preferences::edit::ControlId;
 use crate::preferences::pages::driver::PageEffect;
 use crate::preferences::pages::layouts::{self, detail_id, page_id};
 use crate::preferences::{ChangeFailure, PreferencesChange};
@@ -79,8 +80,13 @@ impl<P: Profile> LayoutsPageState<P> {
             Err(failure) if failure.is_not_saved() => self.unsaved.failed(node, change),
             Err(failure) => {
                 self.unsaved.remove(node);
-                let gallery = node.is_under(&detail_id(&page_id(&self.content)));
-                self.refuse(gallery, Some(refused(&failure)));
+                let reason = self
+                    .no_room(change, &failure)
+                    .unwrap_or_else(|| refused(&failure));
+                *self.refusal_of(node) = Some(reason);
+                let mut effects = self.finished();
+                effects.push(PageEffect::RefreshControl(node.clone()));
+                return effects;
             }
             Ok(()) => {
                 self.unsaved.remove(node);
@@ -89,9 +95,49 @@ impl<P: Profile> LayoutsPageState<P> {
         self.finished()
     }
 
-    /// Sets or clears the line under the gallery (`gallery`) or the table.
+    /// The place that says why an input of the control `node` was refused: the row of the number
+    /// of main windows for that number, else the line under the gallery or the table.
+    pub(super) fn refusal_of(&mut self, node: &NodeId) -> &mut Option<TextRef> {
+        let detail = detail_id(&page_id(&self.content));
+        if node.key("row") == Some(ControlId::MainPaneCount.id()) {
+            &mut self.refusals.count
+        } else if node.is_under(&detail) {
+            &mut self.refusals.gallery
+        } else {
+            &mut self.refusals.table
+        }
+    }
+
+    /// Why the session refused a number of main windows for which the monitor has no room. The
+    /// monitor is named only among several.
+    fn no_room(&self, change: &PreferencesChange, failure: &ChangeFailure) -> Option<TextRef> {
+        let ChangeFailure::NoRoom { output, .. } = failure else {
+            return None;
+        };
+        let change = match change {
+            PreferencesChange::OnOutput { change, .. } => change,
+            change => change,
+        };
+        let PreferencesChange::SetMainPaneCount(count) = change else {
+            return None;
+        };
+        let count = TextArg::Count(i64::from(*count));
+        Some(
+            if self.shown().model.preferences.layout_suggestions.len() > 1 {
+                TextRef::new(tessera_i18n::ids::UI_LAYOUTS_COUNT_NO_ROOM_ON)
+                    .arg("count", count)
+                    .arg("output", TextArg::Data(output.clone()))
+            } else {
+                TextRef::new(tessera_i18n::ids::UI_LAYOUTS_COUNT_NO_ROOM).arg("count", count)
+            },
+        )
+    }
+
+    /// Sets or clears the line under the gallery (`gallery`) or the table. What the reader does
+    /// in the gallery next also ends the refusal of a number.
     pub(super) fn refuse(&mut self, gallery: bool, reason: Option<TextRef>) {
         if gallery {
+            self.refusals.count = None;
             self.refusals.gallery = reason;
         } else {
             self.refusals.table = reason;

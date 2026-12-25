@@ -4,7 +4,7 @@
 use super::*;
 use crate::ChangeResponse;
 use crate::peers::tree::{
-    render, render_focused, render_with_focus, take_toasts, title_bar_mark_icon,
+    Typing, render, render_focused, render_with_focus, take_toasts, title_bar_mark_icon,
 };
 use crate::platform::theme;
 use crate::platform::window::{apply_preferences_size, preferences_window};
@@ -141,6 +141,8 @@ pub(crate) struct PendingEffects {
 pub(crate) struct PreferencesWindow {
     held_notice: Option<(NodeId, bool, bool)>,
     field_focus: bool,
+    /// The stepper whose box holds a text that does not count yet, and that text.
+    typed: Option<(NodeId, String)>,
     secondary: bool,
     welcome: bool,
     app: Rc<WinUiApp>,
@@ -229,6 +231,8 @@ pub(crate) enum Message {
     /// The keys of the search were pressed.
     FocusSearch,
     Control(NodeId, Edit),
+    /// What the reader does in the box of the stepper `0`.
+    Typing(NodeId, Typing),
     RecorderStep(NodeId, Option<Report>),
     /// A Win chord the shell hook swallowed, stepped here on the UI thread.
     ShellChord(tessera_ui_platform_windows::Win32KeyEvent),
@@ -349,6 +353,7 @@ impl Component for PreferencesWindow {
             held_notice: None,
             speech: RefCell::default(),
             field_focus: false,
+            typed: None,
             pending,
             timers: Vec::new(),
             scheme: theme::current(),

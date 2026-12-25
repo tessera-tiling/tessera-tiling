@@ -41,6 +41,19 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
         self.min_content_inside(node, room.saturating_sub(2 * margin)) + 2 * margin
     }
 
+    /// What a library measures of a leaf in `room`, after the sign of a reason ([`sign_room`]).
+    fn leaf(&self, node: &TreeNode, room: u32) -> Size {
+        let sign = sign_room(node.kind, node.symbol, self.table);
+        let words = (self.measure)(node, room.saturating_sub(sign));
+        if sign == 0 {
+            return words;
+        }
+        Size {
+            width: words.width + sign,
+            height: words.height.max(self.table.metric(Measure::IconSide)),
+        }
+    }
+
     pub(in crate::toolkit::layout) fn min_content_inside(&self, node: &TreeNode, room: u32) -> u32 {
         let visible: Vec<&TreeNode> = node
             .children
@@ -56,11 +69,11 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
             // the height in the room offered: greater means it already wraps, folding to its
             // widest word, and sets no floor. Otherwise reserve `measure` at the smallest room,
             // which is the fixed width for a fixed leaf and near nothing for a reflowing one.
-            let one_line = (self.measure)(node, room.max(1 << 20)).height;
-            if (self.measure)(node, room).height > one_line {
+            let one_line = self.leaf(node, room.max(1 << 20)).height;
+            if self.leaf(node, room).height > one_line {
                 return 0;
             }
-            return (self.measure)(node, 1).width;
+            return self.leaf(node, 1).width;
         }
         let pads = self.pad(node).inline();
         let inner = room.saturating_sub(pads);
@@ -101,7 +114,7 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
             .collect();
         let width = if self.table.one_control(node.look) || visible.is_empty() {
             if node.layout.text.is_some() && node.layout.lines.is_none() {
-                (self.measure)(node, inner).width
+                self.leaf(node, inner).width
             } else {
                 0
             }
@@ -183,7 +196,7 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
         );
         // A knob line is its title over the control, across the width (`.knob-row`).
         if node.kind == NodeKind::Number && node.look == Look::KnobLine {
-            let measured = (self.measure)(node, width);
+            let measured = self.leaf(node, width);
             return Size {
                 width,
                 height: self.table.text(node.layout.text.unwrap_or(Text::Body))
@@ -197,7 +210,7 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
                 .iter()
                 .all(|child| child.layout.region == Region::Overlay)
         {
-            let measured = (self.measure)(node, width);
+            let measured = self.leaf(node, width);
             return Size {
                 width: measured.width.min(width),
                 height: measured.height.max(least),

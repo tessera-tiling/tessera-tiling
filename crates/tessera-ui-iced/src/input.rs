@@ -21,6 +21,11 @@ pub enum IcedInput {
     /// Index into [`tessera_ui::preferences::edit::choices`].
     Choice(usize),
     Number(u32),
+    /// So many steps from the number in the box of a stepper, which reads `typed`.
+    Step {
+        by: i32,
+        typed: String,
+    },
     /// User acted on the node with no value: button, chip, card, tab.
     Press,
 }
@@ -33,6 +38,7 @@ pub fn to_neutral(node: &NodeId, input: IcedInput) -> UiEvent {
         IcedInput::Text(text) => Edit::Text(text),
         IcedInput::Choice(at) => Edit::Choice(at),
         IcedInput::Number(whole) => Edit::Number(whole),
+        IcedInput::Step { by, typed } => Edit::Step { by, typed },
         IcedInput::Press => Edit::Press,
     };
     UiEvent::Control {

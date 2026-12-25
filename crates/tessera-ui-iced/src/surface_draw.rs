@@ -35,12 +35,13 @@ mod notice;
 use notice::notice_ink;
 mod parts;
 pub(crate) use parts::words;
-use parts::{keycap, number_slider, title_bar};
+use parts::{keycap, number_slider, reason, title_bar};
 mod plan;
 pub(crate) use plan::{glyph, plan};
 mod row_drag;
 mod semantics;
 pub(crate) use row_drag::{Drag, Report, RowDrag, drop_line};
+pub(crate) use semantics::set_order;
 
 /// What one node draws as.
 #[derive(Clone, Debug, PartialEq)]
@@ -62,6 +63,16 @@ pub(crate) enum Widget {
         high: u32,
         step: u32,
         spoken: Option<String>,
+    },
+    /// A number between minus and plus; its box reads `text`, confirmed or not.
+    Stepper {
+        number: tessera_ui::toolkit::component::NumberState,
+        text: String,
+    },
+    /// Why something was refused: the sign of its severity before the first word.
+    Reason {
+        sign: &'static str,
+        text: String,
     },
     Choice {
         options: Vec<String>,
@@ -115,6 +126,13 @@ pub(crate) enum Widget {
     Placeholder(String),
 }
 
+impl Widget {
+    /// Whether the reader types in it.
+    pub(crate) const fn takes_text(&self) -> bool {
+        matches!(self, Self::Entry { .. } | Self::Stepper { .. })
+    }
+}
+
 /// One node at its frame.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Item {
@@ -144,18 +162,6 @@ pub(crate) struct Semantics {
     pub(crate) live: Option<tessera_ui::toolkit::component::Live>,
 }
 
-/// Preserve paint stacking while keeping the core's traversal order.
-pub(crate) fn set_order(items: &mut [Item], tree: &tessera_ui::toolkit::component::Tree) {
-    let order: std::collections::HashMap<_, _> = tree
-        .nodes()
-        .enumerate()
-        .map(|(index, node)| (&node.id, index))
-        .collect();
-    for item in items {
-        item.semantics.order = order.get(&item.id).copied();
-    }
-}
-
 /// How an item's text is set beyond its widget: the ink role, the size and weight of a heading,
 /// and what an empty choice says.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -180,6 +186,8 @@ pub(crate) struct Style {
     /// What fills a prominent button: the accent, or the colour of a failure when it destroys.
     pub(crate) fill: Option<Color>,
     pub(crate) wrap_answer: bool,
+    /// The side of the buttons of a stepper.
+    pub(crate) stepper_button: u32,
     /// The key cap a key hint draws in.
     pub(crate) keycap: Option<tessera_ui::toolkit::drawn::KeycapValues>,
 }
@@ -309,7 +317,13 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
                 _ => label.into(),
             }
         }
-        Widget::Container => iced::widget::space().into(),
+        Widget::Reason { sign, text } => reason(
+            sign,
+            text,
+            role(item.style.ink.unwrap_or(Color::Text), dark),
+        ),
+        // Drawn by `element`: its box reports more than a control's input.
+        Widget::Stepper { .. } | Widget::Container => iced::widget::space().into(),
         Widget::Rule => container(iced::widget::rule::horizontal(1))
             .center_y(Length::Fill)
             .into(),
@@ -507,7 +521,10 @@ pub(crate) fn element<'a>(
     let place = move |item: &'a Item, top: u32| {
         let (x, y, width, height) = item.frame;
         let y = y - top;
-        let drawn = control(item, dark).map(Report::Control);
+        let drawn = match &item.widget {
+            Widget::Stepper { number, text } => parts::stepper(item, number, text),
+            _ => control(item, dark).map(Report::Control),
+        };
         let drawn = if matches!(item.widget, Widget::Button(_)) {
             mouse_area(drawn)
                 .on_enter(Report::Hover(item.id.clone(), true))

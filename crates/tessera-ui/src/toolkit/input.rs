@@ -20,6 +20,42 @@ pub struct CopyRequest {
     pub confirmation: tessera_i18n::Message,
 }
 
+/// What the reader does in the box of a stepper besides typing in it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum BoxKey {
+    Return,
+    Escape,
+    Up,
+    Down,
+    /// The focus went from the box to another control.
+    FocusLeft,
+}
+
+/// What that does to the text in the box.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum BoxAct {
+    /// The text counts.
+    Keep,
+    /// The number in use comes back.
+    Drop,
+    /// So many steps from the number in the box.
+    Step(i32),
+}
+
+/// What `key` does in the box, `edited` when it holds a text that does not count yet. `None`
+/// leaves the key to the native box and the window.
+#[must_use]
+pub const fn box_act(key: BoxKey, edited: bool) -> Option<BoxAct> {
+    match key {
+        BoxKey::Return => Some(BoxAct::Keep),
+        BoxKey::Up => Some(BoxAct::Step(1)),
+        BoxKey::Down => Some(BoxAct::Step(-1)),
+        BoxKey::Escape if edited => Some(BoxAct::Drop),
+        BoxKey::FocusLeft if edited => Some(BoxAct::Keep),
+        BoxKey::Escape | BoxKey::FocusLeft => None,
+    }
+}
+
 /// `input` on `node` with a step of a number worked out. The step starts from the number in the
 /// box, so a number typed and not confirmed counts first; it ends at the limits of the range. A
 /// text that is no number of the range is not stepped from: it comes back as typed, to be refused
@@ -32,11 +68,7 @@ pub fn stepped(node: &TreeNode, input: Edit) -> Edit {
     let from = if *typed == number.shown_text() && number.draft.is_none() {
         Some(number.knob_value())
     } else {
-        typed
-            .trim()
-            .parse()
-            .ok()
-            .filter(|value| (number.low..=number.high).contains(value))
+        number.read(typed)
     };
     let Some(from) = from else {
         return Edit::Text(typed.clone());
@@ -93,4 +125,25 @@ pub fn control_change(
         return Some(Err(FieldError::new(slider_error_message(id))));
     }
     change_for(id, edit, prefs, localizer)
+}
+
+#[cfg(test)]
+mod box_tests {
+    use super::{BoxAct, BoxKey, box_act};
+
+    #[test]
+    fn a_typed_number_counts_on_return_and_on_leaving_and_escape_takes_it_back() {
+        for (key, edited, act) in [
+            (BoxKey::Return, true, Some(BoxAct::Keep)),
+            (BoxKey::Return, false, Some(BoxAct::Keep)),
+            (BoxKey::FocusLeft, true, Some(BoxAct::Keep)),
+            (BoxKey::FocusLeft, false, None),
+            (BoxKey::Escape, true, Some(BoxAct::Drop)),
+            (BoxKey::Escape, false, None),
+            (BoxKey::Up, false, Some(BoxAct::Step(1))),
+            (BoxKey::Down, true, Some(BoxAct::Step(-1))),
+        ] {
+            assert_eq!(box_act(key, edited), act, "{key:?}, edited {edited}");
+        }
+    }
 }

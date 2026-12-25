@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The number of main windows (`tessera_app_test_support::count_live`) under the pointer of a
-//! real desktop: libadwaita on GNOME and plain GTK on Xfce. Both draw minus, the number as text
-//! and plus, so there is no field to type in.
+//! real desktop: libadwaita on GNOME and plain GTK on Xfce. Both draw minus, a box with the number
+//! and plus.
 
 use std::rc::Rc;
 
@@ -17,20 +17,19 @@ use tessera_backend_gnome::doubles::gnome_live::{
 use tessera_backend_gnome::doubles::gnome_pointer::Pointer;
 use tessera_ui_gtk_toolkit::GtkRuntimeAdapter;
 use tessera_ui_gtk_toolkit::preferences::PlainLook;
-use tessera_ui_linux_test_support::gtk::{click_widget, hittable_centre};
+use tessera_ui_linux_test_support::gtk::{click_widget, hittable_centre, press_keys};
 
 /// The GTK window, with the pointer of Mutter where the session is Wayland.
 struct GtkCount(Option<Pointer>);
 
 impl GtkCount {
-    /// The native control that holds the number, drawn or not.
-    fn field(&self) -> Option<gtk4::SpinButton> {
+    /// The box that shows the number and takes a typed one.
+    fn field(&self) -> Option<gtk4::Entry> {
         gtk4::Window::list_toplevels()
             .iter()
             .find_map(|window| {
                 find_widget(window, &|widget| {
-                    widget.widget_name() == "session.main-pane-count"
-                        && widget.is::<gtk4::SpinButton>()
+                    widget.widget_name() == "session.main-pane-count" && widget.is::<gtk4::Entry>()
                 })
             })
             .and_downcast()
@@ -39,12 +38,8 @@ impl GtkCount {
 
 impl CountPage for GtkCount {
     fn shown_count(&self) -> Option<u32> {
-        // The drawn text: the native field beside it is hidden.
-        let row = self.field()?.parent()?;
-        let label = find_widget(&row, &|widget| {
-            widget.is_mapped() && widget.has_css_class("tessera-stepper-value")
-        })?;
-        label.downcast::<gtk4::Label>().ok()?.text().parse().ok()
+        let field = self.field().filter(gtk4::Entry::is_mapped)?;
+        field.text().parse().ok()
     }
 
     fn press(&mut self, more: bool, origin: Option<(i32, i32)>) -> bool {
@@ -84,11 +79,25 @@ impl CountPage for GtkCount {
     }
 
     fn has_box(&self) -> bool {
-        self.field().is_some_and(|field| field.is_visible())
+        self.field().is_some_and(|field| field.is_mapped())
     }
 
-    fn type_in(&mut self, _: u32, _: End, _: Option<(i32, i32)>) -> bool {
-        false
+    fn type_in(&mut self, count: u32, end: End, _: Option<(i32, i32)>) -> bool {
+        let Some(field) = self.field() else {
+            return false;
+        };
+        let Some(window) = field.root().and_downcast::<gtk4::Window>() else {
+            return false;
+        };
+        // The focus selects the number in the box, so the keys replace it.
+        field.grab_focus();
+        press_keys(&window, &[&count.to_string()]);
+        match end {
+            End::Return => press_keys(&window, &["Return"]),
+            End::Leave => press_keys(&window, &["Tab"]),
+            End::Open => {}
+        }
+        true
     }
 }
 

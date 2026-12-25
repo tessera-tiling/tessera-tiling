@@ -115,10 +115,6 @@ QQC2.ScrollView {
         layouts.number(id, value);
     }
 
-    function step(id, by, typed) {
-        layouts.step(id, by, typed);
-    }
-
     // The control of the page that stands for the node `id`: the one that names it in `nodeId`.
     function nodeItem(item, id) {
         if (item.nodeId === id && item.visible)
@@ -236,32 +232,46 @@ QQC2.ScrollView {
         Accessible.ignored: true
     }
 
-    // "- N +" box over the native spin box: it keeps the value, the range and the keys.
+    // "- N +" box over the native spin box, which holds the number in use. What the reader types
+    // and each step go to the core as they are; the box shows the number in use until it answers.
     component Stepper: QQC2.SpinBox {
         id: step
 
-        // The reader pressed plus (`by` 1) or minus (`by` -1) while the box reads `typed`: the
-        // core decides the number it steps from.
-        signal stepped(by: int, typed: string)
+        // The node of the number.
+        property string target: ""
 
-        // Sends the step to the core with what the box reads, and shows the core's number again.
-        function takeStep(by) {
-            const typed = step.contentItem.text;
-            step.contentItem.text = Qt.binding(() => step.textFromValue(step.value, step.locale));
-            step.stepped(by, typed);
+        function restore() {
+            contentItem.text = Qt.binding(() => step.textFromValue(step.value, step.locale));
+        }
+        function commit() {
+            const typed = contentItem.text;
+            restore();
+            layouts.edit(target, typed);
+        }
+        function move(by) {
+            const typed = contentItem.text;
+            restore();
+            layouts.step(target, by, typed);
         }
 
+        // Does what the core says `key` does in the box; whether it was the box's to take.
+        function press(key) {
+            const act = layouts.boxAct(key, contentItem.text !== textFromValue(value, locale));
+            if (act === "keep")
+                commit();
+            else if (act === "drop")
+                restore();
+            else if (act !== "")
+                move(act === "up" ? 1 : -1);
+            return act !== "";
+        }
+
+        textFromValue: value => String(value)
+        // The native box would cut a typed number to the range without a word.
+        valueFromText: () => step.value
         Keys.priority: Keys.BeforeItem
-        Keys.onPressed: event => {
-            if (event.key === Qt.Key_Up)
-                step.takeStep(1);
-            else if (event.key === Qt.Key_Down)
-                step.takeStep(-1);
-            else
-                return;
-            event.accepted = true;
-        }
-
+        Keys.onUpPressed: press("up")
+        Keys.onDownPressed: press("down")
         padding: 0
         editable: true
         implicitWidth: Translation.values.controlCompact * 3
@@ -274,8 +284,14 @@ QQC2.ScrollView {
             horizontalAlignment: Qt.AlignHCenter
             verticalAlignment: Qt.AlignVCenter
             selectByMouse: true
-            validator: step.validator
-            inputMethodHints: Qt.ImhFormattedNumbersOnly
+            validator: null
+            inputMethodHints: Qt.ImhDigitsOnly
+            onAccepted: step.press("return")
+            onActiveFocusChanged: {
+                if (!activeFocus)
+                    step.press("left");
+            }
+            Keys.onEscapePressed: event => event.accepted = step.press("escape")
         }
         // Not the indicators of the SpinBox: it steps those itself, from the number it holds.
         up.indicator: null
@@ -288,11 +304,13 @@ QQC2.ScrollView {
             x: step.width - width
             width: Translation.values.controlCompact
             height: step.height
-            autoRepeat: true
+            // The focus stays in the box: a click is a step from its text, not the end of typing.
             focusPolicy: Qt.NoFocus
-            opacity: step.enabled && step.value < step.to ? 1 : Translation.opacityHint
+            autoRepeat: true
+            enabled: step.enabled && layouts.canStep(step.target, 1, step.contentItem.text)
+            opacity: enabled ? 1 : Translation.opacityHint
             Accessible.ignored: true
-            onClicked: step.takeStep(1)
+            onClicked: step.move(1)
 
             QQC2.Label {
                 textFormat: Text.PlainText
@@ -307,11 +325,13 @@ QQC2.ScrollView {
             x: 0
             width: Translation.values.controlCompact
             height: step.height
-            autoRepeat: true
+            // The focus stays in the box: a click is a step from its text, not the end of typing.
             focusPolicy: Qt.NoFocus
-            opacity: step.enabled && step.value > step.from ? 1 : Translation.opacityHint
+            autoRepeat: true
+            enabled: step.enabled && layouts.canStep(step.target, -1, step.contentItem.text)
+            opacity: enabled ? 1 : Translation.opacityHint
             Accessible.ignored: true
-            onClicked: step.takeStep(-1)
+            onClicked: step.move(-1)
 
             QQC2.Label {
                 textFormat: Text.PlainText
@@ -1134,6 +1154,7 @@ QQC2.ScrollView {
                                     id: sampleSpin
 
                                     objectName: "layout-sample-value"
+                                    target: detail.sample?.id ?? ""
                                     enabled: detail.sample ? detail.sample.enabled : false
                                     editable: true
                                     from: detail.sample && detail.sample.number ? detail.sample.number.low : 0
@@ -1142,7 +1163,6 @@ QQC2.ScrollView {
                                     Accessible.name: detail.sample ? detail.sample.text : ""
                                     Accessible.description: Ui.spoken(detail.sample)
                                     onValueModified: root.number(detail.sample.id, value)
-                                    onStepped: (by, typed) => root.step(detail.sample.id, by, typed)
                                     Binding on value {
                                         value: detail.sample && detail.sample.number ? detail.sample.number.value : 0
                                         when: detail.sample !== null && detail.sample.number !== null
@@ -1276,37 +1296,78 @@ QQC2.ScrollView {
                                 RowLayout {
                                     readonly property string nodeId: modelData?.id ?? ""
                                     required property var modelData
+                                    readonly property var box: Ui.part(modelData, "control")
                                     Layout.fillWidth: true
                                     Layout.minimumWidth: 0
                                     spacing: Translation.values.spacingRelated
 
-                                    QQC2.Label {
-                                        textFormat: Text.PlainText
-                                        objectName: "layout-knob-session.main-pane-count-label"
+                                    ColumnLayout {
                                         Layout.fillWidth: true
                                         Layout.minimumWidth: 0
-                                        wrapMode: Text.Wrap
-                                        text: modelData.text
-                                        Accessible.ignored: true
+                                        spacing: Translation.values.spacingTight
+
+                                        QQC2.Label {
+                                            textFormat: Text.PlainText
+                                            objectName: "layout-knob-session.main-pane-count-label"
+                                            Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
+                                            wrapMode: Text.Wrap
+                                            text: modelData.text
+                                            Accessible.ignored: true
+                                        }
+
+                                        // Why the last number was refused; it exists only while the
+                                        // refusal stands.
+                                        RowLayout {
+                                            readonly property var refusal: Ui.part(modelData, "reason")
+                                            readonly property string nodeId: refusal?.id ?? ""
+                                            objectName: "layout-knob-session.main-pane-count-error"
+                                            Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
+                                            visible: refusal !== null
+                                            spacing: Translation.values.spacingTight
+                                            Accessible.role: Accessible.AlertMessage
+                                            Accessible.name: Ui.text(refusal)
+
+                                            Kirigami.Icon {
+                                                Layout.alignment: Qt.AlignTop
+                                                implicitWidth: Translation.iconSmall
+                                                implicitHeight: Translation.iconSmall
+                                                source: "dialog-error-symbolic"
+                                                color: Kirigami.Theme.negativeTextColor
+                                                isMask: true
+                                                Accessible.ignored: true
+                                            }
+                                            QQC2.Label {
+                                                textFormat: Text.PlainText
+                                                Layout.fillWidth: true
+                                                Layout.minimumWidth: 0
+                                                wrapMode: Text.Wrap
+                                                font: Kirigami.Theme.smallFont
+                                                color: Kirigami.Theme.negativeTextColor
+                                                text: Ui.text(parent.refusal)
+                                                Accessible.ignored: true
+                                            }
+                                        }
                                     }
 
                                     Stepper {
                                         objectName: "layout-knob-session.main-pane-count"
+                                        target: box.id
                                         Layout.alignment: Qt.AlignVCenter
                                         Layout.minimumWidth: 0
                                         Layout.maximumWidth: detail.width / 2
-                                        enabled: modelData.enabled
+                                        enabled: box.enabled
                                         editable: true
-                                        from: modelData.number ? modelData.number.low : 0
-                                        to: modelData.number ? modelData.number.high : 0
-                                        stepSize: modelData.number ? modelData.number.step : 1
-                                        Accessible.name: modelData.text
-                                        Accessible.description: Ui.spoken(modelData)
-                                        onValueModified: root.number(modelData.id, value)
-                                    onStepped: (by, typed) => root.step(modelData.id, by, typed)
+                                        from: box.number ? box.number.low : 0
+                                        to: box.number ? box.number.high : 0
+                                        stepSize: box.number ? box.number.step : 1
+                                        Accessible.name: box.text
+                                        Accessible.description: Ui.spoken(box)
+                                        onValueModified: root.number(box.id, value)
                                         Binding on value {
-                                            value: modelData.number ? modelData.number.value : 0
-                                            when: modelData.number !== null
+                                            value: box.number ? box.number.value : 0
+                                            when: box.number !== null
                                             restoreMode: Binding.RestoreNone
                                         }
                                     }
