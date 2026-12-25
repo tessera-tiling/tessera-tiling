@@ -1588,3 +1588,241 @@ fn mixed_dpi_outputs_keep_their_own_scale_and_identity() {
 fn mixed_dpi_outputs_keep_their_own_scale_and_identity_with_an_xwayland_client() {
     mixed_dpi_outputs_keep_their_own_scale_and_identity_for(Kind::GtkXwayland);
 }
+
+/// An X11 client whose maximum is 0 wide and 500 tall: no toolkit sets a maximum of 0 itself.
+const X11_ZERO_MAXIMUM: &str = r#"
+import ctypes, os, sys
+from ctypes import c_char_p, c_int, c_long, c_ulong, c_void_p, byref
+x = ctypes.CDLL("libX11.so.6")
+x.XOpenDisplay.restype = c_void_p
+x.XOpenDisplay.argtypes = [c_char_p]
+x.XDefaultRootWindow.restype = c_ulong
+x.XDefaultRootWindow.argtypes = [c_void_p]
+x.XCreateSimpleWindow.restype = c_ulong
+x.XCreateSimpleWindow.argtypes = [c_void_p, c_ulong, c_int, c_int, c_int, c_int, c_int, c_ulong, c_ulong]
+x.XInternAtom.restype = c_ulong
+x.XInternAtom.argtypes = [c_void_p, c_char_p, c_int]
+x.XStoreName.argtypes = [c_void_p, c_ulong, c_char_p]
+x.XSetWMNormalHints.argtypes = [c_void_p, c_ulong, c_void_p]
+x.XChangeProperty.argtypes = [c_void_p, c_ulong, c_ulong, c_ulong, c_int, c_int, c_void_p, c_int]
+x.XMapWindow.argtypes = [c_void_p, c_ulong]
+x.XNextEvent.argtypes = [c_void_p, c_void_p]
+class SizeHints(ctypes.Structure):
+    _fields_ = [("flags", c_long)] + [(name, c_int) for name in (
+        "x y width height min_width min_height max_width max_height width_inc height_inc "
+        "min_aspect_x min_aspect_y max_aspect_x max_aspect_y base_width base_height gravity").split()]
+display = x.XOpenDisplay(None)
+window = x.XCreateSimpleWindow(display, x.XDefaultRootWindow(display), 0, 0, 500, 400, 0, 0, 0xffffff)
+hints = SizeHints(flags=16 | 32, min_width=100, min_height=100, max_width=0, max_height=500)
+x.XSetWMNormalHints(display, window, byref(hints))
+x.XStoreName(display, window, sys.argv[1].encode())
+pid = c_long(os.getpid())
+x.XChangeProperty(display, window, x.XInternAtom(display, b"_NET_WM_PID", 0), 6, 32, 0, byref(pid), 1)
+x.XMapWindow(display, window)
+event = (c_long * 24)()
+while True:
+    x.XNextEvent(display, event)
+"#;
+
+/// Sends KWin's own `maxSize` and decoration size of every probed window over the session bus, where the test reads
+/// it: the snapshot turns both 0 and a huge maximum into "unlimited".
+const CLAMP_PROBE: &str = "for (const w of workspace.windowList()) {
+    if (w.caption.startsWith('tessera-clamp'))
+        callDBus('org.tessera.Probe', '/probe', 'org.tessera.Probe', 'Report',
+            w.caption + ' max ' + w.maxSize.width + ' x ' + w.maxSize.height + ' decoration '
+            + Math.round(w.frameGeometry.width - w.clientGeometry.width) + ' x '
+            + Math.round(w.frameGeometry.height - w.clientGeometry.height));
+}
+";
+
+fn kwin_maximum_sizes(dir: &std::path::Path) -> String {
+    let script = dir.join("clamp_probe.js");
+    std::fs::write(&script, CLAMP_PROBE).unwrap();
+    let mut monitor = Command::new("dbus-monitor")
+        .args(["--session", "interface='org.tessera.Probe'"])
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("dbus-monitor is part of the kwin-session image");
+    thread::sleep(Duration::from_millis(500));
+    let name = "tessera-clamp-probe";
+    gdbus(
+        "/Scripting",
+        "org.kde.kwin.Scripting.loadScript",
+        &[script.to_str().expect("utf-8 path"), name],
+    );
+    gdbus("/Scripting", "org.kde.kwin.Scripting.start", &[]);
+    thread::sleep(Duration::from_secs(2));
+    monitor.kill().unwrap();
+    let output = monitor.wait_with_output().unwrap();
+    gdbus("/Scripting", "org.kde.kwin.Scripting.unloadScript", &[name]);
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("string \""))
+        .map(|line| format!("{}\n", line.trim_end_matches('"')))
+        .collect()
+}
+
+/// Where the shipped script clamps a resize on a real KWin: at the window's maximum plus its
+/// decoration, and nowhere for a maximum of 16384 and above. KWin reports no maximum of 0: an unset
+/// axis is `i32::MAX`, and an X11 hint of 0 is 1.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn the_script_clamps_a_resize_by_the_maximum_of_the_window() {
+    if !test_env::require_profile("wayland_live", &["kwin-wayland"]) {
+        return;
+    }
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let _isolated = isolated();
+    let dir = tempfile::tempdir().unwrap();
+    let (client, _service) = serving(Timeouts::default());
+    let mut clients = vec![Client::spawn_kind(
+        dir.path(),
+        Kind::QtWayland,
+        Start::Normal,
+        "tessera-acc-a",
+    )];
+    await_hello(&client, dir.path(), &mut clients);
+    let epoch = client.epoch();
+
+    // title, QML size rules (none: the X11 client), requested width, client maximum per axis
+    let cases = [
+        (
+            "tessera-clamp-height",
+            Some("maximumHeight: 500"),
+            900,
+            None,
+            Some(500),
+        ),
+        (
+            "tessera-clamp-16383",
+            Some("maximumWidth: 16383"),
+            16_500,
+            Some(16_383),
+            None,
+        ),
+        (
+            "tessera-clamp-16384",
+            Some("maximumWidth: 16384"),
+            16_500,
+            None,
+            None,
+        ),
+        (
+            "tessera-clamp-both",
+            Some("maximumWidth: 700; maximumHeight: 500"),
+            900,
+            Some(700),
+            Some(500),
+        ),
+        ("tessera-clamp-x11-zero", None, 900, Some(1), Some(500)),
+    ];
+    let windows: Vec<_> = cases
+        .iter()
+        .map(|&(title, rules, ..)| {
+            let mut command = match rules {
+                Some(rules) => {
+                    let qml = dir.path().join(format!("{title}.qml"));
+                    std::fs::write(
+                        &qml,
+                        format!(
+                            "import QtQuick\nimport QtQuick.Window\nWindow {{ visible: true; \
+                             width: 500; height: 400; {rules}; title: \"{title}\" }}\n"
+                        ),
+                    )
+                    .unwrap();
+                    let mut command = Command::new("qml6");
+                    command
+                        .arg(&qml)
+                        .env("QT_QPA_PLATFORM", "wayland")
+                        .env("QT_QUICK_BACKEND", "software");
+                    command
+                }
+                None => {
+                    let mut command = Command::new("python3");
+                    command.args(["-c", X11_ZERO_MAXIMUM, title]);
+                    command
+                }
+            };
+            let child = command.stdout(Stdio::null()).spawn().expect(title);
+            let pid = child.id();
+            let process = Client(child, dir.path().join(format!("{title}.stderr.log")));
+            let window = wait_for(title, || {
+                client
+                    .fetch_snapshot()
+                    .ok()?
+                    .windows
+                    .iter()
+                    .map(|w| w.window)
+                    .find(|id| client.window_pid(*id) == Some(pid))
+            });
+            settled_frame(&client, window);
+            (process, window)
+        })
+        .collect();
+    let version = Command::new("kwin_wayland")
+        .arg("--version")
+        .output()
+        .expect("kwin_wayland is part of the kwin-session image");
+    let reported = kwin_maximum_sizes(dir.path());
+    eprintln!("{}{reported}", String::from_utf8_lossy(&version.stdout));
+
+    let mut next = 2000;
+    let mut failures = Vec::new();
+    for (&(title, _, width, max_width, max_height), (_, window)) in cases.iter().zip(&windows) {
+        let info = client
+            .fetch_snapshot()
+            .unwrap()
+            .window(*window)
+            .unwrap()
+            .clone();
+        // The snapshot carries no client rectangle for KWin, so the decoration is KWin's answer.
+        let extra = reported
+            .lines()
+            .find_map(|line| {
+                line.strip_prefix(title)?
+                    .split_once(" decoration ")?
+                    .1
+                    .split_once(" x ")
+            })
+            .map(|(width, height)| {
+                (
+                    width.parse::<u32>().unwrap(),
+                    height.parse::<u32>().unwrap(),
+                )
+            })
+            .unwrap_or_else(|| panic!("KWin reported no decoration of {title}: {reported}"));
+        let target = Rect::new(info.frame.x(), info.frame.y(), width, 700).unwrap();
+        let expected = (
+            max_width.map_or(width, |max: u32| width.min(max + extra.0)),
+            max_height.map_or(700, |max: u32| 700.min(max + extra.1)),
+        );
+        next += 1;
+        submit_geometry(
+            &mut transport(&client),
+            epoch,
+            OperationId(next),
+            *window,
+            target,
+        )
+        .unwrap();
+        let until = Instant::now() + Duration::from_secs(5);
+        let size = loop {
+            let frame = client
+                .fetch_snapshot()
+                .unwrap()
+                .window(*window)
+                .unwrap()
+                .frame;
+            let size = (frame.width(), frame.height());
+            if size == expected || Instant::now() >= until {
+                break size;
+            }
+            thread::sleep(Duration::from_millis(100));
+        };
+        eprintln!("{title}: decoration {extra:?}, requested {width}x700, got {size:?}");
+        if size != expected {
+            failures.push(format!("{title}: got {size:?}, expected {expected:?}"));
+        }
+    }
+    assert!(failures.is_empty(), "{reported}{}", failures.join("\n"));
+}
