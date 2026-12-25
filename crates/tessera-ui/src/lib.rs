@@ -73,7 +73,7 @@ pub use autostart::{
 pub use headless::HeadlessRuntime;
 pub use hud::{
     HUD_IDS, Hud, HudDriver, HudMessage, HudPhase, HudStep, HudSurface, HudTimeline,
-    HudWindowLayer, hud_text,
+    HudWindowLayer, card_may_take_focus, hud_text,
 };
 pub use integration::{
     Confirmed, FlowRefusal, IntegrationAction, IntegrationError, IntegrationFault, IntegrationFlow,
