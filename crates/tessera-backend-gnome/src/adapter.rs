@@ -67,13 +67,6 @@ impl GnomeWaylandAdapter {
         self.redial = Some(Arc::new(redial));
         self
     }
-    /// Injects the monotonic clock used by opened drivers for redial backoff and operation timestamps.
-    #[must_use]
-    pub fn with_clock(mut self, clock: Arc<dyn Clock>) -> Self {
-        self.clock = clock;
-        self
-    }
-
     pub fn client(&self) -> Arc<Mutex<GnomeIpcClient>> {
         Arc::clone(&self.client)
     }

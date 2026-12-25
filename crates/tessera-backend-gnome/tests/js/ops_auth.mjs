@@ -2,11 +2,11 @@
 // the extension: peers of another uid or executable, one controller, read-only observers and the session token.
 // Usage: node ops_auth.mjs <path/to/extension.js>; exits non-zero on the first failed assertion.
 import assert from 'node:assert/strict';
-import { DAEMON_PID, FakeConnection, PROTOCOL_VERSION, fakeExtensionDirectory, nextSessionEpoch, tick, only, installShell } from './fake_gi.mjs';
+import { DAEMON_PID, FakeConnection, PROTOCOL_VERSION, fakeExtensionDirectory, nextSessionEpoch, tick, installShell } from './fake_gi.mjs';
 
 const gnome = installShell();
 await gnome.load(process.argv[2]);
-const { attach, boot, state, workspaces, Extension } = gnome;
+const { attach, boot, state, Extension } = gnome;
 
 // A refused handshake reaches the peer before the connection is closed, even when it reads slowly.
 {
