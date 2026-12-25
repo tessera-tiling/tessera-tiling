@@ -3,8 +3,8 @@
 
 use crate::adapter::{KWIN_WAYLAND_SLUG, script_absent};
 use tessera_backend::BackendError;
-use tessera_backend_bridge::IpcFault;
-use tessera_backend_bridge::fault_error;
+use tessera_backend::IpcFault;
+use tessera_backend::fault_error;
 
 /// Specific errors returned by KWin IPC validation and decoding.
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]

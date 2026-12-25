@@ -7,8 +7,9 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
+use tessera_backend::IpcFault;
 
-use crate::{IpcFault, Page, read_pages};
+use crate::{Page, read_pages};
 use tessera_backend::facets::off_space;
 use tessera_backend::link::IdentityWatch;
 use tessera_backend::{
@@ -19,29 +20,6 @@ use tessera_backend::{
 };
 use tessera_core::inspection::group_apps;
 use tessera_core::{SessionEpoch, WindowRuleSet, WorkspaceId};
-
-/// Classifies bridge faults. The adapter supplies the identity of the missing peer.
-pub fn fault_error(
-    context: &'static str,
-    fault: IpcFault,
-    gone: impl FnOnce() -> BackendError,
-) -> BackendError {
-    match fault {
-        IpcFault::Disconnected => gone(),
-        IpcFault::StaleEpoch { .. }
-        | IpcFault::SequenceGap { .. }
-        | IpcFault::ResnapshotRequired => BackendError::fault(
-            tessera_backend::BackendOperation::WindowObserve,
-            tessera_backend::FaultKind::StaleState,
-            fault.to_string(),
-        ),
-        IpcFault::Serialization(detail) => BackendError::malformed(context, detail),
-        IpcFault::IncompatibleVersion { .. }
-        | IpcFault::FrameTooLarge { .. }
-        | IpcFault::PageTooLarge { .. }
-        | IpcFault::TooManyPages { .. } => BackendError::malformed(context, fault.to_string()),
-    }
-}
 
 /// IPC client contract shared by Wayland compositor-extension bridges.
 pub trait CompositorBridgeClient: Send {

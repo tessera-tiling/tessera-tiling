@@ -5,6 +5,7 @@ use std::os::fd::BorrowedFd;
 use std::sync::Mutex;
 use std::time::Instant;
 use std::{collections::HashSet, sync::Arc};
+use tessera_backend::IpcFault;
 use tessera_backend::Unanswered;
 use tessera_backend::operation::Clock;
 use tessera_backend::{
@@ -28,7 +29,7 @@ use tessera_backend_test_support::FakeClock;
 use tessera_core::geometry::{Point, RationalScale, Rotation};
 use tessera_core::{SessionEpoch, WindowRuleSet, WorkspaceId};
 
-use tessera_backend_bridge::{IpcFault, Page};
+use tessera_backend_bridge::Page;
 
 /// What the fake peer answers and signals, and what it was sent.
 #[derive(Default)]

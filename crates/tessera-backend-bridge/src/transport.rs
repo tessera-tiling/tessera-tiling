@@ -8,6 +8,7 @@
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use tessera_backend::IpcFault;
 
 use tessera_backend::confirm::{confirm_replied_frame, confirm_replied_state};
 use tessera_backend::facets::{
@@ -21,7 +22,6 @@ use tessera_backend::{OperationId, OperationResult, Unanswered, WindowId};
 use tessera_core::WorkspaceId;
 use tessera_core::geometry::Rect;
 
-use crate::IpcFault;
 use crate::session::CompositorBridgeClient;
 use crate::{Observation, OperationReply};
 

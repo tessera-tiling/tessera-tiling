@@ -11,6 +11,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use tessera_backend::IpcFault;
 use tessera_backend::capabilities::{BackendOperation, OperationSet};
 use tessera_backend::facets::normalize::physical_size_from_report;
 use tessera_backend::facets::{OutputId, OutputInfo, Snapshot, WindowInfo, WindowMetadata};
@@ -18,7 +19,7 @@ use tessera_backend::operation::{Clock, DiagnosticCode, OperationId, SystemClock
 use tessera_backend::timing::IPC_COMMAND_DEADLINE;
 use tessera_backend::{EVENT_QUEUE_LIMIT, EdidIdentity, EventGate, Intake};
 use tessera_backend_bridge::WireRect;
-use tessera_backend_bridge::{IpcFault, Page, read_pages};
+use tessera_backend_bridge::{Page, read_pages};
 use tessera_core::SessionEpoch;
 use tessera_core::WorkspaceId;
 use tessera_core::geometry::{RationalScale, Rect};

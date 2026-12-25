@@ -4,13 +4,14 @@
 use std::io::Write;
 use std::os::unix::net::UnixStream;
 use std::thread;
+use tessera_backend::IpcFault;
 use tessera_backend_bridge::{submit_focus, submit_geometry};
 use tessera_backend_gnome::doubles::transport::submitted;
 
 use tessera_backend::operation::{DiagnosticCode, OperationId, OperationResult};
 use tessera_backend::registry::{BackendError, BackendFactory, UnavailableReason};
+use tessera_backend_bridge::MAX_FRAME_BYTES;
 use tessera_backend_bridge::WireRect;
-use tessera_backend_bridge::{IpcFault, MAX_FRAME_BYTES};
 use tessera_core::layout::WindowId;
 
 use crate::support::MockPeerVerifier;

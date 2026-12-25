@@ -63,7 +63,7 @@ Integration is strictly opt-in. The user explicitly installs and enables the ext
 
 ## Error model
 
-- `GnomeIpcError` (`src/error.rs`, `#[derive(thiserror::Error)]`): wraps shared `tessera_backend_bridge::IpcFault` (`#[from]`) and reports `UnauthorizedPeer`, `PeerCredentialsUnavailable`, `Io`, `WakePipe`, `SocketUnavailable`, `InsecureSocket`, `Timeout`, `InterleavedEventLimit`, `UnexpectedResponse`, `NoValidMonitor`, `ControllerBusy`, `MissingSessionToken`, and `Refused`.
+- `GnomeIpcError` (`src/error.rs`, `#[derive(thiserror::Error)]`): wraps shared `tessera_backend::IpcFault` (`#[from]`) and reports `UnauthorizedPeer`, `PeerCredentialsUnavailable`, `Io`, `WakePipe`, `SocketUnavailable`, `InsecureSocket`, `Timeout`, `InterleavedEventLimit`, `UnexpectedResponse`, `NoValidMonitor`, `ControllerBusy`, `MissingSessionToken`, and `Refused`.
 - `IndicatorChannelError` (`src/indicator.rs`, `#[derive(thiserror::Error)]`): reports `Unsupported`, `Malformed`, `Refused`, `Unconfirmed`, and `Connection(#[from] GnomeIpcError)`.
 - Domain fault and refusal enums: `IntegrityFault` (`Missing`, `Drifted`, `Unreadable` in `src/integrity.rs`) and `GnomeHotkeyRefusal` (`Occupied`, `Grabbed`, `UnmodifiedTextKey` in `src/hotkeys.rs`).
 - Adapter boundary: maps IPC and integrity failures into `tessera_backend::BackendError` and `OperationResult`. Never name `AppError` or return `Result<_, String>`. `tessera-app` converts `BackendError` into `AppError`.

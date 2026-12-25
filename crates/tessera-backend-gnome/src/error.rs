@@ -2,9 +2,9 @@
 //! GNOME adapter errors: the IPC error of the extension link, the bridge error, and their `BackendError` mappings.
 
 use crate::adapter::GNOME_WAYLAND_SLUG;
+use tessera_backend::IpcFault;
+use tessera_backend::fault_error;
 use tessera_backend::{BackendError, UnavailableReason};
-use tessera_backend_bridge::IpcFault;
-use tessera_backend_bridge::fault_error;
 
 /// Specific errors returned by IPC validation and decoding.
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]

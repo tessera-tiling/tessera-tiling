@@ -8,9 +8,9 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
+use tessera_backend::IpcFault;
 
 use tessera_backend::facets::Snapshot;
-use tessera_backend_bridge::IpcFault;
 use tessera_core::backoff::{Backoff, BackoffPolicy, MAX_COOLDOWN};
 
 use crate::client::GnomeIpcClient;

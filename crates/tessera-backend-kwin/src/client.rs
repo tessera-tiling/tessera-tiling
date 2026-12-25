@@ -18,6 +18,7 @@ pub use bridge::KwinBridgeClient;
 use std::os::fd::BorrowedFd;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
+use tessera_backend::IpcFault;
 
 use futures_lite::future;
 use tessera_backend::Slot;
@@ -25,7 +26,6 @@ use tessera_backend::Unanswered;
 use tessera_backend::capabilities::{BackendOperation, OperationSet};
 use tessera_backend::facets::{OutputId, Snapshot, WindowMetadata};
 use tessera_backend::operation::{Clock, DiagnosticCode, OperationId, SystemClock};
-use tessera_backend_bridge::IpcFault;
 use tessera_core::geometry::{RationalScale, Rect};
 use tessera_core::layout::WindowId;
 

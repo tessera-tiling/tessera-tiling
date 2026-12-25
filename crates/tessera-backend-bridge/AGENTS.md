@@ -23,7 +23,7 @@
 | `src/driver.rs` | `BridgeSessionDriver` and its `SessionDriver` implementation |
 | `src/driver/platform.rs` | `CompositorPlatform`: what a compositor supplies |
 | `src/driver/facets.rs` | The facet implementations of `BridgeSessionDriver` |
-| `src/session.rs` | `BridgeSessionCore`, `CompositorBridgeClient`, `fault_error` |
+| `src/session.rs` | `BridgeSessionCore`, `CompositorBridgeClient` |
 | `src/policy.rs` | `ExtensionPolicy` and its two renderers |
 | `src/window_type.rs` | `WireWindowType` and its mapping to `tessera-core` |
 | `src/transport.rs`, `src/events.rs`, `src/hotkeys.rs`, `src/bridge.rs` | Command transport and judging, event routing, hotkey ids, faults and limits |

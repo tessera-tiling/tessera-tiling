@@ -419,7 +419,7 @@ impl GnomePlatform {
 fn lost_connection(error: &GnomeIpcError) -> bool {
     matches!(
         error,
-        GnomeIpcError::Fault(tessera_backend_bridge::IpcFault::Disconnected) | GnomeIpcError::Io(_)
+        GnomeIpcError::Fault(tessera_backend::IpcFault::Disconnected) | GnomeIpcError::Io(_)
     )
 }
 

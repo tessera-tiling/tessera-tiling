@@ -2,9 +2,9 @@
 //! The shortcut commands: each queues one command through the round trip and answers what the
 //! script grabbed or let go of. Window and workspace commands go through the bridge transport.
 
+use tessera_backend::IpcFault;
 use tessera_backend::capabilities::BackendOperation;
 use tessera_backend::operation::{DiagnosticCode, OperationId, OperationResult};
-use tessera_backend_bridge::IpcFault;
 use tessera_backend_bridge::not_applied;
 
 use super::KWinIpcClient;

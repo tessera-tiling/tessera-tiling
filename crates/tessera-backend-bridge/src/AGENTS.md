@@ -15,7 +15,7 @@ What the GNOME and KWin extension backends share: serde wire types, one session 
 | `driver.rs` | `BridgeSessionDriver` and its `SessionDriver` implementation; the rest is in `driver/` |
 | `session.rs` | `BridgeSessionCore`, `CompositorBridgeClient`: paged snapshot (`MAX_WINDOWS_PER_PAGE`), epoch mapping, `ResyncTracker` gating, `SnapshotCache` reuse |
 | `transport.rs` | Mutation transport, reply-judging strategies, the mutation facets on `BridgeSessionCore` |
-| `bridge.rs` | Faults, limits and paging shared by the bridges (`IpcFault`) |
+| `bridge.rs` | Limits and paging shared by the bridges |
 | `events.rs` | Event routing and hotkey-trigger translation |
 | `hotkeys.rs` | Generation-scoped hotkey booking |
 | `policy.rs` | `ExtensionPolicy`: the wire policy Rust owns, with its two renderers |
