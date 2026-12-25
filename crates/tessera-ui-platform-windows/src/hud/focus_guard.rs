@@ -1,26 +1,33 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Keeps a press on the card from activating it. WinUI focuses its input island when a button
-//! of the card is pressed, which activates the window despite `WS_EX_NOACTIVATE`; a CBT hook of
-//! the window's own thread refuses that before it happens.
+//! Keeps a press on a card from activating it, despite `WS_EX_NOACTIVATE`: WinUI focuses its
+//! input island when a button is pressed, and the window of the iced card answers
+//! `WM_MOUSEACTIVATE` with `MA_ACTIVATE`. A CBT hook of the window's own thread refuses both
+//! before they happen.
 
-use std::cell::{Cell, OnceCell};
+use std::cell::{OnceCell, RefCell};
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, GA_ROOT, GetAncestor, GetCursorPos, GetWindowRect, HCBT_ACTIVATE,
-    HCBT_SETFOCUS, HHOOK, SetWindowsHookExW, WH_CBT,
+    HCBT_SETFOCUS, HHOOK, IsWindow, SetWindowsHookExW, WH_CBT,
 };
 
 thread_local! {
-    /// The card window of this thread: the shell shows one card at a time.
-    static CARD: Cell<isize> = const { Cell::new(0) };
+    /// The card windows of this thread.
+    static CARDS: RefCell<Vec<isize>> = const { RefCell::new(Vec::new()) };
     static HOOK: OnceCell<Option<HHOOK>> = const { OnceCell::new() };
 }
 
 /// Refuses activation and focus to `card` while the pointer is on it, on the thread that owns it.
-pub(super) fn keep_inactive_under_pointer(card: HWND) {
-    CARD.set(card.0 as isize);
+pub fn keep_inactive_under_pointer(card: HWND) {
+    CARDS.with_borrow_mut(|cards| {
+        // SAFETY: a query that accepts any handle value.
+        cards.retain(|&old| unsafe { IsWindow(Some(HWND(old as *mut _))) }.as_bool());
+        if !cards.contains(&(card.0 as isize)) {
+            cards.push(card.0 as isize);
+        }
+    });
     HOOK.with(|hook| {
         hook.get_or_init(|| {
             // SAFETY: a hook of this thread alone with a static procedure; the system removes it
@@ -47,7 +54,10 @@ unsafe extern "system" fn veto(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRE
     if matches!(code as u32, HCBT_ACTIVATE | HCBT_SETFOCUS) {
         // SAFETY: a query on the window that is about to be activated or focused, if any.
         let root = unsafe { GetAncestor(HWND(wparam.0 as *mut _), GA_ROOT) };
-        if !root.is_invalid() && root.0 as isize == CARD.get() && pointed_at(root) {
+        if !root.is_invalid()
+            && CARDS.with_borrow(|cards| cards.contains(&(root.0 as isize)))
+            && !tessera_ui::card_may_take_focus(pointed_at(root))
+        {
             return LRESULT(1);
         }
     }
@@ -96,6 +106,9 @@ mod tests {
         // The windows are placed around the pointer, which the test does not move.
         let (other, card) = (window(at.x + 100, at.y), window(at.x - 5, at.y - 5));
         super::keep_inactive_under_pointer(card);
+        // A second card does not take the protection from the first one.
+        let second = window(at.x + 300, at.y);
+        super::keep_inactive_under_pointer(second);
         // SAFETY: both windows are live and belong to this thread.
         unsafe {
             let _ = SetActiveWindow(other);
@@ -122,6 +135,7 @@ mod tests {
             assert_eq!(GetActiveWindow(), card, "a screen reader still reaches it");
             let _ = DestroyWindow(card);
             let _ = DestroyWindow(other);
+            let _ = DestroyWindow(second);
         }
     }
 }

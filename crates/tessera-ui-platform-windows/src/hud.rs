@@ -6,7 +6,7 @@
 #[cfg(windows)]
 mod colors;
 #[cfg(windows)]
-mod focus_guard;
+pub mod focus_guard;
 #[cfg(windows)]
 mod overlay;
 pub(crate) mod stage;
