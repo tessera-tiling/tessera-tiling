@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The conflict count on the Shortcuts row of the sidebar is the core's `.nav-badge.warn`: a
 //! pill at the end of the row, as round, as padded and as filled as `DrawnValues::nav_badge`
-//! declares, in the warning colour, with no outline. The row's name stays the page's name, and
-//! its accessible name still carries the count.
+//! declares, in the error colour, with the outline the core names. The row's name stays the
+//! page's name, and its accessible name still carries the count.
 //!
 //! `harness = false`: the views only exist on the process main thread. Needs a macOS session
 //! with a window server.
@@ -19,7 +19,7 @@ mod native {
     use objc2_app_kit::{
         NSAccessibility, NSApplication, NSApplicationActivationPolicy, NSBitmapImageRep, NSBox,
         NSColor, NSColorSpace, NSStackView, NSTableCellView, NSTableRowView, NSTableView,
-        NSTextField, NSView,
+        NSTextField, NSUserInterfaceItemIdentification, NSView,
     };
     use tessera_i18n::Localizer;
     use tessera_ui::preferences::navigation::{SectionId, preferences_page_action};
