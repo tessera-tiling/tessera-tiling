@@ -8,6 +8,7 @@ use gtk4::prelude::*;
 use tessera_pro::preferences::window_sessions;
 use tessera_pro::preferences::window_sessions_pane::{WindowSessionRow, WindowSessionsPaneModel};
 use tessera_ui::extension::set_page_state;
+use tessera_ui::toolkit::layout::WindowSpec;
 use tessera_ui_gtk_toolkit::preferences::{GtkLook, PlainLook, show_section};
 use tessera_ui_linux_test_support::adwaita::{adwaita_look, libadwaita_or_unrun};
 use tessera_ui_linux_test_support::gtk::{
@@ -32,9 +33,10 @@ fn every_control_beside_the_longest_session_is_inside_the_window() {
         let looks: [(&str, Rc<dyn GtkLook>); 2] =
             [("gtk", Rc::new(PlainLook)), ("adwaita", adwaita_look())];
         let mut outside = Vec::new();
+        let narrow = i32::try_from(WindowSpec::PREFERENCES.narrow_width()).expect("narrow width");
         for (style, look) in looks {
-            for locale in ["en", "de"] {
-                for width in [1120, 430] {
+            for locale in ["en", "de", "ru"] {
+                for width in [1120, 430, narrow] {
                     let preview = tessera_pro_preview::for_capture_page("window-sessions");
                     let reference = preview.reference;
                     let open = OpenPreferences::builder(Rc::clone(&look))

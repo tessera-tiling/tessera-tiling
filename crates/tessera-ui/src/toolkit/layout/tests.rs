@@ -2188,3 +2188,99 @@ fn answer_lines_include_padding_and_lead_and_keep_each_line_at_the_end() {
         assert_eq!(ids, [id.child("cancel"), id.child("confirm")]);
     }
 }
+
+#[test]
+fn a_wrapping_form_row_keeps_its_controls_inside_the_viewport() {
+    let root_id = NodeId::root(Surface::Preferences);
+    let row_id = root_id.child("row");
+    let copy_id = row_id.child("copy");
+    let controls_id = row_id.child("controls");
+    let controls = TreeNode::new(controls_id.clone(), NodeKind::Group)
+        .with_layout(LayoutSpec {
+            axis: Axis::Horizontal,
+            align: Align::Center,
+            gap: Some(Spacing::OptionColumn),
+            wrap: true,
+            ..LayoutSpec::of(NodeKind::Group)
+        })
+        .with_children(["open", "rename", "delete"].map(|name| {
+            TreeNode::new(controls_id.child(name), NodeKind::Button)
+                .with_text(crate::toolkit::component::TextRef::verbatim(name))
+        }));
+    let copy = TreeNode::new(copy_id.clone(), NodeKind::Group)
+        .with_layout(LayoutSpec {
+            gap: Some(Spacing::RowDescription),
+            size: SizeRule::Fill,
+            ..LayoutSpec::of(NodeKind::Group)
+        })
+        .with_child(
+            TreeNode::new(copy_id.child("name"), NodeKind::Info).with_text(
+                crate::toolkit::component::TextRef::verbatim(
+                    "Quarterly planning with the finance team",
+                ),
+            ),
+        );
+    let row = TreeNode::new(row_id.clone(), NodeKind::ListRow)
+        .with_look(Look::FormRow)
+        .with_layout(LayoutSpec {
+            compact: Compact::Stack,
+            wrap: true,
+            ..LayoutSpec::of(NodeKind::ListRow)
+        })
+        .with_child(copy)
+        .with_child(controls);
+    assert!(container_hints(&row, false, &DrawnValues::DEFAULT).wrap);
+    assert!(!container_hints(&row, true, &DrawnValues::DEFAULT).wrap);
+    let tree = Tree::new(row).expect("tree of unique ids");
+    let narrow = WindowSpec::PREFERENCES.narrow_width();
+    for width in [1120, 430, narrow] {
+        let viewport = WindowSpec::PREFERENCES.viewport(Size { width, height: 900 });
+        let frames = solve(
+            &tree,
+            &Table,
+            viewport,
+            Direction::Ltr,
+            &DrawnValues::DEFAULT,
+            |node, limit| match node.kind {
+                NodeKind::Button => Size {
+                    width: 180,
+                    height: 36,
+                },
+                NodeKind::Info => Size {
+                    width: 320u32.min(limit.max(1)),
+                    height: 20,
+                },
+                _ => Size {
+                    width: 0,
+                    height: 0,
+                },
+            },
+        );
+        for frame in &frames {
+            assert!(
+                frame.rect.right() <= width,
+                "{:?} at {width}: right edge {} exceeds {width}",
+                frame.id,
+                frame.rect.right()
+            );
+        }
+        let controls_frame = frames
+            .iter()
+            .find(|frame| frame.id == controls_id)
+            .expect("controls frame");
+        let rename_frame = frames
+            .iter()
+            .find(|frame| frame.id == controls_id.child("rename"))
+            .expect("rename frame");
+        let delete_frame = frames
+            .iter()
+            .find(|frame| frame.id == controls_id.child("delete"))
+            .expect("delete frame");
+        if width <= WindowSpec::PREFERENCES.compact_width() {
+            assert!(
+                delete_frame.rect.y > rename_frame.rect.y,
+                "at {width} px, delete wraps onto a new line below rename inside controls {controls_frame:?}"
+            );
+        }
+    }
+}

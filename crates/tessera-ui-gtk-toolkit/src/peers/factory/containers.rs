@@ -226,7 +226,7 @@ impl GtkFactory {
             }
             built
         } else if container(node).axis == Axis::Horizontal
-            && (container(node).wrap && !in_row || in_row && child(node).compact == Compact::Stack)
+            && (container(node).wrap || in_row && child(node).compact == Compact::Stack)
         {
             // A row's controls that stack in the compact form flow instead: the key caps and
             // "Alterar" share a line and "Mais…" wraps under them at the start.
