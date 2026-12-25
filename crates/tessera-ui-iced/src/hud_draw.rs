@@ -6,12 +6,12 @@ use std::time::Duration;
 
 use iced::mouse;
 use iced::widget::canvas::{self, Frame, LineDash, Stroke};
-use iced::widget::{container, row};
+use iced::widget::{button, container, row};
 use iced::{Color, Element, Length, Point, Size, alignment};
 
 use tessera_core::geometry::Rect;
 use tessera_i18n::TextDirection;
-use tessera_ui::hud::{BADGE, HudCard, HudColor, HudTimeline, fit_card};
+use tessera_ui::hud::{BADGE, HUD_BUTTON, HudCard, HudColor, HudTimeline, fit_card};
 use tessera_ui::toolkit::component::{Level, Miniature, MiniaturePiece};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::layout::Weight;
@@ -71,11 +71,12 @@ fn text_size(view: &HudView, room: u32) -> TextMeasure {
         None => title.height,
     };
     let width = view.labels.iter().fold(width, |w, label| {
-        w.max(measure(label, card.title_font_size, Weight::Regular, room).width + 32)
+        let label = measure(label, HUD_BUTTON.font_size, HUD_BUTTON.font_weight, room);
+        w.max(label.width + 2 * HUD_BUTTON.padding)
     });
     TextMeasure {
         width,
-        height: height + view.labels.len() as u32 * (card.spacing + button_height(card)),
+        height: height + view.labels.len() as u32 * (card.spacing + HUD_BUTTON.height),
     }
 }
 
@@ -83,11 +84,6 @@ fn text_size(view: &HudView, room: u32) -> TextMeasure {
 fn sign_top(card: &HudCard) -> f64 {
     let line = measure("X", card.title_font_size, card.title_font_weight, u32::MAX);
     card.sign_top(f64::from(line.height)).max(0.0)
-}
-
-/// How tall each button of the card is.
-fn button_height(card: &HudCard) -> u32 {
-    card.title_font_size * 2 + 12
 }
 
 /// The card's opacity `age` after it was shown: the core timeline's, held until the shell's
@@ -147,11 +143,19 @@ pub(crate) fn card_element<M: Clone + 'static>(
     }
     for (index, label) in view.labels.iter().enumerate() {
         lines = lines.push(
-            iced::widget::button(words(label.clone()).size(card.title_font_size))
-                .width(Length::Fill)
-                .height(button_height(&card) as f32)
-                .style(iced::widget::button::secondary)
-                .on_press(press(index)),
+            button(
+                words(label.clone())
+                    .size(HUD_BUTTON.font_size)
+                    .font(font(HUD_BUTTON.font_weight))
+                    .width(Length::Fill)
+                    .height(Length::Fill)
+                    .center(),
+            )
+            .width(Length::Fill)
+            .height(HUD_BUTTON.height as f32)
+            .padding([0.0, HUD_BUTTON.padding as f32])
+            .style(move |_theme, status| button_style(&card, status, alpha))
+            .on_press(press(index)),
         );
     }
     let mut content: Element<'static, M> = lines.width(Length::Fill).into();
@@ -384,6 +388,23 @@ impl<Message> canvas::Program<Message> for Sign {
             color
         });
         vec![frame.into_geometry()]
+    }
+}
+
+fn button_style(card: &HudCard, status: button::Status, alpha: f32) -> button::Style {
+    let fill = match status {
+        button::Status::Hovered | button::Status::Pressed => HUD_BUTTON.hover,
+        button::Status::Active | button::Status::Disabled => HUD_BUTTON.fill,
+    };
+    button::Style {
+        background: Some(iced::Background::Color(color(fill, alpha))),
+        text_color: color(HUD_BUTTON.text, alpha),
+        border: iced::Border {
+            color: color(card.text, alpha),
+            width: card.border_width as f32,
+            radius: iced::border::Radius::new(HUD_BUTTON.radius as f32),
+        },
+        ..button::Style::default()
     }
 }
 

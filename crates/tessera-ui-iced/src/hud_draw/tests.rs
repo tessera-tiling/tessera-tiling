@@ -55,7 +55,7 @@ fn wide_letters_leave_every_button_its_height() {
     let layout = Layout::new(&node);
     for button in layout.child(0).children().skip(1) {
         let bounds = button.bounds();
-        let full = (HUD_CARD.title_font_size * 2 + 12) as f32;
+        let full = HUD_BUTTON.height as f32;
         assert!((bounds.height - full).abs() < 0.5, "{bounds:?} in {size:?}");
     }
 }

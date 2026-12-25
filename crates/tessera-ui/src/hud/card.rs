@@ -219,6 +219,41 @@ impl HudCard {
 /// contrast of the text and the signs.
 pub const HUD_CARD_MATERIAL_FILL: ColorSpec = ColorSpec::role(Color::Overlay).alpha(90);
 
+/// The look of a button on the HUD card, for a toolkit that has no native button for the dark card.
+/// The card is dark in both schemes, so a button in the colours of the light scheme is wrong on it.
+/// Its outline is the one of the card.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct HudButton {
+    /// Height in logical pixels.
+    pub height: u32,
+    /// Padding at each side of the label in logical pixels.
+    pub padding: u32,
+    /// Corner radius in logical pixels.
+    pub radius: u32,
+    /// Fill at rest, over the card.
+    pub fill: ColorSpec,
+    /// Fill under the pointer, over the card.
+    pub hover: ColorSpec,
+    /// Colour of the label.
+    pub text: ColorSpec,
+    /// Font size of the label in logical pixels.
+    pub font_size: u32,
+    /// Font weight of the label.
+    pub font_weight: Weight,
+}
+
+/// The button on [`HUD_CARD`].
+pub const HUD_BUTTON: HudButton = HudButton {
+    height: 32,
+    padding: 13,
+    radius: 8,
+    fill: ColorSpec::role(Color::OnOverlay).alpha(8),
+    hover: ColorSpec::role(Color::OnOverlay).alpha(15),
+    text: ColorSpec::role(Color::OnOverlay),
+    font_size: 14,
+    font_weight: Weight::Medium,
+};
+
 /// The card, the same in the light and the dark theme.
 pub const HUD_CARD: HudCard = HudCard {
     radius: 18,
@@ -301,6 +336,11 @@ mod tests {
             ] {
                 let ratio = light(over(ink, ground)) / light(ground);
                 assert!(ratio >= least, "{name}: {ratio:.2}:1");
+            }
+            for fill in [HUD_BUTTON.fill, HUD_BUTTON.hover] {
+                let button = over(fill.resolve(true), ground);
+                let ratio = light(over(HUD_BUTTON.text.resolve(true), button)) / light(button);
+                assert!(ratio >= 4.5, "button: {ratio:.2}:1");
             }
         }
     }

@@ -25,7 +25,7 @@ mod tests;
 mod timeline;
 
 pub use badge::{BADGE, Badge, BadgeRoom};
-pub use card::{HUD_CARD, HUD_CARD_MATERIAL_FILL, HudCard, HudColor};
+pub use card::{HUD_BUTTON, HUD_CARD, HUD_CARD_MATERIAL_FILL, HudButton, HudCard, HudColor};
 pub use message::{HudMessage, hud_text};
 pub use notice::{
     HudNotice, HudPlacement, NativeWindow, NoticeAction, Reorganized, RestoreOutcome,

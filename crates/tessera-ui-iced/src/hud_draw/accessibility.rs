@@ -2,8 +2,9 @@
 //! Accessible card content and button activation.
 
 use tessera_core::geometry::Rect;
+use tessera_ui::hud::HUD_BUTTON;
 
-use super::{HudView, button_height};
+use super::HudView;
 
 impl HudView {
     /// The card for a screen reader. `card` is its rectangle in its window, once that is known.
@@ -43,7 +44,7 @@ impl HudView {
             .thumbnail
             .as_ref()
             .map_or(0, |_| look.thumbnail_width + look.spacing);
-        let height = f64::from(button_height(look));
+        let height = f64::from(HUD_BUTTON.height);
         let below = (self.labels.len() - 1 - index) as f64 * (height + f64::from(look.spacing));
         let (left, top) = (f64::from(card.x()), f64::from(card.y()));
         let bottom = top + f64::from(card.height()) - f64::from(look.padding_bottom) - below;
