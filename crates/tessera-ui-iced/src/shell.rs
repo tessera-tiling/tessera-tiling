@@ -328,7 +328,7 @@ pub(crate) fn run(shared: Arc<Shared>) -> u8 {
         }
     })
     .theme(window_theme)
-    .subscription(|state: &State| subscription(state));
+    .subscription(|_: &State| subscription());
     match program.run() {
         Ok(()) => 0,
         Err(_) => 1,

@@ -29,14 +29,12 @@ use tessera_ui::{
     UiApplicationHold, UiRuntimeError, WakeRegistration, WakeTrigger,
 };
 
-use crate::mirror::MirrorStore;
 use crate::preferences;
 use crate::preferences::{content_id, window_id};
 #[cfg(not(target_os = "linux"))]
 use crate::services;
 use crate::shell::{self, HudCommand, HudView};
 use crate::surface_draw;
-use tessera_ui::toolkit::id::Surface;
 
 /// Which renderer booted the daemon: the GPU one or the software fallback.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -80,25 +78,6 @@ impl IcedRuntime {
             #[cfg(target_os = "linux")]
             tray: tessera_ui_platform_freedesktop::FreedesktopTrayHost::default(),
         }
-    }
-
-    /// Paints `surface` of `store` in the window of `key`: opens it, or repaints the open one.
-    /// Call it after the draw pass stored the surface's frames in the mirror.
-    pub fn paint(
-        &self,
-        key: u64,
-        surface: Surface,
-        store: &MirrorStore,
-        size: (u32, u32),
-        dark: bool,
-    ) {
-        self.shared.send_pane(shell::PaneCommand::Show {
-            key,
-            parent: None,
-            size,
-            dark,
-            items: surface_draw::plan(store, surface),
-        });
     }
 
     /// Which renderer booted this daemon.
@@ -542,12 +521,15 @@ impl TrayHost for IcedRuntime {
         #[cfg(target_os = "linux")]
         return self.tray.create_notifier(drawn, callback);
         #[cfg(not(target_os = "linux"))]
-        Rc::new(
-            tessera_ui::NativeNotificationProvider::with_backend(Arc::new(
-                services::platform_notifier(&drawn),
-            ))
-            .with_callback(callback),
-        )
+        {
+            let _ = drawn;
+            Rc::new(
+                tessera_ui::NativeNotificationProvider::with_backend(Arc::new(
+                    services::platform_notifier(),
+                ))
+                .with_callback(callback),
+            )
+        }
     }
 }
 
