@@ -57,7 +57,6 @@ fn preference_change_with_failing_directory_flush_is_applied_and_not_rejected() 
 fn preference_change_with_external_edit_and_failing_directory_flush_adopts_both() {
     let dir = tempfile::tempdir().unwrap();
     let config_path = dir.path().join("tessera.yml");
-    fs::write(&config_path, "window-max-count: 4\n").unwrap();
     let mut fx = fixture_in(dir, "window-max-count: 4\n", None);
     fx.session
         .set_directory_flush(tessera_app_test_support::failing_directory_flush);

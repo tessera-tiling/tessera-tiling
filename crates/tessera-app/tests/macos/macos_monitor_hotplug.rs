@@ -8,8 +8,6 @@
 //! displays of this Mac: the helper creates one virtual display for a few seconds, which the
 //! session reads through CoreGraphics like any hot-plugged monitor.
 
-#![allow(unused_imports)]
-
 use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -19,7 +17,6 @@ use tessera_backend::{BackendRegistry, WindowId};
 use tessera_backend_macos::MacOsAxFactory;
 use tessera_backend_macos::client::{
     AxAttribute, AxClient, AxDisplaySnapshot, AxNotification, AxWindowKind, AxWindowSnapshot,
-    SystemAxClient,
 };
 use tessera_backend_macos::mock::MockAxClient;
 use tessera_core::geometry::{RationalScale, Rect, Rotation};

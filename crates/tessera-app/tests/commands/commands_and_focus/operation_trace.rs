@@ -16,6 +16,10 @@ use tessera_backend::{
 };
 use tessera_backend::{BackendEvent, DropTarget, GeometryOutcome, GeometryStatus, WindowId};
 use tessera_backend_test_support::FakeClock;
+
+const CSV_EVENT_MS: usize = 4;
+const CSV_STATE: usize = 7;
+const CSV_DIAGNOSTIC: usize = 8;
 use tessera_core::geometry::Rect;
 
 /// A geometry dispatch followed by `BackendEvent::GeometryReconciled`
@@ -448,15 +452,8 @@ fn an_asynchronous_applied_event_closes_the_operation_applied() {
         .map(|row| row.split(',').collect())
         .collect();
     assert_eq!(rows.len(), 1, "{csv}");
-    assert_eq!(
-        rows[0][trace_schema::CSV_STATE],
-        trace_schema::APPLIED,
-        "{csv}"
-    );
-    assert!(
-        !rows[0][trace_schema::CSV_EVENT_MS].is_empty(),
-        "event_ms empty: {csv}"
-    );
+    assert_eq!(rows[0][CSV_STATE], trace_schema::APPLIED, "{csv}");
+    assert!(!rows[0][CSV_EVENT_MS].is_empty(), "event_ms empty: {csv}");
 }
 
 /// A backend that answers the request synchronously never sends a later
@@ -497,16 +494,9 @@ fn a_synchronous_applied_answer_closes_the_operation_applied() {
         .map(|row| row.split(',').collect())
         .collect();
     assert_eq!(rows.len(), 1, "{csv}");
-    assert_eq!(
-        rows[0][trace_schema::CSV_STATE],
-        trace_schema::APPLIED,
-        "{csv}"
-    );
-    assert_eq!(rows[0][trace_schema::CSV_DIAGNOSTIC], "", "{csv}");
-    assert!(
-        !rows[0][trace_schema::CSV_EVENT_MS].is_empty(),
-        "event_ms empty: {csv}"
-    );
+    assert_eq!(rows[0][CSV_STATE], trace_schema::APPLIED, "{csv}");
+    assert_eq!(rows[0][CSV_DIAGNOSTIC], "", "{csv}");
+    assert!(!rows[0][CSV_EVENT_MS].is_empty(), "event_ms empty: {csv}");
 }
 
 struct TimedDriver {

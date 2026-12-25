@@ -11,15 +11,14 @@ impl App {
     ///
     /// The tick ends with one flush, so the conciliator reconciles every
     /// order with the inventory just read even when nothing happened.
-    pub(in crate::wiring) fn reconcile_backend_events(&mut self) -> Result<bool, AppError> {
+    pub(in crate::wiring) fn reconcile_backend_events(&mut self) -> Result<(), AppError> {
         // The policy is applied at most once per window per drain.
         self.overflow.start_drain();
         // A throw schedules the user's return to the source space. The delay
         // belongs to the session, which owns the clock.
         let mut failure = self.run_pending_workspace_return();
         // Custom layouts answered by the sidecar since the previous tick.
-        let layouts_applied = self
-            .poll_custom_layouts()
+        self.poll_custom_layouts()
             .map_err(EffectFailure::into_app_error)?;
         // A conciliator deadline that is due judges its orders against the system as it is
         // now, never against a remembered inventory.
@@ -109,7 +108,7 @@ impl App {
             let tail = self.tile_after_tick(None, observed || refreshed, now);
             return match failure.or(settle_failure).or_else(|| tail.err()) {
                 Some(error) => Err(error),
-                None => Ok(layouts_applied),
+                None => Ok(()),
             };
         }
         self.track_pick(&events);
@@ -354,7 +353,7 @@ impl App {
             .and_then(|()| self.tile_after_tick(relayout, observed, now));
         match failure.or_else(|| tail.err()) {
             Some(error) => Err(error),
-            None => Ok(true),
+            None => Ok(()),
         }
     }
 

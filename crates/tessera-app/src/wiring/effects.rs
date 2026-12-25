@@ -28,8 +28,6 @@ fn log_pending_confirmation(localizer: &tessera_i18n::Localizer, window: WindowI
     );
 }
 
-impl App {}
-
 /// An effect must land: an applied observation counts, and so does a partial
 /// one the backend delivered but could not yet confirm; an explicit
 /// unsupported or refused answer becomes the adapter's own failure. A refusal
@@ -67,8 +65,6 @@ fn denied_error(operation: BackendOperation, reason: tessera_backend::Diagnostic
         operation.as_str(),
     )
 }
-
-impl App {}
 
 mod conciliation;
 mod execute;

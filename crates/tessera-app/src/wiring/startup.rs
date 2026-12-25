@@ -156,7 +156,7 @@ pub(crate) fn run_mode_with_ui_config(
         // io::Error has no Tessera variant to map; its text is the technical detail.
         .map_err(|error| AppError::with_detail(RELAUNCH_CURRENT_EXE, error.to_string()))?;
 
-    let loaded = load_session(&choice, &localizer, mode, ui, startup_config, extensions)?;
+    let loaded = load_session(&choice, &localizer, ui, startup_config, extensions)?;
     let localizer = loaded.localizer;
     let locale = localizer.locale();
     let mut startup_feedback = loaded.startup_feedback;

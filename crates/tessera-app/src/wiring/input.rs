@@ -19,7 +19,7 @@ type TickStep = fn(&mut App) -> Result<(), AppError>;
 /// The tick's steps in order. Every step runs even when an earlier one
 /// failed; the tick returns the first failure.
 const TICK: [TickStep; 8] = [
-    |app| app.reconcile_backend_events().map(drop),
+    App::reconcile_backend_events,
     |app| {
         app.diagnostics.expire_geometry_pending();
         Ok(())
@@ -282,7 +282,6 @@ impl App {
             SessionContext {
                 clock: &*self.clock,
                 store: &mut self.store,
-                diagnostics: &mut self.diagnostics,
                 commands,
             },
             [&mut self.layout_suggestions, &mut self.sync],
