@@ -36,7 +36,9 @@ pub use chord::{NativeRecorder, RECORDED_PRESSES, RecorderOutcome, assert_record
 pub use cycle_rows::{RealizedCycleRow, assert_cycle_rows_conform};
 pub use disabled_reason::{ReasonRow, ReasonStep, ShownReason, assert_disabled_reason_conforms};
 pub use guide::{check_guide_dump, guide_dump};
-pub use hud::{ManualTimers, RealizedHud, assert_hud_conforms, assert_hud_plays_timeline};
+pub use hud::{
+    DrawnBadge, ManualTimers, RealizedHud, assert_hud_conforms, assert_hud_plays_timeline,
+};
 pub use invariants::{
     LayoutInvariant, LayoutViolation, assert_layout_invariants, layout_violations,
 };
