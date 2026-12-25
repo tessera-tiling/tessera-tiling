@@ -100,6 +100,7 @@ fn a_saved_edit_floats_saved_without_taking_the_focus() {
             let saved = en("ui-feedback-retry-saved");
             assert!(!says(&window, &saved), "{style}: no notice before an edit");
 
+            let mark = crate::support::warnings::mark();
             tray.grab_focus();
             settle();
             let focus = gtk4::prelude::RootExt::focus(&window);
@@ -118,6 +119,13 @@ fn a_saved_edit_floats_saved_without_taking_the_focus() {
                 "{style}: the notice leaves the focus where it was"
             );
             check_contrast(&found, style, dark, &window, &en("ui-feedback-retry-saved"));
+            let criticals = crate::support::warnings::since_matching(mark, |level| {
+                level == gtk4::glib::LogLevel::Critical
+            });
+            assert!(
+                criticals.is_empty(),
+                "{style}: the notice logged {criticals:#?}"
+            );
             window.destroy();
         }
     });

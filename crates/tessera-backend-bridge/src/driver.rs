@@ -52,18 +52,6 @@ impl<P: CompositorPlatform> BridgeSessionDriver<P> {
         }
     }
 
-    /// The compositor-specific half.
-    #[must_use]
-    pub const fn platform(&self) -> &P {
-        &self.platform
-    }
-
-    /// The shared session core.
-    #[must_use]
-    pub const fn core(&self) -> &BridgeSessionCore<P::Client> {
-        &self.core
-    }
-
     /// One mutating request: the cache is dropped around it, and the epoch and operation id are
     /// taken once under the client lock.
     fn mutate<T>(

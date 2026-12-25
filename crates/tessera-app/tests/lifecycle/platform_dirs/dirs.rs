@@ -21,6 +21,12 @@ fn no_env(_: &str) -> Option<OsString> {
     None
 }
 
+/// Every test program starts like this one: the folders of the person are out of its reach.
+#[test]
+fn a_test_program_cannot_resolve_a_folder_of_the_person() {
+    assert!(tessera_app::platform::dirs().is_err());
+}
+
 #[test]
 fn linux_keeps_the_xdg_folders() {
     let home = Path::new("/home/ana");
@@ -112,10 +118,7 @@ fn macos_keeps_everything_under_application_support() {
         dirs.log_file("tessera"),
         Some(home.join("Library/Logs/Tessera/tessera.log"))
     );
-    assert_eq!(
-        dirs.runtime_dir(),
-        Err(PlatformDirError::Unsupported("runtime"))
-    );
+    assert_eq!(dirs.runtime_dir(), Ok(folder.join("Run").as_path()));
     assert!(dirs.system_config_dirs.is_empty());
 }
 

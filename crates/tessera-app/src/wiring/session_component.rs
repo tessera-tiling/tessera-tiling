@@ -7,7 +7,6 @@ use tessera_core::Command;
 
 use super::Clock;
 use super::config_store::ConfigStore;
-use super::diagnostics::Diagnostics;
 use crate::AppError;
 
 /// What a component may touch, built by `App` for each call. It carries no
@@ -18,9 +17,6 @@ pub(super) struct SessionContext<'a> {
     /// The configuration file and the configuration in effect (read it through
     /// [`Self::config`]); the place a component persists.
     pub store: &'a mut ConfigStore,
-    /// Where a component records a failure it reports but does not repair.
-    #[expect(dead_code, reason = "no component records a failure yet")]
-    pub diagnostics: &'a mut Diagnostics,
     /// The commands a component asks for; `App` applies them in order after
     /// the call, through the one command entry.
     #[cfg_attr(
@@ -74,7 +70,6 @@ pub(super) fn shut_down_reversed(
 pub(super) struct FakeSessionContext {
     pub clock: tessera_backend::operation::SystemClock,
     pub store: ConfigStore,
-    pub diagnostics: Diagnostics,
     pub commands: Vec<Command>,
     _dir: tempfile::TempDir,
 }
@@ -92,7 +87,6 @@ impl FakeSessionContext {
         Self {
             clock: tessera_backend::operation::SystemClock,
             store,
-            diagnostics: Diagnostics::default(),
             commands: Vec::new(),
             _dir: dir,
         }
@@ -102,7 +96,6 @@ impl FakeSessionContext {
         SessionContext {
             clock: &self.clock,
             store: &mut self.store,
-            diagnostics: &mut self.diagnostics,
             commands: &mut self.commands,
         }
     }

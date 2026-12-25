@@ -4,8 +4,7 @@
 use super::*;
 use iced::{Subscription, time};
 
-pub(super) fn subscription(state: &State) -> Subscription<Message> {
-    let _ = state;
+pub(super) fn subscription() -> Subscription<Message> {
     Subscription::batch([
         time::every(TICK).map(|_| Message::Tick),
         window::open_events().map(Message::Opened),

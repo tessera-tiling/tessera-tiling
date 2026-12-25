@@ -15,10 +15,9 @@ pub(super) fn apply(state: &mut State, command: HudCommand) -> Option<Task<Messa
         HudCommand::Show(id, view) => {
             state.dressed = false;
             let now = Instant::now();
-            let area = state.slots.get(&id).and_then(|slot| slot.area);
             let slot = state.slots.entry(id).or_insert(Slot {
                 view: (*view).clone(),
-                area,
+                area: None,
                 window: None,
                 attached: false,
                 shown: now,

@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The line before the last group of the sidebar runs across the row, between the insets the
-//! names keep. The list is laid out on its own: this case opens no window.
+//! The line before the last group of the sidebar runs across the row, between the insets
+//! the core declares. The list is laid out on its own: this case opens no window.
 
 #[cfg(target_os = "macos")]
 mod native {
     use objc2::MainThreadMarker;
     use objc2_app_kit::{NSBox, NSTableView};
     use objc2_foundation::NSSize;
-    use tessera_ui::toolkit::layout::TranslationTable;
-    use tessera_ui::toolkit::names::Spacing;
+    use tessera_ui::provider::Design;
+    use tessera_ui::toolkit::drawn::DrawnValues;
     use tessera_ui_macos::preferences::widgets::{Sidebar, SidebarRow};
-    use tessera_ui_tables::macos::AppKitTable;
 
     use crate::common::first_of;
 
@@ -36,13 +35,25 @@ mod native {
             .expect("the separator has a cell");
         side.layoutSubtreeIfNeeded();
         let line = first_of::<NSBox>(&cell).expect("the cell holds the line");
-        let drawn = line.alignmentRectForFrame(line.frame()).size.width;
-        let room = table.frameOfCellAtColumn_row(0, 0).size.width
-            - 2.0 * f64::from(AppKitTable.spacing(Spacing::HeadingIndent));
-        assert!(
-            (drawn - room).abs() <= 0.5,
-            "the separator is {drawn} pt wide in a row with room for {room} pt"
+        let row = table
+            .rowViewAtRow_makeIfNecessary(0, true)
+            .expect("separator row");
+        let drawn =
+            row.convertRect_fromView(line.alignmentRectForFrame(line.bounds()), Some(&line));
+        let bounds = row.bounds();
+        let inset = f64::from(
+            DrawnValues::for_design(Design::MacOs)
+                .sidebar_separator
+                .inset,
         );
+        let left = drawn.origin.x - bounds.origin.x;
+        let right = bounds.size.width - left - drawn.size.width;
+        for gap in [left, right] {
+            assert!(
+                (gap - inset).abs() <= 0.5,
+                "divider inset {gap} pt, expected {inset} pt"
+            );
+        }
     }
 }
 

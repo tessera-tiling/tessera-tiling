@@ -74,7 +74,7 @@ test-group = 'live-desktop'
 
 # WinUI unit and integration tests share foreground focus and the desktop work area.
 [[profile.default.overrides]]
-filter = 'package(/^tessera-ui-windows$/)'
+filter = 'package(/^tessera-ui-windows$/) or (package(/^tessera-pro-preview$/) and binary(/^winui_/))'
 test-group = 'live-desktop'
 
 # The Windows platform tests create a top-level window for HUD discovery and a native event window.

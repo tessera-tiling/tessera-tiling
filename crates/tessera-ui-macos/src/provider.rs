@@ -36,11 +36,6 @@ impl AppKitUiProvider {
         &self.draft
     }
 
-    /// Target platform (`Platform::MacOs`).
-    pub fn platform(&self) -> Platform {
-        Platform::MacOs
-    }
-
     /// Current UI model.
     pub fn model(&self) -> &UiModel {
         &self.draft.model

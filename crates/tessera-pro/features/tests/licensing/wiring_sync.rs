@@ -24,6 +24,7 @@ mod lost_files;
 mod mixed_versions;
 mod older_folder;
 mod own_snapshot;
+mod records;
 mod refused_names;
 
 struct Machine {
@@ -1331,7 +1332,6 @@ fn first_sync_late_delivery_preserves_every_entry(#[case] legacy: bool) {
     for machine in [&desk, &tower] {
         if legacy {
             just_updated(f, machine);
-            set_format(&snapshot(f, machine), 1);
         }
         hide(f, machine);
     }

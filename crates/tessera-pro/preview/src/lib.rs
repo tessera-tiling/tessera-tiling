@@ -13,12 +13,6 @@ use tessera_ui::extension::set_page_state;
 use tessera_ui::preferences::PreferencesModel;
 use tessera_ui_test_support::test_support::extension::PreviewExtension;
 
-/// Registers the Pro sections, icons and catalog in this process, and returns the licensed preview.
-#[must_use]
-pub fn pro() -> PreviewExtension {
-    with_reference(reference)
-}
-
 /// Selects the state for a provider capture from `TESSERA_PREVIEW_PAGE`.
 #[must_use]
 pub fn for_capture() -> PreviewExtension {
@@ -209,7 +203,7 @@ mod tests {
     /// The gate photographs every Pro page: each one is offered in the preview's state.
     #[test]
     fn every_pro_page_is_offered_in_the_preview_state() {
-        let extension = super::pro();
+        let extension = super::with_reference(super::reference);
         let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
         (extension.reference)(&mut model);
         for slug in ["pro", "sync", "agents", "window-sessions", "profiles"] {
@@ -222,7 +216,7 @@ mod tests {
     /// non-capture uses keep the licensed fixture.
     #[test]
     fn default_reference_stays_licensed_with_seeded_sync() {
-        let extension = super::pro();
+        let extension = super::with_reference(super::reference);
         let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
         (extension.reference)(&mut model);
         assert_eq!(

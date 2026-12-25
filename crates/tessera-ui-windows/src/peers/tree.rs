@@ -300,10 +300,6 @@ impl Painter<'_, '_> {
         text_on_windows(text, self.localizer)
     }
 
-    fn send(&self, id: &NodeId, edit: Edit) -> Message {
-        Message::Control(id.clone(), edit)
-    }
-
     fn unit(&self, id: &NodeId, edit: Edit) -> windows_reactor::Callback<()> {
         let id = id.clone();
         self.context

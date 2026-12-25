@@ -3,6 +3,7 @@
 
 pub mod context_profiles;
 pub mod control_walk;
+pub mod count_live;
 pub mod custom_layouts;
 pub mod extension;
 pub mod harness;
@@ -14,7 +15,7 @@ pub mod network_source;
 pub mod recording_adapter;
 pub mod sync_folder;
 pub mod test_env;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 pub mod undo_input;
 pub mod undo_live;
 pub mod wall_clock;

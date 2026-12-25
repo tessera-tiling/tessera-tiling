@@ -427,10 +427,9 @@ fn switch_tree(enabled: bool, reason: Option<TextRef>) -> Tree {
 #[test]
 fn the_peer_is_told_the_reason_and_then_that_there_is_none() {
     let sentence = english().text("ui-disabled-smart-window-margins");
-    let mut factory = Factory::new();
+    let factory = Factory::new();
     let created = Rc::clone(&factory.created);
     let updates = Rc::clone(&factory.updates);
-    factory.thread_bound = Rc::default();
     let mut realizer = Realizer::new(factory);
     let mut realize = |tree: &Tree| {
         realizer

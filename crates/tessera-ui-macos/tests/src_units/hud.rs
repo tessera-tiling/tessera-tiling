@@ -218,7 +218,7 @@ fn hud_follows_control_accent() {
         [0x16, 0x40, 0x3c],
         [0x06, 0x30, 0x2c],
     ];
-    let system = tessera_ui_macos::peers::system_accent_rgb();
+    let system = tessera_ui_macos::peers::system_accent_rgb().expect("the accent has an sRGB form");
     for (name, is_dark) in [(light, false), (dark, true)] {
         let accent = tessera_ui::accent::painted_accent(system, is_dark);
         assert!(

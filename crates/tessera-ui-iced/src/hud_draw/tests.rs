@@ -76,13 +76,22 @@ pub(super) fn view(title: &str, detail: Option<&str>) -> HudView {
     }
 }
 
+pub(super) fn picture() -> Miniature {
+    Miniature {
+        layout: tessera_core::layout::LayoutId::Tall,
+        tiled: Vec::new(),
+        floating: Vec::new(),
+        hidden: 0,
+        picture_aspect: None,
+    }
+}
+
 /// The thumbnail leads the card and the lines follow it, in the order of the core's HUD tree.
 #[test]
 fn the_thumbnail_stands_before_the_lines() {
     use iced::advanced::layout::{self, Layout};
     use iced::advanced::renderer::Headless as _;
     use iced::advanced::widget::Tree;
-    use tessera_core::layout::LayoutId;
 
     let renderer = iced::futures::executor::block_on(iced::Renderer::new(
         crate::surface_draw::FONT,
@@ -91,13 +100,7 @@ fn the_thumbnail_stands_before_the_lines() {
     ))
     .expect("tiny-skia lays out without a display");
     let view = HudView {
-        thumbnail: Some(Miniature {
-            layout: LayoutId::Tall,
-            tiled: Vec::new(),
-            floating: Vec::new(),
-            hidden: 0,
-            picture_aspect: None,
-        }),
+        thumbnail: Some(picture()),
         ..view("Main on left", Some("Work"))
     };
     let mut card: Element<'_, ()> = card_element(

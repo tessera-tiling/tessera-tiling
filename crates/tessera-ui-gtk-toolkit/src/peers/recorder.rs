@@ -276,7 +276,6 @@ impl Recording {
             keyval,
             keycode,
             state,
-            pressed: true,
         };
         let transition = self
             .machine

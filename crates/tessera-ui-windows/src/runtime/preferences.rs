@@ -150,7 +150,6 @@ pub(super) fn open_preferences(
     let windows = open_windows();
     let localizer = tessera_i18n::Localizer::with_locale(preferences.locale);
     if let Err(error) = crate::platform::open(
-        &localizer,
         &preferences,
         windows,
         sections.to_vec(),

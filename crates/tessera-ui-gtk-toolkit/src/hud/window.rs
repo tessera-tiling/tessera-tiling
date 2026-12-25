@@ -463,25 +463,6 @@ impl HudWindow {
     }
 }
 
-impl HudWindowLayer for HudWindow {
-    fn show_at(&mut self, bounds: Rect) {
-        self.sync_window_size(bounds);
-        self.show_window();
-    }
-
-    fn set_presentation(&mut self, opacity: f64, scale: f64) {
-        HudWindow::set_presentation(self, opacity, scale);
-    }
-
-    fn hide(&mut self) {
-        self.window.set_visible(false);
-    }
-
-    fn destroy(&mut self) {
-        HudWindow::destroy(self);
-    }
-}
-
 /// The HUD window as the core's [`HudDriver`](tessera_ui::hud::HudDriver) drives it: it shows
 /// only a card an announcement filled.
 #[doc(hidden)]

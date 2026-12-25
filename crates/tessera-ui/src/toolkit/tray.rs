@@ -339,6 +339,18 @@ pub fn tray_menu(model: &TrayMenuModel) -> Tree {
                 ),
             );
         }
+        // The only way back stands right under the state, before the file: a corrected file
+        // arranges nothing while Tessera is stopped. "Help" keeps its own entry.
+        if model.stopped {
+            menu.children.insert(
+                1,
+                acting(
+                    id.child("relaunch"),
+                    TextRef::new(tessera_i18n::ids::UI_TRAY_RELAUNCH),
+                    TrayAction::Relaunch,
+                ),
+            );
+        }
     }
     Tree::of(menu)
 }

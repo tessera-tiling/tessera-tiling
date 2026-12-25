@@ -10,7 +10,10 @@ impl App {
         link.leave_shared_id()?;
         let link = self.sync.link.as_ref().ok_or(SyncError::Off)?;
         let folder = link.folder.as_ref().ok_or(SyncError::Off)?;
-        let mut base = link.base();
+        let Records {
+            mut base,
+            conflicts,
+        } = link.base()?;
         // A user can choose the previous shared value, producing no outgoing edit.
         // Wait for the scheduled dock save before comparing the file with the restore.
         let overrides = base.monitor_settings.len();
@@ -46,8 +49,7 @@ impl App {
                 .collect(),
             edits: Some(base.edits.clone()),
             before_update: base.before_update.clone(),
-            open: link
-                .conflicts()
+            open: conflicts
                 .into_iter()
                 .map(|conflict| conflict.key)
                 .chain(base.unsure.iter().cloned())

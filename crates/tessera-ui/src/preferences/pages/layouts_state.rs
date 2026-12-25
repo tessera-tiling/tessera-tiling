@@ -21,8 +21,7 @@ use super::awaiting::Awaiting;
 use super::dialogs::DialogRequest;
 use super::driver::PageEffect;
 use super::layouts::{
-    self, Bindings, CycleMove, Message, Refusals, cell_change, detail_id, main_pane_size_id,
-    outside_cycle, page_id,
+    self, Bindings, CycleMove, Message, Refusals, cell_change, detail_id, outside_cycle, page_id,
 };
 use super::rows::RowsError;
 use super::state::{Drafts, Escape, RowsState, Snapshot};
@@ -32,9 +31,9 @@ use crate::preferences::edit::Edit;
 use crate::preferences::{
     CycleState, LAYOUT_ENTRIES, PreferencesChange, PreferencesModel, layout_message,
 };
-use crate::toolkit::component::{TextArg, TextRef, Tree};
+use crate::toolkit::component::{NodeState, TextArg, TextRef, Tree};
 use crate::toolkit::id::NodeId;
-use crate::toolkit::input::{CopyRequest, control_change};
+use crate::toolkit::input::{CopyRequest, control_change, stepped};
 use crate::toolkit::profile::Profile;
 use crate::view_model::PreferencesDraft;
 
@@ -208,15 +207,26 @@ impl<P: Profile> LayoutsPageState<P> {
         self.focus_return = None;
         self.dialog = None;
         self.copy = None;
-        let offered = self.tree.get(node).is_some_and(|node| node.enabled);
-        let asked = if offered {
-            self.dispatch(node, input)
-        } else {
-            Vec::new()
+        let offered = self.tree.get(node).filter(|target| target.enabled);
+        let step = matches!(input, Edit::Step { .. });
+        let input = offered.map(|target| stepped(target, input));
+        // The tree does not change when a step comes to the number in use, but the box can hold
+        // another number.
+        let stale = step
+            && matches!(
+                (&input, offered.map(|target| &target.state)),
+                (Some(Edit::Number(to)), Some(NodeState::Number(number))) if *to == number.value
+            );
+        let asked = match input {
+            Some(input) => self.dispatch(node, input),
+            None => Vec::new(),
         };
         self.session_changed();
         let mut effects = vec![PageEffect::Realize];
         effects.extend(asked);
+        if stale {
+            effects.push(PageEffect::RefreshControl(node.clone()));
+        }
         effects
     }
 
@@ -323,11 +333,6 @@ impl<P: Profile> LayoutsPageState<P> {
                     });
                 }
             }
-            Message::Preset(percent) => {
-                if press {
-                    return self.on_control(&main_pane_size_id(&page), Edit::Number(percent));
-                }
-            }
             Message::Control => return self.on_control(node, input),
         }
         Vec::new()
@@ -376,6 +381,10 @@ impl<P: Profile> LayoutsPageState<P> {
         self.refuse(gallery, None);
         let Some(target) = self.tree.get(node) else {
             return Vec::new();
+        };
+        // A knob that did not move changes nothing.
+        let Some(input) = input.on_the_steps_of(target) else {
+            return vec![PageEffect::RefreshControl(node.clone())];
         };
         match control_change(
             target,

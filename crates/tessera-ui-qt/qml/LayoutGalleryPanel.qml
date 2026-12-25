@@ -193,6 +193,33 @@ QQC2.ScrollView {
         }
     }
 
+    // The fill and the focus ring of a row of the cycle, both parallel to the corners of its box.
+    component CycleRowGround: Rectangle {
+        id: ground
+
+        required property QQC2.ItemDelegate owner
+        required property Flickable list
+        required property real boxRadius
+        objectName: owner.objectName + "-ground"
+        readonly property real above: owner.y - list.contentY
+        readonly property real below: list.height - above - owner.height
+        topLeftRadius: StyleCatalog.rowCorner(boxRadius, above)
+        topRightRadius: topLeftRadius
+        bottomLeftRadius: StyleCatalog.rowCorner(boxRadius, below)
+        bottomRightRadius: bottomLeftRadius
+
+        Rectangle {
+            objectName: ground.owner.objectName + "-ring"
+            anchors.fill: parent
+            z: 1
+            visible: ground.owner.visualFocus
+            color: "transparent"
+            radius: StyleCatalog.rowRingCorner(height, ground.boxRadius, Math.min(Math.abs(ground.above), Math.abs(ground.below)))
+            border.width: StyleCatalog.ringWidth()
+            border.color: Kirigami.Theme.highlightColor
+        }
+    }
+
     // The line under a stepper at the end of its range: the stepper says it to a reader.
     component LimitLine: QQC2.Label {
         textFormat: Text.PlainText
@@ -266,6 +293,21 @@ QQC2.ScrollView {
         property color fill: Kirigami.Theme.highlightColor
 
         implicitHeight: Translation.iconSmall
+        // QQuickSlider handles arrow keys only; Home and End jump to the first and last steps.
+        Keys.onPressed: event => {
+            if (!enabled)
+                return;
+            const before = value;
+            if (event.key === Qt.Key_Home)
+                value = from;
+            else if (event.key === Qt.Key_End)
+                value = to;
+            else
+                return;
+            event.accepted = true;
+            if (value !== before)
+                moved();
+        }
         background: Rectangle {
             x: bar.leftPadding
             y: bar.topPadding + bar.availableHeight / 2 - height / 2
@@ -615,6 +657,7 @@ QQC2.ScrollView {
                     // One row per layout of the cycle: its grip, its picture, its name and where it
                     // is in use. The row of the layout the card shows is the checked one.
                     Flickable {
+                    id: cycleScroll
                     objectName: "layouts-cycle-scroll"
                     anchors.fill: parent
                     interactive: false
@@ -718,10 +761,11 @@ QQC2.ScrollView {
                                     Accessible.ignored: true
                                 }
 
-                                background: Rectangle {
+                                background: CycleRowGround {
+                                    owner: row
+                                    list: cycleScroll
+                                    boxRadius: galleryFrame.background.radius
                                     color: row.checked ? Ui.selectionColor : (row.hovered ? Qt.alpha(Kirigami.Theme.textColor, Translation.opacityHover) : "transparent")
-                                    border.width: row.visualFocus ? Translation.values.measureCardBorder : 0
-                                    border.color: Kirigami.Theme.highlightColor
 
                                     Kirigami.Separator {
                                         anchors.left: parent.left
@@ -879,7 +923,10 @@ QQC2.ScrollView {
                             onClicked: layouts.press(root.add.id)
 
                             // The last row's divider already sits above it; the control's own fill is a grey band.
-                            background: Rectangle {
+                            background: CycleRowGround {
+                                owner: addButton
+                                list: cycleScroll
+                                boxRadius: galleryFrame.background.radius
                                 color: addButton.hovered ? Qt.alpha(Kirigami.Theme.textColor, Translation.opacityHover) : "transparent"
                             }
 
@@ -1273,7 +1320,10 @@ QQC2.ScrollView {
                                         from: modelData.number ? modelData.number.low : 0
                                         to: modelData.number ? modelData.number.high : 0
                                         stepSize: modelData.number ? modelData.number.step : 1
+                                        snapMode: QQC2.Slider.SnapAlways
                                         Accessible.name: modelData.text
+                                        // Qt says the value of the handle, which rests at an end for a size past it.
+                                        Accessible.description: [modelData.number?.spoken ?? "", Ui.spoken(modelData)].filter(text => text !== "").join(". ")
                                         onMoved: root.number(modelData.id, Math.round(value))
                                         Binding on value {
                                             value: modelData.number ? modelData.number.value : 0
@@ -1297,32 +1347,30 @@ QQC2.ScrollView {
                                 color: Ui.mutedText
                             }
 
-                            // Presets of the ratio: the core's checked chip, and the core sets the size on a press.
-                            Flow {
-                                readonly property string nodeId: Ui.part(detail.knobs, "ratio-presets")?.id ?? ""
-                                objectName: "layout-ratio-presets"
+                            // The numbers of the steps, each under its place on the track. The slider says its value.
+                            RowLayout {
+                                readonly property var steps: Ui.part(detail.knobs, "main-pane-steps")
+                                readonly property string nodeId: steps?.id ?? ""
+                                objectName: "layout-main-pane-steps"
                                 Layout.fillWidth: true
-                                spacing: Translation.values.spacingTight
-                                visible: knobsColumn.ratioNode !== null
+                                spacing: 0
                                 Repeater {
-                                    model: knobsColumn.ratioNode ? Ui.parts(Ui.part(detail.knobs, "ratio-presets"), "chip") : []
-                                    OutlineButton {
-                                        readonly property string nodeId: modelData?.id ?? ""
-                                        id: presetChip
+                                    model: parent.steps ? Ui.parts(parent.steps, "step") : []
+                                    QQC2.Label {
                                         required property var modelData
-                                        radius: root.drawn ? root.drawn.pill.radius : height / 2
-                                        face: Kirigami.Theme.backgroundColor
-                                        objectName: "layout-ratio-preset-" + modelData.key
-                                        implicitWidth: implicitContentWidth + 2 * Translation.values.spacingRelated
-                                        readonly property bool selected: modelData.checked === true
-                                        implicitHeight: Translation.measureSegmentHeight
-                                        font.pointSize: Translation.fontPointSizeBody
+                                        readonly property string nodeId: modelData.id
+                                        objectName: "layout-main-pane-step-" + modelData.key
+                                        // Parts that fill the row are equally wide, whatever their text.
+                                        Layout.fillWidth: modelData.fill
+                                        Layout.preferredWidth: modelData.fill ? 1 : implicitWidth
+                                        textFormat: Text.PlainText
                                         text: modelData.text
-                                        checked: selected
-                                        Accessible.name: modelData.text
-                                        Accessible.checked: selected
-                                        enabled: modelData.enabled
-                                        onClicked: root.press(modelData.id)
+                                        readonly property int weight: Ui.weight(modelData)
+                                        font.family: Kirigami.Theme.smallFont.family
+                                        font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                        font.weight: weight
+                                        color: Ui.ink(modelData)
+                                        Accessible.ignored: true
                                     }
                                 }
                             }

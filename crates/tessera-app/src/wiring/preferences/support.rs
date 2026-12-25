@@ -10,6 +10,10 @@ pub(super) fn apply(
     change: PreferencesChange,
 ) -> Result<Option<Announcement>, AppError> {
     match change {
+        PreferencesChange::ConfirmInstallation(text) => {
+            session.change_license(crate::extensions::LicenseChange::ConfirmInstallation(&text))?;
+            Ok(None)
+        }
         PreferencesChange::ActivateLicense(text) => {
             session.activate_license(&text)?;
             Ok(None)

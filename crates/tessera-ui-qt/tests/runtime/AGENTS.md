@@ -11,6 +11,7 @@ The `runtime` binary: Qt tests that start Qt through `QtRuntime`, the object the
 |---|---|
 | `main.rs` | Binary entry and module list |
 | `accent.rs` | Accent colour through the runtime |
+| `count.rs` | The number of main windows under the pointer of KWin and real keys moves two windows (KDE Plasma; runs alone, and only in a `kwin-wayland` live session) |
 | `language.rs` | Language switch |
 | `reload.rs` | Preferences reload |
 | `tray_open_page.rs` | Tray "open this page" |

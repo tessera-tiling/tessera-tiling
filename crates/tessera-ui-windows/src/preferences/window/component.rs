@@ -17,7 +17,6 @@ use std::time::Duration;
 use tessera_i18n::Localizer;
 use tessera_ui::EnvironmentAppearance as _;
 use tessera_ui::color_scheme::SchemeChoice;
-use tessera_ui::preferences::chord::ChordMods;
 use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::navigation::{NavGroup, SectionId};
 use tessera_ui::preferences::pages::dialogs::{DialogRequest, initial_focus};
@@ -32,8 +31,8 @@ use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::layout::{TranslationTable, WindowSpec, page_foot};
 use tessera_ui::toolkit::names::{ColorScheme, ColorSpec, Measure};
 use tessera_ui::{OpenError, OpenRequest};
+use tessera_ui_platform_windows::WindowsEnvironmentAppearance;
 use tessera_ui_platform_windows::guard::guarded_winui;
-use tessera_ui_platform_windows::{Win32KeyEvent, WindowsEnvironmentAppearance};
 use tessera_ui_tables::windows::Win32Translation;
 use windows::Win32::UI::WindowsAndMessaging::{SW_HIDE, SW_SHOW, ShowWindow};
 use windows_reactor::{
@@ -119,8 +118,9 @@ pub(crate) struct PendingEffects {
     close: Cell<bool>,
     scheme: Cell<bool>,
     close_question: Cell<bool>,
-    /// Tab left a recorder: the next view moves focus to the search field.
-    leave_recorder: Cell<bool>,
+    /// The next view moves focus to the search field: its keys were pressed, or Tab left a
+    /// recorder.
+    focus_search: Cell<bool>,
     /// The focus generation that already queued its post-activation pass.
     nav_armed: Cell<u64>,
     /// The focus generation whose row was focused again after its page was selected.
@@ -156,6 +156,8 @@ pub(crate) struct PreferencesWindow {
     /// Posts a swallowed Win chord from the low-level hook's thread.
     completion: ComponentCompletion<Message>,
     custom_trees: Option<Vec<Tree>>,
+    /// The result the reader marked with an arrow in the search list: the field shows it.
+    marked: Option<String>,
     /// The width of the window in logical pixels, as it last reported it.
     width: u32,
 }
@@ -213,6 +215,10 @@ pub(crate) enum Message {
     WindowWidth(u32),
     Section(Option<String>),
     Search(String),
+    /// Return in the search field, or a press on a result, with the text it stands for.
+    SearchSubmitted(String),
+    /// The keys of the search were pressed.
+    FocusSearch,
     Control(NodeId, Edit),
     RecorderStep(NodeId, Option<Report>),
     /// A Win chord the shell hook swallowed, stepped here on the UI thread.
@@ -319,9 +325,6 @@ impl Component for PreferencesWindow {
             input.channel.clone(),
             platform,
         );
-        if input.model.welcome.is_none() {
-            app.offer_layout_suggestion();
-        }
         app.post(WindowInput::Open {
             page: Some(input.first_page.id().to_owned()),
         });
@@ -349,6 +352,7 @@ impl Component for PreferencesWindow {
             page_item: ElementRef::new(),
             completion: completion.clone(),
             custom_trees: input.custom_trees.clone(),
+            marked: None,
             width: WindowSpec::PREFERENCES.width(),
         };
         for (question, reply) in queued_asks {

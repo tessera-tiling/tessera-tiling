@@ -63,10 +63,6 @@ impl MouseFocusFilter {
         }
     }
 
-    pub const fn config(&self) -> MouseFocusConfig {
-        self.config
-    }
-
     pub const fn clear_hover(&mut self) {
         self.candidate = None;
         self.emitted = false;

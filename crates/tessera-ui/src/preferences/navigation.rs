@@ -39,7 +39,10 @@ use super::{ShortcutAction, ShortcutActionExt};
 
 pub use self::anchors::{Caption, Presence, SearchAnchor, show_icon_ids_on};
 pub use self::page_memory::{PageMemory, last_preference_page};
-pub use self::query::{NavigationSearch, search_clear_node, search_node};
+pub use self::query::{
+    NavigationSearch, result_to_open, search_clear_node, search_node, search_shortcut,
+    starts_search,
+};
 pub(in crate::preferences) use self::search::normalize;
 pub use self::search::{
     SEARCH_RESULT_LIMIT, SearchEntry, SearchIndex, SearchMatch, build_search_index,

@@ -115,6 +115,22 @@ pub fn accent_in_force(dark: bool) -> Option<[u8; 3]> {
     Some(painted_accent(base, dark))
 }
 
+/// Fluent defaults before Windows reports either shade.
+#[must_use]
+pub fn windows_accent(dark: bool) -> [u8; 3] {
+    accent_in_force(dark).unwrap_or(if dark { [96, 205, 255] } else { [0, 95, 184] })
+}
+
+/// A wash starts with the mark colour, before shading a labelled fill.
+#[must_use]
+pub fn solid_base(spec: crate::toolkit::names::ColorSpec) -> Color {
+    if spec.role == Color::Accent && (spec.mix.is_some() || spec.alpha < 100) {
+        Color::Focus
+    } else {
+        spec.role
+    }
+}
+
 /// The colour the accent swatch shows, as `#rrggbb`: the accent in force. While the system accent
 /// is followed, or no valid colour is stored, that is the platform accent the provider reported
 /// (empty before it reports); otherwise the stored colour.
@@ -198,19 +214,6 @@ pub fn legible_text(ink: [u8; 3], fills: &[[u8; 3]], scheme: ColorScheme) -> [u8
     legible(ink, fills, scheme, AA_NORMAL_TEXT_RATIO)
 }
 
-/// `accent` as the ink of small text in `dark` or light: it reads on every surface that text in the
-/// accent stands on, a chosen row included ([`legible_text`]).
-#[must_use]
-pub fn accent_text(accent: [u8; 3], dark: bool) -> [u8; 3] {
-    let scheme = if dark {
-        ColorScheme::Dark
-    } else {
-        ColorScheme::Light
-    };
-    let palette = AccentPalette::new(&crate::toolkit::names::DefaultThemePalette, accent);
-    legible_text(accent, &palette.grounds(scheme), scheme)
-}
-
 /// `color` moved toward the text extreme of `scheme` (black on light, white on dark), in the
 /// fewest 5% steps that give it `ratio` against every surface; unchanged when it already has it.
 fn legible(color: [u8; 3], surfaces: &[[u8; 3]], scheme: ColorScheme, ratio: f64) -> [u8; 3] {
@@ -225,6 +228,116 @@ fn legible(color: [u8; 3], surfaces: &[[u8; 3]], scheme: ColorScheme, ratio: f64
         // At 100% the colour is the text extreme, which contrasts with any surface the scheme
         // draws; a surface that does not is the palette's own fault, so the extreme still stands.
         .unwrap_or([target as u8; 3])
+}
+
+/// The accent in force on one reported surface. Only labelled fills take a shade.
+#[derive(Clone, Copy, Debug)]
+pub struct AccentPaint {
+    accent: [u8; 3],
+    scheme: ColorScheme,
+    ground: [u8; 3],
+}
+
+impl AccentPaint {
+    #[must_use]
+    pub const fn new(accent: [u8; 3], dark: bool, ground: [u8; 3]) -> Self {
+        Self {
+            accent,
+            scheme: if dark {
+                ColorScheme::Dark
+            } else {
+                ColorScheme::Light
+            },
+            ground,
+        }
+    }
+
+    /// Hover and press retain the enabled pair. Composite the whole disabled
+    /// control over its ground once, including its lettering.
+    #[must_use]
+    pub fn action(self, enabled: bool) -> ([u8; 3], [u8; 3]) {
+        let (fill, ink) = accent_fill(self.accent);
+        if enabled {
+            (fill, ink)
+        } else {
+            (self.over(fill, 50), self.over(ink, 50))
+        }
+    }
+
+    fn over(self, color: [u8; 3], share: u32) -> [u8; 3] {
+        std::array::from_fn(|i| {
+            ((u32::from(self.ground[i]) * (100 - share) + u32::from(color[i]) * share + 50) / 100)
+                as u8
+        })
+    }
+
+    // A custom theme may put a dark panel in a light window or vice versa.
+    fn on(self, grounds: &[[u8; 3]], ratio: f64) -> [u8; 3] {
+        let ink = legible(self.accent, grounds, self.scheme, ratio);
+        if grounds
+            .iter()
+            .all(|ground| contrast_ratio(f(ink), f(*ground)) >= ratio)
+        {
+            ink
+        } else {
+            on_accent(self.ground)
+        }
+    }
+
+    /// Small coloured text on the reported surface and on a chosen row of it, whether the row is
+    /// tinted with the accent or with the colour of the text.
+    #[must_use]
+    pub fn text(self) -> [u8; 3] {
+        let tinted = self.over(self.accent, SELECTED_WASH_PERCENT);
+        let picked = self.over(
+            Color::Text.srgb(self.scheme.is_dark()),
+            crate::toolkit::drawn::DrawnValues::DEFAULT
+                .layouts
+                .selected_fill_percent,
+        );
+        self.on(&[self.ground, tinted, picked], AA_NORMAL_TEXT_RATIO)
+    }
+
+    /// A mark without a label, including the edge of a selection.
+    #[must_use]
+    pub fn mark(self) -> [u8; 3] {
+        self.on(&[self.ground], ACCENT_MIN_CONTRAST)
+    }
+
+    /// Soft tag fill and its label on the resulting tint.
+    #[must_use]
+    pub fn tag(self) -> ([u8; 3], [u8; 3]) {
+        let ground = self.over(self.accent, SELECTED_WASH_PERCENT);
+        (ground, Self { ground, ..self }.text())
+    }
+
+    /// A native selection supplies its own tint. Keep the action pair independent.
+    #[must_use]
+    pub fn tinted_role(self, role: Color) -> [u8; 3] {
+        match role {
+            Color::Selection => self.ground,
+            Color::OnSelection => self.text(),
+            Color::OnAccent => self.action(true).1,
+            _ => role.srgb(self.scheme.is_dark()),
+        }
+    }
+
+    /// Ink for a symbol on the unshaded accent, such as a switch thumb.
+    #[must_use]
+    pub fn symbol(self) -> [u8; 3] {
+        on_accent(self.accent)
+    }
+
+    /// Semantic roles of a palette whose selection is a solid action.
+    #[must_use]
+    pub fn solid_role(self, role: Color) -> [u8; 3] {
+        match role {
+            Color::Accent | Color::Selection => self.action(true).0,
+            Color::OnAccent | Color::OnSelection => self.action(true).1,
+            Color::Focus => self.mark(),
+            _ => role.srgb(self.scheme.is_dark()),
+        }
+    }
 }
 
 /// A part of a surface that shows the accent. A provider profile answers for each one
@@ -316,6 +429,17 @@ impl<'a> AccentPalette<'a> {
             let (base, ink) = (u32::from(sidebar[channel]), u32::from(text[channel]));
             ((base * (100 - SELECTED_WASH_PERCENT) + ink * SELECTED_WASH_PERCENT + 50) / 100) as u8
         })
+    }
+
+    /// Solid labelled action or selection. Marks keep the unshaded focus colour.
+    #[must_use]
+    pub fn labelled(&self, scheme: ColorScheme) -> ([u8; 3], [u8; 3]) {
+        AccentPaint::new(
+            self.accent_for(scheme),
+            scheme.is_dark(),
+            self.surface(Color::Card, scheme),
+        )
+        .action(true)
     }
 
     /// The surfaces of `scheme` that the accent is drawn on.

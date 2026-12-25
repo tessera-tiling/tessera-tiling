@@ -16,7 +16,6 @@ use tessera_ui::*;
 struct FakeLayer {
     shown: Vec<Rect>,
     presentations: Vec<(f64, f64)>,
-    hidden: usize,
     destroyed: usize,
 }
 
@@ -29,9 +28,7 @@ impl HudWindowLayer for FakeLayer {
         self.presentations.push((opacity, scale));
     }
 
-    fn hide(&mut self) {
-        self.hidden += 1;
-    }
+    fn hide(&mut self) {}
 
     fn destroy(&mut self) {
         self.destroyed += 1;

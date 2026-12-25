@@ -280,6 +280,13 @@ Window {
     fn the_hud_shows_and_speaks_what_the_core_built() {
         let mut hud = LiveHud::new();
         assert_hud_conforms(&mut hud, &Localizer::with_locale("en"));
+        let card = DrawnValues::DEFAULT.hud;
+        for card in [card, card.with_more_contrast()] {
+            tessera_ui_test_support::conformance::hud::assert_hud_notice_contrast(
+                card,
+                |spec| tessera_ui_qt::palette::resolve(spec, true),
+            );
+        }
         tessera_ui_test_support::conformance::assert_notice_press_with_title(
             &hud.hud,
             support::settle,

@@ -4,7 +4,7 @@
 use std::collections::HashSet;
 use std::hash::Hash;
 
-use super::{BindingCollision, BindingOwner, KeyBinding, KeyChord, UnresolvedReason};
+use super::{BindingCollision, BindingOwner, KeyBinding, KeyChord, ShortcutForm, UnresolvedReason};
 
 /// A binding the planner accepted, with the platform slot it resolved to.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -70,6 +70,11 @@ pub trait ProtocolKeymap {
     /// used to detect duplicates and reserved system shortcuts.
     type Slot: Clone + Eq + Hash;
 
+    /// What the platform compares when keys are pressed.
+    fn form(&self) -> ShortcutForm<'_> {
+        ShortcutForm::Key
+    }
+
     /// Whether `key` is a printable/text-producing key that requires Control, Alt, or Super.
     fn is_printable_key(&self, key: &str) -> bool;
 
@@ -106,21 +111,11 @@ pub struct PlannedRegistration<S> {
     pub collisions: Vec<IndexedCollision>,
 }
 
-impl<S> PlannedRegistration<S> {
-    /// Extracts the [`BindingCollision`] values in their original order.
-    #[must_use]
-    pub fn into_collisions(self) -> Vec<BindingCollision> {
-        self.collisions
-            .into_iter()
-            .map(|entry| entry.collision)
-            .collect()
-    }
-}
-
 /// Plans shortcut registrations purely against `keymap`:
 ///
 /// 1. Refuses unmodified printable/text keys with [`UnresolvedReason::UnmodifiedTextKey`].
-/// 2. Resolves each chord via [`ProtocolKeymap::resolve`].
+/// 2. Resolves each chord, in the form of [`ProtocolKeymap::form`], via
+///    [`ProtocolKeymap::resolve`].
 /// 3. Cross-checks against the DE/system inventory via [`ProtocolKeymap::reserved_owner`].
 /// 4. Deduplicates resolved slots in input order, preserving the original index of every
 ///    accepted entry and every [`BindingCollision`].
@@ -141,7 +136,7 @@ pub fn plan_shortcut_registration<K: ProtocolKeymap>(
                 reason: UnresolvedReason::UnmodifiedTextKey,
             })
         } else {
-            match keymap.resolve(&binding.chord) {
+            match keymap.resolve(&keymap.form().chord(&binding.chord)) {
                 Err(reason) => Some(BindingOwner::Unresolved { reason }),
                 Ok(slot) => {
                     if let Some(owner) = keymap.reserved_owner(&slot) {

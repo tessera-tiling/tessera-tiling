@@ -5,7 +5,7 @@ oversized-unit:crates/tessera-ui-iced/src/view.rs 1
 sleep:crates/tessera-app/tests/preferences_window_process_live.rs 2
 sleep:crates/tessera-ui-iced/tests/preferences_live.rs 1
 sleep:crates/tessera-ui-iced/tests/preferences_tour.rs 1
-os-gate:crates/tessera-app/tests/cli/cli/cli_args.rs 8
+os-gate:crates/tessera-app/tests/cli/cli/cli_args.rs 5
 os-gate:crates/tessera-app/tests/cli/cli/cli_flags.rs 1
 os-gate:crates/tessera-app/tests/cli/cli.rs 1
 os-gate:crates/tessera-app/tests/cli/cli_debug/spawn.rs 3
@@ -16,17 +16,16 @@ os-gate:crates/tessera-app/tests/commands/commands_and_focus/startup.rs 8
 os-gate:crates/tessera-app/tests/commands/commands_and_focus/wakeup.rs 1
 os-gate:crates/tessera-app/tests/commands/commands_and_focus.rs 4
 os-gate:crates/tessera-app/tests/commands/commands_dispatch/startup_reload.rs 3
-os-gate:crates/tessera-app/tests/gnome.rs 8
+os-gate:crates/tessera-app/tests/gnome.rs 7
 os-gate:crates/tessera-app/tests/kde_and_x11.rs 1
-os-gate:crates/tessera-app/tests/layouts/tiling_geometry.rs 1
 os-gate:crates/tessera-app/tests/layouts/workspace_layouts/persistence.rs 2
 os-gate:crates/tessera-app/tests/lifecycle/config.rs 1
 os-gate:crates/tessera-app/tests/lifecycle/fullscreen_listed_live.rs 4
 os-gate:crates/tessera-app/tests/lifecycle/main.rs 3
 os-gate:crates/tessera-app/tests/lifecycle/platform_dirs/migration.rs 29
 os-gate:crates/tessera-app/tests/lifecycle/platform_macos.rs 1
-os-gate:crates/tessera-app/tests/macos.rs 7
-os-gate:crates/tessera-app/tests/mcp/mcp.rs 3
+os-gate:crates/tessera-app/tests/macos.rs 5
+os-gate:crates/tessera-app/tests/mcp/mcp.rs 2
 os-gate:crates/tessera-app/tests/preferences/platform_ui.rs 4
 os-gate:crates/tessera-app/tests/preferences/platform_ui_selection.rs 1
 os-gate:crates/tessera-app/tests/preferences/preferences_appearance.rs 1
@@ -59,7 +58,7 @@ os-gate:crates/tessera-app/tests/smoke_xfwm4_conciliation.rs 3
 os-gate:crates/tessera-app/tests/smoke_xfwm4_fullscreen.rs 3
 os-gate:crates/tessera-app/tests/smoke_xfwm4_gui.rs 15
 os-gate:crates/tessera-app/tests/windows_and_platform/platform_backend_selection.rs 3
-os-gate:crates/tessera-app/tests/windows_and_platform.rs 8
+os-gate:crates/tessera-app/tests/windows_and_platform.rs 7
 
 # 2026-12-23: the owner of a folder is asked through an API that only Unix has.
 platform-condition:crates/tessera-core/src/process_folders.rs 2

@@ -335,10 +335,7 @@ impl DecorationPolicy {
     /// have a memento a crashed session left. A window the window manager
     /// never decorates cannot.
     pub(super) fn held_back(&self) -> Vec<WindowId> {
-        // The map iterates in a random order; the restore batch follows this
-        // list, so it is sorted to keep the order the same on every run.
-        let mut windows: Vec<WindowId> = self
-            .windows
+        self.windows
             .iter()
             .filter(|(_, state)| match state {
                 DecorationState::Hidden { .. }
@@ -348,9 +345,7 @@ impl DecorationPolicy {
                 DecorationState::Shown => false,
             })
             .map(|(window, _)| *window)
-            .collect();
-        windows.sort_unstable();
-        windows
+            .collect()
     }
 
     pub(super) fn refusal(&self, window: WindowId) -> Option<DecorationRefusal> {

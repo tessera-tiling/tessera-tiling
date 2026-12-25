@@ -205,19 +205,18 @@ fn written(path: &Path) -> Option<SystemTime> {
 }
 
 impl ControlPort {
-    /// Starts the local control port listener if a runtime directory and loop waker are available.
+    /// Starts the local control port listener, or says in the log why it cannot.
     /// Until the main loop takes its first turn, the port answers that the controller is starting.
     pub(crate) fn start(waker: Result<LoopWaker, WakeUnavailable>) -> Self {
-        let Ok(waker) = waker else {
-            return Self::disabled();
-        };
-        let Ok(dirs) = crate::platform::dirs() else {
-            return Self::disabled();
-        };
-        let Ok(runtime_dir) = dirs.runtime_dir() else {
-            return Self::disabled();
-        };
-        Self::open(runtime_dir, waker, true)
+        let ready = waker.map_err(|error| error.to_string()).and_then(|waker| {
+            let dirs = crate::platform::dirs().map_err(|error| error.to_string())?;
+            let runtime_dir = dirs.runtime_dir().map_err(|error| error.to_string())?;
+            Ok((runtime_dir, waker))
+        });
+        match ready {
+            Ok((runtime_dir, waker)) => Self::open(runtime_dir, waker, true),
+            Err(error) => Self::refused(&error),
+        }
     }
 
     /// A port whose main loop runs already.
@@ -251,11 +250,13 @@ impl ControlPort {
                 wake_listener: Some(wake_listener),
                 cleanup_path: Some((cleanup_path.clone(), written(&cleanup_path))),
             },
-            Err(error) => {
-                tracing::warn!(error = %error, "failed to start local control port");
-                Self::disabled()
-            }
+            Err(error) => Self::refused(&error),
         }
+    }
+
+    fn refused(error: &dyn std::fmt::Display) -> Self {
+        tracing::warn!(error = %error, "failed to start local control port");
+        Self::disabled()
     }
 
     fn disabled() -> Self {

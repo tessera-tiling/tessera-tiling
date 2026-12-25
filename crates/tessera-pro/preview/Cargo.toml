@@ -50,6 +50,16 @@ windows = { workspace = true, features = [
   "Win32_UI_WindowsAndMessaging",
 ] }
 
+[target.'cfg(windows)'.dev-dependencies]
+# `tests/winui_profiles_by_keyboard.rs` and the test helpers of `tessera-ui-windows` that it includes.
+tessera-config.workspace = true
+tessera-ui-platform-windows.workspace = true
+windows = { workspace = true, features = [
+  "Win32_Graphics_Gdi",
+  "Win32_UI_HiDpi",
+  "Win32_UI_Input_KeyboardAndMouse",
+] }
+
 [target.'cfg(target_os = "macos")'.dependencies]
 tessera-ui-macos.workspace = true
 tessera-ui-tables.workspace = true

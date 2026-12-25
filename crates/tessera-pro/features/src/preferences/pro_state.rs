@@ -112,10 +112,20 @@ impl ProPageState {
             Edit::Text(text) if *node == pro::key_field_id(&page) => {
                 // The field keeps its own caret and text; the state keeps a copy to send.
                 self.draft.text = text;
-                if self.draft.error.take().is_some() {
+                if self.draft.error.take().is_some() || self.draft.confirm_installation {
+                    self.draft.confirm_installation = false;
                     return Some(self.rebuild());
                 }
                 Vec::new()
+            }
+            Edit::Press
+                if *node == pro::confirm_installation_id(&page)
+                    && self.draft.confirm_installation =>
+            {
+                self.draft.confirm_installation = false;
+                vec![ProEffect::Change(PreferencesChange::ConfirmInstallation(
+                    self.draft.text.trim().to_owned(),
+                ))]
             }
             Edit::Press if *node == pro::activate_id(&page) => {
                 let key = self.draft.text.trim();
@@ -164,6 +174,10 @@ impl ProPageState {
         let access = super::access(&(self.snapshot)());
         self.waiting = pro::waiting(&access);
         if self.waiting {
+            return self.rebuild();
+        }
+        if access.request() == Some(&SeatRequest::ConfirmInstallation) {
+            self.draft.confirm_installation = true;
             return self.rebuild();
         }
         self.activation_answered(match access.request() {
@@ -240,6 +254,7 @@ impl PreferencesPage for ProPageState {
         if !matches!(
             change,
             PreferencesChange::ActivateLicense(_)
+                | PreferencesChange::ConfirmInstallation(_)
                 | PreferencesChange::DeactivateSeat
                 | PreferencesChange::RemoveLicense
         ) {

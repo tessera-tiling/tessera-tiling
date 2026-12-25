@@ -39,7 +39,7 @@ Integration tests of the provider. Top-level targets are `native_views` and `nat
 | `sidebar/` | Sidebar (see `sidebar/AGENTS.md`) |
 | `src_units/` | Public-API behaviour of the `src/` modules (see `src_units/AGENTS.md`) |
 | `status_item/` | Status item and tray menu (see `status_item/AGENTS.md`) |
-| `undo/` | Case `undo_live` of `native_loop`: Undo of the gap over a real session with two fake windows |
+| `undo/` | Cases `undo_live` and `macos_two_undo_keys` of `native_loop`: the Undo button and two presses of Command+Z put the gap back, over a real session with fake windows |
 | `toast/` | Toast and failure band (see `toast/AGENTS.md`) |
 | `window/` | Preferences window behavior (see `window/AGENTS.md`) |
 

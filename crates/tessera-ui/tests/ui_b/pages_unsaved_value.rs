@@ -799,3 +799,60 @@ fn an_answer_after_the_window_closed_is_not_offered_in_the_next_one() {
     assert!(!window.offers_the_retry());
     assert_eq!(window.rules_on(), [true, true]);
 }
+
+#[test]
+fn layout_suggestion_follows_the_monitor_without_disturbing_the_edit() {
+    use tessera_core::layout::OutputClass;
+    use tessera_ui::preferences::LayoutSuggestionRow;
+
+    let mut window = Window::open(model());
+    window.input(WindowInput::SectionPicked(SectionId::Layouts));
+    let band = "banner:layout-suggestion";
+    assert!(window.nodes(band).is_empty());
+    let width = window
+        .nodes("")
+        .into_iter()
+        .find(|node| {
+            node.kind == NodeKind::Number && node.id.key("row") == Some("layouts.min-width")
+        })
+        .expect("minimum width")
+        .id;
+    window.input(WindowInput::Focused(width.clone()));
+    window.input(WindowInput::Edit(width.clone(), Edit::Text("zz".into())));
+
+    for output in ["DP-1", "DP-2"] {
+        window.held.borrow_mut().layout_suggestions = vec![LayoutSuggestionRow {
+            output: output.into(),
+            name: output.into(),
+            class: OutputClass::Portrait,
+            width_mm: 340,
+            measured: true,
+            layout: Some(LayoutId::Row),
+        }];
+        window.input(WindowInput::ModelChanged);
+        assert_eq!(window.nodes(band).len(), 1);
+        let lines = window.nodes("banner:layout-suggestion/text/line:0");
+        assert!(
+            lines[0]
+                .text
+                .as_ref()
+                .unwrap()
+                .resolve(&Localizer::with_locale("en"))
+                .contains(output)
+        );
+        assert_eq!(window.window.carried().focus.as_ref(), Some(&width));
+        let page = window.window.finished_page().unwrap();
+        let NodeState::Number(number) = &page.get(&width).unwrap().state else {
+            panic!("minimum width is a number");
+        };
+        assert_eq!(number.draft.as_deref(), Some("zz"));
+    }
+    let pending = window.held.borrow().clone();
+    window.held.borrow_mut().layout_suggestions.clear();
+    window.input(WindowInput::ModelChanged);
+    assert!(window.nodes(band).is_empty());
+
+    let mut fresh = Window::open(pending);
+    fresh.input(WindowInput::SectionPicked(SectionId::Layouts));
+    assert_eq!(fresh.nodes(band).len(), 1);
+}

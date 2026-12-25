@@ -70,18 +70,15 @@ fn view_of(realizer: &RefCell<Realizer<AppKitFactory>>, id: &NodeId) -> Option<R
 /// Brings `realizer` to the tree `root`, whose peers report nothing while they are brought to it.
 fn bring(
     realizer: &RefCell<Realizer<AppKitFactory>>,
-    guard: &Cell<bool>,
     root: TreeNode,
     drawn: &DrawnValues,
     ctx: &Context,
 ) {
     let tree = Tree::of(root);
-    guard.set(true);
     realizer
         .borrow_mut()
         .realize(&tree, drawn, &ctx.spoken(), Placement::Containers)
         .expect("the containers of AppKit need no frame");
-    guard.set(false);
 }
 
 /// Draws a toast's pill: the drawn fill of its level and the drawn ink on its text, with the
@@ -306,7 +303,6 @@ pub struct Toast {
     /// The pane the toast floats over.
     root: Retained<NSView>,
     toast: RefCell<Realizer<AppKitFactory>>,
-    realizing: Cell<bool>,
     /// The view of the toast on screen, in `root`.
     placed: RefCell<Option<Retained<NSView>>>,
     /// The node last shown, so the layer can be told again what the reader should hear.
@@ -334,7 +330,6 @@ impl Toast {
                 Arc::new(tessera_ui::UnsupportedOpener),
                 sink,
             ))),
-            realizing: Cell::new(false),
             placed: RefCell::default(),
             node: RefCell::default(),
             voice: RefCell::default(),
@@ -355,6 +350,14 @@ impl Toast {
         self.toast.try_borrow().ok()?.factory().view_of(id)
     }
 
+    pub(crate) fn contains_focus(&self, focus: &NSView) -> bool {
+        self.placed.try_borrow().is_ok_and(|placed| {
+            placed
+                .as_ref()
+                .is_some_and(|view| focus.isDescendantOf(view))
+        })
+    }
+
     /// Whether a toast is on screen.
     pub fn shown(&self) -> bool {
         self.placed.borrow().is_some()
@@ -368,7 +371,7 @@ impl Toast {
         let layer = TreeNode::new(layer_id(), NodeKind::Group)
             .with_children(toast.cloned())
             .with_children(self.ctx.voice());
-        bring(&self.toast, &self.realizing, layer, &self.drawn, &self.ctx);
+        bring(&self.toast, layer, &self.drawn, &self.ctx);
         let view = toast.and_then(|toast| view_of(&self.toast, &toast.id));
         let mut placed = self.placed.borrow_mut();
         let same = match (&*placed, &view) {

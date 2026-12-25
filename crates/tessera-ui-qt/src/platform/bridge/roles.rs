@@ -68,7 +68,6 @@ roles! {
     RowRole {
         Kind => "rowKind",
         NodeId => "rowNodeId",
-        Anchor => "rowAnchor",
         Title => "rowTitle",
         Description => "rowDescription",
         Value => "rowValue",

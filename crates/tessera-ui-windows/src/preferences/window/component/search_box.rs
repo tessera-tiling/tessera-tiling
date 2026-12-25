@@ -9,19 +9,20 @@ impl PreferencesWindow {
         context: &mut ViewContext<Self>,
         announcer: &ElementRef<AutoSuggestBox>,
     ) -> View {
+        let hits = self.app.search_suggestions();
+        let marked = self
+            .marked
+            .as_ref()
+            .filter(|label| hits.iter().any(|hit| hit.label == **label));
         let field = AutoSuggestBox::new()
             .element_ref(announcer)
             .placeholder_text(self.app.search_placeholder())
-            .text(self.app.search_query())
-            .items_source(
-                self.app
-                    .search_suggestions()
-                    .into_iter()
-                    .map(|hit| hit.label),
-            )
-            .on_text_changed(context.callback(|text: Rc<str>| Message::Search(text.to_string())));
-        // shortcut: the capsule is only shown, the reactor has no accelerator for the K key,
-        // upgrade when it has.
+            .text(marked.cloned().unwrap_or_else(|| self.app.search_query()))
+            .items_source(hits.into_iter().map(|hit| hit.label))
+            .on_text_changed(context.callback(|text: Rc<str>| Message::Search(text.to_string())))
+            .on_query_submitted(
+                context.callback(|text: Rc<str>| Message::SearchSubmitted(text.to_string())),
+            );
         let mut children = vec![KeyedView::new(
             "field",
             Border::new()

@@ -219,8 +219,8 @@ mod tests {
     use super::*;
     use windows::Win32::Foundation::HWND;
     use windows::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, DestroyWindow, GWL_EXSTYLE, GetForegroundWindow, GetWindowLongPtrW,
-        IsWindowVisible, WS_EX_NOACTIVATE, WS_EX_TRANSPARENT, WS_OVERLAPPEDWINDOW,
+        CreateWindowExW, DestroyWindow, GWL_EXSTYLE, GWL_STYLE, GetForegroundWindow,
+        GetWindowLongPtrW, WS_EX_NOACTIVATE, WS_EX_TRANSPARENT, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
     };
     use windows::core::w;
 
@@ -251,7 +251,9 @@ mod tests {
         // SAFETY: both windows are alive; the calls only read.
         let seen = cards.map(|card| unsafe {
             (
-                IsWindowVisible(card).as_bool(),
+                // Not `IsWindowVisible`: it is false for every window of a session without a
+                // visible desktop, such as the one of a login over SSH.
+                GetWindowLongPtrW(card, GWL_STYLE) as u32 & WS_VISIBLE.0 != 0,
                 GetWindowLongPtrW(card, GWL_EXSTYLE) as u32,
                 GetForegroundWindow() == card,
             )

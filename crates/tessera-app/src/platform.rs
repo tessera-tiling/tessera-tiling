@@ -227,6 +227,7 @@ pub fn open_notification_settings() -> Result<(), tessera_ui::NotificationError>
 }
 pub use dirs::{
     BaseDirs, ConfigMigration, PlatformDirError, PlatformDirs, dirs, migrate_config_dir,
+    use_session_folders,
 };
 pub(crate) use entry::loaded_ui_plugins;
 #[cfg(any(target_os = "linux", target_os = "macos"))]

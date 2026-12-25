@@ -339,3 +339,25 @@ mod daemon {
         );
     }
 }
+
+#[test]
+fn only_a_yes_replaces_a_damaged_record() {
+    tessera_pro::i18n::register();
+    let rig = rig();
+    let mut fixture = Fixture::new();
+    fixture.seats = rig.seats.clone();
+    let file = fixture.dir.path().join("input");
+    std::fs::write(&file, VALID).unwrap();
+    let cli = fixture.cli(Platform::Linux);
+    let action = activate(file.to_str().unwrap());
+    *rig.store.bytes.lock().unwrap() = Some(vec![0xff]);
+    let (result, out) = run(&cli, action.clone(), &b"no\n"[..]);
+    assert!(result.is_err());
+    assert!(out.contains(&fixture.localizer.text(ids::ERROR_SEAT_CONFIRM)));
+    assert_eq!(*rig.store.bytes.lock().unwrap(), Some(vec![0xff]));
+    assert!(rig.issuer.routes().is_empty());
+    rig.issuer.then(Script::Grant);
+    run(&cli, action, &b"yes\n"[..]).0.unwrap();
+    assert_eq!(rig.issuer.routes(), ["activate"]);
+    assert!(rig.lease().unwrap().is_some());
+}

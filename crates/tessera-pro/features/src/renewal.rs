@@ -8,11 +8,12 @@ use std::cell::RefCell;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use crate::access::{FeatureAccess, SeatRequest};
+use crate::access::{FeatureAccess, FreeReason, ProStatus, SeatRequest};
 use crate::i18n::ids as pro_ids;
 use tessera_app::AppError;
 use tessera_app::LicenseHost;
 use tessera_core::backoff::{Backoff, BackoffPolicy};
+use tessera_i18n::ids;
 
 use crate::seat::Seats;
 
@@ -28,6 +29,11 @@ const FLOOR_EVERY: Duration = Duration::from_secs(3600);
 
 /// Where the requests to the issuer for the held seat stand.
 pub(crate) struct SeatFollower {
+    /// The licence id and the access of the last read of the store that worked.
+    known: Option<(String, FeatureAccess)>,
+    /// The store could not be read; nothing is written until it can.
+    read_failed: bool,
+    retry_read: Backoff,
     /// The licence id whose seat is held, and when its lease is due for renewal (Unix seconds).
     held: Option<(String, u64)>,
     /// The renewal or the user's request, running on its own thread.
@@ -43,6 +49,9 @@ pub(crate) struct SeatFollower {
 impl Default for SeatFollower {
     fn default() -> Self {
         Self {
+            known: None,
+            read_failed: false,
+            retry_read: Backoff::with_policy(RETRY),
             held: None,
             running: None,
             request: None,
@@ -53,16 +62,56 @@ impl Default for SeatFollower {
 }
 
 impl SeatFollower {
+    pub(crate) fn observed(
+        &mut self,
+        license: Option<String>,
+        access: FeatureAccess,
+        seats: Option<&Seats>,
+    ) -> FeatureAccess {
+        let mut request = self.request.clone();
+        if let ProStatus::Free(FreeReason::Refused(id)) = access.status()
+            && (id == pro_ids::ERROR_SEAT_STORE_LOCKED.as_str()
+                || id == ids::ERROR_ACCESS_STORE_UNAVAILABLE.as_str())
+        {
+            self.read_failed = true;
+            if let Some((known, previous)) = &self.known
+                && Some(known) == license.as_ref()
+                && previous
+                    .valid_until()
+                    .is_some_and(|end| seats.is_some_and(|s| s.clock.now() < end))
+            {
+                request.get_or_insert_with(|| SeatRequest::StoreError(id.clone()));
+                return previous.clone().with_request(request);
+            }
+        } else {
+            self.read_failed = false;
+            self.known = license.map(|id| (id, access.clone()));
+        }
+        access.with_request(request)
+    }
+
     /// Notes which seat the stored key `license` holds here, even one whose lease ended,
     /// and when it is due for renewal.
     pub(crate) fn plan(&mut self, seats: Option<&Seats>, license: Option<String>) {
         self.request
             .take_if(|request| *request != SeatRequest::Waiting);
-        self.held = None;
         let (Some(seats), Some(license)) = (seats, license) else {
+            self.held = None;
+            self.read_failed = false;
+            self.retry_read.record_success();
             return;
         };
-        self.held = seats.refresh_due(&license).map(|due| (license, due));
+        if self.read_failed {
+            return;
+        }
+        match seats.renewal_due(&license) {
+            Ok(due) => self.held = due.map(|due| (license, due)),
+            Err(crate::seat::SeatStoreError::Damaged) => self.held = None,
+            Err(_) => self.read_failed = true,
+        }
+        if !self.read_failed {
+            self.retry_read.record_success();
+        }
     }
 
     /// Runs `request` for the user in the background, after the request that runs now, if any.
@@ -76,11 +125,6 @@ impl SeatFollower {
             }
             request()
         }));
-    }
-
-    /// Where the user's request stands.
-    pub(crate) fn request(&self) -> Option<&SeatRequest> {
-        self.request.as_ref()
     }
 
     /// One poll of the seat: collects a finished request, re-reads the licence once the lease
@@ -108,10 +152,13 @@ impl SeatFollower {
             }
             let asked = cell.borrow_mut().request.take().is_some();
             if asked {
-                cell.borrow_mut().request = outcome
-                    .as_ref()
-                    .err()
-                    .map(|error| SeatRequest::Refused(host.text(error)));
+                cell.borrow_mut().request = outcome.as_ref().err().map(|error| {
+                    if error.message_id() == pro_ids::ERROR_SEAT_CONFIRM {
+                        SeatRequest::ConfirmInstallation
+                    } else {
+                        SeatRequest::Refused(host.text(error))
+                    }
+                });
             }
             host.reload_license();
             let mut seat = cell.borrow_mut();
@@ -129,6 +176,27 @@ impl SeatFollower {
         if cell.borrow().running.is_some() {
             return;
         }
+        if cell.borrow().read_failed {
+            let due = {
+                let mut seat = cell.borrow_mut();
+                if seat.retry_read.next_at().is_none() {
+                    seat.retry_read.record_failure(now);
+                }
+                seat.retry_read.next_at().unwrap_or(now)
+            };
+            if now < due
+                && FeatureAccess::read(host.access())
+                    .valid_until()
+                    .is_none_or(|end| seats.clock.now() < end)
+            {
+                return;
+            }
+            cell.borrow_mut().retry_read.record_failure(now);
+            host.reload_license();
+            if cell.borrow().read_failed {
+                return;
+            }
+        }
         let wall = seats.clock.now();
         if FeatureAccess::read(host.access())
             .valid_until()
@@ -137,6 +205,9 @@ impl SeatFollower {
             host.reload_license();
         }
         let mut seat = cell.borrow_mut();
+        if seat.read_failed {
+            return;
+        }
         if let Some((license, due)) = seat.held.clone()
             && wall >= due
             && seat.retry.admit(now)
@@ -149,6 +220,7 @@ impl SeatFollower {
             drop(seat);
             if let Err(error) = seats.advance_floor() {
                 host.report(&error);
+                host.reload_license();
             }
         }
     }
@@ -166,6 +238,10 @@ impl SeatFollower {
         }
         let wall = seats.clock.now();
         let at = |unix: u64| now + Duration::from_secs(unix.saturating_sub(wall));
+        if self.read_failed {
+            let retry = self.retry_read.next_at().unwrap_or(now);
+            return Some(access.valid_until().map_or(retry, |end| retry.min(at(end))));
+        }
         let (_, due) = self.held.as_ref()?;
         let renewal = at(*due).max(self.retry.next_at().unwrap_or(now));
         let floor = self

@@ -18,7 +18,7 @@ use std::time::Duration;
 use tessera_i18n::Localizer;
 use tessera_ui::preferences::change_port::{ChangePort, Reply};
 use tessera_ui::preferences::navigation::{
-    NavigationSearch, SearchIndex, SectionId, build_search_index, search_node,
+    NavigationSearch, SearchIndex, SectionId, build_search_index, search_node, search_shortcut,
 };
 use tessera_ui::preferences::pages::about::Action as AboutAction;
 use tessera_ui::preferences::pages::dialogs::window_id;
@@ -36,10 +36,10 @@ use tessera_ui::preferences::{
     AboutState, ClickPickOutcome, OpenWindows, PickStartError, PreferencesChange, PreferencesModel,
     WindowPicker, WindowSession,
 };
+use tessera_ui::provider::Design;
 use tessera_ui::toolkit::component::{NodeKind, Tree, TreeNode};
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::realize::RealizeError;
-use tessera_ui::tray::TrayShortcut;
 use tessera_ui::{OpenError, OpenRequest, OpenTarget, WakeRegistration, WakeTrigger};
 
 use super::pages;
@@ -260,7 +260,6 @@ impl WinUiApp {
         self.port.refresh(model, open_windows, channel);
         self.rebuild_search_index();
         self.follow_language();
-        self.offer_layout_suggestion();
         self.post(WindowInput::Open {
             page: Some(page.id().to_owned()),
         });
@@ -276,7 +275,6 @@ impl WinUiApp {
         self.port.refresh(model, open_windows, channel);
         self.rebuild_search_index();
         self.follow_language();
-        self.offer_layout_suggestion();
         self.post(WindowInput::ModelChanged);
     }
 
@@ -317,14 +315,6 @@ impl WinUiApp {
         if changed || model.welcome != shown.welcome {
             self.reload(model, open_windows, channel);
         }
-    }
-
-    /// Reads the pending layout suggestion the session holds into the band.
-    pub fn offer_layout_suggestion(&self) {
-        let model = self.model();
-        self.notices
-            .borrow_mut()
-            .offer_layout_suggestion(&model.layout_suggestions);
     }
 
     fn rebuild_search_index(&self) {

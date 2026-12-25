@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Release facts shared with a detached Preferences window.
 use super::edit::ControlId;
+use crate::provider::Platform;
 use crate::toolkit::component::{TextArg, TextRef};
 use crate::view_model::{ControlKind, SectionControlDescriptor};
 use serde::{Deserialize, Serialize};
@@ -44,6 +45,20 @@ impl Updates {
         Some(format!(
             "https://github.com/tessera-tiling/tessera-tiling/releases/tag/{version}"
         ))
+    }
+
+    /// Whether a release has a package for this system. The files of a system can join a release
+    /// after the others, and a version that nobody can install yet is no news.
+    pub fn serves(platform: Platform, version: &str, files: &[String]) -> bool {
+        let (system, kind) = match platform {
+            Platform::Linux => ("linux-", ""),
+            Platform::MacOs => ("macos-", ".dmg"),
+            Platform::Windows => ("windows-", ".msi"),
+        };
+        let start = format!("tessera-{version}-{system}");
+        files
+            .iter()
+            .any(|name| name.starts_with(&start) && name.ends_with(kind))
     }
 
     pub(crate) fn rows(&self, l: &Localizer) -> Vec<SectionControlDescriptor> {

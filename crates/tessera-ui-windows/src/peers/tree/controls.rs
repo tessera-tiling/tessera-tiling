@@ -112,14 +112,21 @@ impl Painter<'_, '_> {
                     return self.note(node);
                 };
                 let slider = |id: NodeId| {
+                    // `windows-reactor` gives a slider no text for its value: the help carries it.
+                    let value = node.value_text.as_ref().map(|text| self.resolve(text));
+                    let help: Vec<_> = value
+                        .into_iter()
+                        .chain([self.help(node)])
+                        .filter(|text| !text.is_empty())
+                        .collect();
                     Slider::new()
                         .minimum(f64::from(number.low))
                         .maximum(f64::from(number.high))
                         .step_frequency(f64::from(number.step))
-                        .value(f64::from(number.value))
+                        .value(f64::from(number.knob_value()))
                         .is_enabled(node.enabled)
                         .automation_name(self.spoken(node))
-                        .automation_help_text(self.help(node))
+                        .automation_help_text(help.join(". "))
                         .on_value_changed(self.context.callback(move |value: f64| {
                             Message::Control(id.clone(), Edit::Number(value.round() as u32))
                         }))
@@ -292,7 +299,7 @@ impl Painter<'_, '_> {
             .automation_name(self.spoken(node))
             .automation_help_text(self.help(node));
         // The ink below is chosen against the accent in force, so the fill paints that accent.
-        let accented = node.prominent && icon.is_none();
+        let primary = (node.prominent && icon.is_none()).then(|| primary_pair(node.enabled));
         let drawn = DrawnValues::for_design(Design::Windows);
         let radius = paint::chip_radius(
             node,
@@ -302,9 +309,9 @@ impl Painter<'_, '_> {
         );
         let flush =
             node.look == Look::Borderless && container_hints(node, self.compact, &drawn).flush;
-        let button = if accented || radius.is_some() || flush {
-            let (button, resources) = if accented {
-                (button.background(brand_color(accent())), accent_fill())
+        let button = if primary.is_some() || radius.is_some() || flush {
+            let (button, resources) = if let Some((fill, _)) = primary {
+                (button.background(fill), primary_resources())
             } else {
                 (button, ResourceOverrides::new())
             };
@@ -334,8 +341,8 @@ impl Painter<'_, '_> {
             // action like "New rule" keeps its 4.5:1 in any theme and with any accent.
             None => {
                 let text = labels::row_text(self.text(node));
-                let text = if node.prominent {
-                    text.foreground(brand_color(on_accent()))
+                let text = if let Some((_, ink)) = primary {
+                    text.foreground(ink)
                 } else {
                     text
                 };

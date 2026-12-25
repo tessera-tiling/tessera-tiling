@@ -20,7 +20,7 @@ use crate::common::uia;
 const GAP: &str = "Gap size (px)";
 
 /// A window of the test, stopped with it.
-struct Form(Child);
+pub(super) struct Form(Child);
 
 impl Drop for Form {
     fn drop(&mut self) {
@@ -29,7 +29,7 @@ impl Drop for Form {
     }
 }
 
-fn open_form(title: &str) -> (Form, HWND) {
+pub(super) fn open_form(title: &str) -> (Form, HWND) {
     let script = format!(
         "Add-Type -AssemblyName System.Windows.Forms; $f = New-Object System.Windows.Forms.Form; \
          $f.Text = '{title}'; $f.Width = 500; $f.Height = 400; \
@@ -53,7 +53,7 @@ fn open_form(title: &str) -> (Form, HWND) {
     (form, window)
 }
 
-fn frame(window: HWND) -> Option<Rect> {
+pub(super) fn frame(window: HWND) -> Option<Rect> {
     let mut rect = RECT::default();
     // SAFETY: a plain read of the rectangle of a window of this test.
     unsafe { GetWindowRect(window, &raw mut rect) }.ok()?;

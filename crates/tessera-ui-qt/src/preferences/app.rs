@@ -41,7 +41,7 @@ use crate::peers::factory::{QtFactory, content, window};
 use crate::platform::bridge::{self, Announcement};
 use crate::preferences::QtHost;
 use crate::preferences::shell::{self, Hit};
-use crate::preferences::window::{RunAction, Services};
+use crate::preferences::window::Services;
 use crate::profile::QtProfile;
 use tessera_ui::preferences::WindowSession;
 use tessera_ui::preferences::edit::Edit;
@@ -214,8 +214,6 @@ pub struct QtApp {
     busy: Cell<bool>,
     port: Rc<dyn ChangePort>,
     platform: Platform,
-    /// The recovery commands of the diagnostics page, run by name.
-    run_action: Option<RunAction>,
     localizer: RefCell<Rc<Localizer>>,
     me: Weak<Self>,
 }
@@ -233,7 +231,6 @@ pub struct AppParts {
     pub snapshot: Rc<dyn Fn() -> PreferencesModel>,
     pub pages: Option<Box<dyn PageOpener>>,
     pub platform: Platform,
-    pub run_action: Option<RunAction>,
 }
 
 impl QtApp {
@@ -248,7 +245,6 @@ impl QtApp {
             snapshot,
             pages,
             platform,
-            run_action,
         } = parts;
         Rc::new_cyclic(|me: &Weak<Self>| {
             let inbox = {
@@ -300,7 +296,6 @@ impl QtApp {
                 busy: Cell::new(false),
                 port: Rc::new(SessionPort(on_change)),
                 platform,
-                run_action,
                 localizer: RefCell::new(localizer),
                 me: me.clone(),
             }
@@ -342,7 +337,6 @@ impl QtApp {
             snapshot: Rc::clone(&services.snapshot),
             pages: Some(Box::new(pages)),
             platform: Platform::qt(Rc::clone(&services.opener)),
-            run_action: services.run_action.clone(),
         })
     }
 
@@ -396,13 +390,6 @@ impl QtApp {
     /// The controls whose label or synonyms match `query`, best first.
     pub fn search(&self, query: &str) -> Vec<Hit> {
         shell::search(&self.model(), &self.localizer.borrow(), query)
-    }
-
-    /// Runs the recovery command `name` of the diagnostics page.
-    pub fn run_action(&self, name: &str) {
-        if let Some(action) = &self.run_action {
-            action(name);
-        }
     }
 
     /// The language the window speaks.

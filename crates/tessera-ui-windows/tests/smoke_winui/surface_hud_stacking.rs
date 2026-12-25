@@ -97,7 +97,7 @@ fn card_style(action: bool) {
         .expect("the card takes input")
         .bind(Arc::new(|_| {}));
     let text = format!("A card, action {action}");
-    let mut notice = HudNotice::from(text.clone());
+    let mut notice = HudNotice::from(text);
     if action {
         let open = NoticeAction {
             label: TextRef::verbatim("Open"),
@@ -106,9 +106,10 @@ fn card_style(action: bool) {
         notice = notice.with_actions(open, None, &en);
     }
     hud.place_within(crate::common::work_area::primary_work_area());
-    hud.show(&Hud::tree(&notice));
+    let tree = Hud::tree(&notice);
+    hud.show(&tree);
 
-    let title = HSTRING::from(text);
+    let title = HSTRING::from(tessera_ui::hud::spoken_text(&tree, &en));
     let window = crate::common::uia::wait_until(Duration::from_secs(20), || {
         // SAFETY: a lookup of a top-level window by its title, and a query about it.
         unsafe {

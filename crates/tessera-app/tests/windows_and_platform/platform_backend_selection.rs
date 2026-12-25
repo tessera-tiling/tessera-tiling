@@ -76,8 +76,8 @@ fn a_kde_wayland_session_selects_the_kwin_backend() {
 #[cfg(target_os = "linux")]
 #[test]
 fn a_gnome_wayland_session_selects_the_gnome_adapter_but_never_reports_support() {
+    use tessera_app_test_support::test_env::{is_rerun, rerun_with_env};
     use tessera_backend::{BackendError, UnavailableReason};
-    use tessera_ui_test_support::test_support::test_env::{is_rerun, rerun_with_env};
 
     if !is_rerun() {
         let data = tempfile::tempdir().expect("tempdir");

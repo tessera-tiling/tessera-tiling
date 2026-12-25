@@ -309,6 +309,7 @@ fn scrolling_feasibility_probe() {
     // adapter lists the running apps once its process has no run loop to refresh them.
     let _fixture = Fixture::spawn(&titles);
     std::thread::sleep(Duration::from_secs(2));
+    tessera_app::platform::use_session_folders();
     tessera_app::platform::serve_integrations(&tessera_app::ProcessLanguage::default())
         .expect("harness: integrations");
     tessera_app::platform::wait_for_integrations();

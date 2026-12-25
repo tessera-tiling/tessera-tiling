@@ -72,7 +72,6 @@ type Pending = RefCell<Option<Box<dyn FnOnce(ClickPickOutcome)>>>;
 #[derive(Default)]
 struct FakePicker {
     begun: Cell<u32>,
-    cancelled: Cell<u32>,
     done: Pending,
 }
 
@@ -84,7 +83,6 @@ impl WindowPicker for FakePicker {
     }
 
     fn cancel(&self) {
-        self.cancelled.set(self.cancelled.get() + 1);
         if let Some(done) = self.done.borrow_mut().take() {
             done(ClickPickOutcome::Cancelled);
         }

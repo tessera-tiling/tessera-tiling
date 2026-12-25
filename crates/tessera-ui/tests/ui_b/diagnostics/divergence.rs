@@ -9,19 +9,19 @@ use tessera_core::layout::WindowId;
 use tessera_i18n::{Localizer, shipped_locales};
 use tessera_ui::preferences::{DivergenceRow, divergence_text};
 
-/// One divergence row per kind; two of the windows publish no class.
+/// One divergence row per kind.
 fn divergence_rows() -> Vec<DivergenceRow> {
     let rect = |x: i32, y: i32, width: u32, height: u32| {
         Rect::new(x, y, width, height).expect("valid rect")
     };
-    let row = |window: u64, kind: DivergenceKind, app: Option<&str>| DivergenceRow {
+    let row = |window: u64, kind: DivergenceKind| DivergenceRow {
         divergence: Divergence {
             window: WindowId::new(window),
             kind,
             attempts: 2,
             exhausted: true,
         },
-        app: app.map(str::to_owned),
+        app: None,
     };
     vec![
         row(
@@ -30,18 +30,16 @@ fn divergence_rows() -> Vec<DivergenceRow> {
                 requested: rect(0, 0, 500, 800),
                 observed: rect(20, 20, 600, 600),
             },
-            Some("firefox"),
         ),
-        row(7, DivergenceKind::StillMapped, None),
+        row(7, DivergenceKind::StillMapped),
         row(
             9,
             DivergenceKind::WrongWorkspace {
                 expected: WorkspaceId::new(2),
                 observed: WorkspaceId::new(0),
             },
-            Some("xterm"),
         ),
-        row(11, DivergenceKind::Missing, None),
+        row(11, DivergenceKind::Missing),
     ]
 }
 

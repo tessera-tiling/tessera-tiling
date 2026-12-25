@@ -302,6 +302,8 @@ pub enum PreferencesChange {
     },
     /// Verifies a pasted licence key and stores it when it is valid.
     ActivateLicense(String),
+    /// The user agreed to start a new installation.
+    ConfirmInstallation(String),
     /// Removes the stored licence.
     RemoveLicense,
     /// Releases this computer's seat on the issuer; the licence stays stored.
@@ -395,7 +397,7 @@ impl PreferencesChange {
             | Self::ResetLayouts
             | Self::ShowShortcuts | Self::Relaunch
             | Self::Quit
-            | Self::ActivateLicense(_)
+            | Self::ActivateLicense(_) | Self::ConfirmInstallation(_)
             | Self::RemoveLicense
             | Self::DeactivateSeat
             // A contributed page changes what its extension keeps, not a setting.

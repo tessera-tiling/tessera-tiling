@@ -130,7 +130,6 @@ predicates.workspace = true
 tessera-app-test-support.workspace = true
 # The provider conformance checks (`tessera_ui_test_support::conformance`).
 tessera-ui-test-support.workspace = true
-clap_complete.workspace = true
 # The passwd entry the XDG fallback test compares against (xdg_config_path.rs).
 libc.workspace = true
 clap_mangen.workspace = true

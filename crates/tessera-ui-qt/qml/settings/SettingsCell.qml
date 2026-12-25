@@ -624,26 +624,7 @@ Item {
             subject: action ? (node.description ?? "") : Ui.text(cell.formLines[0] ?? null)
 
             // Keep KDE's capture and keySequence. Only replace its resting caption.
-            readonly property var sequenceItem: children[1]
-            readonly property var captureButton: action && sequenceItem ? sequenceItem.part(item => item.checkable === true) : null
-            Binding {
-                target: recorder.children[0]
-                property: "visible"
-                value: false
-                when: recorder.action
-            }
-            Binding {
-                target: recorder.captureButton
-                property: "objectName"
-                value: recorder.name + "-action"
-                when: !!recorder.captureButton
-            }
-            Binding {
-                target: recorder.captureButton
-                property: "text"
-                value: Ui.text(recorder.node)
-                when: !!recorder.captureButton && !recorder.sequenceItem.recording
-            }
+            buttonText: action ? Ui.text(node) : ""
             controller: cell.controller
         }
     }

@@ -17,6 +17,15 @@ fn the_hint_stays_while_the_query_is_typed() {
 }
 
 #[test]
+fn only_an_empty_search_leaves_the_overlay_slot_free() {
+    let mut search = NavigationSearch::default();
+    for query in ["", "mouse", " ", ""] {
+        search.set_query(query);
+        assert_eq!(search.overlay_hint_visible(), query.is_empty(), "{query:?}");
+    }
+}
+
+#[test]
 fn blank_query_has_no_results_and_a_typed_one_asks_the_index() {
     let index = build_search_index(&Localizer::with_locale("en"));
     let mut search = NavigationSearch::default();

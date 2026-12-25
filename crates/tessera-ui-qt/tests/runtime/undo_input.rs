@@ -35,7 +35,7 @@ impl InputPage for QtPage {
             && self.text(UNDO, "activeFocus").as_deref() == Some("false")
     }
 
-    fn ctrl_z(&self) {
+    fn undo_key(&self) {
         // Qt::Key_Z with Qt::ControlModifier.
         assert!(
             self.0

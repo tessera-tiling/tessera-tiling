@@ -620,7 +620,6 @@ pub(crate) mod imp {
     fn tr(lang: &str, pt: &str) -> String {
         let en = lang.starts_with("en");
         match (en, pt) {
-            (true, "Principal") => "Primary",
             (true, "Trabalho") => "Work",
             (true, "Desenvolvimento") => "Development",
             (true, "Pessoal") => "Personal",

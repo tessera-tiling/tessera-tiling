@@ -295,7 +295,7 @@ enum Phase {
     #[default]
     Idle,
     Asking(IntegrationAction),
-    Running(IntegrationAction),
+    Running,
 }
 
 /// The consent state machine of one integration row: ask, then run, never the
@@ -326,7 +326,7 @@ impl IntegrationFlow {
     pub fn asking(&self) -> Option<IntegrationAction> {
         match self.phase {
             Phase::Asking(action) => Some(action),
-            Phase::Idle | Phase::Running(_) => None,
+            Phase::Idle | Phase::Running => None,
         }
     }
 
@@ -336,7 +336,7 @@ impl IntegrationFlow {
         let Phase::Asking(action) = self.phase else {
             return None;
         };
-        self.phase = Phase::Running(action);
+        self.phase = Phase::Running;
         Some(Confirmed { action })
     }
 
@@ -349,7 +349,7 @@ impl IntegrationFlow {
 
     /// Whether a change is running.
     pub fn is_running(&self) -> bool {
-        matches!(self.phase, Phase::Running(_))
+        matches!(self.phase, Phase::Running)
     }
 
     /// The running change ended, well or not.

@@ -472,7 +472,9 @@ impl Panel {
             }
             if contrast.is_none() && selected.is_some() && !down {
                 let dim = |rgb| blend(rgb, 32, colors.ground);
-                for cell in &mut s.scene.cells[start..] {
+                // The keys to hold stay as they are: only what is pressed with them goes dim.
+                let pressed = s.scene.cells[start..].iter_mut().filter(|c| c.x > HOLD.1);
+                for cell in pressed {
                     cell.ink = dim(cell.ink);
                     cell.fill = cell.fill.map(dim);
                     if let Some(picture) = &mut cell.picture {

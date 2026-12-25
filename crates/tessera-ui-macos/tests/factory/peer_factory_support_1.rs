@@ -61,7 +61,7 @@ use tessera_ui::toolkit::input::control_change;
 use tessera_ui::toolkit::layout::Inset;
 #[allow(unused_imports)]
 use tessera_ui::toolkit::layout::{
-    Axis, Direction, LayoutSpec, Rect, ShellFrame, Size, TranslationTable, Viewport, WindowSpec,
+    Axis, LayoutSpec, Rect, ShellFrame, Size, TranslationTable, Viewport, WindowSpec,
     container_hints,
 };
 #[allow(unused_imports)]

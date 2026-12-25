@@ -48,7 +48,7 @@ impl Host {
                     .filter(|_| !stacked)
                     .map(|columns| (columns, gap)),
             );
-            box_orientation(line, orientation);
+            let boxed = box_orientation(line, orientation);
             // A child that asks to fill (a custom row with no title of its own) takes the line
             // from the title, which then gives its room up.
             let fills = !stacked
@@ -61,8 +61,11 @@ impl Host {
             // its parts, in the column of the parts of its titled siblings.
             let titled = self.titled.get();
             // The gap of the row parts a title from the controls; read from the node on every
-            // pass, so a patched row has the gap a fresh one has.
-            line.set_spacing(if titled { px(gap) } else { 0 });
+            // pass, so a patched row has the gap a fresh one has. The columns of a table hold
+            // their gap themselves.
+            if boxed {
+                line.set_spacing(if titled { px(gap) } else { 0 });
+            }
             let stretch = hint.align == Align::Stretch || fills;
             // The texts box is the title's and description's parent: a leading diagram is the
             // line's first child and keeps the size the core gave it.

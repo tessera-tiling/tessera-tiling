@@ -144,17 +144,6 @@ pub(super) fn bases_fold(page: &NodeId) -> Fold {
     )
 }
 
-/// The fold `node` of the page `page` was pressed: it opens or closes. `false` when the node
-/// names no fold of the page.
-pub fn toggle_fold(state: &mut FoldState, page: &NodeId, node: &NodeId) -> bool {
-    let fold = bases_fold(page);
-    if &fold.id != node {
-        return false;
-    }
-    state.toggle(&fold.id, fold.open);
-    true
-}
-
 /// The base combinations: the header that opens them, with the note beside its title that
 /// says what they are, over the hint and the four combinations.
 pub(super) fn bases(

@@ -73,13 +73,7 @@ fn escape_hook() -> EscapeHook {
 }
 
 /// Shows the hits of the core's popup (or its message) under the box.
-fn show_popup(
-    prefs: &Prefs,
-    mtm: MainThreadMarker,
-    popup: &TreeNode,
-    hit_ctx: &controls::Context,
-    texts: &Localizer,
-) {
+fn show_popup(prefs: &Prefs, mtm: MainThreadMarker, popup: &TreeNode, texts: &Localizer) {
     let say = |node: &TreeNode| node.text.as_ref().map(|text| text.resolve(texts));
     let items: Vec<Item> = popup
         .children
@@ -87,12 +81,12 @@ fn show_popup(
         .filter(|node| node.kind == NodeKind::ListRow)
         .filter_map(|hit| {
             let section = hit.opens?;
-            let said = hit.children.first().and_then(say)?;
-            let (ctx, anchor) = (hit_ctx.clone(), hit.anchor.clone()?);
+            let _ = hit.children.first()?.text.as_ref()?;
+            let anchor = hit.anchor.clone()?;
             Some(Item {
                 label: say(hit)?,
                 page: hit.summary.as_ref()?.resolve(texts),
-                run: Rc::new(move || open_hit(&ctx, section, &anchor, &said)),
+                run: Rc::new(move || open_hit(section, &anchor)),
             })
         })
         .collect();
@@ -183,15 +177,14 @@ pub(super) fn search_bar(
     (search, results, focus_search, index, state)
 }
 
-/// Opens the page of a search hit, focuses its control and says where it landed in the floating
-/// notice: the notice is a live node, so VoiceOver hears it from there.
-fn open_hit(ctx: &controls::Context, section: SectionId, anchor: &str, said: &str) {
+/// Opens the page of a search hit and focuses its control.
+fn open_hit(section: SectionId, anchor: &str) {
     PREFS.with_borrow(|prefs| {
         if let Some(prefs) = prefs {
             prefs.results.hide();
         }
     });
-    super::search_hit(ctx, section, anchor, said);
+    super::search_hit(section, anchor);
 }
 
 pub(super) fn refresh_results(prefs: &Prefs, mtm: MainThreadMarker, hit_ctx: &controls::Context) {
@@ -222,7 +215,7 @@ pub(super) fn refresh_results(prefs: &Prefs, mtm: MainThreadMarker, hit_ctx: &co
         prefs.results.hide();
         return;
     };
-    show_popup(prefs, mtm, &popup, hit_ctx, &hit_ctx.spoken());
+    show_popup(prefs, mtm, &popup, &hit_ctx.spoken());
     // What the core declares live in the popup (the count, the message) is told by
     // the realizer, once for each change.
     prefs.results.tell(

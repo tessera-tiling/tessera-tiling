@@ -104,14 +104,6 @@ impl HardeningReport {
     }
 }
 
-#[cfg(target_os = "macos")]
-impl HardeningReport {
-    /// True once the deny-all profile is entered: `apply` fails otherwise.
-    pub fn is_fully_hardened(&self) -> bool {
-        true
-    }
-}
-
 /// Seccomp filters [`apply`] installs: the `clone3` ENOSYS filter, then the main
 /// deny-list. It is the length of the array `seccomp::apply` installs from, so a
 /// filter cannot be added or dropped without updating it; tests compare it with

@@ -13,10 +13,11 @@ if ($cellA[0] -gt $cellB[0]) {
 }
 if ($cellA[2] -gt $cellB[0]+16) { Fail-Resize 'expected side-by-side tiles' }
 if ($Fixture -eq 'resize-snap') {
-    # Move the left tile by its caption to the lower left corner for a quarter snap.
+    # Move the left tile by its caption to the upper left corner for a quarter snap.
+    # A drop on the taskbar, at the lower corners, is outside the work area and floats the window.
     $screen = [System.Windows.Forms.Screen]::FromHandle($a).Bounds
     $from = @([int](($cellA[0]+$cellA[2])/2), ($cellA[1]+15))
-    $to = @($screen.Left, ($screen.Bottom-1))
+    $to = @($screen.Left, $screen.Top)
     $clock = Drag $a $from $to $cellA
     if ($daemon.WaitForExit([Math]::Max(0, 1000 - [int]$clock.ElapsedMilliseconds))) {
         Fail-Resize 'controller exited'
@@ -53,7 +54,9 @@ if ($Fixture -eq 'resize-left') {
 $y = [int](($cellA[1]+$cellA[3])/2)
 $wantA = @($cellA[0], $cellA[1], ($cellA[2]+$delta), $cellA[3])
 $wantB = @(($cellB[0]+$delta), $cellB[1], $cellB[2], $cellB[3])
-$raised = [MouseTest]::BringWindowToTop($held)
+# The shared border belongs to the upper window. Without the foreground right,
+# only a pass through the topmost band puts the held window there.
+$raised = [MouseTest]::Raise($held)
 $foreground = [MouseTest]::SetForegroundWindow($held)
 Start-Sleep -Milliseconds 300
 [void][MouseTest]::SetCursorPos($x,$y)

@@ -204,6 +204,8 @@ const NATIVE_LENGTHS: &[(&str, &str)] = &[
     ("STACKED_SUFFIX_GAP", "10px"),
     ("TINT_DISABLED_INK", "0.9"),
     ("KNOB_SIZE", "14px"),
+    // Half the knob: the margin of libadwaita is for a larger one and gives this one a negative size.
+    ("KNOB_MARGIN", "-7px"),
     ("TRACK_HEIGHT", "6px"),
     ("PILL_RADIUS", "99px"),
     // fg-relative so the tint flips with the theme like the stock dropdown field fill
@@ -224,9 +226,6 @@ const NATIVE_LENGTHS: &[(&str, &str)] = &[
     ("STEPPER_VALUE_WIDTH", "34px"),
     ("SEGMENT_PAD", "2px"),
     ("SEGMENT_CHIP_MIN", "20px"),
-    ("SEGMENT_CHIP_PAD_V", "4px"),
-    ("SEGMENT_CHIP_PAD_H", "12px"),
-    ("SEGMENT_CHIP_RADIUS", "7px"),
     ("BODY_FONT", "14px"),
     ("HEADERBAR_PAD", "6px"),
     ("WINDOW_CONTROL", "32px"),
@@ -296,13 +295,14 @@ impl Libadwaita {
             )
         };
         // The title of an `AdwToast` is a `label.heading`: the ink of the headings must not win here.
+        // GTK looks up no icon with the size 0, so the hidden close icon has 1px, and the margin takes it back.
         format!(
             "window.tessera-adw toast {{ border-radius: {}px; padding: {}px {}px {}px {}px; \
              margin: 0 0 {}px; min-height: 0; box-shadow: 0 {}px {}px rgba({}, {}, {}, {}); }}\n\
              window.tessera-adw toast label, window.tessera-adw toast label.heading {{ color: inherit; margin: 0; font-size: {}%; min-height: {}em; }}\n\
              window.tessera-adw toast.tessera-failure button:not(.circular) {{ color: inherit; background: none; }}\n\
-             window.tessera-adw toast button.circular {{ min-width: 0; min-height: 0; margin: 0; \
-             padding: 0; opacity: 0; -gtk-icon-size: 0; }}\n\
+             window.tessera-adw toast button.circular {{ min-width: 0; min-height: 0; margin: 0 0 0 -1px; \
+             padding: 0; opacity: 0; -gtk-icon-size: 1px; }}\n\
              {}{}",
             toast.pill_radius,
             toast.padding_block,

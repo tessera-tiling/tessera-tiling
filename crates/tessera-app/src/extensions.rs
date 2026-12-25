@@ -107,6 +107,8 @@ pub trait CliContribution {
 pub enum LicenseChange<'a> {
     /// Verify this key, take a seat for it and store it; an empty text activates the stored key.
     Activate(&'a str),
+    /// Activate after the user confirmed a new installation.
+    ConfirmInstallation(&'a str),
     /// Release this installation's seat; the key stays.
     Deactivate,
     /// Delete the stored key.

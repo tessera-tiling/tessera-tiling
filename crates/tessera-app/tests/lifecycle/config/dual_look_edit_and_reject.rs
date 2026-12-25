@@ -1,56 +1,26 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Proves that opening preferences under GTK `System` and `Adwaita` looks (and its fallback),
-//! applying a valid edit, and rejecting an invalid edit preserves the valid edit and surfaces
-//! identical model state and localized rejection errors across both looks. The widget test at the
-//! end opens the real preferences window in each look and does the same with the pointer and the
-//! keyboard of a private X server.
+//! A rejected preferences edit preserves the preceding valid edit and reports a localized error.
 
-#![allow(unused_imports)]
-
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::rc::Rc;
-use std::sync::Arc;
 
 use crate::config::common;
-use common::fixture;
+use common::{Silent, fixture};
 use tessera_app::message_ids;
 use tessera_app::wiring::{preferences_model, preferences_on_change};
 use tessera_core::layout::LayoutId;
 use tessera_i18n::{Localizer, shipped_locales};
 use tessera_settings::NotificationStyle;
-use tessera_ui::SectionId;
-use tessera_ui::hud::HudNotice;
-use tessera_ui::{
-    Margins, NotificationError, NotificationStrategy, Notifier, PreferencesChange, PreferencesModel,
-};
-use tessera_ui_gtk_toolkit::configure_application_with_look;
-use tessera_ui_gtk_toolkit::preferences::PreferencesServices;
-use tessera_ui_gtk_toolkit::preferences::{GtkLook, PlainLook};
-
-use gtk4::prelude::*;
-
-#[derive(Default)]
-struct TestNotificationSink(RefCell<Vec<String>>);
-
-impl NotificationStrategy for TestNotificationSink {
-    fn try_deliver(&self, _: &str, content: &HudNotice) -> Result<(), NotificationError> {
-        self.0.borrow_mut().push(content.text.clone());
-        Ok(())
-    }
-}
+use tessera_ui::{Margins, Notifier, PreferencesChange};
 
 fn test_session(config: &str) -> common::Fixture {
     fixture(config)
 }
 
-fn make_notifier() -> (Rc<RefCell<Notifier>>, Rc<TestNotificationSink>) {
-    let sink = Rc::new(TestNotificationSink::default());
-    let notifier = Notifier::with_strategies(
-        NotificationStyle::Hud,
-        Rc::clone(&sink) as Rc<dyn NotificationStrategy>,
-        Rc::clone(&sink) as Rc<dyn NotificationStrategy>,
-    );
-    (Rc::new(RefCell::new(notifier)), sink)
+fn make_notifier() -> Rc<RefCell<Notifier>> {
+    let notifier =
+        Notifier::with_strategies(NotificationStyle::Hud, Rc::new(Silent), Rc::new(Silent));
+    Rc::new(RefCell::new(notifier))
 }
 
 #[test]
@@ -60,7 +30,7 @@ fn a_rejected_edit_keeps_the_valid_edit_and_reports_a_localized_error() {
         let session = Rc::new(RefCell::new(fx.session));
         let localizer = Localizer::with_locale(locale);
         let active_locale = Rc::new(std::cell::Cell::new(locale));
-        let (notifier, _sink) = make_notifier();
+        let notifier = make_notifier();
 
         let on_change = preferences_on_change(
             Rc::clone(&session),

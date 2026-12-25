@@ -5,10 +5,15 @@ name: Checks and release
 #   2. tests, and beside them the builds of the release files.
 #   3. verify-binary-version and installation: the built files run and install.
 #   4. publish: only on a release branch, and only when `green` is green, which needs every job of
-#      the stages 1 to 3. The only job with write access: semantic-release prepends the notes to
+#      the stages 1 to 3. It writes to the repository: semantic-release prepends the notes to
 #      CHANGELOG.md, commits it on top of the built SHA as `chore(release): <version> [skip ci]`,
 #      tags that commit and publishes the release and the assets. The commit changes only
 #      CHANGELOG.md, so the assets match the tag.
+#   5. notarize-macos, publish-macos: Apple checks the signed macOS files, which can take minutes or
+#      days; the run asks for 6 hours. Then they join the release that is already public. Nothing waits for these two jobs, a
+#      newer push does not stop them, and a refusal of Apple adds nothing to the release. They stand
+#      here and not in a workflow of their own: `schedule`, `workflow_run` and `workflow_dispatch`
+#      need their file on the default branch, which gets it only with a stable release.
 #
 # No job of the stages 1 to 3 may have an `if`: a skipped job skips every job after it.
 #
@@ -21,8 +26,8 @@ name: Checks and release
 # tag, no release, no dispatch. With `dry_run` off on a release branch it publishes after all green
 # stages, for a publication that failed halfway. Only the owner starts that.
 #
-# The secrets belong to the organization, so the `release` environment hides none of them. Outside
-# `publish`, a step that names one needs `github.event_name != 'pull_request'` in its `if`.
+# The secrets belong to the organization, so the `release` environment hides none of them. In
+# the stages 1 to 3, a step that names one needs `github.event_name != 'pull_request'` in its `if`.
 #
 # Concurrency stands on each job, because a group of the workflow would also cancel `publish`.
 
@@ -272,7 +277,7 @@ jobs:
 
   build:
     name: Build (${{ matrix.distro.name }}, ${{ matrix.distro.arch }})
-    needs: [commits, lint, version, images]
+    needs: [commits, lint, version, images, tests]
     runs-on: ${{ matrix.distro.runner }}
     concurrency:
       group: build-${{ github.event_name }}-${{ github.ref }}-${{ strategy.job-index }}
@@ -417,19 +422,16 @@ jobs:
     name: Build (macos-universal)
     # The Developer ID certificate is a secret of this environment; without it the app is ad-hoc signed and not notarized.
     environment: ${{ github.event_name != 'pull_request' && 'release' || '' }}
-    needs: [commits, lint, version, images]
+    needs: [commits, lint, version, images, tests]
     runs-on: xcode-27
     concurrency:
       group: build-macos-${{ github.event_name }}-${{ github.ref }}
       cancel-in-progress: true
-    # Two waits for Apple of at most 120 minutes each (macos/notarize.sh), and the build.
-    timeout-minutes: 300
+    timeout-minutes: 90
     env:
       RELEASE_VERSION: ${{ needs.version.outputs.version }}
-      # Signing and notarization run only when these secrets exist; otherwise the bundle
-      # is ad-hoc signed and the release notes say so.
+      # Without a certificate the bundle is ad-hoc signed and the release page says so.
       HAS_MACOS_CERT: ${{ secrets.MACOS_CERTIFICATE != '' && secrets.MACOS_SIGNING_IDENTITY != '' }}
-      HAS_MACOS_NOTARY: ${{ secrets.MACOS_NOTARY_APPLE_ID != '' && secrets.MACOS_NOTARY_PASSWORD != '' && secrets.MACOS_NOTARY_TEAM_ID != '' }}
     steps:
       - name: Check out the commit to release
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -473,30 +475,12 @@ jobs:
           CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO: packed
         run: bash .github/workflows/packages/macos/assemble-and-sign.sh
 
-      - name: Notarize and staple the app
-        if: github.event_name != 'pull_request' && env.CODESIGN_IDENTITY != '' && env.HAS_MACOS_NOTARY == 'true'
-        shell: bash
-        env:
-          MACOS_NOTARY_APPLE_ID: ${{ secrets.MACOS_NOTARY_APPLE_ID }}
-          MACOS_NOTARY_PASSWORD: ${{ secrets.MACOS_NOTARY_PASSWORD }}
-          MACOS_NOTARY_TEAM_ID: ${{ secrets.MACOS_NOTARY_TEAM_ID }}
-        run: bash .github/workflows/packages/macos/notarize-app.sh
-
       - name: Create the .zip and .dmg
         run: SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" .github/workflows/packages/macos/package-artifacts.sh "${RELEASE_VERSION}" target/macos/Tessera.app dist
 
       - name: Archive the debug symbols (dSYM)
         shell: bash
         run: bash .github/workflows/packages/macos/archive-dsym.sh
-
-      - name: Notarize and staple the .dmg
-        if: github.event_name != 'pull_request' && env.NOTARIZED == 'true'
-        shell: bash
-        env:
-          MACOS_NOTARY_APPLE_ID: ${{ secrets.MACOS_NOTARY_APPLE_ID }}
-          MACOS_NOTARY_PASSWORD: ${{ secrets.MACOS_NOTARY_PASSWORD }}
-          MACOS_NOTARY_TEAM_ID: ${{ secrets.MACOS_NOTARY_TEAM_ID }}
-        run: bash .github/workflows/packages/macos/notarize-dmg.sh
 
       - name: Verify the macOS artifacts
         run: .github/workflows/packages/macos/verify-artifacts.sh "${RELEASE_VERSION}" dist
@@ -508,16 +492,18 @@ jobs:
       - name: Upload the versioned build artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: tessera-${{ needs.version.outputs.version }}-macos-universal
+          # Not in the pattern of `publish`: these files join the release later.
+          name: macos-signed-${{ needs.version.outputs.version }}
           path: |
             BUILD-INFO.txt
             dist/*
           if-no-files-found: error
-          retention-days: 1
+          # As long as a run can be started again.
+          retention-days: 30
 
   build-windows:
     name: Build (windows-${{ matrix.arch }})
-    needs: [commits, lint, version, images]
+    needs: [commits, lint, version, images, tests]
     runs-on: ${{ matrix.runner }}
     concurrency:
       group: build-windows-${{ github.event_name }}-${{ github.ref }}-${{ strategy.job-index }}
@@ -597,7 +583,7 @@ jobs:
   # the installation test: `publish` does not download it.
   build-arch:
     name: Build (archlinux, x86_64)
-    needs: [commits, lint, version, images]
+    needs: [commits, lint, version, images, tests]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     concurrency:
@@ -771,7 +757,7 @@ jobs:
         shell: bash
         run: bash .github/workflows/packages/release/verify-artifacts.sh
 
-      - name: Fill the Homebrew cask and winget manifests
+      - name: Fill the winget and Flathub manifests
         shell: bash
         run: bash .github/workflows/packages/release/fill-manifests.sh
 
@@ -820,9 +806,6 @@ jobs:
         with:
           subject-path: ${{ runner.temp }}/SHA256SUMS
 
-      - name: Say on the release page how the macOS files are signed
-        run: python3 .github/workflows/packages/release/macos-text.py "artifacts/tessera-${RELEASE_VERSION}-macos-universal/BUILD-INFO.txt"
-
       # semantic-release 25 needs Node.js 22.14 or newer.
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -862,7 +845,6 @@ jobs:
           owner: tessera-tiling
           repositories: |
             homepage
-            homebrew-tessera-tiling
             aur-tessera-tiling
             pkg-tessera-tiling
           permission-contents: write
@@ -872,4 +854,194 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ steps.dispatch.outputs.token }}
-        run: bash .github/workflows/packages/release/notify-downstream.sh
+        run: bash .github/workflows/packages/release/notify-downstream.sh homepage aur-tessera-tiling pkg-tessera-tiling
+
+  # Apple is asked for 15 minutes, then after 1 hour and after 6 hours. A small Linux machine sleeps
+  # between the questions, because `notarytool` needs a Mac and a Mac must not wait. The first part
+  # that gets a result leaves the finished files, and the parts after it end at once. A refusal, or no
+  # result after 6 hours, is red; "Re-run failed jobs" asks again, for 30 days.
+  notarize-macos:
+    name: Notarize the macOS files (${{ matrix.part }})
+    needs: [version, publish]
+    if: ${{ !inputs.dry_run }}
+    strategy:
+      fail-fast: true
+      max-parallel: 1
+      matrix:
+        include:
+          - { part: ask at once, runs-on: xcode-27 }
+          - { part: sleep until 1 hour, runs-on: ubuntu-24.04, sleep-until: 60 }
+          - { part: ask after 1 hour, runs-on: xcode-27 }
+          - { part: sleep until 6 hours, runs-on: ubuntu-24.04, sleep-until: 360 }
+          - { part: ask after 6 hours, runs-on: xcode-27, last: true }
+    concurrency:
+      group: notarize-macos-${{ github.ref }}-${{ needs.version.outputs.version }}-${{ strategy.job-index }}
+      cancel-in-progress: false
+    runs-on: ${{ matrix.runs-on }}
+    timeout-minutes: ${{ matrix.sleep-until && 360 || 60 }}
+    permissions:
+      contents: read
+      # List the artifacts that an earlier part left.
+      actions: read
+    env:
+      RELEASE_VERSION: ${{ needs.version.outputs.version }}
+      GH_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      HAS_MACOS_NOTARY: ${{ secrets.MACOS_NOTARY_APPLE_ID != '' && secrets.MACOS_NOTARY_PASSWORD != '' && secrets.MACOS_NOTARY_TEAM_ID != '' }}
+    steps:
+      - name: Look what the earlier parts did
+        id: done
+        run: |
+          set -euo pipefail
+          names=$(gh api --paginate "repos/${GH_REPO}/actions/runs/${GITHUB_RUN_ID}/artifacts" --jq '.artifacts[].name')
+          for name in ready sent; do
+            case $'\n'${names}$'\n' in
+            *$'\n'"macos-${name}-${RELEASE_VERSION}"$'\n'*) echo "${name}=true" ;;
+            *) echo "${name}=false" ;;
+            esac
+          done | tee -a "${GITHUB_OUTPUT}"
+
+      - name: Sleep until ${{ matrix.sleep-until }} minutes after the publication
+        if: matrix.sleep-until && steps.done.outputs.ready == 'false'
+        env:
+          SLEEP_UNTIL: ${{ matrix.sleep-until }}
+        run: |
+          set -euo pipefail
+          published=$(gh release view "${RELEASE_VERSION}" --json publishedAt --jq .publishedAt)
+          left=$(($(date -d "${published}" +%s) + SLEEP_UNTIL * 60 - $(date +%s)))
+          if [ "${left}" -gt 0 ]; then sleep "${left}"; fi
+
+      - name: Check out the commit that was built
+        if: ${{ !matrix.sleep-until && steps.done.outputs.ready == 'false' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.version.outputs.sha }}
+          persist-credentials: false
+
+      - name: Prepare official licences and build output
+        if: ${{ !matrix.sleep-until && steps.done.outputs.ready == 'false' }}
+        run: bash .github/workflows/packages/release/prepare-official-tree.sh
+
+      - name: Download the signed files
+        if: ${{ !matrix.sleep-until && steps.done.outputs.ready == 'false' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: macos-signed-${{ needs.version.outputs.version }}
+          path: built
+
+      - name: Download the submission id
+        if: ${{ !matrix.sleep-until && steps.done.outputs.ready == 'false' && steps.done.outputs.sent == 'true' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: macos-sent-${{ needs.version.outputs.version }}
+          path: notary
+
+      # A file with an ad-hoc signature cannot be notarized.
+      - name: Send the .dmg to Apple
+        id: send
+        if: ${{ !matrix.sleep-until && steps.done.outputs.ready == 'false' && steps.done.outputs.sent == 'false' && env.HAS_MACOS_NOTARY == 'true' }}
+        env:
+          MACOS_NOTARY_APPLE_ID: ${{ secrets.MACOS_NOTARY_APPLE_ID }}
+          MACOS_NOTARY_PASSWORD: ${{ secrets.MACOS_NOTARY_PASSWORD }}
+          MACOS_NOTARY_TEAM_ID: ${{ secrets.MACOS_NOTARY_TEAM_ID }}
+        run: bash .github/workflows/packages/macos/publish-files.sh send
+
+      - name: Keep the submission id
+        if: hashFiles('notary/id') != '' && steps.done.outputs.sent == 'false'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-sent-${{ needs.version.outputs.version }}
+          path: notary/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Wait for Apple and staple the ticket
+        id: wait
+        if: ${{ !matrix.sleep-until && steps.done.outputs.ready == 'false' }}
+        env:
+          LAST_QUESTION: ${{ matrix.last || false }}
+          MACOS_NOTARY_APPLE_ID: ${{ secrets.MACOS_NOTARY_APPLE_ID }}
+          MACOS_NOTARY_PASSWORD: ${{ secrets.MACOS_NOTARY_PASSWORD }}
+          MACOS_NOTARY_TEAM_ID: ${{ secrets.MACOS_NOTARY_TEAM_ID }}
+        run: bash .github/workflows/packages/macos/publish-files.sh wait
+
+      - name: Verify the macOS files
+        if: ${{ !matrix.sleep-until && steps.done.outputs.ready == 'false' && steps.wait.outputs.waiting != 'true' }}
+        run: bash .github/workflows/packages/macos/publish-files.sh check
+
+      - name: Keep the finished files
+        if: ${{ !matrix.sleep-until && steps.done.outputs.ready == 'false' && steps.wait.outputs.waiting != 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-ready-${{ needs.version.outputs.version }}
+          path: built/
+          if-no-files-found: error
+          retention-days: 30
+
+  # A second run of this job gives the same release: each step replaces what the first one wrote.
+  publish-macos:
+    name: Publish the macOS files
+    needs: [version, notarize-macos]
+    if: ${{ !inputs.dry_run }}
+    concurrency:
+      group: publish-macos-${{ github.ref }}-${{ needs.version.outputs.version }}
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: release
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      RELEASE_VERSION: ${{ needs.version.outputs.version }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Check out the commit that was built
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.version.outputs.sha }}
+          persist-credentials: false
+
+      - name: Download the finished files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: macos-ready-${{ needs.version.outputs.version }}
+          path: built
+
+      - name: Write the checksum file of the macOS files
+        run: bash .github/workflows/packages/macos/publish-files.sh sums
+
+      - name: Sign the checksum file with the release key
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        run: bash .github/workflows/packages/release/sign-checksums.sh
+
+      - name: Attest the checksum file
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/SHA256SUMS
+
+      - name: Add the macOS files to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash .github/workflows/packages/macos/publish-files.sh upload
+
+      - name: Mint a dispatch token for the distribution repositories
+        id: dispatch
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          owner: tessera-tiling
+          repositories: |
+            homepage
+            homebrew-tessera-tiling
+            pkg-tessera-tiling
+          permission-contents: write
+
+      - name: Notify downstream distribution repositories
+        env:
+          GH_TOKEN: ${{ steps.dispatch.outputs.token }}
+        run: bash .github/workflows/packages/release/notify-downstream.sh homepage homebrew-tessera-tiling pkg-tessera-tiling
