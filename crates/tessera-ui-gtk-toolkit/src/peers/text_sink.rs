@@ -109,8 +109,6 @@ fn holds_control(widget: &gtk4::Widget) -> bool {
 /// into the row it enters with and on to the next one only when that row takes the focus: a
 /// row of disabled controls would keep Tab out of every row after it.
 pub(super) fn mind_row_stop(control: &gtk4::Widget) {
-    const FALLBACK: &str = "tessera-fallback-stop";
-
     // A wrapping box answers Tab the same way a list box does: a child of disabled controls
     // would keep Tab out of every control after it.
     let Some(row) = control
@@ -121,6 +119,14 @@ pub(super) fn mind_row_stop(control: &gtk4::Widget) {
     else {
         return;
     };
+    mind_stop(&row);
+}
+
+/// The one owner of whether `row` is a Tab stop: a flow child is a stop while nothing in it
+/// takes Tab, and a list row is a stop when its list holds a control that takes none.
+pub(super) fn mind_stop(row: &gtk4::Widget) {
+    const FALLBACK: &str = "tessera-fallback-stop";
+
     // Only reconsider a stop we added. Text and actionable rows keep their own.
     if row.is_focusable() && !row.has_css_class(FALLBACK) {
         return;
@@ -137,8 +143,8 @@ pub(super) fn mind_row_stop(control: &gtk4::Widget) {
     if holds_list(&child) {
         return;
     }
-    // A list of text alone is passed as a whole: it has no control to keep Tab out of.
-    let fallback = !takes_tab(&child) && row.parent().as_ref().is_some_and(holds_control);
+    let fallback = !takes_tab(&child)
+        && (row.is::<gtk4::FlowBoxChild>() || row.parent().as_ref().is_some_and(holds_control));
     if fallback {
         row.add_css_class(FALLBACK);
     } else {
@@ -309,5 +315,59 @@ impl TextSink {
             | Self::Search(_)
             | Self::Kept => None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn flow_child(content: &gtk4::Widget) -> gtk4::FlowBoxChild {
+        let flow = gtk4::FlowBox::new();
+        let item = gtk4::FlowBoxChild::builder()
+            .focusable(false)
+            .child(content)
+            .build();
+        flow.insert(&item, -1);
+        item
+    }
+
+    /// A wrapping box owns its Tab stops: its child is a stop only while nothing in it takes
+    /// Tab, whether the control is there when the child is placed or arrives later.
+    #[test]
+    #[ignore = "live session: run with --ignored under the live-session harness"]
+    fn a_flow_child_is_a_tab_stop_only_until_it_holds_a_control() {
+        if !crate::preferences::display_available(
+            "a_flow_child_is_a_tab_stop_only_until_it_holds_a_control",
+        ) {
+            return;
+        }
+        gtk4::test_synced(|| {
+            let late = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
+            late.append(&gtk4::Label::new(Some("text")));
+            let late_item = flow_child(late.upcast_ref());
+            mind_stop(late_item.upcast_ref::<gtk4::Widget>());
+            assert!(
+                late_item.is_focusable(),
+                "a line of text is the stop of its child"
+            );
+            let control = gtk4::Button::with_label("control");
+            late.append(&control);
+            mind_row_stop(control.upcast_ref::<gtk4::Widget>());
+            assert!(
+                !late_item.is_focusable(),
+                "a control that arrives later is the stop"
+            );
+
+            let early = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
+            let control = gtk4::Button::with_label("control");
+            early.append(&control);
+            let early_item = flow_child(early.upcast_ref());
+            mind_stop(early_item.upcast_ref::<gtk4::Widget>());
+            assert!(
+                !early_item.is_focusable(),
+                "a control that is there first is the stop"
+            );
+        });
     }
 }
