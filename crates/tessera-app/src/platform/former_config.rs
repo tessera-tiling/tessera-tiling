@@ -99,7 +99,7 @@ pub fn present_fatal(text: &str, language: &ProcessLanguage) {
     }
 }
 
-/// Moves the configuration and the custom layouts of the former folder (macOS and Windows) to
+/// For a start of the desktop program only. Moves the configuration and the custom layouts of the former folder (macOS and Windows) to
 /// `~/.config`, once, replacing nothing there. A move that fails is an error: starting on
 /// defaults would hide the user's configuration. With a configuration file in both folders the
 /// current one is used and a warning names both.

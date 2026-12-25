@@ -165,9 +165,18 @@ impl PlatformDirs {
         ))
     }
 
-    /// The configuration file.
+    /// The configuration file: the current one, else the one still in the former folder, which
+    /// only a start of the desktop program moves.
     pub fn config_file(&self) -> PathBuf {
-        self.config.join(CONFIG_FILE)
+        let current = self.config.join(CONFIG_FILE);
+        if current.symlink_metadata().is_ok() {
+            return current;
+        }
+        self.former_config
+            .as_ref()
+            .map(|dir| dir.join(CONFIG_FILE))
+            .filter(|file| file.symlink_metadata().is_ok())
+            .unwrap_or(current)
     }
 
     /// The single-instance lock file, where the platform keeps state files.

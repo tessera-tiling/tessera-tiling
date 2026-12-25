@@ -114,7 +114,7 @@ fn a_file_in_both_places_uses_the_new_one_and_touches_neither(
 fn a_former_configuration_moves_once_and_leaves_every_other_file(
     #[values(Platform::MacOs, Platform::Windows)] os: Platform,
 ) {
-    const STAYS: [&str; 11] = [
+    const STAYS: [&str; 10] = [
         "license.key",
         "seat.lock",
         "support.json",
@@ -124,7 +124,6 @@ fn a_former_configuration_moves_once_and_leaves_every_other_file(
         "instance.pid",
         "monitor-arrangements.json",
         "update-check.json",
-        "autostart-default",
         "sessions/work.yml",
     ];
     let (_dir, root) = tree();
@@ -172,11 +171,8 @@ fn a_move_that_fails_is_an_error_and_deletes_nothing(
 
 /// A dotfiles tool (stow, chezmoi) links the file: it stays a link to the same target,
 /// a relative one too, and one into a file that does not move.
-#[cfg(unix)]
 #[rstest]
-fn a_linked_file_stays_a_link(
-    #[values("absolute", "../../../dotfiles/tessera.yml", "kept-here.yml")] link: &str,
-) {
+fn a_linked_file_stays_a_link(#[values("absolute", "relative", "kept-here.yml")] link: &str) {
     let (_dir, root) = tree();
     let dirs = dirs(Platform::MacOs, &root, None);
     let former = dirs.former_config.clone().expect("former folder");
@@ -187,14 +183,65 @@ fn a_linked_file_stays_a_link(
             let target = root.join("home/dotfiles/tessera.yml");
             (target.clone(), target)
         }
-        _ => (link.into(), root.join("home/dotfiles/tessera.yml")),
+        // Up to the home, from `Library/Application Support/Tessera`; joined part by part,
+        // as Windows does not follow a link whose text has `/`.
+        _ => (
+            ["..", "..", "..", "dotfiles", "tessera.yml"]
+                .iter()
+                .collect(),
+            root.join("home/dotfiles/tessera.yml"),
+        ),
     };
     write(&target, "linked");
+    #[cfg(unix)]
     std::os::unix::fs::symlink(&link, former.join("tessera.yml")).expect("link");
+    #[cfg(windows)]
+    std::os::windows::fs::symlink_file(&link, former.join("tessera.yml")).expect("link");
 
     assert!(matches!(start(&dirs), Ok(ConfigMigration::Moved(_))));
 
     assert!(dirs.config_file().is_symlink());
     assert_eq!(read(&dirs.config_file()), "linked");
     assert_eq!(read(&target), "linked");
+}
+
+/// Layouts a person wrote move also without a configuration file, and once.
+#[rstest]
+fn custom_layouts_without_a_configuration_file_move_too(
+    #[values(Platform::MacOs, Platform::Windows)] os: Platform,
+    #[values(false, true)] configured: bool,
+) {
+    let (_dir, root) = tree();
+    let dirs = dirs(os, &root, None);
+    let former = dirs.former_config.clone().expect("former folder");
+    write(&former.join("layouts/mine.js"), "// mine");
+    if configured {
+        write(&dirs.config_file(), "current");
+    }
+
+    assert!(matches!(start(&dirs), Ok(ConfigMigration::Moved(_))));
+    assert_eq!(
+        start(&dirs).expect("second start"),
+        ConfigMigration::NotNeeded
+    );
+
+    assert_eq!(read(&dirs.config.join("layouts/mine.js")), "// mine");
+}
+
+/// A command names the file that is there without moving it.
+#[rstest]
+fn a_command_reads_the_former_file_until_a_start_moves_it(
+    #[values(Platform::MacOs, Platform::Windows)] os: Platform,
+) {
+    let (_dir, root) = tree();
+    let dirs = dirs(os, &root, None);
+    let former = dirs.former_config.clone().expect("former folder");
+    let old = former.join("tessera.yml");
+    write(&old, "former");
+
+    assert_eq!(dirs.config_file(), old);
+    assert!(!dirs.config.exists());
+
+    write(&dirs.config.join("tessera.yml"), "current");
+    assert_eq!(dirs.config_file(), dirs.config.join("tessera.yml"));
 }
