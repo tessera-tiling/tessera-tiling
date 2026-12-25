@@ -102,7 +102,7 @@ fn store(fallback: PathBuf) -> Arc<dyn SeatStore> {
     match entry.map(Arc::new) {
         Some(entry) => {
             let keyring = KeyringStore::new(entry);
-            let first = keyring.read();
+            let first = keyring.read_entry(Arc::clone(&keyring.entry));
             let unusable = matches!(
                 &first,
                 Some(Err(
@@ -115,7 +115,7 @@ fn store(fallback: PathBuf) -> Arc<dyn SeatStore> {
                 *keyring
                     .first
                     .lock()
-                    .unwrap_or_else(|error| error.into_inner()) = first;
+                    .unwrap_or_else(|error| error.into_inner()) = first.filter(|answer| matches!(answer, Err(error) if !matches!(error, keyring_core::Error::NoEntry)));
                 Arc::new(keyring)
             }
         }
@@ -144,24 +144,18 @@ impl<T: Send + 'static> PendingRead<T> {
             .pending
             .lock()
             .unwrap_or_else(|error| error.into_inner());
-        let already_pending = pending.is_some();
-        let receiver = pending.get_or_insert_with(|| {
-            let (sender, receiver) = std::sync::mpsc::sync_channel(1);
-            std::thread::spawn(move || {
-                let _ = sender.send(call());
-            });
-            receiver
+        if let Some(receiver) = pending.as_ref() {
+            match receiver.try_recv() {
+                Err(std::sync::mpsc::TryRecvError::Empty) => return None,
+                Ok(_) | Err(std::sync::mpsc::TryRecvError::Disconnected) => *pending = None,
+            }
+        }
+        let (sender, receiver) = std::sync::mpsc::sync_channel(1);
+        std::thread::spawn(move || {
+            let _ = sender.send(call());
         });
-        let answer = if already_pending {
-            receiver.try_recv().map_err(|error| match error {
-                std::sync::mpsc::TryRecvError::Empty => std::sync::mpsc::RecvTimeoutError::Timeout,
-                std::sync::mpsc::TryRecvError::Disconnected => {
-                    std::sync::mpsc::RecvTimeoutError::Disconnected
-                }
-            })
-        } else {
-            receiver.recv_timeout(wait)
-        };
+        let answer = receiver.recv_timeout(wait);
+        *pending = Some(receiver);
         match answer {
             Ok(value) => {
                 *pending = None;
@@ -217,9 +211,35 @@ impl KeyringStore {
         }
     }
 
-    fn read(&self) -> Option<keyring_core::Result<Vec<u8>>> {
-        let entry = Arc::clone(&self.entry);
+    fn read_entry(&self, entry: Arc<Entry>) -> Option<keyring_core::Result<Vec<u8>>> {
         self.read.get(UNLOCK_WAIT, move || entry.get_secret())
+    }
+
+    fn backup_in(
+        &self,
+        store: &CredentialStore,
+        date: &str,
+        bytes: &[u8],
+    ) -> Result<(), SeatStoreError> {
+        for index in 0_u32.. {
+            let account = format!("{ACCOUNT}-{date}-{index}");
+            let entry = store
+                .build(SERVICE, &account, None)
+                .map_err(|error| keyring_error(&error))?;
+            let entry = Arc::new(entry);
+            match self.read_entry(Arc::clone(&entry)) {
+                Some(Ok(saved)) if saved == bytes => return Ok(()),
+                Some(Ok(_)) => continue,
+                Some(Err(keyring_core::Error::NoEntry)) => {
+                    return entry
+                        .set_secret(bytes)
+                        .map_err(|error| keyring_error(&error));
+                }
+                Some(Err(error)) => return Err(keyring_error(&error)),
+                None => return Err(SeatStoreError::Locked),
+            }
+        }
+        Err(SeatStoreError::Unavailable)
     }
 }
 
@@ -237,7 +257,7 @@ impl SeatStore for KeyringStore {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .take();
-        match first.or_else(|| self.read()) {
+        match first.or_else(|| self.read_entry(Arc::clone(&self.entry))) {
             None => Err(SeatStoreError::Locked),
             Some(Ok(bytes)) => Ok(Some(bytes)),
             Some(Err(keyring_core::Error::NoEntry)) => Ok(None),
@@ -247,19 +267,7 @@ impl SeatStore for KeyringStore {
 
     fn backup(&self, date: &str, bytes: &[u8]) -> Result<(), SeatStoreError> {
         let store = native_store().ok_or(SeatStoreError::Unavailable)?;
-        for index in 0_u32.. {
-            let account = format!("{ACCOUNT}-{date}-{index}");
-            let entry = store
-                .build(SERVICE, &account, None)
-                .map_err(|error| keyring_error(&error))?;
-            let copy = Self::new(Arc::new(entry));
-            match copy.load()? {
-                Some(saved) if saved == bytes => return Ok(()),
-                Some(_) => continue,
-                None => return copy.save(bytes),
-            }
-        }
-        Err(SeatStoreError::Unavailable)
+        self.backup_in(store.as_ref(), date, bytes)
     }
 
     fn save(&self, bytes: &[u8]) -> Result<(), SeatStoreError> {
@@ -477,6 +485,78 @@ mod tests {
             assert_eq!(read.get(Duration::from_secs(5), || 8), None);
         }
         release.send(()).unwrap();
+    }
+
+    #[test]
+    fn a_late_read_never_replaces_an_updated_record() {
+        let read = PendingRead::default();
+        let data = Arc::new(std::sync::Mutex::new(vec![1]));
+        let old_data = Arc::clone(&data);
+        let (started, received) = std::sync::mpsc::channel();
+        let (release, blocked) = std::sync::mpsc::channel();
+        assert_eq!(
+            read.get(Duration::ZERO, move || {
+                let old = old_data.lock().unwrap().clone();
+                started.send(()).unwrap();
+                blocked.recv().unwrap();
+                old
+            }),
+            None
+        );
+        received.recv_timeout(Duration::from_secs(5)).unwrap();
+        *data.lock().unwrap() = vec![2];
+        release.send(()).unwrap();
+        let limit = std::time::Instant::now() + Duration::from_secs(5);
+        loop {
+            let current = Arc::clone(&data);
+            if let Some(value) = read.get(Duration::from_secs(1), move || {
+                current.lock().unwrap().clone()
+            }) {
+                assert_eq!(value, vec![2]);
+                break;
+            }
+            assert!(std::time::Instant::now() < limit, "read never completed");
+            std::thread::yield_now();
+        }
+    }
+
+    #[test]
+    fn concurrent_backup_attempts_share_the_unanswered_read() {
+        let provider: Arc<CredentialStore> = keyring_core::mock::Store::new().unwrap();
+        let primary = Arc::new(provider.build(SERVICE, ACCOUNT, None).unwrap());
+        let backup = provider.build(SERVICE, "seat-2026-12-24-0", None).unwrap();
+        let credential = backup
+            .as_any()
+            .downcast_ref::<keyring_core::mock::Cred>()
+            .unwrap();
+        let locked = credential.inner.lock().unwrap();
+        let keyring = KeyringStore::new(primary);
+        assert_eq!(
+            keyring.backup_in(provider.as_ref(), "2026-12-24", b"original"),
+            Err(SeatStoreError::Locked)
+        );
+        std::thread::scope(|scope| {
+            let first =
+                scope.spawn(|| keyring.backup_in(provider.as_ref(), "2026-12-24", b"original"));
+            let second =
+                scope.spawn(|| keyring.backup_in(provider.as_ref(), "2026-12-24", b"original"));
+            assert_eq!(first.join().unwrap(), Err(SeatStoreError::Locked));
+            assert_eq!(second.join().unwrap(), Err(SeatStoreError::Locked));
+        });
+        assert!(keyring.read.pending.lock().unwrap().is_some());
+        drop(locked);
+        let limit = std::time::Instant::now() + Duration::from_secs(5);
+        loop {
+            match keyring.backup_in(provider.as_ref(), "2026-12-24", b"original") {
+                Ok(()) => break,
+                Err(SeatStoreError::Locked) => {
+                    assert!(std::time::Instant::now() < limit, "backup never completed");
+                    std::thread::yield_now();
+                }
+                Err(error) => panic!("backup failed: {error}"),
+            }
+        }
+        assert_eq!(backup.get_secret().unwrap(), b"original");
     }
 
     /// A process that did not opt in, as every test binary, keeps the seat in
