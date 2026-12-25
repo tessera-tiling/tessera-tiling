@@ -293,6 +293,21 @@ QQC2.ScrollView {
         property color fill: Kirigami.Theme.highlightColor
 
         implicitHeight: Translation.iconSmall
+        // QQuickSlider handles arrow keys only; Home and End jump to the first and last steps.
+        Keys.onPressed: event => {
+            if (!enabled)
+                return;
+            const before = value;
+            if (event.key === Qt.Key_Home)
+                value = from;
+            else if (event.key === Qt.Key_End)
+                value = to;
+            else
+                return;
+            event.accepted = true;
+            if (value !== before)
+                moved();
+        }
         background: Rectangle {
             x: bar.leftPadding
             y: bar.topPadding + bar.availableHeight / 2 - height / 2
