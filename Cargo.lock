@@ -5751,7 +5751,6 @@ version = "0.1.0-alpha.4"
 dependencies = [
  "assert_cmd",
  "clap",
- "clap_complete",
  "clap_mangen",
  "ctrlc",
  "etcetera",
@@ -6120,7 +6119,6 @@ dependencies = [
  "tessera-app-test-support",
  "tessera-backend",
  "tessera-backend-gnome",
- "tessera-backend-macos",
  "tessera-backend-test-support",
  "tessera-config",
  "tessera-control",

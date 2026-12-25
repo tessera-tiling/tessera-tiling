@@ -18,7 +18,6 @@ serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true
-tracing.workspace = true
 tessera-backend = { workspace = true }
 tessera-backend-bridge = { workspace = true }
 tessera-core = { workspace = true }
@@ -29,6 +28,7 @@ tessera-frame = { workspace = true }
 test-doubles = []
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
+tracing.workspace = true
 tessera-backend-gnome = { workspace = true, features = ["test-doubles"] }
 # The guard of the live tests (Tier 4).
 tessera-backend-test-support.workspace = true
