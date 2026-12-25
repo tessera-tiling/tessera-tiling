@@ -100,7 +100,10 @@ impl Drawn<'_> {
     }
 
     fn says(&self) -> String {
-        format!("{} `{}` {:?}", self.name, self.text, self.frame)
+        format!(
+            "{} {} `{}` {:?}",
+            self.kind, self.name, self.text, self.frame
+        )
     }
 }
 
@@ -167,7 +170,20 @@ fn misplaced(dump: &str) -> Vec<String> {
                 && (x + w).min(left + wide) - x.max(left) > EDGE
                 && (y + h).min(top + high) - y.max(top) > EDGE
             {
-                faults.push(format!("{} covers {}", item.says(), items[*other].says()));
+                let ancestry = |item: &Drawn<'_>| {
+                    item.holders
+                        .iter()
+                        .map(|at| items[*at].says())
+                        .collect::<Vec<_>>()
+                        .join(" > ")
+                };
+                faults.push(format!(
+                    "{} covers {}\n  first ancestry: {}\n  second ancestry: {}",
+                    item.says(),
+                    items[*other].says(),
+                    ancestry(item),
+                    ancestry(&items[*other])
+                ));
             }
         }
         let row = item
