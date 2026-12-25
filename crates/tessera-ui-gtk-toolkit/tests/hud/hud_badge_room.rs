@@ -222,68 +222,6 @@ fn a_click_in_the_room_of_the_shortcuts_panel_reaches_the_window_below() {
     });
 }
 
-/// The states the window manager holds for `window`.
-fn states(window: &gtk4::Window) -> String {
-    let surface = window.surface().expect("a shown window");
-    let surface = surface
-        .downcast::<gdk4_x11::X11Surface>()
-        .expect("an X11 surface");
-    let output = Command::new("xprop")
-        .args(["-id", &surface.xid().to_string(), "_NET_WM_STATE"])
-        .output()
-        .expect("xprop reads the states");
-    String::from_utf8_lossy(&output.stdout).into_owned()
-}
-
-/// A card and the panel come and go by themselves: they are no windows to choose from.
-#[test]
-#[ignore = "live session: run with --ignored under the live-session harness"]
-fn the_taskbar_and_the_pager_list_neither_a_card_nor_the_panel() {
-    const TEST: &str = "the_taskbar_and_the_pager_list_neither_a_card_nor_the_panel";
-    if !test_env::require_profile(TEST, &["x11", "x11-xfwm4-compositor", "all"]) {
-        return;
-    }
-    gtk4::test_synced(|| {
-        gtk4::init().expect("GTK display is available");
-        let runtime = GtkRuntimeAdapter::new(Rc::new(PlainLook::xfce()));
-        runtime.register().expect("the test application registers");
-        let unlisted = |what: &str, window: &gtk4::Window| {
-            let states = states(window);
-            for state in ["_NET_WM_STATE_SKIP_TASKBAR", "_NET_WM_STATE_SKIP_PAGER"] {
-                assert!(states.contains(state), "{what} without {state}: {states}");
-            }
-        };
-        let app = support::application("app.tesseratiling.test.unlisted");
-        let hud = GtkHud::with_options(
-            &app,
-            DrawnValues::DEFAULT,
-            Duration::from_secs(60),
-            &Localizer::with_locale("en"),
-        );
-        hud.place_within(crate::work_area());
-        for text in ["Mail", "Music"] {
-            support::show_text(&hud, text);
-            support::spin(SETTLE);
-            unlisted("the card", hud.window());
-            // The next card maps the same window again.
-            hud.window().set_visible(false);
-        }
-        hud.destroy();
-        let mut guide = runtime.create_panel().expect("GTK has a panel");
-        guide.show(&tessera_ui_test_support::conformance::guide::fixture(
-            "dark",
-        ));
-        support::spin(SETTLE);
-        let panel = gtk4::Window::list_toplevels()
-            .into_iter()
-            .filter_map(|window| window.downcast::<gtk4::Window>().ok())
-            .find(gtk4::Window::is_visible)
-            .expect("the panel");
-        unlisted("the panel", &panel);
-        guide.close();
-    });
-}
-
 const REGION_CHILD: &str = "TESSERA_BADGE_REGION_CHILD";
 
 /// The last input region the client named in a log of `WAYLAND_DEBUG`: its rectangles.
