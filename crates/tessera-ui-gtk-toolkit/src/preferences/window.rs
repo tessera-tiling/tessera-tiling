@@ -81,9 +81,17 @@ thread_local! {
 
 /// The application the preferences window `window` belongs to.
 pub(crate) fn app_of(window: &gtk4::ApplicationWindow) -> Option<Rc<App>> {
+    app_in(window.upcast_ref())
+}
+
+/// [`app_of`] for any widget of the window.
+fn app_in(window: &gtk4::Window) -> Option<Rc<App>> {
     APPS.with_borrow(|apps| {
         apps.iter()
-            .find(|(weak, _)| weak.upgrade().as_ref() == Some(window))
+            .find(|(weak, _)| {
+                weak.upgrade()
+                    .is_some_and(|app| app.upcast_ref::<gtk4::Window>() == window)
+            })
             .map(|(_, app)| Rc::clone(app))
     })
 }
@@ -453,8 +461,10 @@ fn search_shortcut(
     key_controller
 }
 
-/// Whether the core starts the search for this press in `window`, drawn in `design`. A recorder
-/// that records claims its keys before a controller of the window sees them, so none records here.
+/// Whether the core starts the search for this press in `window`, drawn in `design`. The state
+/// comes from the core's controller and the layer over the window: a recorder that records keeps
+/// the chord, and so does an open question. A recorder also claims its keys before a controller
+/// of the window sees them; the guard answers for the presses that reach this point anyway.
 pub fn starts_search(
     window: &gtk4::Window,
     design: tessera_ui::Design,
@@ -466,7 +476,7 @@ pub fn starts_search(
         tessera_ui::preferences::navigation::starts_search(
             design,
             &stroke,
-            false,
+            app_in(window).is_some_and(|app| app.controller.borrow().recording()),
             open_layer(window).is_some(),
         )
     })

@@ -25,7 +25,9 @@ impl KeyCaptureTranslator<GtkKeyEvent> for GtkKeyTranslator {
     }
 }
 
-/// The press of `keyval` in the neutral grammar; `None` for a modifier alone.
+/// The press of `keyval` in the neutral grammar: the one key-to-chord map of the toolkit, the
+/// recorder and the window's search shortcut both read their presses through it. `None` for a
+/// modifier alone.
 pub(crate) fn press_of(
     keyval: Key,
     keycode: u32,
