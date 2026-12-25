@@ -14,10 +14,10 @@ use tessera_core::window::decoration_restore_needed;
 
 use crate::protocol::{
     BUS_NAME, CommandKind, DENIED_CLIENT_SIDE, DENIED_FULLSCREEN, DENIED_UNKNOWN_WINDOW,
-    DENIED_UNKNOWN_WORKSPACE, DENIED_WINDOW_FIXED, HELLO_BACKOFF_MAX_MS, HELLO_BACKOFF_MIN_MS,
-    INTERFACE, LIVENESS_MS, OBJECT_PATH, PROTOCOL_VERSION, REGISTER_HOTKEYS, SCRIPT_PLUGIN_ID,
-    UNREGISTER_HOTKEYS,
+    DENIED_UNKNOWN_WORKSPACE, DENIED_WINDOW_FIXED, INTERFACE, LIVENESS_MS, OBJECT_PATH,
+    PROTOCOL_VERSION, REGISTER_HOTKEYS, SCRIPT_PLUGIN_ID, UNREGISTER_HOTKEYS,
 };
+use tessera_backend::timing::hello_backoff_schedule;
 
 /// The script logic: everything but the wire constants.
 const BODY: &str = include_str!("../script/body.js");
@@ -56,8 +56,7 @@ fn constants() -> String {
         .with("denied_unknown_window", DENIED_UNKNOWN_WINDOW)
         .with("denied_unknown_workspace", DENIED_UNKNOWN_WORKSPACE)
         .with("liveness_ms", LIVENESS_MS)
-        .with("hello_backoff_min_ms", HELLO_BACKOFF_MIN_MS)
-        .with("hello_backoff_max_ms", HELLO_BACKOFF_MAX_MS)
+        .with("hello_backoff_ms", hello_backoff_ms())
         .with(
             "unlimited_window_extent",
             tessera_backend::limits::UNLIMITED_WINDOW_EXTENT,
@@ -67,6 +66,14 @@ fn constants() -> String {
         "// Generated from protocol constants and tessera-core decoration policy; logic follows from body.js.\n{}\n",
         policy.render_constants()
     )
+}
+
+/// The retry schedule of the script's `Hello`, in milliseconds.
+fn hello_backoff_ms() -> Vec<u128> {
+    hello_backoff_schedule()
+        .iter()
+        .map(std::time::Duration::as_millis)
+        .collect()
 }
 
 /// The `main.js` of the package: the generated constants, the shared DTO helpers, then the
@@ -107,16 +114,11 @@ mod tests {
 
     #[test]
     fn generated_script_receives_shared_runtime_timings() {
-        use crate::protocol::{HELLO_BACKOFF_MAX_MS, HELLO_BACKOFF_MIN_MS, LIVENESS_MS};
+        use crate::protocol::LIVENESS_MS;
 
         let script = std::str::from_utf8(main_js()).expect("generated script is UTF-8");
         assert!(script.contains(&format!("const LIVENESS_MS = {LIVENESS_MS};")));
-        assert!(script.contains(&format!(
-            "const HELLO_BACKOFF_MIN_MS = {HELLO_BACKOFF_MIN_MS};"
-        )));
-        assert!(script.contains(&format!(
-            "const HELLO_BACKOFF_MAX_MS = {HELLO_BACKOFF_MAX_MS};"
-        )));
+        assert!(script.contains("const HELLO_BACKOFF_MS = [5000,10000,20000,40000,60000];"));
         assert!(script.contains("const WATCH_MS = LIVENESS_MS;"));
     }
 }

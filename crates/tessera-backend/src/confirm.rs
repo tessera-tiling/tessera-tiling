@@ -34,9 +34,32 @@ use tessera_core::geometry::Rect;
 use tessera_core::layout::WindowId;
 
 use crate::facets::{FrameExtents, GeometryOutcome};
-use crate::operation::Clock;
+use crate::operation::{Clock, OperationId, OperationResult};
 use crate::registry::BackendError;
 use crate::timing::BackendTimings;
+
+impl GeometryOutcome {
+    /// A refused write can still have changed the frame. Preserve its detail on a partial result.
+    pub fn after_refused_write(
+        clock: &dyn crate::operation::Clock,
+        window: WindowId,
+        target: Rect,
+        previous: Rect,
+        refusal: Option<crate::DiagnosticCode>,
+        reread: impl FnOnce() -> Option<Rect>,
+    ) -> Option<OperationResult<Self>> {
+        let detail = refusal?;
+        let observed = reread().filter(|frame| *frame != previous)?;
+        Some(
+            match Self::confirm(clock, window, target, observed, Some(previous)) {
+                OperationResult::Partial { observed, .. } => {
+                    OperationResult::Partial { observed, detail }
+                }
+                result => result,
+            },
+        )
+    }
+}
 
 mod ledger;
 
@@ -274,6 +297,75 @@ pub fn settle_signalled_frame(
             return settled;
         }
     }
+}
+
+/// Judges the reply to a frame request. A reply with no frame in it, or with one that is no
+/// rectangle (`first` is `None`), leaves the request pending until `confirmation_timeout`. A
+/// frame is a provisional first read: the peer's signals settle it ([`settle_signalled_frame`]).
+/// Also returns the frame the window settled at, for the caller to record.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "each value is one fact of the request the peer alone knows"
+)]
+pub fn confirm_replied_frame(
+    clock: &dyn Clock,
+    timings: &BackendTimings,
+    confirmation_timeout: Duration,
+    operation_id: OperationId,
+    window: WindowId,
+    target: Rect,
+    previous: Option<Rect>,
+    first: Option<Rect>,
+    mut next: impl FnMut(Instant) -> Option<Rect>,
+) -> (OperationResult<GeometryOutcome>, Option<Rect>) {
+    let Some(first) = first else {
+        let pending = OperationResult::PendingConfirmation {
+            operation_id,
+            deadline: clock.now() + confirmation_timeout,
+        };
+        return (pending, None);
+    };
+    // The signal is dated on receipt, so it reads as earlier than the re-read.
+    let mut signalled_at = None;
+    let settled = settle_signalled_frame(
+        clock,
+        timings,
+        target,
+        previous,
+        first,
+        FirstRead::Provisional,
+        |until| {
+            let frame = next(until)?;
+            signalled_at = Some(clock.trace_now());
+            Some(frame)
+        },
+    );
+    let outcome = GeometryOutcome::classify(window, target, settled.frame, previous)
+        .with_times(signalled_at, Some(clock.trace_now()));
+    (
+        GeometryOutcome::confirm_with(clock, outcome),
+        Some(settled.frame),
+    )
+}
+
+/// Judges a state command its peer answered with the state it read back: `first` confirms it, or
+/// a later signal does within `budget` (a signalled state changed after the request, so it is
+/// never "unchanged"). Applied only on a matching observation; otherwise unconfirmed.
+pub fn confirm_replied_state<O, T>(
+    clock: &dyn Clock,
+    budget: Duration,
+    first: &O,
+    unchanged: bool,
+    next: impl FnMut(Instant) -> Option<O>,
+    mut confirm: impl FnMut(&O, bool) -> Option<T>,
+) -> OperationResult<T> {
+    let seen = confirm(first, unchanged);
+    settle_signalled(clock, budget, seen, next, |observed| {
+        confirm(&observed, false)
+    })
+    .map_or_else(OperationResult::unconfirmed, |outcome| {
+        OperationResult::applied(outcome, clock)
+    })
 }
 
 /// Settles a state request (focus, workspace, window state) whose peer answers with one read

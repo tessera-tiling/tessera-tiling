@@ -160,7 +160,41 @@ pub enum OperationResult<T> {
     },
 }
 
+/// Removing a feature the peer does not offer has already reached the requested absence.
+pub fn removal_of_optional_feature<E>(
+    result: Result<(), E>,
+    unsupported: impl FnOnce(&E) -> bool,
+) -> Result<(), E> {
+    match result {
+        Err(error) if unsupported(&error) => Ok(()),
+        result => result,
+    }
+}
+
 impl<T> OperationResult<T> {
+    /// An operation with no read-back can report only whether native representation exists.
+    pub const fn unobserved_write(representable: bool) -> Self {
+        if representable {
+            Self::unconfirmed()
+        } else {
+            Self::Unsupported {
+                reason: DiagnosticCode::CapabilityUnavailable,
+            }
+        }
+    }
+
+    /// A state request that sent nothing can report the original state.
+    pub fn after_unobserved_send<E>(
+        sent: bool,
+        unchanged: impl FnOnce() -> Result<Self, E>,
+    ) -> Result<Self, E> {
+        if sent {
+            Ok(Self::unconfirmed())
+        } else {
+            unchanged()
+        }
+    }
+
     /// The backend refused the request.
     #[must_use]
     pub const fn refused() -> Self {
@@ -265,6 +299,34 @@ impl<T> OperationResult<T> {
         match self {
             Self::PendingConfirmation { operation_id, .. } => Some(*operation_id),
             _ => None,
+        }
+    }
+}
+
+/// Why a command got no answer from the peer's script that proves it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Unanswered {
+    /// No peer is connected, or it did not announce the command.
+    Unavailable,
+    /// The transport refused the command before the script answered.
+    Refused(DiagnosticCode),
+    /// No reply arrived within the command budget.
+    TimedOut,
+    /// The reply carried an observation of another kind than the operation's.
+    OtherObservation,
+}
+
+impl Unanswered {
+    /// The result a command without a reply reports.
+    #[must_use]
+    pub const fn into_result<T>(self) -> OperationResult<T> {
+        match self {
+            Self::Unavailable => OperationResult::Unsupported {
+                reason: DiagnosticCode::CapabilityUnavailable,
+            },
+            Self::Refused(reason) => OperationResult::Denied { reason },
+            Self::TimedOut => OperationResult::timed_out(),
+            Self::OtherObservation => OperationResult::unconfirmed(),
         }
     }
 }

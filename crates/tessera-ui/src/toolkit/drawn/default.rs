@@ -299,7 +299,7 @@ impl DrawnValues {
             badge_text_size: 8.0,
             badge_text_weight: Weight::Semibold,
             thumbnail_radius: 3.0,
-            thumbnail_width: 30.0,
+            thumbnail_width: tessera_core::shell::INDICATOR_IMAGE_WIDTH as f64,
             tile_border_width: 1.0,
         },
         notice: NoticeValues {

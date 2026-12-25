@@ -270,20 +270,7 @@ impl Mechanism for FrameRequest<'_> {
             OnReplace::Confirm,
             self.submitted,
         )?;
-        Ok(match submission {
-            Submission::Answered(outcome) if outcome.status == GeometryStatus::Suppressed => {
-                RequestDecision::ShortCircuit(Judgment::Partial {
-                    observed: Some(outcome),
-                    detail: tessera_backend::DiagnosticCode::IncompleteObservation,
-                })
-            }
-            Submission::Answered(outcome) => {
-                RequestDecision::ShortCircuit(Judgment::Applied(outcome))
-            }
-            Submission::Send | Submission::Held | Submission::Pending => {
-                RequestDecision::Continue(())
-            }
-        })
+        Ok(submission.request_decision())
     }
 
     fn observe(&mut self, _sent: &()) -> Result<Option<()>, BackendError> {

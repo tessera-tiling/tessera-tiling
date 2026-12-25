@@ -3,9 +3,9 @@
 //! grabs for this connection. A child of `client`, so it shares the connection's private state
 //! (epoch, link, announced operations) without widening it.
 
+use tessera_backend::IpcFault;
 use tessera_backend::capabilities::BackendOperation;
 use tessera_backend::operation::{DiagnosticCode, OperationId};
-use tessera_backend_bridge::IpcFault;
 
 use super::{GnomeIpcClient, denial_code, is_unanswered};
 use crate::error::GnomeIpcError;

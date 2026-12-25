@@ -29,6 +29,7 @@ use tessera_backend::operation::{
 };
 use tessera_backend::pipeline::EventPipeline;
 use tessera_backend::registry::{BackendError, BackendEvent, DropTarget, SessionDriver};
+use tessera_backend::registry::{MacOsFeatures, macos_supported_operations};
 use tessera_backend::timing::{BackendTimings, FRAME_SETTLE_TIMEOUT, PICK_TIMEOUT};
 use tessera_backend::{
     BackendTick, DragStep, DragTracker, InspectionRequest, InspectionScope, ObservationFailure,
@@ -41,7 +42,6 @@ use tessera_core::layout::WindowId;
 use tessera_core::observed::{Observed, ParentRelation, Unobserved};
 use tessera_core::rules::{WindowRuleSet, transient_parent};
 
-use crate::adapter::{MacOsFeatures, macos_supported_operations};
 use crate::client::{
     AxAttribute, AxClient, AxDisplaySnapshot, AxNotification, AxObservation, AxWindowSnapshot,
     AxWindowState, PickSink, ScreenWindow,

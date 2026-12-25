@@ -5,8 +5,9 @@
 //! they are plain questions with plain answers, checked for epoch, shape and consistency here, so
 //! a reply that contradicts itself is a protocol error and never an available workspace.
 
+use tessera_backend::IpcFault;
 use tessera_backend::facets::OutputInfo;
-use tessera_backend_bridge::{IpcFault, Page, read_pages};
+use tessera_backend_bridge::{Page, read_pages};
 use tessera_core::WorkspaceId;
 use tessera_core::geometry::Point;
 

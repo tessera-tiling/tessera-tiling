@@ -118,6 +118,46 @@ function observed(response) {
     assert.deepEqual({ ...written }, { x: 0, y: 0, width: 300, height: 400 });
 }
 
+// A maximum of 0, or of 16384 and above, limits nothing on that axis.
+{
+    let written;
+    const win = fakeWindow(start, (w, t) => { written = t; });
+    win.maxSize = { width: 0, height: 20000 };
+    const s = boot(win);
+    s.command('move_resize_window', { ...moveResize, frame: { x: 0, y: 0, width: 800, height: 20500 } });
+    assert.deepEqual({ ...written }, { x: 0, y: 0, width: 800, height: 20500 });
+}
+
+// The snapshot reports a maximum below 16384 and sends one of 16384 as unlimited.
+{
+    const win = fakeWindow(start, () => {});
+    win.maxSize = { width: 16383, height: 16384 };
+    const s = boot(win);
+    s.command('request_snapshot_page', { epoch: 7, page_index: 0 });
+    assert.deepEqual([...s.responses()[0].payload.windows[0].max_size], [16383, 0]);
+}
+
+// A repeated hide writes the border once and answers that nothing changed.
+{
+    const win = fakeWindow(start, () => {});
+    let noBorder = false;
+    let writes = 0;
+    Object.defineProperty(win, 'noBorder', {
+        get: () => noBorder,
+        set: next => { writes += 1; noBorder = next; win.decorationChanged.emit(); },
+    });
+    Object.defineProperty(win, 'clientGeometry', {
+        get: () => (noBorder ? start : { ...start, height: start.height - 28 }),
+    });
+    win.decorationChanged = signal();
+    const s = boot(win);
+    const hide = { epoch: 7, operation_id: 5, window_id: 1, hidden: true };
+    s.command('set_window_decoration', hide);
+    s.command('set_window_decoration', { ...hide, operation_id: 6 });
+    assert.equal(writes, 1);
+    assert.deepEqual(s.responses().map(r => r.payload.detail.unchanged), [false, true]);
+}
+
 // 7. A full-screen window is refused with its own reason and nothing is written.
 {
     let wrote = false;

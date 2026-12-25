@@ -6,6 +6,7 @@
 //! desktop/session classification of the adapter.
 
 use crate::support;
+use tessera_backend::IpcFault;
 use tessera_backend_bridge::submit_geometry;
 use tessera_backend_gnome::doubles::transport::submitted;
 
@@ -15,7 +16,7 @@ use std::thread::{self, JoinHandle};
 use support::MockPeerVerifier;
 use tessera_backend::operation::OperationId;
 use tessera_backend::registry::{BackendFactory, SessionFacts};
-use tessera_backend_bridge::{IpcFault, MAX_SNAPSHOT_PAGES, MAX_WINDOWS_PER_PAGE};
+use tessera_backend_bridge::{MAX_SNAPSHOT_PAGES, MAX_WINDOWS_PER_PAGE};
 use tessera_backend_gnome::adapter::GnomeWaylandAdapter;
 use tessera_backend_gnome::client::GnomeIpcClient;
 use tessera_backend_gnome::doubles::dto::{output_dto, window_dto};

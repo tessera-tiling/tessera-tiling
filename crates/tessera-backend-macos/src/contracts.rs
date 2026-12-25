@@ -86,9 +86,7 @@ impl<C: AxClient> Mechanism for MacOsGeometryStrategy<'_, C> {
         // A fixed-size window (`AXSize` not settable) can still be moved: the
         // size is written only when it changes, and a request that needs a new
         // size on such a window is the one that is unsupported.
-        if !size_settable
-            && (previous.width(), previous.height()) != (self.target.width(), self.target.height())
-        {
+        if tessera_backend::facets::refuses_fixed_resize(!size_settable, previous, self.target) {
             tessera_backend::trace::log_event_detail(
                 crate::adapter::MACOS_SLUG,
                 &format_args!(

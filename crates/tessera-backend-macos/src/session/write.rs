@@ -459,24 +459,15 @@ impl<C: AxClient> MacOsAxSession<C> {
         } else {
             None
         };
-        if let Some(detail) = detail
-            && let Ok(observed) = self.reread_frame(window, "reread window")
-            && observed != previous
-        {
-            return Ok(
-                match GeometryOutcome::confirm(
-                    self.clock.as_ref(),
-                    window,
-                    target,
-                    observed,
-                    Some(previous),
-                ) {
-                    OperationResult::Partial { observed, .. } => {
-                        OperationResult::Partial { observed, detail }
-                    }
-                    result => result,
-                },
-            );
+        if let Some(result) = GeometryOutcome::after_refused_write(
+            self.clock.as_ref(),
+            window,
+            target,
+            previous,
+            detail,
+            || self.reread_frame(window, "reread window").ok(),
+        ) {
+            return Ok(result);
         }
         ax_write_failure(window, error, operation, "write_frame")
     }
