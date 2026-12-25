@@ -42,7 +42,7 @@ fn every_control_beside_the_longest_session_is_inside_the_window() {
                         let preview = tessera_pro_preview::for_capture_page("window-sessions");
                         let reference = preview.reference;
                         let open = OpenPreferences::builder(Rc::clone(&look))
-                            .id(&format!("session-row.{style}.{locale}.{width}"))
+                            .id(&format!("session-row.{style}.{locale}.w{width}"))
                             .locale(locale)
                             .sections(preview.sections)
                             .model(reference)
