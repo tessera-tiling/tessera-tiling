@@ -134,7 +134,9 @@ impl SessionWatch {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::WindowId;
+    use crate::{Snapshot, WindowId};
+    use tessera_core::WorkspaceId;
+    use tessera_core::geometry::Rect;
 
     #[test]
     fn a_changed_identity_is_a_restart_and_the_first_one_is_not() {
@@ -214,8 +216,25 @@ mod tests {
         let cache = SnapshotCache::new();
         let mut held = HeldDrags::default();
         held.hold(WindowId::new(1), ());
+        let screen = Rect::new(0, 0, 1920, 1080).expect("screen");
+        let read = Snapshot {
+            screen,
+            active_window: None,
+            windows: Vec::new(),
+            workspace: WorkspaceId::new(0),
+            workspaces: vec![WorkspaceId::new(0)],
+            elsewhere: tessera_core::observed::Observed::Known(Vec::new()),
+            workspace_names: vec![String::new()],
+            workspace_keys: Vec::new(),
+            outputs: Vec::new(),
+        };
+        cache
+            .tick_with(|| Ok(Vec::new()), || Ok(read))
+            .expect("the inventory is read");
+        assert!(!cache.is_empty());
         assert!(suspend_for_loss(&suspended, &mut held, &cache));
         assert!(held.windows().is_empty());
+        assert!(cache.is_empty(), "the lost peer's inventory is dropped");
         held.hold(WindowId::new(2), ());
         assert!(!suspend_for_loss(&suspended, &mut held, &cache));
         assert_eq!(held.windows().len(), 1);
