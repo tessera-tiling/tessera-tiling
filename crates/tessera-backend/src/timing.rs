@@ -49,6 +49,12 @@ pub const SNAPSHOT_WALK_LIMIT: Duration = Duration::from_secs(60);
 /// How long a quit waits for a compositor script to hear of it, and then for the last answers to
 /// go out.
 pub const SCRIPT_FAREWELL: Duration = Duration::from_millis(250);
+/// Whether a paged snapshot walk spent its whole budget: the reader then asks for a new snapshot
+/// and reports a timeout.
+#[must_use]
+pub fn walk_overran(elapsed: Duration, budget: Duration) -> bool {
+    elapsed > budget
+}
 /// How long KWin may take to describe its own D-Bus interface.
 pub const INTROSPECT_LIMIT: Duration = Duration::from_secs(2);
 /// Initial and minimum delay before retrying a KWin script `Hello`.
@@ -126,5 +132,17 @@ mod tests {
         assert_eq!(timings.script_poll, Duration::from_secs(20));
         assert_eq!(PICK_TICK, Duration::from_millis(50));
         assert_eq!(INTROSPECT_LIMIT, Duration::from_secs(2));
+    }
+}
+
+#[cfg(test)]
+mod walk_tests {
+    use super::{Duration, walk_overran};
+
+    #[test]
+    fn a_walk_overruns_only_past_its_budget() {
+        let budget = Duration::from_secs(60);
+        assert!(!walk_overran(budget, budget));
+        assert!(walk_overran(budget + Duration::from_millis(1), budget));
     }
 }
