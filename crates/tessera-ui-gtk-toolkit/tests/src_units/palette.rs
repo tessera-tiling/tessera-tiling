@@ -394,15 +394,10 @@ fn system_accent_paints_add_row_in_theme_accent_and_cycle_row_without_ring() {
             win.window.set_child(Some(&content));
             win.present_and_settle();
             let accent = tessera_ui::accent::painted_accent([0, 255, 0], false);
-            use tessera_ui::toolkit::names::{ColorScheme, ThemePalette};
-            let ground = tessera_ui_gtk_toolkit::preferences::style::GtkThemePalette
-                .color(Color::Card, ColorScheme::Light);
-            let [r, g, b] = tessera_ui::accent::AccentPaint::new(
-                accent,
-                false,
-                [ground.red, ground.green, ground.blue],
-            )
-            .text();
+            // The ground is the card colour of the core's own table, not the palette of the
+            // crate under test.
+            let [r, g, b] =
+                tessera_ui::accent::AccentPaint::new(accent, false, Color::Card.srgb(false)).text();
             let label = add.first_child().expect("add-row label");
             assert_rgba_near(label.color(), PreviewColor(r, g, b), "add-row ink");
             let [r, g, b] = accent;

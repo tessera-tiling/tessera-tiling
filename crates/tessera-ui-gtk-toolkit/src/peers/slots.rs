@@ -230,10 +230,10 @@ impl Slots {
             }
             Self::Wrap(wrap) => {
                 // A FlowBox answers Tab itself: when Tab reaches a child with nothing to
-                // focus, the box keeps the focus there and Tab never leaves it. A line of text
-                // is such a child, so it is the stop; a control is its own.
+                // focus, the box keeps the focus there and Tab never leaves it. `mind_stop`
+                // alone decides whether the child is that stop.
                 let item = gtk4::FlowBoxChild::builder()
-                    .focusable(text_label(widget).is_some())
+                    .focusable(false)
                     .child(widget)
                     .css_classes(["tessera-flow-child"])
                     .build();
@@ -243,6 +243,7 @@ impl Slots {
                     least_width::LeastWidth::apply(&item);
                 }
                 wrap.insert(&item, i32::try_from(position).unwrap_or(-1));
+                super::text_sink::mind_stop(item.upcast_ref::<gtk4::Widget>());
                 item.upcast()
             }
             Self::Anchor(anchor) => {

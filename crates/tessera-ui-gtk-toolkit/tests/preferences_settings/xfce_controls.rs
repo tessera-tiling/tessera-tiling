@@ -388,6 +388,26 @@ fn the_xfce_chips_paint_pills_and_a_monitor_keeps_the_control_radius() {
             "the filter ends are rounded too far"
         );
 
+        // A tag is a pill: on its top row both ends start where the arc of its core radius does.
+        let drawn = tessera_ui::toolkit::drawn::DrawnValues::for_design(tessera_ui::Design::Xfce);
+        let tag = mapped_with_class(&open.page(SectionId::About), "tessera-pill-muted")
+            .into_iter()
+            .next()
+            .expect("the About page shows a tag");
+        pump_frames(&open.window, 3);
+        let (bytes, tag_width, tag_height) = paint_box(&open.window, &tag);
+        let reach = (drawn.areas.tag.radius as usize).min(tag_height / 2);
+        // Where a corner of that radius crosses the middle of the top row of pixels.
+        let arc = (reach as f64 - (reach as f64 - 0.25).sqrt()) as usize;
+        let half = bytes[tag_width / 2 * 4 + 3] / 2;
+        let covered = |x: &usize| bytes[x * 4 + 3] > half;
+        let start = (0..tag_width).find(covered).expect("the tag is drawn");
+        let end = tag_width - 1 - (0..tag_width).rfind(covered).expect("the tag is drawn");
+        assert!(
+            start >= arc && end >= arc,
+            "a tag is not a pill: radius {reach}, ends at {start} and {end} px, arc at {arc}"
+        );
+
         {
             let mut model = open.session.borrow_mut();
             model.monitor_move_targets = vec![(1, "Display 1".into()), (2, "Display 2".into())];
@@ -466,28 +486,15 @@ fn the_xfce_primary_button_paints_the_prototype_fill_unless_disabled() {
             settings.set_gtk_theme_name(Some("Greybird"));
             button.set_sensitive(true);
             pump_frames(&open.window, 30);
-            use tessera_ui::toolkit::names::{Color, ColorScheme, ThemePalette};
             let dark = theme == "dark";
-            let scheme = if dark {
-                ColorScheme::Dark
-            } else {
-                ColorScheme::Light
-            };
-            let palette = tessera_ui_gtk_toolkit::preferences::style::GtkThemePalette;
             let accent = tessera_ui::accent::accent_in_force(dark).unwrap_or_else(|| {
                 tessera_ui::accent::painted_accent(
                     theme_color(&open.window, "@accent_bg_color"),
                     dark,
                 )
             });
-            let ground = palette.color(Color::Card, scheme);
-            let enabled = tessera_ui::accent::AccentPaint::new(
-                accent,
-                dark,
-                [ground.red, ground.green, ground.blue],
-            )
-            .action(true)
-            .0;
+            // The core's rule for the fill of an enabled action, from the accent of this window.
+            let enabled = tessera_ui::accent::accent_fill(accent).0;
             assert!(near(fill(), enabled, 6), "{theme}: {:?}", fill());
             button.set_sensitive(false);
             pump_frames(&open.window, 30);

@@ -99,6 +99,24 @@ fn the_chips_the_search_key_and_a_muted_tag_paint_the_declared_look() {
             "the filter ends are rounded too far"
         );
 
+        // A tag is a pill: on its top row both ends start where the arc of its core radius does.
+        let drawn = tessera_ui::toolkit::drawn::DrawnValues::for_design(tessera_ui::Design::Gnome);
+        let pill = shown(&window, SectionId::About, "tessera-pill-muted").remove(0);
+        let bounds = pill.compute_bounds(&pill).expect("tag bounds");
+        let (pill_width, pill_height) = (bounds.width() as usize, bounds.height() as usize);
+        let pixels = support::painted_pixels(&pill);
+        let reach = (drawn.areas.tag.radius as usize).min(pill_height / 2);
+        // Where a corner of that radius crosses the middle of the top row of pixels.
+        let arc = (reach as f64 - (reach as f64 - 0.25).sqrt()) as usize;
+        let half = pixels[pill_width / 2 * 4 + 3] / 2;
+        let covered = |x: &usize| pixels[x * 4 + 3] > half;
+        let start = (0..pill_width).find(covered).expect("the tag is drawn");
+        let end = pill_width - 1 - (0..pill_width).rfind(covered).expect("the tag is drawn");
+        assert!(
+            start >= arc && end >= arc,
+            "a tag is not a pill: radius {reach}, ends at {start} and {end} px, arc at {arc}"
+        );
+
         let map = shown(&window, SectionId::Session, "tessera-mon-nodes")
             .into_iter()
             .next()
