@@ -219,6 +219,10 @@ fn a_press_never_names_an_open_group() {
                 continue;
             };
             let Some(id) = catalog_id(text) else { continue };
+            // The window adds the foot of a page, which this tree does not have.
+            if id == "ui-restore-page" {
+                continue;
+            }
             if matches!(state.page, SectionId::Session | SectionId::Rules) {
                 continue;
             }
