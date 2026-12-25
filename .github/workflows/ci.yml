@@ -95,10 +95,10 @@ jobs:
         if: ${{ !cancelled() && matrix.part == 'tests' }}
         shell: setpriv --reuid=tester --regid=tester --init-groups bash --noprofile --norc -eo pipefail {0}
         run: |
-          cargo build --locked --target-dir target -p tessera-ui-plugin-gtk -p tessera-ui-plugin-iced -p tessera-ui-plugin-qt
+          cargo build --locked --target-dir target -p tessera-ui-plugin-gtk -p tessera-ui-plugin-iced
           plugins="$RUNNER_TEMP/ui-plugins"
           install -d "$plugins"
-          for plugin in gtk iced qt; do
+          for plugin in gtk iced; do
             install -m 755 "target/debug/libtessera_ui_plugin_$plugin.so" "$plugins/"
           done
           echo "TESSERA_UI_PLUGIN_PREBUILT=$plugins" >> "$GITHUB_ENV"

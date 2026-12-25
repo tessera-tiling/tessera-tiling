@@ -15,9 +15,6 @@ const PROBE_SYMBOLS: [&str; 4] = [
 ];
 
 fn plugin_without_probe() -> PathBuf {
-    if let Some(directory) = std::env::var_os("TESSERA_UI_PLUGIN_PREBUILT") {
-        return PathBuf::from(directory).join("libtessera_ui_plugin_qt.so");
-    }
     let target_dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
         .parent()
         .expect("target profile dir");

@@ -48,7 +48,7 @@ fn the_profiles_page_works_with_the_keyboard_only() {
         eprintln!(
             "UNRUN: the_profiles_page_works_with_the_keyboard_only needs a disposable Windows desktop"
         );
-        return;
+        std::process::exit(3);
     }
     let _live = common::uia::live_window();
     let pages = tessera_pro_preview::for_capture_page("profiles").sections;
