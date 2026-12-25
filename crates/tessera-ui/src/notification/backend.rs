@@ -56,11 +56,10 @@ pub enum NotificationAccess {
 }
 
 impl NotificationAccess {
-    /// The catalog id of the status line, or `None` when there is nothing to say.
+    /// The catalog id of the status line, or `None` when access is already allowed or inapplicable.
     pub const fn status_message_id(self) -> Option<tessera_i18n::Message> {
         match self {
-            Self::NotApplicable => None,
-            Self::Granted => Some(tessera_i18n::ids::UI_NOTIFICATION_ACCESS_GRANTED),
+            Self::NotApplicable | Self::Granted => None,
             Self::NotDetermined => Some(tessera_i18n::ids::UI_NOTIFICATION_ACCESS_NOT_DETERMINED),
             Self::Denied => Some(tessera_i18n::ids::UI_NOTIFICATION_ACCESS_DENIED),
             Self::AlertsOff => Some(tessera_i18n::ids::UI_NOTIFICATION_ACCESS_ALERTS_OFF),

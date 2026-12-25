@@ -409,33 +409,73 @@ fn the_notification_access_banner_has_a_title_and_the_system_settings_button() {
     use tessera_ui::view_model::UiModel;
 
     let localizer = Localizer::with_locale("en");
-    let mut model = UiModel::for_locale("en");
-    model.preferences.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
-        .into_iter()
-        .collect();
-    model.preferences.general.notification_access = NotificationAccess::NotDetermined;
-    let page = PreferencesDraft::from_model(model)
-        .pages(&localizer)
-        .into_iter()
-        .find(|p| p.section == SectionId::Application)
-        .expect("application page");
-    let content = NodeId::root(Surface::Preferences).child("content");
-    let tree = application::page::<TestProfile>(&content, &page).expect("application page builds");
+    let build_tree = |access: NotificationAccess| {
+        let mut model = UiModel::for_locale("en");
+        model.preferences.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+            .into_iter()
+            .collect();
+        model.preferences.general.notification_access = access;
+        let page = PreferencesDraft::from_model(model)
+            .pages(&localizer)
+            .into_iter()
+            .find(|p| p.section == SectionId::Application)
+            .expect("application page");
+        let content = NodeId::root(Surface::Preferences).child("content");
+        application::page::<TestProfile>(&content, &page).expect("application page builds")
+    };
 
-    let banner =
-        find_node(&tree, &|n| n.id.key("banner") == Some("access")).expect("access banner");
-    assert_eq!(banner.layout.bar, None);
-    let lines = &banner.children[0].children;
-    assert_eq!(
-        lines[0].text.as_ref().map(|t| t.id.as_str()),
-        Some("ui-notification-access-title")
-    );
-    assert!(lines[0].heading.is_some(), "the first line is the title");
-    let button = find_node(banner, &|n| n.kind == NodeKind::Button).expect("button");
-    assert_eq!(
-        button.text.as_ref().map(|t| t.id.as_str()),
-        Some("ui-button-open-notification-settings")
-    );
+    for access in [
+        NotificationAccess::Granted,
+        NotificationAccess::NotApplicable,
+    ] {
+        let tree = build_tree(access);
+        assert!(
+            find_node(&tree, &|n| n.id.key("banner") == Some("access")).is_none(),
+            "{access:?} must hide the notification access banner"
+        );
+        assert!(
+            find_node(&tree, &|n| {
+                n.kind == NodeKind::Button
+                    && n.text
+                        .as_ref()
+                        .is_some_and(|t| t.id == "ui-button-open-notification-settings")
+            })
+            .is_none(),
+            "{access:?} must hide the Open System Settings button"
+        );
+    }
+
+    for (access, status_id) in [
+        (
+            NotificationAccess::NotDetermined,
+            "ui-notification-access-not-determined",
+        ),
+        (NotificationAccess::Denied, "ui-notification-access-denied"),
+        (
+            NotificationAccess::AlertsOff,
+            "ui-notification-access-alerts-off",
+        ),
+    ] {
+        let tree = build_tree(access);
+        let banner = find_node(&tree, &|n| n.id.key("banner") == Some("access"))
+            .unwrap_or_else(|| panic!("{access:?} must show the access banner"));
+        assert_eq!(banner.layout.bar, None);
+        let lines = &banner.children[0].children;
+        assert_eq!(
+            lines[0].text.as_ref().map(|t| t.id.as_str()),
+            Some("ui-notification-access-title")
+        );
+        assert!(lines[0].heading.is_some(), "the first line is the title");
+        assert_eq!(
+            lines[1].text.as_ref().map(|t| t.id.as_str()),
+            Some(status_id)
+        );
+        let button = find_node(banner, &|n| n.kind == NodeKind::Button).expect("button");
+        assert_eq!(
+            button.text.as_ref().map(|t| t.id.as_str()),
+            Some("ui-button-open-notification-settings")
+        );
+    }
 }
 
 #[test]
