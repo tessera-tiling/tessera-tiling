@@ -123,8 +123,12 @@ crate::support::qt_tests! {
         assert!(open.root.set_text("preferences", "compactWidth", "2000"));
         support::settle();
         let choose = |index: usize| {
+            let page = app.sections()[index];
+            let title = page.title(&Localizer::with_locale("en"));
             assert!(open.root.activate("section-choice", i32::try_from(index).unwrap()));
-            support::settle();
+            assert!(support::until(|| {
+                app.controller().shown() == page && open.text("page-title", "text") == title
+            }));
         };
         for page in [activate, SectionId::Layouts, SectionId::Spacing, SectionId::Mouse, SectionId::About] {
             for active in [true, false] {
