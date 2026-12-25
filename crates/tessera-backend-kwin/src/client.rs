@@ -6,6 +6,7 @@
 //! session and blocks the calling thread until the script pushes its response.
 
 pub(crate) mod bridge;
+mod layout;
 mod pick;
 mod settle;
 mod snapshot;
@@ -207,6 +208,11 @@ impl KWinIpcClient {
     /// reported through [`Self::last_refused_hello`] when it applies.
     pub fn set_hello_refusal_sink(&self, sink: crate::service::HelloRefusalSink) {
         self.shared.set_hello_refusal_sink(sink);
+    }
+
+    /// What the keys type in the layout in use, once KWin has given its keymap.
+    pub(crate) fn layout(&self) -> Option<Arc<[tessera_backend::facets::LayoutKey]>> {
+        self.shared.state().layout.clone()
     }
 
     /// Epoch of the latest accepted `Hello`; `0` until the script first says hello.

@@ -217,6 +217,7 @@ fn serve_kwin(facts: &SessionFacts<'_>, language: &crate::ProcessLanguage) -> Re
             }
             other => AppError::backend_start(other),
         })?;
+    PROCESS.kwin.follow_layout(connection.clone());
     *served_kwin() = Some(connection);
     if data_home().is_some_and(|home| kwin_script(home).state() != IntegrationState::Absent) {
         begin_wait(true);

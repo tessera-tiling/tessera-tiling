@@ -168,7 +168,7 @@ impl CompositorPlatform for KwinPlatform {
         bindings: &[KeyBinding],
     ) -> Result<OperationResult<HotkeyRegisterOutcome>, BackendError> {
         let base = self.hotkeys.next_hotkey_base();
-        let plan = plan_registration(bindings, base);
+        let plan = plan_registration(bindings, base, self.client.layout());
         let epoch = self.client.epoch();
         let result = self
             .client
@@ -198,6 +198,7 @@ impl CompositorPlatform for KwinPlatform {
             .filter(|id| registered.contains(id))
             .collect();
         let grabbed: Vec<u32> = grabbed.into_iter().collect();
+        self.client.tidy_shortcut_list(plan.stale, plan.unspelled);
         let known = self.hotkeys.record_hotkeys(base, bindings, &grabbed);
         // Every sequence sent is grabbed once: anything else is an answer that does not account
         // for what was asked.

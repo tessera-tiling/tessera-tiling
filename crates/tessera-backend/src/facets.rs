@@ -54,11 +54,11 @@ pub(crate) use refusal_memory::RefusalMemory;
 pub use shortcuts::{
     BindingCollision, BindingOwner, ConflictDetection, GlobalHotkeyRegister,
     GlobalHotkeyUnregister, GrabPlan, HotkeyRegisterOutcome, HotkeyRegistrar,
-    HotkeyUnregisterOutcome, IndexedCollision, KeyBinding, KeyChord, Modifiers, PlannedEntry,
-    PlannedGrab, PlannedRegistration, ProtocolKeymap, ShortcutAction, ShortcutQueryRequest,
-    ShortcutQueryResult, ShortcutQueryState, UnresolvedReason, hotkey_registration_outcome,
-    lock_mask_grab_verdict, plan_grabs, plan_shortcut_registration, register_hotkeys,
-    shortcut_query_deadline, unregister_hotkeys,
+    HotkeyUnregisterOutcome, IndexedCollision, KeyBinding, KeyChord, LayoutKey, Modifiers,
+    PlannedEntry, PlannedGrab, PlannedRegistration, ProtocolKeymap, ShortcutAction, ShortcutForm,
+    ShortcutQueryRequest, ShortcutQueryResult, ShortcutQueryState, UnresolvedReason,
+    entry_is_unchanged, hotkey_registration_outcome, lock_mask_grab_verdict, plan_grabs,
+    plan_shortcut_registration, register_hotkeys, shortcut_query_deadline, unregister_hotkeys,
 };
 pub use size_limits::{WindowSizeLimits, WindowSizeLimitsRead};
 pub use workspace::{

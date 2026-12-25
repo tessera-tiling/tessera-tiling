@@ -116,6 +116,12 @@ pub(crate) struct State {
     pub(super) admitted: Option<(String, String, u64)>,
     /// The shortcut that woke the script, while its event can still arrive.
     pub(crate) woken: crate::client::wake::WokenShortcut,
+    /// The session bus, once the layout is followed.
+    pub(crate) bus: Option<zbus::Connection>,
+    /// What the keys type in the layout in use; `None` until KWin has given its keymap.
+    pub(crate) layout: Option<Arc<[tessera_backend::facets::LayoutKey]>>,
+    /// The layout changed since the app last read the events.
+    pub(crate) layout_changed: bool,
     /// The daemon quits: no `Hello` opens a session any more.
     pub(crate) leaving: bool,
     /// A session call was refused since the daemon began to quit.
@@ -141,6 +147,9 @@ impl State {
             last_refused_hello: None,
             admitted: None,
             woken: Default::default(),
+            bus: None,
+            layout: None,
+            layout_changed: false,
             leaving: false,
             dismissed: false,
         }
