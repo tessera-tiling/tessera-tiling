@@ -267,8 +267,7 @@ impl NavigationShell {
 
     /// Sets the query in the core and redraws the hint from it.
     pub fn set_query(&self, query: &str) {
-        self.state.borrow_mut().set_query(query);
-        self.hint.set_visible(self.state.borrow().hint_visible());
+        update_query(&self.state, &self.hint, query);
     }
 
     /// Marks `section` as the current one in the section list.
