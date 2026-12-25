@@ -42,6 +42,8 @@ fn open(page: SectionId) -> Open {
     let texts = Localizer::with_locale("en");
     let mut model = PreferencesModel::new(&texts);
     model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
+    // With the margins off the gap controls are disabled, and no disabled control takes the focus.
+    model.general.window_margins = true;
     let hits = build_search_index(&texts).offered(&model).search(QUERY);
     let snapshot = model.clone();
     let sent: Rc<RefCell<Vec<PreferencesChange>>> = Rc::default();
