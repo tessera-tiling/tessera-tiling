@@ -5,20 +5,30 @@
 //! shortcut: title search instead of a native handle from winit, rename the
 //! window and dress breaks, get the handle from winit when a provider can.
 
+use tessera_ui::Platform;
+use tessera_ui::hud::BadgeRoom;
+
 /// Dresses the "Tessera HUD" windows after they open; `false` when none was found yet and the
 /// dress must be tried again.
 pub(crate) fn dress_hud_window(interactive: bool) -> bool {
     dress(interactive)
 }
 
-/// Whether [`pass_room`] holds until the window changes. X11 keeps an input shape for each window;
-/// macOS and Windows let a whole window through or none of it, so there it follows the pointer.
-pub(crate) const ROOM_HOLDS: bool = cfg!(target_os = "linux");
+/// Whether the badge stands in a window of its own here, where a window has a see-through part.
+pub(crate) const OWN_BADGE: bool = BadgeRoom::of(if cfg!(target_os = "macos") {
+    Platform::MacOs
+} else if cfg!(target_os = "windows") {
+    Platform::Windows
+} else {
+    Platform::Linux
+})
+.own_window;
 
-/// Whether a window here can have a see-through part: an X11 session needs a compositor for it.
+/// Whether a window here can have a see-through part. The surface that iced gives a window on
+/// Windows is opaque: what its content leaves clear is black.
 #[cfg(not(target_os = "linux"))]
 pub(crate) const fn clear_window() -> bool {
-    true
+    cfg!(target_os = "macos")
 }
 
 /// Whether a window here can have a see-through part: an X11 session needs a compositor for it.
@@ -79,90 +89,83 @@ pub(crate) fn pass_room(window: &dyn iced::window::Window, room: iced::Padding, 
         .map(|cookie| cookie.reply());
 }
 
-/// Lets a click in the clear `room` of `window` reach the window below while the pointer is there.
-#[cfg(target_os = "macos")]
-pub(crate) fn pass_room(window: &dyn iced::window::Window, room: iced::Padding, _scale: f32) {
-    use iced::window::raw_window_handle::RawWindowHandle;
-    use objc2_app_kit::{NSEvent, NSView};
-
-    let Ok(RawWindowHandle::AppKit(handle)) = window.window_handle().map(|h| h.as_raw()) else {
-        return;
-    };
-    // SAFETY: the handle names the content view of a live window, borrowed for this call only,
-    // which the event loop makes on the main thread.
-    let view: &NSView = unsafe { handle.ns_view.cast().as_ref() };
-    let Some(window) = view.window() else {
-        return;
-    };
-    // Both are in points of the screen, whose y grows upwards.
-    let (frame, at) = (window.frame(), NSEvent::mouseLocation());
-    let passes = in_room(
-        (
-            at.x - frame.origin.x,
-            frame.origin.y + frame.size.height - at.y,
-        ),
-        (frame.size.width, frame.size.height),
-        room,
-        1.0,
-    );
-    if window.ignoresMouseEvents() != passes {
-        window.setIgnoresMouseEvents(passes);
-    }
-}
-
-/// Lets a click in the clear `room` of `window` reach the window below while the pointer is there.
+/// Cuts the window of a card to the card, of which the corners have this `radius`: its surface is
+/// opaque. The corners then show the window below and leave it their clicks.
 #[cfg(target_os = "windows")]
-pub(crate) fn pass_room(window: &dyn iced::window::Window, room: iced::Padding, scale: f32) {
+pub(crate) fn round_window(window: &dyn iced::window::Window, radius: u32, scale: f32) {
     use iced::window::raw_window_handle::RawWindowHandle;
-    use windows::Win32::Foundation::{HWND, POINT, RECT};
-    use windows::Win32::UI::WindowsAndMessaging::{
-        GWL_EXSTYLE, GetCursorPos, GetWindowLongPtrW, GetWindowRect, SetWindowLongPtrW,
-        WS_EX_TRANSPARENT,
-    };
+    use windows::Win32::Foundation::{HWND, RECT};
+    use windows::Win32::Graphics::Gdi::{CreateRoundRectRgn, SetWindowRgn};
+    use windows::Win32::UI::WindowsAndMessaging::GetWindowRect;
 
     let Ok(RawWindowHandle::Win32(handle)) = window.window_handle().map(|h| h.as_raw()) else {
         return;
     };
     let hwnd = HWND(handle.hwnd.get() as *mut _);
-    let (mut frame, mut at) = (RECT::default(), POINT::default());
-    // SAFETY: the handle names a live window of this process, both slots are live, and the style
-    // bits are plain integers.
+    let mut frame = RECT::default();
+    let across = (2.0 * radius as f32 * scale).round() as i32;
+    // SAFETY: the handle names a live window of this process, which owns the region from the call
+    // that sets it on.
     unsafe {
-        if GetWindowRect(hwnd, &mut frame).is_err() || GetCursorPos(&mut at).is_err() {
-            return;
-        }
-        let passes = in_room(
-            (f64::from(at.x - frame.left), f64::from(at.y - frame.top)),
-            (
-                f64::from(frame.right - frame.left),
-                f64::from(frame.bottom - frame.top),
-            ),
-            room,
-            scale,
-        );
-        let old = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-        let through = WS_EX_TRANSPARENT.0 as isize;
-        let new = if passes {
-            old | through
-        } else {
-            old & !through
-        };
-        if new != old {
-            let _ = SetWindowLongPtrW(hwnd, GWL_EXSTYLE, new);
+        if GetWindowRect(hwnd, &mut frame).is_ok() {
+            // The region ends one pixel before its right and bottom edges.
+            let (right, bottom) = (frame.right - frame.left + 1, frame.bottom - frame.top + 1);
+            let shape = CreateRoundRectRgn(0, 0, right, bottom, across, across);
+            let _ = SetWindowRgn(hwnd, Some(shape), true);
         }
     }
 }
 
-/// Whether the point `at` lies in the clear `room` of a window of `size`, outside what it shows.
-/// Both are in pixels from the top left corner.
-#[cfg(not(target_os = "linux"))]
-fn in_room(at: (f64, f64), size: (f64, f64), room: iced::Padding, scale: f32) -> bool {
-    let within = |room: iced::Padding| {
-        let px = |side: f32| f64::from(side * scale);
-        (px(room.left)..size.0 - px(room.right)).contains(&at.0)
-            && (px(room.top)..size.1 - px(room.bottom)).contains(&at.1)
+/// The number the system knows `window` by; 0 when it has none.
+#[cfg(target_os = "macos")]
+pub(crate) fn window_number(window: &dyn iced::window::Window) -> isize {
+    ns_window(window).map_or(0, |window| window.windowNumber())
+}
+
+/// Shows the badge's `window` over the card's window of this `number`, larger by `room`. It moves
+/// with the card, and takes no click and no focus.
+#[cfg(target_os = "macos")]
+pub(crate) fn hold_badge(window: &dyn iced::window::Window, number: isize, room: iced::Padding) {
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::{NSAccessibility as _, NSApplication, NSWindowOrderingMode};
+
+    let card = MainThreadMarker::new()
+        .and_then(|mtm| NSApplication::sharedApplication(mtm).windowWithWindowNumber(number));
+    let (Some(badge), Some(card)) = (ns_window(window), card) else {
+        return;
     };
-    within(iced::Padding::ZERO) && !within(room)
+    badge.setIgnoresMouseEvents(true);
+    // The badge and the card have the shadow of the core, not the one of a window.
+    badge.setHasShadow(false);
+    badge.setAccessibilityElement(false);
+    let mut frame = card.frame();
+    frame.origin.x -= f64::from(room.left);
+    // The y of the screen grows upwards.
+    frame.origin.y -= f64::from(room.bottom);
+    frame.size.width += f64::from(room.x());
+    frame.size.height += f64::from(room.y());
+    badge.setFrame_display(frame, false);
+    if badge.parentWindow().is_none() && card.isVisible() {
+        badge.setLevel(card.level());
+        badge.setCollectionBehavior(card.collectionBehavior());
+        // SAFETY: the badge is a live window that is not a child of any other.
+        unsafe { card.addChildWindow_ordered(&badge, NSWindowOrderingMode::Above) };
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn ns_window(
+    window: &dyn iced::window::Window,
+) -> Option<objc2::rc::Retained<objc2_app_kit::NSWindow>> {
+    use iced::window::raw_window_handle::RawWindowHandle;
+
+    let Ok(RawWindowHandle::AppKit(handle)) = window.window_handle().map(|h| h.as_raw()) else {
+        return None;
+    };
+    // SAFETY: the handle names the content view of a live window, borrowed for this call only,
+    // which the event loop makes on the main thread.
+    let view: &objc2_app_kit::NSView = unsafe { handle.ns_view.cast().as_ref() };
+    view.window()
 }
 
 #[cfg(target_os = "macos")]
@@ -180,6 +183,7 @@ fn dress(interactive: bool) -> bool {
             continue;
         }
         window.setIgnoresMouseEvents(!interactive);
+        window.setHasShadow(false);
         window.setCollectionBehavior(
             NSWindowCollectionBehavior::CanJoinAllSpaces
                 | NSWindowCollectionBehavior::FullScreenAuxiliary,
@@ -241,11 +245,13 @@ fn hud_windows() -> Vec<windows::Win32::Foundation::HWND> {
 
 #[cfg(target_os = "windows")]
 fn dress_card(hwnd: windows::Win32::Foundation::HWND, interactive: bool) {
+    use windows::Win32::Foundation::COLORREF;
     use windows::Win32::UI::WindowsAndMessaging::{
-        GWL_EXSTYLE, GWL_STYLE, GetWindowLongPtrW, HWND_TOPMOST, SW_HIDE, SW_SHOWNOACTIVATE,
-        SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowLongPtrW, SetWindowPos,
-        ShowWindow, WS_CAPTION, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
-        WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU, WS_THICKFRAME, WS_VISIBLE,
+        GWL_EXSTYLE, GWL_STYLE, GetWindowLongPtrW, HWND_TOPMOST, LWA_ALPHA, SW_HIDE,
+        SW_SHOWNOACTIVATE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+        SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos, ShowWindow, WS_CAPTION,
+        WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT, WS_MAXIMIZEBOX,
+        WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU, WS_THICKFRAME, WS_VISIBLE,
     };
 
     let frame = WS_CAPTION.0 | WS_THICKFRAME.0 | WS_SYSMENU.0 | WS_MINIMIZEBOX.0 | WS_MAXIMIZEBOX.0;
@@ -261,12 +267,13 @@ fn dress_card(hwnd: windows::Win32::Foundation::HWND, interactive: bool) {
         if interactive {
             ex_style &= !WS_EX_TRANSPARENT.0;
         } else {
-            ex_style |= WS_EX_TRANSPARENT.0;
+            // Without the layered style Windows keeps the click from a window of another process.
+            ex_style |= WS_EX_TRANSPARENT.0 | WS_EX_LAYERED.0;
         }
         // The window opens hidden and framed. Make it a bare popup and show it without
         // activation, so the foreground stays with the window the user is in. A window is hidden
         // while its frame changes; a card that is dressed already does not blink.
-        // Whether clicks pass changes with the pointer and does not touch the frame.
+        // Whether clicks pass does not touch the frame.
         let passes = WS_EX_TRANSPARENT.0;
         if (old.0, old.1 | passes) != (style | WS_VISIBLE.0, ex_style | passes) {
             let _ = ShowWindow(hwnd, SW_HIDE);
@@ -274,6 +281,10 @@ fn dress_card(hwnd: windows::Win32::Foundation::HWND, interactive: bool) {
         }
         if old.1 != ex_style {
             let _ = SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex_style as isize);
+            if !interactive {
+                // A layered window shows only once it has an opacity.
+                let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), u8::MAX, LWA_ALPHA);
+            }
         }
         let _ = SetWindowPos(
             hwnd,
@@ -370,30 +381,6 @@ pub(crate) fn reduced_motion() -> bool {
         )
     };
     result.is_ok() && enabled == 0
-}
-
-#[cfg(all(test, not(target_os = "linux")))]
-mod room_tests {
-    /// A click passes in the clear room alone, not on the card or beside the window.
-    #[test]
-    fn only_the_clear_room_lets_a_click_pass() {
-        let room = iced::Padding {
-            top: 26.0,
-            right: 40.0,
-            bottom: 54.0,
-            left: 40.0,
-        };
-        for scale in [1.0_f32, 1.5, 2.0] {
-            let px = |side: f64| side * f64::from(scale);
-            let passes = |x, y| super::in_room((px(x), px(y)), (px(380.0), px(180.0)), room, scale);
-            for (x, y) in [(40.0, 26.0), (339.0, 125.0), (-1.0, 60.0), (60.0, 180.0)] {
-                assert!(!passes(x, y), "{x},{y} at {scale}");
-            }
-            for (x, y) in [(39.0, 60.0), (60.0, 25.0), (340.0, 60.0), (60.0, 126.0)] {
-                assert!(passes(x, y), "{x},{y} at {scale}");
-            }
-        }
-    }
 }
 
 #[cfg(all(test, target_os = "windows"))]

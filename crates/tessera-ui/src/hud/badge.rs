@@ -42,9 +42,6 @@ pub const BADGE: Badge = Badge {
     },
 };
 
-/// How often a library that has to follow the pointer checks it, in milliseconds.
-pub const POINTER_CHECK_MS: u32 = 30;
-
 /// How a system keeps the room around a card see-through and lets a click there go below.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct BadgeRoom {
@@ -54,8 +51,6 @@ pub struct BadgeRoom {
     /// A window is clear only while a compositor blends it; without one the card is
     /// [`HudCard::without_clear_window`].
     pub clear_needs_compositor: bool,
-    /// How often the pointer is checked where a window cannot name its input region.
-    pub pointer_check_ms: Option<u32>,
 }
 
 impl BadgeRoom {
@@ -66,7 +61,6 @@ impl BadgeRoom {
         Self {
             own_window: whole,
             clear_needs_compositor: !whole,
-            pointer_check_ms: if whole { Some(POINTER_CHECK_MS) } else { None },
         }
     }
 }
@@ -140,11 +134,11 @@ mod tests {
     fn only_linux_names_an_input_region_in_the_window_of_its_card() {
         let of = |platform| {
             let room = BadgeRoom::of(platform);
-            (room.own_window, room.clear_needs_compositor, room.pointer_check_ms)
+            (room.own_window, room.clear_needs_compositor)
         };
-        assert_eq!(of(Platform::Linux), (false, true, None));
-        assert_eq!(of(Platform::MacOs), (true, false, Some(30)));
-        assert_eq!(of(Platform::Windows), (true, false, Some(30)));
+        assert_eq!(of(Platform::Linux), (false, true));
+        assert_eq!(of(Platform::MacOs), (true, false));
+        assert_eq!(of(Platform::Windows), (true, false));
     }
 
     #[test]
