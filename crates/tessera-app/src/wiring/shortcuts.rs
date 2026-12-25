@@ -183,10 +183,6 @@ impl App {
                 continue;
             };
             let Some(action) = ShortcutAction::from_key(name) else {
-                // Every command key maps to an action; only keys outside
-                // that vocabulary (for example `select-bsp-layout`) reach here.
-                // They are skipped, never silently: the key is logged as a
-                // structured field.
                 tracing::warn!(
                     action = %name,
                     "{}",

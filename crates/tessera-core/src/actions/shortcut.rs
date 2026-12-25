@@ -6,7 +6,7 @@ use strum::{AsRefStr, EnumIter, EnumString, IntoEnumIterator, IntoStaticStr};
 use super::ids;
 use super::{
     IndexedFamily, MAX_SCREEN_ACTION, MAX_SPACE_ACTION, action_definition, action_definitions,
-    layout_selection_definition_for_id, layout_selection_definitions, parse_indexed,
+    layout_selection_definitions, layout_selection_layout, parse_indexed,
 };
 use crate::layout::LayoutId;
 
@@ -112,7 +112,7 @@ pub enum ShortcutAction {
     FocusPrevSameApp,
     /// `save-focused-window-rule`.
     SaveFocusedWindowRule,
-    /// `select-<layout>-layout` for a layout with a default chord.
+    /// `select-<layout>-layout` for any built-in layout.
     SelectLayout(LayoutId),
     /// `command1`..`command4` (custom layout commands).
     CustomCommand(CustomCommand),
@@ -126,14 +126,14 @@ impl ShortcutAction {
     /// The action a command key names.
     ///
     /// The parameterless actions come from the action table, the layout
-    /// selection family from the layout selection table, and the numbered
+    /// selection family from the command resolver, and the numbered
     /// families from the canonical parser, so no id is spelled here.
     pub fn from_key(key: &str) -> Option<Self> {
         if let Some(definition) = action_definition(key) {
             return Some(definition.action);
         }
-        if let Some(definition) = layout_selection_definition_for_id(key) {
-            return Some(definition.action);
+        if let Some(layout) = layout_selection_layout(key) {
+            return Some(Self::SelectLayout(layout));
         }
         let (family, index) = parse_indexed(key)?;
         let index = u8::try_from(index).ok()?;

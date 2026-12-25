@@ -3,6 +3,35 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": true,
   "description": "Configuration schema for Tessera, the XFCE/X11 tiling application.",
+  "patternProperties": {
+    "^(select-tall-right-layout|select-two-pane-layout|select-two-pane-right-layout|select-3column-left-layout|select-middle-wide-layout|select-3column-right-layout|select-4column-left-layout|select-4column-right-layout|select-row-layout|select-floating-layout|select-widescreen-tall-layout|select-widescreen-tall-right-layout|select-bsp-layout|select-grid-layout|select-centered-layout|select-adaptive-columns-layout)$": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ]
+    }
+  },
   "properties": {
     "accent-color": {
       "description": "User accent for Preferences as #rrggbb; empty means the system accent. Used only while accent-follow is false; an invalid value is reported, kept, and read as empty.",
