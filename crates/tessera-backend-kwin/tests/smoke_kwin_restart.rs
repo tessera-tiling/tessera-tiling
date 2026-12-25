@@ -205,12 +205,25 @@ const SIGN_SHORTCUTS: [(&str, bool, u16); 14] = [
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn shortcuts_with_shift_and_a_sign_fire_in_us_and_abnt2() {
+    sign_shortcuts_fire(&[("us", ""), ("br", "abnt2")]);
+}
+
+/// With no second layout to read it from, KDE looks for the dead key of ABNT2 itself.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn shortcuts_with_shift_and_a_sign_fire_with_abnt2_alone() {
+    sign_shortcuts_fire(&[("br", "abnt2")]);
+}
+
+/// Gives the private KWin `layouts` (each with its variant) and presses [`SIGN_SHORTCUTS`] in
+/// each of them.
+fn sign_shortcuts_fire(layouts: &[(&str, &str)]) {
     if !test_env::require_profile("sign_shortcuts", &["kwin-wayland"])
         || !test_env::throwaway_shell("sign_shortcuts")
     {
         return;
     }
-    use_layouts_us_and_abnt2();
+    use_layouts(layouts);
     let dir = tempfile::tempdir().unwrap();
     let (client, service) = serving(Timeouts::default());
     let mut clients = Vec::new();
@@ -243,7 +256,7 @@ fn shortcuts_with_shift_and_a_sign_fire_in_us_and_abnt2() {
     client.follow_layout(service.clone());
     let mut keyboard = Keyboard::start();
     let mut missed = Vec::new();
-    for (index, layout) in ["us", "br(abnt2)"].into_iter().enumerate() {
+    for (index, &(layout, _)) in layouts.iter().enumerate() {
         if index > 0 {
             keyboard_layouts("setLayout", &[&index.to_string()]);
         }
@@ -258,7 +271,7 @@ fn shortcuts_with_shift_and_a_sign_fire_in_us_and_abnt2() {
             (!shortcut_list().contains(earlier)).then_some(())
         });
         for (binding, &(key, control, code)) in bindings.iter().zip(&SIGN_SHORTCUTS) {
-            let code = if index > 0 && key == "/" {
+            let code = if layout == "br" && key == "/" {
                 KEY_RO
             } else {
                 code
@@ -272,23 +285,29 @@ fn shortcuts_with_shift_and_a_sign_fire_in_us_and_abnt2() {
     assert!(missed.is_empty(), "{missed:#?}\n{}", shortcut_list());
 }
 
-/// Gives the private KWin the layouts `us` and `br(abnt2)`, with `us` in use. KWin reads
-/// `kxkbrc` again when `KConfig` announces a change, as `kwriteconfig6 --notify` does.
-fn use_layouts_us_and_abnt2() {
+/// Gives the private KWin `layouts`, the first one in use. KWin reads `kxkbrc` again when
+/// `KConfig` announces a change, as `kwriteconfig6 --notify` does.
+fn use_layouts(layouts: &[(&str, &str)]) {
+    let names: Vec<&str> = layouts.iter().map(|&(name, _)| name).collect();
+    let variants: Vec<&str> = layouts.iter().map(|&(_, variant)| variant).collect();
     for (key, value) in [
-        ("Use", "true"),
-        ("VariantList", ",abnt2"),
-        ("LayoutList", "us,br"),
+        ("Use", "true".to_owned()),
+        ("VariantList", variants.join(",")),
+        ("LayoutList", names.join(",")),
     ] {
         let status = Command::new("kwriteconfig6")
             .args(["--notify", "--file", "kxkbrc", "--group", "Layout"])
-            .args(["--key", key, value])
+            .args(["--key", key, &value])
             .status()
             .expect("kwriteconfig6 is part of a Plasma system");
         assert!(status.success());
     }
-    // KWin serves the object only once it has a second layout.
-    wait_for("the two layouts of KWin", || {
+    // KWin serves the object only once it has a second layout; with one it offers nothing to ask,
+    // and the Hello that the caller waits for next gives it the time to read the file.
+    if layouts.len() < 2 {
+        return;
+    }
+    wait_for("the layouts of KWin", || {
         let listed = Command::new("gdbus")
             .args([
                 "call",
@@ -303,7 +322,7 @@ fn use_layouts_us_and_abnt2() {
             .output()
             .expect("gdbus is part of the kwin-session image");
         String::from_utf8_lossy(&listed.stdout)
-            .contains("'br'")
+            .contains(&format!("'{}'", names[names.len() - 1]))
             .then_some(())
     });
 }
