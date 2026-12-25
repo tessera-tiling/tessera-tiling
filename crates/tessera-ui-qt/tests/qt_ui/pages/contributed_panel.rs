@@ -295,6 +295,7 @@ fn features(page: &NodeId) -> TreeNode {
                 ],
                 [],
             );
+            node.layout.min_height = Some(Measure::LicenseFeatureMinHeight);
             node.children.insert(
                 0,
                 TreeNode::new(row.child("glyph"), NodeKind::Diagram)
@@ -517,6 +518,22 @@ crate::support::qt_tests! {
             assert!(open.root.press_key("sections", KEY_RETURN, 0, ""));
             support::settle();
             assert_eq!(open.text("page-title", "text"), pages[target].title, "from row {start}");
+        }
+    }
+
+    fn feature_rows_keep_their_height_at_both_widths() {
+        if !in_the_child("feature_rows_keep_their_height_at_both_widths") {
+            return;
+        }
+        let open = open("1120", "780");
+        for width in ["1120", "430"] {
+            assert!(open.root.set_text("preferences", "fixedWidth", width));
+            support::settle();
+            for (key, _) in FEATURES {
+                let name = format!("settings-row-{key}");
+                let [_, _, _, height] = open.root.item_rect(&name).expect("the feature row is drawn");
+                assert!(height >= 72.0, "{width} px: {key} is only {height} px high");
+            }
         }
     }
 

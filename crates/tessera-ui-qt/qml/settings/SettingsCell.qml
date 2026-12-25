@@ -501,7 +501,7 @@ Item {
         Item {
             id: row
             objectName: "settings-row-" + cell.anchor
-            implicitHeight: line.implicitHeight + 2 * padBlock
+            implicitHeight: Math.max(line.implicitHeight + 2 * padBlock, Ui.measure(cell.node.minHeight))
             // The core gives a short row more than its lines take: the card is as high as the row.
             height: Math.max(implicitHeight, cell.height)
             readonly property real padInline: cell.drawn && cell.drawn.card ? cell.drawn.card.paddingInline : 0
@@ -519,7 +519,7 @@ Item {
                 readonly property bool across: cell.node.axis === "horizontal" && (cell.trailingSwitch || !(Ui.compact && cell.node.stack))
                 columns: across ? cell.formLead.length + 1 + cell.formControls.length : 1
                 x: row.padInline
-                y: row.padBlock
+                y: (row.implicitHeight - implicitHeight) / 2
                 width: row.width - 2 * row.padInline
                 columnSpacing: Ui.space(cell.node.gap)
                 rowSpacing: Ui.space(cell.node.gap)

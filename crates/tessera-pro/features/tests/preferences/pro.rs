@@ -648,6 +648,23 @@ fn the_glyph_of_a_feature_takes_the_square_of_an_application_icon() {
 }
 
 #[test]
+fn activate_feature_rows_reserve_space_for_their_copy() {
+    let tree = tree_of(&free());
+    let card = at(&tree, &page_id().child("features").child("card"));
+    assert_eq!(card.children.len(), 6);
+    for row in &card.children {
+        let height = row
+            .layout
+            .min_height
+            .expect("each feature has a minimum height");
+        assert_eq!(
+            tessera_ui::toolkit::design_values::DesignValues::metric(height),
+            Some(72)
+        );
+    }
+}
+
+#[test]
 fn a_damaged_record_needs_a_separate_press() {
     let page = page_id();
     let none = FeatureAccess::offered(ProStatus::Free(FreeReason::Absent));
