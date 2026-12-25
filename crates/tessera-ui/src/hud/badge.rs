@@ -11,6 +11,8 @@ use super::card::{HudCard, HudColor};
 pub struct Badge {
     /// Side of the tile one sees.
     pub side: u32,
+    /// Corner radius of that tile, for a library that has to draw its shadow itself.
+    pub radius: u32,
     /// Side of the image: the artwork leaves a margin of 10% on each side.
     pub image: u32,
     /// From the card's leading edge to the tile.
@@ -25,6 +27,7 @@ pub struct Badge {
 
 pub const BADGE: Badge = Badge {
     side: 32,
+    radius: 7,
     image: 40,
     start: 14,
     space: 8,
