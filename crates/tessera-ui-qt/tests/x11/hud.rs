@@ -279,6 +279,55 @@ crate::support::qt_tests! {
         hud.destroy();
     }
 
+    /// A compositor that starts or stops between two cards changes the next one. It is known by the
+    /// selection it owns, so the test owns it where no compositor runs.
+    fn each_card_asks_whether_a_compositor_runs() {
+        use tessera_ui::hud::{Hud, HudNotice, HudSurface};
+
+        if shim::composited() {
+            println!("a compositor owns the selection; the cards of a server without one are not tested");
+            return;
+        }
+        let en = tessera_i18n::Localizer::with_locale("en");
+        let notice = Hud::tree(&HudNotice::from("Problem".to_owned()));
+        let hud = tessera_ui_qt::hud::QtHud::detached(
+            std::time::Duration::from_secs(8),
+            std::sync::Arc::new(en),
+            DrawnValues::DEFAULT,
+        );
+        hud.place_within(tessera_core::geometry::Rect::new(0, 0, 800, 600).expect("a work area"));
+        let (conn, screen) = RustConnection::connect(None).expect("the X display");
+        let desktop = conn.setup().roots[screen].root;
+        let owner = conn.generate_id().expect("an id");
+        conn.create_window(
+            0, owner, desktop, 0, 0, 1, 1, 0,
+            x11rb::protocol::xproto::WindowClass::INPUT_ONLY, x11rb::COPY_FROM_PARENT,
+            &Default::default(),
+        )
+        .expect("a window");
+        let name = format!("_NET_WM_CM_S{screen}");
+        let atom = conn.intern_atom(false, name.as_bytes()).expect("an atom").reply().expect("a reply").atom;
+        let clear = DrawnValues::DEFAULT.hud;
+        for (running, look) in [
+            (false, clear.without_clear_window()),
+            (true, clear),
+            (false, clear.without_clear_window()),
+        ] {
+            let holder = if running { owner } else { x11rb::NONE };
+            conn.set_selection_owner(holder, atom, x11rb::CURRENT_TIME).expect("a selection").check().expect("owned");
+            hud.show(&notice);
+            support::settle();
+            let root = support::track(shim::top_window("hud")).expect("the HUD window is loaded");
+            let card = |property: &str| root.text_of("card", property).and_then(|text| text.parse::<f64>().ok());
+            assert_eq!(
+                (card("cardRadius"), card("room")),
+                (Some(f64::from(look.radius)), Some(f64::from(tessera_ui_qt::hud::card_room(&look)))),
+                "compositor running: {running}"
+            );
+        }
+        hud.destroy();
+    }
+
     /// The Preferences window is an ordinary window: the core gives only the HUD the stacking
     /// above, so the manager never sets `_NET_WM_STATE_ABOVE` on it (the window is shown, and
     /// the HUD test above proves the manager sets that state when the hint is asked for).
