@@ -268,6 +268,9 @@ jobs:
   tests:
     name: Tests
     needs: [commits, lint, version, images]
+    permissions:
+      contents: read
+      actions: read
     concurrency:
       group: tests-${{ github.event_name }}-${{ github.ref }}
       cancel-in-progress: true
@@ -690,7 +693,20 @@ jobs:
   # dependabot-automerge.yml waits for this one.
   green:
     name: All stages are green
-    needs: [commits, lint, version, images, tests, build, build-arch, build-macos, build-windows, verify-binary-version, installation]
+    needs:
+      [
+        commits,
+        lint,
+        version,
+        images,
+        tests,
+        build,
+        build-arch,
+        build-macos,
+        build-windows,
+        verify-binary-version,
+        installation,
+      ]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     concurrency:
@@ -872,7 +888,11 @@ jobs:
           - { part: ask at once, runs-on: xcode-27 }
           - { part: sleep until 1 hour, runs-on: ubuntu-24.04, sleep-until: 60 }
           - { part: ask after 1 hour, runs-on: xcode-27 }
-          - { part: sleep until 6 hours, runs-on: ubuntu-24.04, sleep-until: 360 }
+          - {
+              part: sleep until 6 hours,
+              runs-on: ubuntu-24.04,
+              sleep-until: 360,
+            }
           - { part: ask after 6 hours, runs-on: xcode-27, last: true }
     concurrency:
       group: notarize-macos-${{ github.ref }}-${{ needs.version.outputs.version }}-${{ strategy.job-index }}
