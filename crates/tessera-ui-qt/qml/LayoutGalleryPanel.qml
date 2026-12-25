@@ -1529,7 +1529,7 @@ QQC2.ScrollView {
             Layout.fillWidth: true
             visible: root.galleryError !== null
             wrapMode: Text.Wrap
-            color: Kirigami.Theme.negativeTextColor
+            color: Translation.stateText(Kirigami.Theme.negativeTextColor)
             text: Ui.text(root.galleryError)
             Accessible.role: Accessible.AlertMessage
             Accessible.name: text

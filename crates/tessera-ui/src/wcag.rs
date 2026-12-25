@@ -12,31 +12,50 @@ pub const HIGH_CONTRAST_PALETTE_RATIO: f64 = 19.0;
 /// WCAG AAA minimum contrast ratio for normal-sized text.
 const AAA_NORMAL_TEXT_RATIO: f64 = 7.0;
 
+/// The share of the text colour `ink` to mix into the state colour `state` so that text in it
+/// reads on each of `grounds`.
+#[must_use]
+pub fn state_text_share(state: [u8; 3], ink: [u8; 3], grounds: &[[u8; 3]]) -> f64 {
+    least_share(|share| {
+        grounds.iter().all(|&ground| {
+            let seen = drawn(ink, state, share);
+            contrast_ratio(seen, ground.map(f64::from)) >= AA_NORMAL_TEXT_RATIO
+        })
+    })
+}
+
+/// `over` laid on `under` with the alpha `share`, as it is drawn: an alpha of 8 bits and pixels
+/// of 8 bits, both taken towards `under`.
+fn drawn(over: [u8; 3], under: [u8; 3], share: f64) -> [f64; 3] {
+    let alpha = (share * 255.0).floor() / 255.0;
+    std::array::from_fn(|channel| {
+        let under = f64::from(under[channel]);
+        under + ((f64::from(over[channel]) - under) * alpha).trunc()
+    })
+}
+
+/// The least whole percent that `reads` accepts, or all of it where none does.
+fn least_share(reads: impl Fn(f64) -> bool) -> f64 {
+    (0..100)
+        .map(|percent| f64::from(percent) / 100.0)
+        .find(|&share| reads(share))
+        .unwrap_or(1.0)
+}
+
 /// The least share of the text colour `ink` that secondary text keeps. A palette of high
 /// contrast (`ink` on `window`) keeps 7:1 on `window` and on each of the other `grounds` it is
 /// drawn on, so the share is the least that does so; any other palette asks for none.
 #[must_use]
 pub fn secondary_text_floor(ink: [u8; 3], window: [u8; 3], grounds: &[[u8; 3]]) -> f64 {
-    let ink = ink.map(f64::from);
-    if contrast_ratio(ink, window.map(f64::from)) < HIGH_CONTRAST_PALETTE_RATIO {
+    if contrast_ratio(ink.map(f64::from), window.map(f64::from)) < HIGH_CONTRAST_PALETTE_RATIO {
         return 0.0;
     }
-    // The share is judged as it is drawn: an alpha of 8 bits and pixels of 8 bits, both taken
-    // towards less contrast.
-    let reads = |share: f64| {
-        let alpha = (share * 255.0).floor() / 255.0;
-        std::iter::once(&window).chain(grounds).all(|ground| {
-            let ground = ground.map(f64::from);
-            let seen = std::array::from_fn(|channel| {
-                ground[channel] + ((ink[channel] - ground[channel]) * alpha).trunc()
-            });
-            contrast_ratio(seen, ground) >= AAA_NORMAL_TEXT_RATIO
+    least_share(|share| {
+        std::iter::once(&window).chain(grounds).all(|&ground| {
+            let seen = drawn(ink, ground, share);
+            contrast_ratio(seen, ground.map(f64::from)) >= AAA_NORMAL_TEXT_RATIO
         })
-    };
-    (0..100)
-        .map(|percent| f64::from(percent) / 100.0)
-        .find(|&share| reads(share))
-        .unwrap_or(1.0)
+    })
 }
 
 /// Relative luminance of an opaque sRGB colour.

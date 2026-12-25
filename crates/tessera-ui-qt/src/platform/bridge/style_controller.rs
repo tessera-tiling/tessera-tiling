@@ -66,6 +66,16 @@ impl qobject::StyleCatalog {
         })
     }
 
+    pub fn state_text_share(&self, state: &QString, ink: &QString, ground: &QString) -> f64 {
+        let rgb = |color: &QString| parse_hex_rgb(&color.to_string());
+        rgb(state)
+            .zip(rgb(ink))
+            .zip(rgb(ground))
+            .map_or(0.0, |((state, ink), ground)| {
+                tessera_ui::wcag::state_text_share(state, ink, &[ground])
+            })
+    }
+
     pub fn secondary_text_floor(&self, ink: &QString, window: &QString, tinted: &QString) -> f64 {
         let rgb = |color: &QString| parse_hex_rgb(&color.to_string());
         rgb(ink)

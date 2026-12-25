@@ -98,3 +98,34 @@ fn secondary_text_reaches_seven_to_one_only_in_a_palette_of_high_contrast(
         assert!(ratio >= 7.0, "{ratio:.2}:1 on {ground:?} at {share}");
     }
 }
+
+/// Text in a state colour takes only as much of the text colour as 4.5:1 needs, judged as drawn.
+#[rstest::rstest]
+#[case::neutral_on_breeze_light([246, 116, 0], [35, 38, 41], [239, 240, 241], true)]
+#[case::positive_on_its_pill([39, 174, 96], [35, 38, 41], [189, 224, 205], true)]
+#[case::negative_on_breeze_dark([218, 68, 83], [252, 252, 252], [32, 35, 38], true)]
+#[case::neutral_on_breeze_dark([246, 116, 0], [252, 252, 252], [32, 35, 38], false)]
+fn state_text_reaches_four_and_a_half_to_one(
+    #[case] state: [u8; 3],
+    #[case] ink: [u8; 3],
+    #[case] ground: [u8; 3],
+    #[case] mixed: bool,
+) {
+    let share = tessera_ui::wcag::state_text_share(state, ink, &[ground]);
+    let ratio = |share: f64| {
+        // Drawn as an alpha of 8 bits and pixels of 8 bits, both taken towards the state colour.
+        let alpha = (share * 255.0).floor() / 255.0;
+        let seen: [f64; 3] = std::array::from_fn(|channel| {
+            let from = f64::from(state[channel]);
+            from + ((f64::from(ink[channel]) - from) * alpha).trunc()
+        });
+        tessera_ui::wcag::contrast_ratio(seen, ground.map(f64::from))
+    };
+    assert!(ratio(share) >= 4.5, "{:.2}:1 at {share}", ratio(share));
+    if mixed {
+        let less = ratio(share - 0.01);
+        assert!(less < 4.5, "{less:.2}:1 reads already below {share}");
+    } else {
+        assert_eq!(share, 0.0, "a state colour that reads stays as it is");
+    }
+}

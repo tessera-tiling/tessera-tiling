@@ -401,6 +401,17 @@ pub mod qobject {
             window: &QString,
             tinted: &QString,
         ) -> f64;
+
+        /// The share of the text colour `ink` to mix into the state colour `state` so that text
+        /// in it reads on the ground `ground` (all as `#rrggbb`).
+        #[qinvokable]
+        #[cxx_name = "stateTextShare"]
+        fn state_text_share(
+            self: &StyleCatalog,
+            state: &QString,
+            ink: &QString,
+            ground: &QString,
+        ) -> f64;
         /// The corner of the fill of a row in a box with corners of `box_radius`, `to_end` away
         /// from the upper or the lower end of the box.
         #[qinvokable]
