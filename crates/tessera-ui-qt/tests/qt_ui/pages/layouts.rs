@@ -94,14 +94,13 @@ fn open_with_a_suggestion() -> OpenWindow {
                     .layout_suggestions
                     .iter_mut()
                     .find(|row| &row.output == output)
+                    && let Some(layout) = row.layout.take()
                 {
-                    if let Some(layout) = row.layout.take() {
-                        model.workspace_output_layouts.push((
-                            model.active_workspace,
-                            row.name.clone(),
-                            layout,
-                        ));
-                    }
+                    model.workspace_output_layouts.push((
+                        model.active_workspace,
+                        row.name.clone(),
+                        layout,
+                    ));
                 }
             }
             PreferencesChange::DismissLayoutSuggestion { output } => {
