@@ -19,9 +19,9 @@ env:
 
 # A red check hides no later one: the later steps run with `!cancelled()`, and the job still ends red.
 #
-# Each system is a matrix of parts that start together: the lint, slices of the tests, and on Linux
-# the Qt programs. Each slice builds the test programs itself (3 to 6 minutes), so no slice waits for another job.
-# Each system has one beta writer. The budget check leaves room for release caches.
+# Each system runs lint and test slices in parallel; Linux also runs Qt slices.
+# Jobs try to restore a system-specific dependency cache and compile workspace crates from the checkout.
+# One beta test slice per system can save after a best-effort repository budget check.
 jobs:
   linux:
     name: Linux (Debian 13), ${{ matrix.part }} ${{ matrix.slice }}
