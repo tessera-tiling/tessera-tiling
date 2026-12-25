@@ -75,6 +75,33 @@ impl DecorationOutcome {
         }
     }
 
+    /// The answer to a request for `decorations` on `window`, from the peer's verdict: a
+    /// client-side window is refused either way, and a full-screen one is refused a hide, while
+    /// its restore stays unconfirmed: the border Tessera removed is still there, so it is asked
+    /// again once the window leaves full screen.
+    pub fn answer(
+        window: WindowId,
+        decorations: Decorations,
+        result: OperationResult<Self>,
+    ) -> Result<OperationResult<Self>, BackendError> {
+        let refused = |reason| Err(BackendError::DecorationsRefused { window, reason });
+        let OperationResult::Denied { reason } = result else {
+            return Ok(result);
+        };
+        match (reason, decorations) {
+            (DiagnosticCode::ClientSideDecoratedRefused, _) => {
+                refused(DecorationRefusal::ClientSide)
+            }
+            (DiagnosticCode::WindowFullscreen, Decorations::Hidden) => {
+                refused(DecorationRefusal::Fullscreen)
+            }
+            (DiagnosticCode::WindowFullscreen, Decorations::Restored) => {
+                Ok(OperationResult::unconfirmed())
+            }
+            _ => Ok(OperationResult::Denied { reason }),
+        }
+    }
+
     /// Judges a settled decoration request: a hide never confirmed while the last state read
     /// still showed the border (`border_kept`) is the client drawing its own title bar.
     #[must_use]

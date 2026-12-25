@@ -366,3 +366,40 @@ fn a_border_that_stays_after_a_hide_is_a_client_side_refusal() {
         unconfirmed()
     );
 }
+
+#[test]
+fn a_refusal_depends_on_the_direction_asked_for() {
+    use tessera_backend::DiagnosticCode;
+    let window = tessera_backend::WindowId::new(3);
+    let denied = |decorations, reason| {
+        DecorationOutcome::answer(window, decorations, OperationResult::Denied { reason })
+    };
+    let refused = |result| match result {
+        Err(BackendError::DecorationsRefused { reason, .. }) => Some(reason),
+        _ => None,
+    };
+    for decorations in [Decorations::Hidden, Decorations::Restored] {
+        assert_eq!(
+            refused(denied(
+                decorations,
+                DiagnosticCode::ClientSideDecoratedRefused
+            )),
+            Some(DecorationRefusal::ClientSide)
+        );
+    }
+    assert_eq!(
+        refused(denied(
+            Decorations::Hidden,
+            DiagnosticCode::WindowFullscreen
+        )),
+        Some(DecorationRefusal::Fullscreen)
+    );
+    assert!(matches!(
+        denied(Decorations::Restored, DiagnosticCode::WindowFullscreen),
+        Ok(result) if result == OperationResult::unconfirmed()
+    ));
+    assert!(matches!(
+        denied(Decorations::Hidden, DiagnosticCode::WindowNotFound),
+        Ok(OperationResult::Denied { .. })
+    ));
+}
