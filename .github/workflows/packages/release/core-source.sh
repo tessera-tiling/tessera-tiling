@@ -11,7 +11,7 @@ trap 'rm -rf "$work"' EXIT
 cargo fetch --locked
 bash .github/scripts/core-only.sh "$work/$name" --metadata-only
 python3 "$here/../release_version.py" "$version" --root "$work/$name"
-(cd "$work/$name" && cargo metadata --format-version 1 --locked --offline >"$work/metadata.json")
+(cd "$work/$name" && MISE_TRUSTED_CONFIG_PATHS="${MISE_TRUSTED_CONFIG_PATHS:+$MISE_TRUSTED_CONFIG_PATHS:}$PWD" cargo metadata --format-version 1 --locked --offline >"$work/metadata.json")
 python3 - "$work/$name/.config/nextest.toml" "$work/metadata.json" <<'PY'
 import json, re, sys, tomllib
 
