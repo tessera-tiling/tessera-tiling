@@ -10,7 +10,9 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use crate::support::fixtures::{KEY_DOWN, KEY_RETURN, KEY_UP, OpenWindow, Probe, keep_both_schemes};
+use crate::support::fixtures::{
+    KEY_DOWN, KEY_RETURN, KEY_UP, OpenWindow, Probe, keep_both_schemes,
+};
 use crate::support::{self, rerun};
 use tessera_i18n::ids;
 use tessera_ui::SectionId;
