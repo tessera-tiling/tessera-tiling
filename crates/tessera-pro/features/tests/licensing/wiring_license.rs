@@ -258,6 +258,7 @@ fn session(dir: &Path, license: LicenseSource) -> App {
 }
 
 fn session_at(dir: &Path, license: LicenseSource, clock: Box<dyn Clock>) -> App {
+    tessera_pro::i18n::register();
     let config = dir.join("tessera.yml");
     std::fs::write(&config, "layouts:\n  - tall\n").unwrap();
     let registry = BackendRegistry::new().register(&ISOLATED_FACTORY);
