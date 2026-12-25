@@ -212,6 +212,19 @@ mod windows_shells {
     }
 
     fn stores_both_commands(shell: &str) {
+        for tool in [shell, "claude", "codex"] {
+            let found = Command::new("where.exe")
+                .arg(tool)
+                .output()
+                .is_ok_and(|output| output.status.success());
+            if !found {
+                tessera_backend_test_support::live_session::exit_unrun(
+                    "copied_agent_commands",
+                    tool,
+                    "the required shell or agent CLI is not installed",
+                );
+            }
+        }
         let home = tempfile::tempdir().expect("private configuration directory");
         for folder in ["claude", "codex", "appdata", "localappdata"] {
             std::fs::create_dir(home.path().join(folder)).unwrap();
