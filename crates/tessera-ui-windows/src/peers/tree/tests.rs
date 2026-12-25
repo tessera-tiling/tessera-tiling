@@ -706,7 +706,7 @@ fn every_searchable_control_kind_binds_the_focus_reference() {
     };
 
     let root = NodeId::root(Surface::Preferences);
-    let id = |name: &str| root.child(name);
+    let id = |name: &'static str| root.child(name);
     let number = || {
         NodeState::Number(NumberState {
             value: 4,
