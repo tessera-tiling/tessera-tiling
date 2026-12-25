@@ -186,6 +186,7 @@ fn hud_scheme_probe() {
             let title = hud
                 .window()
                 .first_child()
+                .and_then(|root| root.first_child())
                 .and_then(|card| card.last_child())
                 .and_then(|text| text.first_child())
                 .and_then(|title| title.first_child());

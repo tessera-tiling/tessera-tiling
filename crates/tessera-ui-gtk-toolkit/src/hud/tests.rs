@@ -530,7 +530,7 @@ fn gtk_hud_applies_custom_drawn_values_and_alternates_entrance_classes() {
             context.iteration(false);
         }
 
-        let card_widget = hud.window.card();
+        let entering = &hud.window.root;
         // The card's padding reaches the widget through the stylesheet: the
         // declaration carries every side from the drawn values, and the
         // measured growth in `custom_card_padding_margin_and_font_sizes`
@@ -544,13 +544,13 @@ fn gtk_hud_applies_custom_drawn_values_and_alternates_entrance_classes() {
             "the card padding comes from the drawn values: {css}"
         );
 
-        let first_has_0 = card_widget.has_css_class(ENTRANCE[0]);
-        let first_has_1 = card_widget.has_css_class(ENTRANCE[1]);
+        let first_has_0 = entering.has_css_class(ENTRANCE[0]);
+        let first_has_1 = entering.has_css_class(ENTRANCE[1]);
         assert_ne!(first_has_0, first_has_1);
 
         hud.show(&tree);
-        assert_eq!(card_widget.has_css_class(ENTRANCE[0]), first_has_1);
-        assert_eq!(card_widget.has_css_class(ENTRANCE[1]), first_has_0);
+        assert_eq!(entering.has_css_class(ENTRANCE[0]), first_has_1);
+        assert_eq!(entering.has_css_class(ENTRANCE[1]), first_has_0);
 
         hud.destroy();
     });
@@ -794,18 +794,12 @@ fn card_speaks_once_on_map_and_again_when_replaced() {
     });
 }
 
-/// A length of the card as GTK measures it.
-fn px(length: u32) -> i32 {
-    i32::try_from(length).expect("a length of the card")
-}
-
-/// The card of a failure: the mark of Tessera stands at its left, the sign before the first word
-/// of the title, and the second line of the title starts at the edge. The next card has no sign.
+/// The card of a failure: the sign stands before the first word of the title, and the second line of the title starts at the edge. The next card has no sign.
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
-fn a_failure_shows_the_mark_and_a_sign_before_its_first_word() {
+fn a_failure_shows_a_sign_before_its_first_word() {
     use tessera_ui::toolkit::component::Level;
-    if !display_available("a_failure_shows_the_mark_and_a_sign_before_its_first_word") {
+    if !display_available("a_failure_shows_a_sign_before_its_first_word") {
         return;
     }
     gtk4::test_synced(|| {
@@ -839,12 +833,6 @@ fn a_failure_shows_the_mark_and_a_sign_before_its_first_word() {
         let second = layout.line_readonly(1).expect("a second line");
         assert_eq!(layout.index_to_pos(second.start_index()).x(), 0);
 
-        let mark = hud.window.card.first_child().expect("the mark");
-        assert_eq!(
-            (mark.width(), mark.height()),
-            (px(card.mark), px(card.mark))
-        );
-        assert_eq!(mark.valign(), gtk4::Align::Start, "the text is taller");
         let painted = |level| {
             let want = card.sign_color(level, &hud_color).expect("a sign");
             let paintable = gtk4::WidgetPaintable::new(Some(&hud.window.card));
@@ -882,44 +870,6 @@ fn a_failure_shows_the_mark_and_a_sign_before_its_first_word() {
         assert!(!title.next_sibling().expect("the area").is_visible());
         assert_eq!(title.text(), text);
         assert_eq!(title.layout().index_to_pos(0).x(), 0);
-        hud.destroy();
-    });
-}
-
-/// The mark on a layout card stands out of the top left corner of the thumbnail and takes no
-/// room: the thumbnail keeps the size and the place the core gives it.
-#[test]
-#[ignore = "live session: run with --ignored under the live-session harness"]
-fn a_layout_card_has_the_mark_on_the_corner_of_its_thumbnail() {
-    if !display_available("a_layout_card_has_the_mark_on_the_corner_of_its_thumbnail") {
-        return;
-    }
-    gtk4::test_synced(|| {
-        let hud = hud_on("corner");
-        hud.place_within(Rect::new(0, 0, 1280, 720).expect("a work area"));
-        let layout = tessera_core::layout::LayoutId::Tall;
-        let localizer = Localizer::with_locale("en");
-        hud.show(&Hud::tree(&HudNotice::layout_card(
-            layout,
-            None,
-            Some(3),
-            &localizer,
-        )));
-        let holder = hud.window.card.first_child().expect("the thumbnail");
-        let thumbnail = holder.first_child().expect("the drawing");
-        let mark = thumbnail.next_sibling().expect("the mark");
-        pump_until("the mark to have its size", || mark.width() > 1);
-        let card = DrawnValues::DEFAULT.hud;
-        let size = |widget: &gtk4::Widget| (widget.width(), widget.height());
-        assert_eq!(
-            size(&mark),
-            (px(card.thumbnail_mark), px(card.thumbnail_mark))
-        );
-        let whole = (px(card.thumbnail_width), px(card.thumbnail_height()));
-        assert_eq!((size(&holder), size(&thumbnail)), (whole, whole));
-        let out = card.thumbnail_mark_offset as f32;
-        let place = mark.compute_bounds(&thumbnail).expect("one card");
-        assert_eq!((place.x(), place.y()), (-out, -out));
         hud.destroy();
     });
 }

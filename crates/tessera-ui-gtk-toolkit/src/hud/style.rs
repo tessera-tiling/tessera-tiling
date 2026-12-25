@@ -44,11 +44,11 @@ pub(super) fn css_rgba(color: HudColor) -> String {
     )
 }
 
-/// How far the shadow of `card` reaches past it, in logical pixels: its blur
-/// radius plus its vertical offset, the same on all four sides so the card
-/// stays centred in its window.
+/// The see-through room around `card`, in logical pixels: the larger of the reach of its shadow
+/// (its blur radius plus its vertical offset) and of the badge, the same on all four sides so the
+/// card stays centred in its window.
 pub fn hud_shadow_margin(card: HudCard) -> u32 {
-    card.shadow_blur + card.shadow_offset_y
+    (card.shadow_blur + card.shadow_offset_y).max(card.badge_room())
 }
 
 /// Renders the HUD stylesheet from `card`, the one source of its look.
@@ -68,6 +68,7 @@ pub fn hud_shadow_margin(card: HudCard) -> u32 {
 /// `tests/hud_card_wm_shadow.rs`). The margin is the card's CSS margin, so
 /// the window measures it with the card.
 pub fn hud_stylesheet(card: HudCard, composited: bool) -> String {
+    let card = look_on(card, composited);
     // A CSS border would take room from the content; an inner shadow draws the same line without.
     let edge = (card.border_width > 0).then(|| {
         format!(
@@ -113,9 +114,6 @@ pub fn hud_stylesheet(card: HudCard, composited: bool) -> String {
         padding: {top}px {right}px {bottom}px {left}px;
         margin: {card_margin}px;
     }}
-    .tessera-hud-thumbnail-mark {{
-        transform: translate(-{out}px, -{out}px);
-    }}
     .tessera-hud-title {{
         color: {text};
         font-size: {title_size};
@@ -130,8 +128,11 @@ pub fn hud_stylesheet(card: HudCard, composited: bool) -> String {
         margin: 0;
         padding: 0;
     }}
+    .tessera-hud-window .tessera-card-badge {{
+        {shadow}
+    }}
     {entrance}",
-        out = card.thumbnail_mark_offset,
+        shadow = badge_shadow(),
         top = card.padding_top,
         right = card.padding_right,
         bottom = card.padding_bottom,
@@ -145,7 +146,7 @@ pub fn hud_stylesheet(card: HudCard, composited: bool) -> String {
         entrance = if composited {
             ENTRANCE
                 .map(|name| format!(
-                    ".tessera-hud-card.{name} {{ animation: {name} {ms}ms cubic-bezier({x1}, {y1}, {x2}, {y2}); }}
+                    ".{name} {{ animation: {name} {ms}ms cubic-bezier({x1}, {y1}, {x2}, {y2}); }}
     @keyframes {name} {{ from {{ opacity: 0; transform: scale({scale}); }} to {{ opacity: 1; transform: none; }} }}",
                     ms = card.fade_in_ms,
                     scale = f64::from(card.fade_in_scale_percent) / 100.0,

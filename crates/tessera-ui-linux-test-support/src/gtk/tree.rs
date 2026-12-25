@@ -232,3 +232,15 @@ pub fn looks_like_message_id(text: &str) -> bool {
 
     bare || text.contains("{$") || text.contains("{ $")
 }
+
+/// Where `widget` stands in `window`, in whole logical pixels.
+pub fn bounds_in(widget: &gtk4::Widget, window: &gtk4::Widget) -> tessera_core::geometry::Rect {
+    let at = widget.compute_bounds(window).expect("one window");
+    tessera_core::geometry::Rect::new(
+        at.x().round() as i32,
+        at.y().round() as i32,
+        at.width().round() as u32,
+        at.height().round() as u32,
+    )
+    .expect("a widget with a size")
+}

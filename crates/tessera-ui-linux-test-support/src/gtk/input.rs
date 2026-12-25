@@ -391,6 +391,16 @@ pub fn hover_widget(window: &impl IsA<gtk4::Window>, widget: &impl IsA<gtk4::Wid
     ]);
 }
 
+/// Clicks the point `x`, `y` of the root window with the XTest pointer, whatever window is there.
+pub fn click_root(x: u32, y: u32) {
+    assert!(
+        std::env::var_os("TESSERA_TEST_ENV").is_some(),
+        "click_root moves the X pointer: run it under the live-session harness"
+    );
+    run_xdotool(&["mousemove", &x.to_string(), &y.to_string(), "click", "1"]);
+    settle_for(10, Duration::from_millis(20));
+}
+
 /// Gives `window` the X input focus and returns once GTK reports it active.
 fn focus_window(window: &gtk4::Window) {
     run_xdotool(&["windowfocus", &x11_window_id(window)]);

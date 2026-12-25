@@ -10,7 +10,7 @@ use std::time::Duration;
 use gtk4::prelude::*;
 use tessera_core::layout::LayoutId;
 use tessera_i18n::Localizer;
-use tessera_ui::hud::{HUD_CARD, HudSurface};
+use tessera_ui::hud::{BADGE, HUD_CARD, HudSurface};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui_gtk_toolkit::GtkHud;
 
@@ -66,7 +66,7 @@ fn the_card_draws_what_the_core_declares_in_both_schemes() {
                 .filter_map(|w| w.downcast_ref::<gtk4::Image>())
                 .map(|icon| icon.width())
                 .collect();
-            assert_eq!(icons, [HUD_CARD.thumbnail_mark as i32], "dark={dark}");
+            assert_eq!(icons, [BADGE.image as i32], "dark={dark}");
             let thumbnail = all
                 .iter()
                 .find(|w| w.is::<gtk4::DrawingArea>())

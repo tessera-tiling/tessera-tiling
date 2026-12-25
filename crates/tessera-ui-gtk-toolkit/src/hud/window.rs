@@ -9,13 +9,15 @@ use super::*;
 pub(crate) struct HudWindow {
     pub(super) press: RefCell<tessera_ui::hud::HudPress>,
     pub(super) window: gtk4::Window,
+    /// The card and, over its top edge, the badge: what enters and is shown as one.
+    pub(super) root: gtk4::Overlay,
     pub(super) card: gtk4::Box,
     /// The card's size in application pixels, as of the last announcement.
     /// The surface still has the previous size when `show` returns: GTK
     /// applies a new default size on the next layout.
     pub(super) card_size: Cell<(i32, i32)>,
     /// The drawn card the stylesheet, the shadow margin and the first-frame colour come from.
-    pub(super) style: Cell<HudCard>,
+    pub(super) style: Rc<Cell<HudCard>>,
     /// The work area the core named for the card ([`HudSurface::place_within`]); until then the
     /// card has no screen to be fitted to and `show` shows nothing.
     pub(super) work: Cell<Option<Rect>>,
@@ -64,6 +66,13 @@ impl HudWindow {
             .build();
         card.add_css_class("tessera-hud-card");
 
+        let style = Rc::new(Cell::new(style));
+        let root = gtk4::Overlay::builder().child(&card).build();
+        place_badge(&root, {
+            let (style, display) = (Rc::clone(&style), WidgetExt::display(&root));
+            move || look_on(style.get(), display.is_composited())
+        });
+
         let window = gtk4::Window::builder()
             .title(localizer.text("hud-window-title"))
             .decorated(false)
@@ -71,12 +80,12 @@ impl HudWindow {
             .build();
         window.set_can_focus(false);
         window.add_css_class("tessera-hud-window");
-        window.set_child(Some(&card));
+        window.set_child(Some(&root));
 
         // The card and its thumbnail read the theme through this window's style context:
         // install the stylesheet after it, so a fallback value is already themed.
         set_hud_context(&window);
-        let display_style = DisplayStyle::install(style);
+        let display_style = DisplayStyle::install(style.get());
 
         if let Some(parent) = app.active_window() {
             window.set_transient_for(Some(&parent));
@@ -84,8 +93,9 @@ impl HudWindow {
 
         Self {
             window,
+            root,
             card,
-            style: Cell::new(style),
+            style,
             work: Cell::new(None),
             press: Default::default(),
             card_size: Cell::new((1, 1)),
@@ -150,14 +160,22 @@ impl HudWindow {
         self.window.queue_resize();
     }
 
-    /// The window's size in application pixels: the card the core fits to the work area, plus
-    /// the margin the shadow lives in.
-    pub(super) fn fitted_size(&self, work: Rect) -> (i32, i32) {
-        let margin = if WidgetExt::display(&self.window).is_composited() {
-            hud_shadow_margin(self.style.get()) as i32
+    /// The card the display draws and the see-through room around it in the window.
+    fn look(&self) -> (HudCard, i32) {
+        let composited = WidgetExt::display(&self.window).is_composited();
+        let look = look_on(self.style.get(), composited);
+        let room = if composited {
+            hud_shadow_margin(look)
         } else {
             0
         };
+        (look, px(room))
+    }
+
+    /// The window's size in application pixels: the card the core fits to the work area, plus
+    /// the margin the shadow and the badge live in.
+    pub(super) fn fitted_size(&self, work: Rect) -> (i32, i32) {
+        let (look, margin) = self.look();
         // The window is the card plus the margin on every side, and stays inside the work
         // area: the core fits the card to what is left of it.
         let reserved = 2 * margin.unsigned_abs();
@@ -170,23 +188,15 @@ impl HudWindow {
         .unwrap_or(work);
         let lines = self.card.last_child().expect("the card holds the lines");
         let thumbnail = self.thumbnail.get();
-        let room = fit_card(&self.style.get(), work, thumbnail, None).text_room;
+        let room = fit_card(&look, work, thumbnail, None).text_room;
         let (_, widest, _, _) = lines.measure(gtk4::Orientation::Horizontal, -1);
         let text_width = widest.unsigned_abs().min(room);
         let (_, text_height, _, _) = lines.measure(
             gtk4::Orientation::Vertical,
             i32::try_from(text_width).unwrap_or(i32::MAX),
         );
-        if let Some(mark) = self.card.first_child().filter(|_| !thumbnail) {
-            let top = self.style.get().mark_at_top(text_height.unsigned_abs());
-            mark.set_valign(if top {
-                gtk4::Align::Start
-            } else {
-                gtk4::Align::Center
-            });
-        }
         let card = fit_card(
-            &self.style.get(),
+            &look,
             work,
             thumbnail,
             Some((text_width, text_height.unsigned_abs())),
@@ -247,8 +257,8 @@ impl HudWindow {
         let expected = self.generation.get().wrapping_add(1);
         self.generation.set(expected);
         let parity = (expected % 2) as usize;
-        self.card.remove_css_class(ENTRANCE[1 - parity]);
-        self.card.add_css_class(ENTRANCE[parity]);
+        self.root.remove_css_class(ENTRANCE[1 - parity]);
+        self.root.add_css_class(ENTRANCE[parity]);
     }
 
     /// Shows the card the realization of `tree` filled, and schedules the auto-hide after the
@@ -297,14 +307,10 @@ impl HudWindow {
         // when the window is mapped, so the window is realized first.
         WidgetExt::realize(window);
         let surface = window.surface();
-        // The transparent margin around the card holds the shadow and nothing
-        // else: a click there belongs to the window underneath.
+        // The transparent margin around the card holds the shadow and half of the
+        // badge: a click there belongs to the window underneath.
         if let Some(surface) = &surface {
-            let margin = if WidgetExt::display(window).is_composited() {
-                hud_shadow_margin(self.style.get()) as i32
-            } else {
-                0
-            };
+            let (_, margin) = self.look();
             let (width, height) = self.card_size.get();
             let input = if self.press.borrow().enabled() {
                 gtk4::cairo::Region::create_rectangle(&gtk4::cairo::RectangleInt::new(
@@ -317,6 +323,14 @@ impl HudWindow {
                 gtk4::cairo::Region::create()
             };
             surface.set_input_region(Some(&input));
+            // xfwm4 gives its frame the input shape of a window when that shape changes, not when
+            // it maps the window: the shape is named again once the window is on the screen.
+            let mapped = surface.downgrade();
+            self.after_map(Box::new(move || {
+                if let Some(surface) = mapped.upgrade() {
+                    surface.set_input_region(Some(&input));
+                }
+            }));
         }
         if let Some(x11) = surface
             .as_ref()
@@ -392,8 +406,8 @@ impl HudWindow {
         // The class goes on before the window maps, so the first frame already
         // starts the animation instead of showing the finished card first.
         let parity = (expected % 2) as usize;
-        self.card.remove_css_class(ENTRANCE[1 - parity]);
-        self.card.add_css_class(ENTRANCE[parity]);
+        self.root.remove_css_class(ENTRANCE[1 - parity]);
+        self.root.add_css_class(ENTRANCE[parity]);
 
         // The new text changes the card's height, so the window has to ask for
         // that size before it is presented.

@@ -10,7 +10,7 @@ impl HudWindow {
         background: Rc<dyn WindowBackground>,
     ) -> glib::SignalHandlerId {
         let window = self.window.clone();
-        let card = self.card.clone();
+        let root = self.root.clone();
         let (width, height) = self.card_size.get();
         // GDK X11 sets mapped before gdk_x11_surface_show. The window has
         // validated its CSS but GTK has yet to map the widget children.
@@ -30,11 +30,11 @@ impl HudWindow {
             };
             // Map only the non-native card subtree. The normal window map
             // immediately following this callback leaves mapped children alone.
-            card.map();
-            card.allocate(width, height, -1, None);
+            root.map();
+            root.allocate(width, height, -1, None);
             let snapshot = gtk4::Snapshot::new();
             snapshot.scale(scale as f32, scale as f32);
-            window.snapshot_child(&card, &snapshot);
+            window.snapshot_child(&root, &snapshot);
             let Some(node) = snapshot.to_node() else {
                 return;
             };
