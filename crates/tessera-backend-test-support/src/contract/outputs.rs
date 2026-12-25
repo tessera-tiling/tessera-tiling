@@ -258,7 +258,6 @@ impl OutputGeometry for FacetDriver {
         WorkAreaSource::TesseraComputedFromReservations
     }
     fn work_area(&self, _output: OutputId) -> Result<Rect, BackendError> {
-        let _ = OutputEnumeration::outputs(self)?;
         Ok(self.snapshot.screen)
     }
 }
