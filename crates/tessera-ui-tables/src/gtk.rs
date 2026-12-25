@@ -241,14 +241,6 @@ impl TranslationTable for XfceGreybird {
 }
 
 impl GnomeHig {
-    /// The width in pixels of the accent bar a banner or strip carries at its start.
-    pub fn accent_bar_px() -> f64 {
-        chrome::ACCENT_BAR
-            .trim_end_matches("px")
-            .parse()
-            .expect("the accent bar is a pixel length")
-    }
-
     /// The CSS value of a colour role: a named colour of the theme.
     pub fn color(self, name: Color) -> String {
         match name {
