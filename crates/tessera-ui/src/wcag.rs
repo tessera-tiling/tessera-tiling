@@ -21,11 +21,14 @@ pub fn secondary_text_floor(ink: [u8; 3], window: [u8; 3], grounds: &[[u8; 3]]) 
     if contrast_ratio(ink, window.map(f64::from)) < HIGH_CONTRAST_PALETTE_RATIO {
         return 0.0;
     }
+    // The share is judged as it is drawn: an alpha of 8 bits and pixels of 8 bits, both taken
+    // towards less contrast.
     let reads = |share: f64| {
+        let alpha = (share * 255.0).floor() / 255.0;
         std::iter::once(&window).chain(grounds).all(|ground| {
             let ground = ground.map(f64::from);
             let seen = std::array::from_fn(|channel| {
-                ink[channel] * share + ground[channel] * (1.0 - share)
+                ground[channel] + ((ink[channel] - ground[channel]) * alpha).trunc()
             });
             contrast_ratio(seen, ground) >= AAA_NORMAL_TEXT_RATIO
         })

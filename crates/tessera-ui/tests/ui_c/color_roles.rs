@@ -70,8 +70,8 @@ fn the_warning_mark_holds_three_to_one_on_every_surface_and_band() {
 /// A palette of high contrast holds 7:1 for secondary text on the window and on the ground
 /// tinted with the accent; a normal palette keeps the share of the role.
 #[rstest::rstest]
-#[case::black_on_white([0, 0, 0], [255, 255, 255], [196, 230, 248], true)]
-#[case::white_on_black([255, 255, 255], [0, 0, 0], [18, 52, 70], true)]
+#[case::light_scheme_of_the_kde_visit([0, 0, 0], [255, 255, 255], [197, 231, 248], true)]
+#[case::dark_scheme_of_the_kde_visit([255, 255, 255], [0, 0, 0], [18, 52, 70], true)]
 #[case::yellow_on_black([255, 255, 0], [0, 0, 0], [18, 52, 70], true)]
 #[case::breeze_light([35, 38, 41], [239, 240, 241], [186, 221, 238], false)]
 #[case::breeze_dark([252, 252, 252], [32, 35, 38], [41, 77, 96], false)]
@@ -87,10 +87,12 @@ fn secondary_text_reaches_seven_to_one_only_in_a_palette_of_high_contrast(
         assert_eq!(floor, 0.0, "the share of the role stays");
         return;
     }
-    let share = role.max(floor);
+    // Drawn as an alpha of 8 bits and pixels of 8 bits, both taken towards less contrast.
+    let share = (role.max(floor) * 255.0).floor() / 255.0;
     for ground in [window, tinted] {
         let seen: [f64; 3] = std::array::from_fn(|channel| {
-            f64::from(ink[channel]) * share + f64::from(ground[channel]) * (1.0 - share)
+            let ground = f64::from(ground[channel]);
+            ground + ((f64::from(ink[channel]) - ground) * share).trunc()
         });
         let ratio = tessera_ui::wcag::contrast_ratio(seen, ground.map(f64::from));
         assert!(ratio >= 7.0, "{ratio:.2}:1 on {ground:?} at {share}");
