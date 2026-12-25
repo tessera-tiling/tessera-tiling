@@ -138,7 +138,7 @@ Item {
                 objectName: view.node.id
                 values: view.node.tag
                 text: view.label
-                tone: values.brand ? Ui.accentColor : Ui.mutedText
+                tone: values.brand ? Ui.tagInk : Ui.mutedText
                 ink: values.textInk ? Ui.textColor : tone
                 Accessible.ignored: false
                 Accessible.name: text

@@ -215,7 +215,7 @@ Rectangle {
             // Organized and floating windows read the same: the tree names the state.
             Pill {
                 objectName: "areas-state-" + line.modelData.key
-                tone: line.mode && line.mode.brand && line.scheme ? line.scheme.accent.fill : Ui.mutedText
+                tone: line.mode && line.mode.brand && line.scheme ? Ui.tagInk : Ui.mutedText
                 maximumRadius: line.drawn.tagRadius
                 text: Ui.text(line.mode)
             }
@@ -224,7 +224,7 @@ Rectangle {
                 Pill {
                     required property var modelData
                     objectName: "areas-mark-" + modelData.name + "-" + line.modelData.key
-                    tone: modelData.brand && line.scheme ? line.scheme.accent.fill : Ui.mutedText
+                    tone: modelData.brand && line.scheme ? Ui.tagInk : Ui.mutedText
                     maximumRadius: line.drawn.tagRadius
                     text: Ui.text(modelData)
                 }

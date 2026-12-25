@@ -403,6 +403,11 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "keyHintInk"]
         fn key_hint_ink(self: &StyleCatalog, dark: bool) -> QString;
+        /// The ink of a brand tag read on `ground` (both as `#rrggbb`): the core's small coloured
+        /// text rule, kept at 4.5:1 in every mode.
+        #[qinvokable]
+        #[cxx_name = "tagInk"]
+        fn tag_ink(self: &StyleCatalog, accent: &QString, dark: bool, ground: &QString) -> QString;
         /// The least share of the text colour `ink` that an outline on `ground` keeps (both as
         /// `#rrggbb`), where the frames of the desktop have the share `frame` and the desktop
         /// asks for more contrast or not. The outline paints on the card, the inset and the
