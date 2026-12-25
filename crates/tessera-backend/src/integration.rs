@@ -208,5 +208,19 @@ mod tests {
             &mut || {},
         );
         assert_eq!((gone, writes), (Ok(false), REMOVAL_SETTLE_POLLS));
+
+        // A write that never lands: the first wait gives up, and nothing is left to remove.
+        let mut looks = 0;
+        let gone = settle_removal(
+            true,
+            &mut || {
+                looks += 1;
+                Ok::<_, ()>(false)
+            },
+            |listed| *listed,
+            &mut |_| Ok(()),
+            &mut || {},
+        );
+        assert_eq!((gone, looks), (Ok(true), REMOVAL_SETTLE_POLLS + 1));
     }
 }

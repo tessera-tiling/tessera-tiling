@@ -58,10 +58,9 @@ pub use shortcuts::{
     HotkeyReleaseEvidence, HotkeyUnregisterOutcome, IndexedCollision, KeyBinding, KeyChord,
     LayoutKey, Modifiers, PlannedEntry, PlannedGrab, PlannedRegistration, ProtocolKeymap,
     ShortcutAction, ShortcutForm, ShortcutQueryRequest, ShortcutQueryResult, ShortcutQueryState,
-    UnresolvedReason, account_grabbed_ids, account_hotkey_reply, command_outcome_unknown,
-    entry_is_unchanged, hotkey_registration_outcome, lock_mask_grab_verdict,
-    normalize_reserved_shortcuts, plan_grabs, plan_shortcut_registration, register_hotkeys,
-    shortcut_query_deadline, unregister_hotkeys,
+    UnresolvedReason, account_hotkey_reply, command_outcome_unknown, entry_is_unchanged,
+    hotkey_registration_outcome, lock_mask_grab_verdict, normalize_reserved_shortcuts, plan_grabs,
+    plan_shortcut_registration, register_hotkeys, shortcut_query_deadline, unregister_hotkeys,
 };
 pub use shortcuts::{
     BindingCollision, BindingOwner, ConflictDetection, GNOME_MEDIA_KEY_PREFIX,

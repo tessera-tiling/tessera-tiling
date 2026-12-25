@@ -257,9 +257,9 @@ pub const GNOME_SHORTCUT_SCRIPT: &str = include_str!("compositor_shortcuts.js")
     .split_at("// SPDX-License-Identifier: GPL-3.0-or-later\n".len())
     .1;
 
-/// Order native reservations by their slot and keep one per slot.
+/// Order native reservations by their slot and keep the first reservation per slot.
 pub fn normalize_reserved_shortcuts<T, K: Ord>(reservations: &mut Vec<T>, slot: impl Fn(&T) -> K) {
-    reservations.sort_unstable_by_key(&slot);
+    reservations.sort_by_key(&slot);
     reservations.dedup_by_key(|item| slot(item));
 }
 
@@ -314,21 +314,6 @@ pub fn account_hotkey_reply(
     (registered, collisions, complete)
 }
 
-/// A registration reply listing grabs only must return each requested ID exactly once.
-pub fn account_grabbed_ids(
-    sent: impl IntoIterator<Item = u32>,
-    registered: &[u32],
-) -> (Vec<u32>, bool) {
-    let sent: HashSet<_> = sent.into_iter().collect();
-    let grabbed: HashSet<_> = registered
-        .iter()
-        .copied()
-        .filter(|id| sent.contains(id))
-        .collect();
-    let complete = grabbed.len() == sent.len() && registered.len() == grabbed.len();
-    (grabbed.into_iter().collect(), complete)
-}
-
 /// A transport with no answer cannot distinguish a lost request from a lost reply.
 pub const fn command_outcome_unknown(deadline_elapsed: bool, interleaved_limit: bool) -> bool {
     deadline_elapsed || interleaved_limit
@@ -339,9 +324,13 @@ mod reservation_tests {
     use super::normalize_reserved_shortcuts;
 
     #[test]
-    fn reservations_are_ordered_and_kept_once_per_slot() {
-        let mut found = vec![(2, 'b'), (1, 'a'), (2, 'c')];
+    fn reservations_are_ordered_and_keep_the_first_of_each_slot() {
+        let mut found = vec![(2, 'b'), (1, 'a'), (2, 'c'), (1, 'd')];
         normalize_reserved_shortcuts(&mut found, |entry| entry.0);
-        assert_eq!(found.iter().map(|e| e.0).collect::<Vec<_>>(), [1, 2]);
+        assert_eq!(found, [(1, 'a'), (2, 'b')]);
+
+        let mut flipped = vec![(2, 'c'), (1, 'd'), (2, 'b'), (1, 'a')];
+        normalize_reserved_shortcuts(&mut flipped, |entry| entry.0);
+        assert_eq!(flipped, [(1, 'd'), (2, 'c')]);
     }
 }

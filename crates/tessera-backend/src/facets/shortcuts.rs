@@ -21,9 +21,9 @@ pub use query::{
 pub use registration::{
     GNOME_MEDIA_KEY_PREFIX, GNOME_OTHER_NON_TEXT_KEYSYMS, GNOME_SHORTCUT_SCRIPT,
     GlobalHotkeyRegister, GlobalHotkeyUnregister, HotkeyRegisterOutcome, HotkeyRegistrar,
-    HotkeyReleaseEvidence, HotkeyUnregisterOutcome, account_grabbed_ids, account_hotkey_reply,
-    command_outcome_unknown, hotkey_registration_outcome, lock_mask_grab_verdict,
-    normalize_reserved_shortcuts, register_hotkeys, unregister_hotkeys,
+    HotkeyReleaseEvidence, HotkeyUnregisterOutcome, account_hotkey_reply, command_outcome_unknown,
+    hotkey_registration_outcome, lock_mask_grab_verdict, normalize_reserved_shortcuts,
+    register_hotkeys, unregister_hotkeys,
 };
 
 /// Keyboard modifiers, spelled the way the configuration spells them.
