@@ -418,6 +418,13 @@ pub trait IntegrationProvider: Send + Sync {
     /// Reads the state now.
     fn status(&self) -> IntegrationStatus;
 
+    /// Reads the state now for a decision that must not act on an older one; `None` when the
+    /// provider could not answer. A provider whose [`status`](Self::status) is always live keeps
+    /// the default.
+    fn fresh_status(&self) -> Option<IntegrationStatus> {
+        Some(self.status())
+    }
+
     /// Runs the confirmed change. It may block: the UI calls it off its own thread.
     fn apply(&self, confirmed: Confirmed) -> Result<IntegrationOutcome, IntegrationError>;
 }
@@ -496,6 +503,11 @@ impl IntegrationHandle {
     /// Reads the state again, after a change.
     pub fn refresh(&self) -> IntegrationStatus {
         self.provider.status()
+    }
+
+    /// The state read now; `None` when the provider could not answer.
+    pub fn fresh_status(&self) -> Option<IntegrationStatus> {
+        self.provider.fresh_status()
     }
 
     /// Runs the confirmed change on a worker thread.

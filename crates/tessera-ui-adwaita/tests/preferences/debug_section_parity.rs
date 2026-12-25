@@ -1034,6 +1034,9 @@ fn route(action: TrayAction) -> Route {
             Route::Exempt("it opens this window")
         }
         TrayAction::OpenWelcome => Route::Exempt("it opens the welcome window"),
+        TrayAction::AskIntegrationInstall => {
+            Route::Exempt("it opens the integration consent question")
+        }
         TrayAction::AskPermission => Route::Exempt("it opens this window on its permissions page"),
         TrayAction::OpenPage(section) => Route::Page(section),
         TrayAction::SessionCard(_) | TrayAction::RestoreSession(_) => {
