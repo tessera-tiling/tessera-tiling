@@ -60,6 +60,8 @@ QQC2.ScrollView {
     readonly property var host: QQC2.ApplicationWindow.window
     // Whether the window draws a dark theme: the pictures are drawn in the colors of this scheme.
     readonly property bool dark: (host && host.dark) || (Kirigami.Theme.backgroundColor.hslLightness < 0.5)
+    readonly property var picturePalette: drawn?.palette?.[dark ? "dark" : "light"] ?? null
+    readonly property color pictureStroke: picturePalette?.windowStroke ?? Ui.accentColor
 
     readonly property var page: model.tree
     readonly property string nodeId: page ? page.id.substring(0, page.id.lastIndexOf("/")) : ""
@@ -334,7 +336,7 @@ QQC2.ScrollView {
         id: bar
 
         // The accent in force: the theme highlight keeps the platform accent under a custom one.
-        property color fill: Kirigami.Theme.highlightColor
+        required property color fill
 
         implicitHeight: Translation.iconSmall
         // QQuickSlider handles arrow keys only; Home and End jump to the first and last steps.
@@ -551,7 +553,7 @@ QQC2.ScrollView {
 
         Rectangle {
             readonly property var metrics: root.drawn?.notice
-            readonly property color tone: Kirigami.Theme.highlightColor
+            readonly property color tone: root.pictureStroke
             anchors.fill: parent
             visible: !bandItem.failed
             radius: metrics?.radius ?? 0
@@ -898,7 +900,7 @@ QQC2.ScrollView {
 
                                             HiddenBadge {
                                                 badge: thumb.badge
-                                                palette: root.drawn ? root.drawn.palette[root.dark ? "dark" : "light"] : null
+                                                palette: root.picturePalette
                                                 unit: thumb.unit
                                                 x: thumb.badge ? thumb.plan.fit.left * thumb.ratio + thumb.badge.corner[0] * thumb.unit - width : 0
                                                 y: thumb.badge ? thumb.plan.fit.top * thumb.ratio + thumb.badge.corner[1] * thumb.unit - height : 0
@@ -937,7 +939,7 @@ QQC2.ScrollView {
                                             wrapMode: Text.Wrap
                                             elide: Text.ElideRight
                                             font: Kirigami.Theme.smallFont
-                                            color: root.drawn ? root.drawn.palette[root.dark ? "dark" : "light"].windowStroke : Ui.accentColor
+                                            color: root.pictureStroke
                                             text: Ui.text(Ui.part(row.copy, "in-use"))
                                             Accessible.ignored: true
                                         }
@@ -1203,7 +1205,7 @@ QQC2.ScrollView {
                                     readonly property var badge: Ui.part(Ui.part(detail.head, "heading"), "badge")
                                     visible: badge !== null
                                     text: Ui.text(badge)
-                                    tone: root.drawn ? root.drawn.palette[root.dark ? "dark" : "light"].windowStroke : Ui.accentColor
+                                    tone: root.pictureStroke
                                 }
 
                             }
@@ -1359,7 +1361,7 @@ QQC2.ScrollView {
 
                                     RatioSlider {
                                         objectName: "layout-knob-session.main-pane-ratio-slider"
-                                        fill: root.drawn ? root.drawn.palette[root.dark ? "dark" : "light"].accent : Kirigami.Theme.highlightColor
+                                        fill: root.pictureStroke
                                         Layout.fillWidth: true
                                         Layout.minimumWidth: 0
                                         enabled: modelData.enabled

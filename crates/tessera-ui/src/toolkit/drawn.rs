@@ -209,8 +209,11 @@ impl DrawnValues {
     /// diagram that would otherwise paint the brand teal.
     #[must_use]
     pub fn with_accent(mut self, accent: PreviewColor) -> Self {
-        self.light.preview = self.light.preview.with_accent(accent);
-        self.dark.preview = self.dark.preview.with_accent(accent);
+        self.light.preview = self
+            .light
+            .preview
+            .on_canvas(accent, self.picture.canvas_ink);
+        self.dark.preview = self.dark.preview.on_canvas(accent, self.picture.canvas_ink);
         self
     }
 
@@ -221,10 +224,19 @@ impl DrawnValues {
         let painted =
             |dark| crate::accent::accent_in_force(dark).map(|[r, g, b]| PreviewColor(r, g, b));
         if let (Some(light), Some(dark)) = (painted(false), painted(true)) {
-            self.light.preview = self.light.preview.with_accent(light);
-            self.dark.preview = self.dark.preview.with_accent(dark);
+            self.light.preview = self.light.preview.on_canvas(light, self.picture.canvas_ink);
+            self.dark.preview = self.dark.preview.on_canvas(dark, self.picture.canvas_ink);
         }
         self
+    }
+
+    /// Resolve pictures again when a page replaces or drops its supplied drawing values.
+    #[must_use]
+    pub fn for_pictures(supplied: Option<&Self>) -> Self {
+        supplied
+            .copied()
+            .unwrap_or(Self::DEFAULT)
+            .with_accent_in_force()
     }
 
     /// The values a notice that opens now is drawn with, on a system that looks like
@@ -234,7 +246,7 @@ impl DrawnValues {
         if appearance.prefers_high_contrast() {
             self.hud = self.hud.with_more_contrast();
         }
-        self
+        self.with_accent_in_force()
     }
 
     /// The role of the outline of a badge on the selected row: the text of that row. An

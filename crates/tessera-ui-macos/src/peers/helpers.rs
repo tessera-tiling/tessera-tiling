@@ -113,7 +113,9 @@ pub(crate) fn system_color(color: Color) -> Retained<NSColor> {
         Color::Card => NSColor::controlBackgroundColor(),
         Color::Sidebar => NSColor::underPageBackgroundColor(),
         Color::Inset => declared_color(|dark| Color::Inset.srgb(dark)),
-        Color::Selection => NSColor::selectedContentBackgroundColor(),
+        Color::Selection => {
+            declared_color(|dark| tessera_ui::accent::accent_fill(super::accent_rgb(dark)).0)
+        }
         Color::OnSelection => NSColor::alternateSelectedControlTextColor(),
         Color::Surface => NSColor::controlBackgroundColor(),
         Color::Hover => NSColor::tertiarySystemFillColor(),

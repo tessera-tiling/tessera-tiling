@@ -116,7 +116,7 @@ QQC2.ItemDelegate {
                     ctx.stroke();
                 };
                 const letter = piece => {
-                    ctx.fillStyle = piece.main ? card.scheme.window.fill : cell;
+                    ctx.fillStyle = piece.main ? card.scheme.accent.dots : card.scheme.palette.ink;
                     centre(piece);
                 };
                 // The grey canvas the windows lie on.

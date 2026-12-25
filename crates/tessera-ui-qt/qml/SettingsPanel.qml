@@ -557,21 +557,23 @@ QQC2.ScrollView {
                     controller: settings
                 }
                 Item {
+                    id: editorPreview
+                    readonly property var colors: root.drawn?.palette?.[root.dark ? "dark" : "light"]
                     readonly property var picture: parent.part?.preview
                     visible: parent.part?.kind === "Preview" && !!picture?.frames
                     implicitWidth: picture?.width ?? 0
                     implicitHeight: picture?.height ?? 0
                     Accessible.name: parent.part?.accessibleName ?? ""
                     Repeater {
-                        model: parent.picture?.frames ? JSON.parse(parent.picture.frames) : []
+                        model: editorPreview.colors && parent.picture?.frames ? JSON.parse(parent.picture.frames) : []
                         Rectangle {
                             required property var modelData
                             x: modelData.x
                             y: modelData.y
                             width: modelData.w
                             height: modelData.h
-                            color: modelData.main ? Kirigami.Theme.highlightColor : Kirigami.Theme.backgroundColor
-                            border.color: Kirigami.Theme.textColor
+                            color: modelData.main ? editorPreview.colors.accent : editorPreview.colors.window
+                            border.color: editorPreview.colors.windowStroke
                         }
                     }
                 }

@@ -260,9 +260,8 @@ fn assert_pixel_near(pixel: [u8; 4], rgb: [u8; 3], what: &str) {
     );
 }
 
-/// The middle of a thumbnail whose whole canvas is one main tile: the theme
-/// accent the tile reads.
-fn thumbnail_centre(drawn: &DrawnValues) -> [u8; 4] {
+/// Sample the edge and centre of a thumbnail whose whole canvas is one main tile.
+fn thumbnail_pixels(drawn: &DrawnValues) -> ([u8; 4], [u8; 4]) {
     use gtk4::cairo::{Context, Format, ImageSurface};
 
     let (width, height) = (
@@ -289,8 +288,24 @@ fn thumbnail_centre(drawn: &DrawnValues) -> [u8; 4] {
     let data = surface.data().expect("the pixels").to_vec();
     let stride = surface.stride() as usize;
     let (x, y) = (width as usize / 2, height as usize / 2);
-    let at = y * stride + x * 4;
-    [data[at], data[at + 1], data[at + 2], data[at + 3]]
+    let pixel = |x| {
+        let at = y * stride + x * 4;
+        [data[at], data[at + 1], data[at + 2], data[at + 3]]
+    };
+    (pixel(0), pixel(x))
+}
+
+#[test]
+fn the_main_thumbnail_tile_draws_its_declared_outline() {
+    use tessera_ui::toolkit::names::{Color, ColorSpec};
+
+    let mut drawn = DrawnValues::DEFAULT;
+    drawn.hud.tile_border = ColorSpec::role(Color::Warning);
+    let (edge, centre) = thumbnail_pixels(&drawn);
+    for (pixel, spec) in [(edge, drawn.hud.tile_border), (centre, drawn.hud.main_tile)] {
+        let color = spec.resolve(true);
+        assert_pixel_near(pixel, [color.red, color.green, color.blue], "main tile");
+    }
 }
 
 #[test]
@@ -340,7 +355,7 @@ fn hud_thumbnail_follows_the_theme_accent() {
             },
         );
         assert_pixel_near(
-            thumbnail_centre(&DrawnValues::DEFAULT),
+            thumbnail_pixels(&DrawnValues::DEFAULT).1,
             [0x00, 0xaa, 0x55],
             "the thumbnail reads the theme accent under the first theme",
         );
@@ -357,7 +372,7 @@ fn hud_thumbnail_follows_the_theme_accent() {
             "the card text does not follow the theme"
         );
         assert_pixel_near(
-            thumbnail_centre(&DrawnValues::DEFAULT),
+            thumbnail_pixels(&DrawnValues::DEFAULT).1,
             [0xaa, 0x00, 0x55],
             "the thumbnail reads the theme accent under the second theme",
         );

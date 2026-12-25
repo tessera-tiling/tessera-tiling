@@ -36,6 +36,7 @@ impl PreviewColor {
 /// Share of the accent in the fill of a window that is not the accent one.
 const WINDOW_TINT: f64 = 0.2;
 
+#[cfg(test)]
 fn contrast(first: PreviewColor, second: PreviewColor) -> f64 {
     let rgb = |color: PreviewColor| {
         let (red, green, blue) = color.unit();
@@ -71,33 +72,39 @@ pub struct PreviewPalette {
 }
 
 impl PreviewPalette {
-    /// The palette with `accent`, the accent colour of the system theme, in place of the brand
-    /// teal: it outlines every window and fills the one the layout puts first, the others
-    /// take a tint of it; the dots on it take the readable one of ink and canvas.
+    /// Pair the main fill with its ink. Keep the edge legible on the canvas
+    /// independently of any shading needed for the ink.
     #[must_use]
-    pub fn with_accent(mut self, accent: PreviewColor) -> Self {
-        let tint = |from: u8, to: u8| {
-            (f64::from(from) + (f64::from(to) - f64::from(from)) * WINDOW_TINT).round() as u8
+    pub fn with_accent(self, accent: PreviewColor) -> Self {
+        self.on_canvas(accent, DrawnValues::DEFAULT.picture.canvas_ink)
+    }
+
+    pub(crate) fn on_canvas(mut self, accent: PreviewColor, canvas_ink: f64) -> Self {
+        use crate::accent::{accent_fill, legible_accent};
+        use crate::toolkit::appearance::classify_color_scheme;
+
+        let rgb = |PreviewColor(r, g, b)| [r, g, b];
+        let color = |[r, g, b]: [u8; 3]| PreviewColor(r, g, b);
+        let background = rgb(self.canvas).map(|channel| f32::from(channel) / 255.0);
+        let scheme = classify_color_scheme(None, Some(background));
+        let blend = |from: u8, to: u8, share: f64| {
+            (f64::from(from) + (f64::from(to) - f64::from(from)) * share).round() as u8
         };
-        let canvas = self.canvas;
+        let canvas = rgb(self.canvas);
+        let wash = std::array::from_fn(|i| blend(canvas[i], rgb(self.ink)[i], canvas_ink));
+        let stroke = color(legible_accent(rgb(accent), &[canvas, wash], scheme));
+        let (fill, dots) = accent_fill(rgb(accent));
         self.window = WindowColors {
-            fill: PreviewColor(
-                tint(canvas.0, accent.0),
-                tint(canvas.1, accent.1),
-                tint(canvas.2, accent.2),
-            ),
-            stroke: accent,
-            dots: accent,
-        };
-        let readable = if contrast(self.ink, accent) >= contrast(canvas, accent) {
-            self.ink
-        } else {
-            canvas
+            fill: color(std::array::from_fn(|i| {
+                blend(canvas[i], rgb(accent)[i], WINDOW_TINT)
+            })),
+            stroke,
+            dots: stroke,
         };
         self.accent = WindowColors {
-            fill: accent,
-            stroke: accent,
-            dots: readable,
+            fill: color(fill),
+            stroke,
+            dots: color(dots),
         };
         self
     }
@@ -180,12 +187,12 @@ mod tests {
             let accent = PreviewColor(teal.2, teal.0, teal.1);
             let themed = palette.with_accent(accent);
             for colors in [themed.window, themed.accent] {
-                assert_eq!(colors.stroke, accent);
+                assert!(contrast(colors.stroke, themed.canvas) >= 3.0);
             }
-            assert_eq!(themed.accent.fill, accent);
+            assert_ne!(themed.accent.fill, teal);
             assert_ne!(themed.window.fill, palette.window.fill);
-            let dots = contrast(themed.accent.dots, accent);
-            assert!(dots >= 3.0, "dots on the accent {dots:.2}");
+            let dots = contrast(themed.accent.dots, themed.accent.fill);
+            assert!(dots >= 4.5, "dots on the accent {dots:.2}");
             assert_eq!((themed.canvas, themed.ink), (palette.canvas, palette.ink));
         }
     }
