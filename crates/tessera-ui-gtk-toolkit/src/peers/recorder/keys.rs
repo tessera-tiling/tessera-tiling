@@ -7,7 +7,6 @@ pub(super) struct GtkKeyEvent {
     pub(super) keyval: Key,
     pub(super) keycode: u32,
     pub(super) state: gtk4::gdk::ModifierType,
-    pub(super) pressed: bool,
 }
 
 pub(super) struct GtkKeyTranslator;
@@ -21,7 +20,7 @@ impl KeyCaptureTranslator<GtkKeyEvent> for GtkKeyTranslator {
         Some(RawKeyStroke {
             key: neutral_key(event.keyval, event.keycode),
             mods: mods_of(mask),
-            pressed: event.pressed,
+            pressed: true,
         })
     }
 }
