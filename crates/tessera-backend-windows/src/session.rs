@@ -280,7 +280,13 @@ impl<C: Win32Client + 'static> SessionDriver for WindowsUser32Session<C> {
             .borrow()
             .get(&window)
             .cloned()
-            .map(|metadata| metadata.with_own_process(own_pid, executable_of)))
+            .map(|metadata| {
+                metadata.with_own_process(own_pid, |pid| {
+                    self.client
+                        .executable_path(pid)
+                        .map(std::path::PathBuf::from)
+                })
+            }))
     }
 
     fn geometry_request(&self) -> Option<&dyn GeometryRequest> {
@@ -351,40 +357,20 @@ impl<C: Win32Client + 'static> SessionDriver for WindowsUser32Session<C> {
 impl<C: Win32Client> ApplicationName for WindowsUser32Session<C> {
     fn application_name(&self, pid: Option<u32>, _app_id: &str) -> Option<String> {
         let pid = pid?;
+        let path = self.client.executable_path(pid)?;
         #[cfg(windows)]
         {
-            crate::system::executable_display_name(pid)
+            version_resource::name(&path)
         }
         #[cfg(not(windows))]
         {
-            let _ = pid;
+            let _ = path;
             None
         }
     }
 
     fn executable_name(&self, pid: u32) -> Option<String> {
-        #[cfg(windows)]
-        {
-            let path = crate::system::executable_path(pid)?;
-            tessera_backend::facets::executable_name(&path)
-        }
-        #[cfg(not(windows))]
-        {
-            let _ = pid;
-            None
-        }
-    }
-}
-
-/// The executable of `pid`, for telling Tessera's own windows from other applications'.
-fn executable_of(pid: u32) -> Option<std::path::PathBuf> {
-    #[cfg(windows)]
-    {
-        crate::system::executable_path(pid).map(std::path::PathBuf::from)
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = pid;
-        None
+        let path = self.client.executable_path(pid)?;
+        tessera_backend::facets::executable_name(&path)
     }
 }
