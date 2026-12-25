@@ -469,6 +469,7 @@ mod tests {
             scene,
             card_names: card_names(&panel),
             title: panel.title,
+            direction: TextDirection::Ltr,
             result: Arc::default(),
             area: None,
             before: 0,
