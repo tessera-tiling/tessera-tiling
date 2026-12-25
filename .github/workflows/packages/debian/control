@@ -1,14 +1,14 @@
 # Copy or symlink .github/workflows/packages/debian to ./debian at the source root before running
 # dpkg-buildpackage. Replace the Maintainer placeholder with a real identity.
-# cargo and rustc >= 1.100 are declared below; distros that do not carry that version need them provisioned (e.g. rustup) on PATH.
+# cargo and rustc >= 1.101 are declared below; distros that do not carry that version need them provisioned (e.g. rustup) on PATH.
 Source: tessera
 Section: x11
 Priority: optional
 Maintainer: Tessera Maintainers <contact@tesseratiling.app>
 Build-Depends:
  debhelper-compat (= 13),
- cargo (>= 1.100),
- rustc (>= 1.100),
+ cargo (>= 1.101),
+ rustc (>= 1.101),
  pkgconf,
  libgtk-4-dev (>= 4.18),
  libxkbcommon-dev,

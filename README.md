@@ -11,7 +11,7 @@
   <a href="LICENSE">
     <img alt="License: GPL-3.0-or-later" src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg">
   </a>
-  <img alt="Rust 1.100+" src="https://img.shields.io/badge/rust-1.100%2B-orange.svg">
+  <img alt="Rust 1.101+" src="https://img.shields.io/badge/rust-1.101%2B-orange.svg">
   <img alt="Platform: Linux, macOS, Windows" src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-informational.svg">
   <img alt="Status: in development" src="https://img.shields.io/badge/status-in%20development-yellow.svg">
 </h1>
@@ -41,7 +41,7 @@ of the window.
 
 ## Install
 
-Prebuilt packages are published as releases at https://github.com/tessera-tiling/tessera-tiling/releases (see https://tesseratiling.app). To build from source you need Rust 1.100+ and, on
+Prebuilt packages are published as releases at https://github.com/tessera-tiling/tessera-tiling/releases (see https://tesseratiling.app). To build from source you need Rust 1.101+ and, on
 Linux, the GTK 4.18+ development files.
 
 ```sh

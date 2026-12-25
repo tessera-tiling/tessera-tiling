@@ -13,6 +13,7 @@ The HUD card.
 | `hud_card_native.rs, hud_card_native_support.rs` | The notice as a card on the system HUD material. |
 | `hud_icon_unbundled.rs` | Unbundled runs draw the shipped SVG app icon. |
 | `hud_notice_lifecycle.rs` | The notice never takes focus; VoiceOver hears it. |
+| `hud_notice_title.rs` | Case `hud_notice_title` of `native_views`: the title beside a level sign is never cut; no window shown. |
 
 ## For AI Agents
 
