@@ -314,9 +314,11 @@ fn a_recorder_shows_the_accelerator_the_model_holds_and_empty_when_the_command_i
     );
     let disabled = recorder_of(&page, "swap-cw");
     assert_eq!(disabled.state, NodeState::Text(String::new()));
+    let localizer = Localizer::with_locale("en");
     assert_eq!(
-        disabled.shortcut_empty_text(&Localizer::with_locale("en")),
-        "Disabled"
+        disabled.shortcut_empty_text(&localizer),
+        localizer.text("ui-shortcut-disabled"),
+        "the caption of a disabled shortcut is the word the catalog gives"
     );
 }
 

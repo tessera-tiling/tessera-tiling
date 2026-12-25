@@ -287,10 +287,15 @@ fn return_in_the_search_opens_the_first_result() {
             opens,
             "{query}"
         );
+        assert!(
+            host.controller.is_open(),
+            "{query}: Return without a result leaves the window as it is"
+        );
     }
 }
 
-/// The key the field shows puts the focus into it, and with Shift it does not.
+/// The key the field shows puts the focus into it, and no other key does: Shift stays out and
+/// Command+K is not the key the field shows, on any system.
 #[test]
 fn the_search_key_focuses_the_search_field() {
     use tessera_ui::preferences::chord::{ChordKey, ChordMods};
@@ -303,19 +308,88 @@ fn the_search_key_focuses_the_search_field() {
     host.handle_input(WindowInput::Open { page: None });
     host.resized(1120, 780);
     focused.borrow_mut().clear();
-    let press = |shift| RawKeyStroke {
+    let press = |mods| RawKeyStroke {
+        key: ChordKey::Char('k'),
+        mods,
+        pressed: true,
+    };
+    let control = |shift| ChordMods {
+        control: true,
+        shift,
+        ..ChordMods::default()
+    };
+    host.chord(&press(control(true)));
+    assert!(focused.borrow().is_empty(), "{:?}", focused.borrow());
+    host.chord(&press(ChordMods {
+        super_key: true,
+        ..ChordMods::default()
+    }));
+    assert!(focused.borrow().is_empty(), "{:?}", focused.borrow());
+    host.chord(&press(control(false)));
+    assert_eq!(*focused.borrow(), [search_node()]);
+}
+
+/// The search key stays with a recording and with an open question: the core decides, and both
+/// take the chord before the search field ever sees it.
+#[test]
+fn the_search_key_stays_with_a_recording_and_with_an_open_question() {
+    use tessera_ui::preferences::chord::{ChordKey, ChordMods};
+    use tessera_ui::preferences::navigation::search_node;
+    use tessera_ui::preferences::pages::dialogs::DialogRequest;
+    use tessera_ui::toolkit::component::NodeKind;
+    use tessera_ui::toolkit::recorder::RawKeyStroke;
+    let focused = Rc::new(RefCell::new(Vec::new()));
+    let mut host = host(Rc::default());
+    let seen = Rc::clone(&focused);
+    host.services.focus = Box::new(move |id| seen.borrow_mut().push(id));
+    host.handle_input(WindowInput::Open { page: None });
+    host.resized(1120, 780);
+    let press = RawKeyStroke {
         key: ChordKey::Char('k'),
         mods: ChordMods {
             control: true,
-            shift,
             ..ChordMods::default()
         },
         pressed: true,
     };
-    host.chord(&press(true));
-    assert!(focused.borrow().is_empty(), "{:?}", focused.borrow());
-    host.chord(&press(false));
-    assert_eq!(*focused.borrow(), [search_node()]);
+
+    host.open(SectionId::Shortcuts);
+    let recorder = host
+        .controller
+        .page()
+        .expect("the shortcuts page is open")
+        .tree()
+        .nodes()
+        .find(|node| node.kind == NodeKind::ShortcutRecorder)
+        .expect("a recorder of the page")
+        .id
+        .clone();
+    host.handle_input(WindowInput::Edit(recorder.clone(), Edit::Toggle(true)));
+    focused.borrow_mut().clear();
+    host.chord(&press);
+    assert!(
+        focused.borrow().is_empty(),
+        "the recording keeps Ctrl+K: {:?}",
+        focused.borrow()
+    );
+
+    host.handle_input(WindowInput::Edit(recorder, Edit::Toggle(false)));
+    host.handle_input(WindowInput::Ask {
+        request: DialogRequest::ResetLayouts,
+        focus_return: None,
+    });
+    focused.borrow_mut().clear();
+    host.chord(&press);
+    assert!(
+        focused.borrow().is_empty(),
+        "the open question keeps Ctrl+K: {:?}",
+        focused.borrow()
+    );
+
+    host.handle_input(WindowInput::Escape);
+    focused.borrow_mut().clear();
+    host.chord(&press);
+    assert_eq!(*focused.borrow(), [search_node()], "the key is back");
 }
 
 /// A heading keeps the proportional system face in bold: narrow letters take less room than
