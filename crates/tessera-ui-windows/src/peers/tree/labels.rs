@@ -183,10 +183,16 @@ impl Painter<'_, '_> {
             Some(fill) => frame.background(fill),
             None => frame,
         };
+        // A badge of the sidebar speaks the core's words, not its "!".
+        let text = match (&node.accessible_name, node.look) {
+            (Some(name), Look::NavBadge(_)) => {
+                row_text(self.text(node)).automation_name(self.resolve(name))
+            }
+            _ => row_text(self.text(node)),
+        };
         frame
             .content(
-                row_text(self.text(node))
-                    .font_size(14.0 * f64::from(values.text_percent) / 100.0)
+                text.font_size(14.0 * f64::from(values.text_percent) / 100.0)
                     .font_weight(weight(values.text_weight))
                     // A tag whose node asks for the text ink (`.pro-status`) reads as text.
                     .foreground(match self.child_hint(node).ink {

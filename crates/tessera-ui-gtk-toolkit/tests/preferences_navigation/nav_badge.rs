@@ -17,7 +17,10 @@ use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::wcag::AA_NORMAL_TEXT_RATIO;
 use tessera_ui::{ShortcutAction, ShortcutCollisionRow};
 use tessera_ui_gtk_toolkit::preferences::{NavigationShell, PlainLook};
-use tessera_ui_linux_test_support::gtk::badge_contrast::painted_badge_contrast;
+use tessera_ui_linux_test_support::gtk::badge_contrast::{
+    drawn_badge, painted_badge_contrast, painted_outline_contrast,
+};
+use tessera_ui_test_support::conformance::assert_badge_is_core;
 
 use crate::support::{self, OpenPreferences, sidebar, sidebar_rows};
 
@@ -68,7 +71,7 @@ fn the_shortcuts_row_shows_the_conflict_count_and_hides_without_one() {
         shell.set_badges(&localizer, &section_badges(&model));
         assert_eq!(
             pills(&shell),
-            vec![(SectionId::Shortcuts.id().to_owned(), "1".to_owned())]
+            vec![(SectionId::Shortcuts.id().to_owned(), "! 1".to_owned())]
         );
 
         model.shortcuts.collisions.clear();
@@ -79,7 +82,7 @@ fn the_shortcuts_row_shows_the_conflict_count_and_hides_without_one() {
 
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
-fn the_conflict_badge_is_the_filled_warning_pill_at_the_end_of_its_row() {
+fn the_conflict_badge_is_the_solid_error_pill_at_the_end_of_its_row() {
     gtk4::test_synced(|| {
         let _exclusive = support::exclusive();
         let open = OpenPreferences::builder(std::rc::Rc::new(PlainLook))
@@ -130,7 +133,7 @@ fn the_conflict_badge_is_the_filled_warning_pill_at_the_end_of_its_row() {
         assert_eq!(
             (border.top(), border.bottom(), border.left(), border.right()),
             (0, 0, 0, 0),
-            "the pill draws no outline"
+            "the pill draws no border"
         );
 
         let bounds = pill
@@ -142,11 +145,11 @@ fn the_conflict_badge_is_the_filled_warning_pill_at_the_end_of_its_row() {
             "the pill ends the row"
         );
 
-        // The sidebar paints the level tint over the card, independent of row selection.
+        // The sidebar paints the error fill, independent of row selection.
         let dark = open
             .window
             .has_css_class(tessera_ui_tables::gtk::DARK_CLASS);
-        let (fill_rgb, _) = values.colors(Level::Warning, dark);
+        let (fill_rgb, _) = values.colors(Level::Failure, dark);
         let expected = fill_rgb.map(i32::from);
         // The pill alone, padding and fill included, at one device pixel per logical pixel.
         // The texture is premultiplied (B, G, R, A). The opaque fill retains its full RGB.
@@ -187,9 +190,28 @@ fn the_conflict_badge_is_the_filled_warning_pill_at_the_end_of_its_row() {
                     .iter()
                     .zip(expected)
                     .all(|(got, want)| (got - want).abs() <= 2),
-            "opaque warning pill (dark={dark}): {fill:?}, expected {expected:?}"
+            "opaque error pill (dark={dark}): {fill:?}, expected {expected:?}"
         );
         assert_eq!(at(0, 0)[3], 0, "the corner of the pill is round");
+
+        let list = sidebar(open.window.upcast_ref());
+        list.select_row(Some(&row));
+        support::settle_layout();
+        let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
+        model.shortcuts.collisions.push(ShortcutCollisionRow {
+            command: ShortcutAction::CycleLayoutForward.action_id().into(),
+            accelerator: "<Super>space".to_owned(),
+            owner: "org.example.Owner".to_owned(),
+        });
+        let spoken = section_badges(&model)[&SectionId::Shortcuts]
+            .spoken
+            .resolve(&Localizer::with_locale("en"));
+        assert_badge_is_core(
+            &DrawnValues::DEFAULT,
+            dark,
+            &spoken,
+            &drawn_badge(open.window.upcast_ref(), &row, &pill, &DrawnValues::DEFAULT),
+        );
     });
 }
 
@@ -233,6 +255,12 @@ fn the_conflict_badge_text_holds_aa_contrast_on_its_painted_fill() {
                 eprintln!("{theme}, {state} row: {ratio:.2}:1");
                 if ratio < AA_NORMAL_TEXT_RATIO {
                     low.push(format!("{theme}, {state} row: {ratio:.2}:1"));
+                }
+                if state == "selected" {
+                    let outline = painted_outline_contrast(open.window.upcast_ref(), &pill);
+                    if outline < 3.0 {
+                        low.push(format!("{theme}, outline: {outline:.2}:1"));
+                    }
                 }
             }
         }
