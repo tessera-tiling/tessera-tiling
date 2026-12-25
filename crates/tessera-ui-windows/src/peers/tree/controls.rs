@@ -292,7 +292,7 @@ impl Painter<'_, '_> {
             .automation_name(self.spoken(node))
             .automation_help_text(self.help(node));
         // The ink below is chosen against the accent in force, so the fill paints that accent.
-        let accented = node.prominent && icon.is_none();
+        let primary = (node.prominent && icon.is_none()).then(|| primary_pair(node.enabled));
         let drawn = DrawnValues::for_design(Design::Windows);
         let radius = paint::chip_radius(
             node,
@@ -302,9 +302,9 @@ impl Painter<'_, '_> {
         );
         let flush =
             node.look == Look::Borderless && container_hints(node, self.compact, &drawn).flush;
-        let button = if accented || radius.is_some() || flush {
-            let (button, resources) = if accented {
-                (button.background(brand_color(accent())), accent_fill())
+        let button = if primary.is_some() || radius.is_some() || flush {
+            let (button, resources) = if let Some((fill, _)) = primary {
+                (button.background(fill), primary_resources())
             } else {
                 (button, ResourceOverrides::new())
             };
@@ -334,8 +334,8 @@ impl Painter<'_, '_> {
             // action like "New rule" keeps its 4.5:1 in any theme and with any accent.
             None => {
                 let text = labels::row_text(self.text(node));
-                let text = if node.prominent {
-                    text.foreground(brand_color(on_accent()))
+                let text = if let Some((_, ink)) = primary {
+                    text.foreground(ink)
                 } else {
                     text
                 };

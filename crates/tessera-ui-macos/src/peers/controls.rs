@@ -59,12 +59,12 @@ pub(crate) fn user_accent_color() -> Option<Retained<NSColor>> {
 }
 
 /// The platform accent, `NSColor.controlAccentColor`, as sRGB bytes.
-pub fn system_accent_rgb() -> [u8; 3] {
+pub fn system_accent_rgb() -> Option<[u8; 3]> {
     let system = NSColor::controlAccentColor();
     let byte = |c: f64| (c * 255.0).round().clamp(0.0, 255.0) as u8;
     system
         .colorUsingColorSpace(&objc2_app_kit::NSColorSpace::sRGBColorSpace())
-        .map_or([0, 0, 0], |srgb| {
+        .map(|srgb| {
             [
                 byte(srgb.redComponent()),
                 byte(srgb.greenComponent()),
@@ -77,7 +77,22 @@ pub fn system_accent_rgb() -> [u8; 3] {
 /// platform accent painted as the core paints one.
 pub(crate) fn accent_rgb(dark: bool) -> [u8; 3] {
     tessera_ui::accent::accent_in_force(dark)
-        .unwrap_or_else(|| tessera_ui::accent::painted_accent(system_accent_rgb(), dark))
+        .or_else(|| system_accent_rgb().map(|rgb| tessera_ui::accent::painted_accent(rgb, dark)))
+        .unwrap_or_else(|| tessera_ui::toolkit::names::Color::Accent.srgb(dark))
+}
+
+pub(super) fn card_rgb(dark: bool) -> [u8; 3] {
+    hex_of_color(&NSColor::controlBackgroundColor())
+        .and_then(|hex| tessera_ui::accent::parse_hex_rgb(&hex))
+        .unwrap_or_else(|| tessera_ui::toolkit::names::Color::Card.srgb(dark))
+}
+
+pub(super) fn accent_paint(dark: bool, ground: [u8; 3]) -> tessera_ui::accent::AccentPaint {
+    tessera_ui::accent::AccentPaint::new(accent_rgb(dark), dark, ground)
+}
+
+fn bezel_fill(dark: bool, card: [u8; 3]) -> [u8; 3] {
+    accent_paint(dark, card).action(true).0
 }
 
 fn accent_for(dark: bool) -> Retained<objc2_app_kit::NSColor> {
@@ -291,7 +306,9 @@ impl AppKitFactory {
         // The system draws that button grey.
         if node.prominent && role != Some(DialogButton::Default) && node.enabled {
             button.setBezelStyle(NSBezelStyle::Push);
-            button.setBezelColor(Some(&accent_color()));
+            button.setBezelColor(Some(&super::helpers::declared_color(|dark| {
+                bezel_fill(dark, card_rgb(dark))
+            })));
         }
         // `.btn` keeps a min-height the button's own bezel is under.
         button
@@ -395,5 +412,21 @@ mod accent_tests {
         assert_eq!(fill, Some(rgb(&super::accent_color())));
         tessera_ui::plugin::notify_accent(None);
         assert_eq!(super::user_accent_color().map(|color| rgb(&color)), None);
+    }
+}
+
+#[cfg(test)]
+mod accent_paint {
+    use super::*;
+
+    #[test]
+    fn accent_paints_the_supported_native_parts() {
+        for dark in [false, true] {
+            let card = tessera_ui::toolkit::names::Color::Card.srgb(dark);
+            tessera_ui_test_support::conformance::assert_accent_paint(dark, card, |paint| {
+                assert_eq!(super::super::number::track_rgb(dark, card), paint.mark());
+                bezel_fill(dark, card)
+            });
+        }
     }
 }

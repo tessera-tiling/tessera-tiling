@@ -59,7 +59,7 @@ pub struct MacSystemAppearance;
 #[cfg(target_os = "macos")]
 impl tessera_ui::system_appearance::SystemAppearanceSource for MacSystemAppearance {
     fn accent(&self) -> Option<[u8; 3]> {
-        Some(crate::peers::system_accent_rgb())
+        crate::peers::system_accent_rgb()
     }
 
     fn watch(&self, changed: Rc<dyn Fn()>) -> tessera_ui::system_appearance::AppearanceWatch {

@@ -118,8 +118,7 @@ impl Win32Translation {
     }
 
     /// The system inks of the window, `0x00BBGGRR`: primary and secondary text on light,
-    /// the dark theme's field, text, secondary text, the surface of a card on light, and the
-    /// light and dark accents.
+    /// the dark theme's field, text, secondary text, and the surface of a card on light.
     pub const INK_LIGHT: u32 = 0x0000_0000;
     pub const TEXT_LIGHT: u32 = 0x001b_1b1b;
     pub const MUTED_LIGHT: u32 = 0x005a_5a5a;
@@ -127,14 +126,10 @@ impl Win32Translation {
     pub const INK_DARK: u32 = 0x00ff_ffff;
     pub const MUTED_DARK: u32 = 0x00c8_c8c8;
     pub const CARD_LIGHT: u32 = 0x00fb_fbfb;
-    pub const ACCENT_LIGHT: u32 = 0x00b8_5f00;
-    pub const ACCENT_DARK: u32 = 0x00ff_cd60;
 
-    /// The system colour a role names in the light or the dark theme, `0x00BBGGRR`: the one
-    /// fixed table of this library (Fluent, Windows 11). The accent roles share one value; the
-    /// spec's alpha and mix tell them apart.
+    /// Live Fluent roles in COLORREF byte order.
     #[must_use]
-    pub const fn role(role: Color, dark: bool) -> u32 {
+    pub fn role(role: Color, dark: bool) -> u32 {
         match (role, dark) {
             (Color::WindowBackground, false) => 0x00f3_f3f3,
             (Color::WindowBackground, true) => 0x0020_2020,
@@ -157,12 +152,22 @@ impl Win32Translation {
                     percent,
                 )
             }
-            (Color::Accent | Color::Selection | Color::Focus, false) => Self::ACCENT_LIGHT,
-            (Color::Accent | Color::Selection | Color::Focus, true) => Self::ACCENT_DARK,
-            (Color::OnAccent | Color::OnDanger, false) => 0x00ff_ffff,
-            (Color::OnAccent | Color::OnDanger, true) => 0x0000_0000,
-            (Color::OnSelection, false) => 0x00ff_ffff,
-            (Color::OnSelection, true) => 0x0000_0000,
+            (
+                Color::Accent
+                | Color::Selection
+                | Color::Focus
+                | Color::OnAccent
+                | Color::OnSelection,
+                _,
+            ) => {
+                let accent = tessera_ui::accent::windows_accent(dark);
+                let [r, g, b, _] = Self::role(Color::Card, dark).to_le_bytes();
+                let [r, g, b] =
+                    tessera_ui::accent::AccentPaint::new(accent, dark, [r, g, b]).solid_role(role);
+                u32::from_le_bytes([r, g, b, 0])
+            }
+            (Color::OnDanger, false) => 0x00ff_ffff,
+            (Color::OnDanger, true) => 0x0000_0000,
             (Color::Danger, false) => 0x001c_2bc4,
             (Color::Danger, true) => 0x00a4_99ff,
             (Color::Field, false) => 0x00ff_ffff,
@@ -191,8 +196,8 @@ impl Win32Translation {
     /// A colour spec as the opaque `0x00BBGGRR` GDI takes: the role of the theme, moved toward
     /// the mix role by its share, then its alpha laid over `under` (GDI fills have no alpha).
     #[must_use]
-    pub const fn color_over(spec: ColorSpec, dark: bool, under: u32) -> u32 {
-        let mut value = Self::role(spec.role, dark);
+    pub fn color_over(spec: ColorSpec, dark: bool, under: u32) -> u32 {
+        let mut value = Self::role(tessera_ui::accent::solid_base(spec), dark);
         if let Some(mix) = spec.mix {
             value = Self::blend(value, Self::role(mix.with, dark), mix.percent);
         }
@@ -201,7 +206,7 @@ impl Win32Translation {
 
     /// A colour spec over the window of the theme: the common case of a fill on the page.
     #[must_use]
-    pub const fn color(spec: ColorSpec, dark: bool) -> u32 {
+    pub fn color(spec: ColorSpec, dark: bool) -> u32 {
         Self::color_over(spec, dark, Self::role(Color::WindowBackground, dark))
     }
 
@@ -218,12 +223,6 @@ impl Win32Translation {
         }
         out
     }
-
-    /// Text on the accent fill (`Color::OnAccent`): white on the light accent, the dark navy
-    /// of Fluent's `TextOnAccentFillColorPrimary` on the light-blue dark accent (>= 4.5:1).
-    pub const ON_ACCENT_LIGHT: u32 = 0x00ff_ffff;
-
-    pub const ON_ACCENT_DARK: u32 = 0x004f_3400;
 
     /// The text of the light tray menu (`#1d1d1f`), opaque, `0xAABBGGRR`: the popup stays light
     /// whatever the apps theme says.
