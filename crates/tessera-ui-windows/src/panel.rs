@@ -7,7 +7,10 @@ use std::sync::{
 };
 use std::time::Duration;
 use tessera_core::geometry::Rect;
+use tessera_i18n::TextDirection;
+use tessera_ui::hud::HUD_CARD;
 use tessera_ui::panel::{Contrast, Panel, PanelEvent, PanelSurface, Picture, Scene};
+use tessera_ui_platform_windows::hud::badge_images;
 use tessera_ui_platform_windows::render::{SvgPainter, document};
 use tessera_ui_tables::windows::ContrastTheme;
 use windows::Win32::Foundation::HWND;
@@ -20,9 +23,10 @@ use windows::Win32::UI::{
 };
 use windows_reactor::{
     Border, Button, ButtonStyle, Canvas, Color, Component, ComponentContext, ComponentTimer,
-    ElementRef, EncodedImage, FontWeight, HorizontalAlignment, Image, KeyEventInfo, RoutedCallback,
-    ScreenPoint, ScrollBarVisibility, ScrollViewer, Stretch, TextAlignment, TextBlock,
-    TextWrapping, Thickness, VerticalAlignment, View, ViewContext, WindowVisuals,
+    ElementRef, EncodedImage, FontWeight, Grid, HorizontalAlignment, Image, KeyEventInfo,
+    KeyedView, RoutedCallback, ScreenPoint, ScrollBarVisibility, ScrollViewer, Stretch,
+    TextAlignment, TextBlock, TextWrapping, Thickness, VerticalAlignment, View, ViewContext,
+    WindowBackdrop, WindowVisuals,
 };
 
 use crate::peers::tree::badged;
@@ -57,8 +61,6 @@ impl PartialEq for Input {
             && Arc::ptr_eq(&self.result, &other.result)
     }
 }
-/// What the window takes from a work area for its title bar and its frame.
-const FRAME: u32 = 48;
 /// For how many checks after it opened the panel may ask for the front.
 const ASKS: u8 = 10;
 
@@ -258,20 +260,30 @@ impl Component for Window {
     fn view(&self, input: &Input, ctx: &mut ViewContext<Self>) -> View {
         let scene = &input.scene;
         ctx.window_title(input.title.clone());
-        let mut visuals = WindowVisuals::new().always_on_top(true);
+        let mut visuals = WindowVisuals::new()
+            .always_on_top(true)
+            .backdrop(WindowBackdrop::Clear);
+        // The window starts the room of the badge before the panel.
+        let room = HUD_CARD.badge_room();
         let fit = |area: Rect| {
-            let room = area.height().saturating_sub(FRAME);
-            scene.within(Rect::new(area.x(), area.y(), area.width(), room)?)
+            let panel = scene.within(area)?;
+            let top = panel.y().checked_sub_unsigned(room)?;
+            Rect::new(panel.x(), top, panel.width(), panel.height() + room)
         };
+        let mut width = scene.width.unsigned_abs();
         visuals = if let Some((corner, frame)) = input
             .area
             .and_then(|area| tessera_ui_platform_windows::hud::window_within(area, fit))
         {
+            width = frame.width();
             visuals
                 .client_size(frame.width().into(), frame.height().into())
                 .initial_position(ScreenPoint::new(corner.x, corner.y))
         } else {
-            visuals.client_size(scene.width.into(), scene.height.into())
+            visuals.client_size(
+                scene.width.into(),
+                f64::from(scene.height) + f64::from(room),
+            )
         };
         ctx.window_visuals(visuals);
         let mut cells: Vec<View> = vec![];
@@ -308,18 +320,7 @@ impl Component for Window {
             if c.centers() {
                 text = text.text_alignment(TextAlignment::Center);
             }
-            let tile = if c.icon {
-                // Twice the side, so that the picture stays sharp at 200 %.
-                let picture = tessera_ui_platform_windows::app_icon::frame_for(2 * c.width as u32);
-                let image = Image::new()
-                    .width(c.width.into())
-                    .height(c.height.into())
-                    .stretch(Stretch::Uniform);
-                tile.content(match picture {
-                    Some(frame) => image.source_data(EncodedImage::from_static(frame)),
-                    None => image,
-                })
-            } else if let Some(picture) = &c.picture {
+            let tile = if let Some(picture) = &c.picture {
                 tile.content(drawing(picture, c.width.into(), c.height.into()))
             } else if c.edit {
                 tile.content(
@@ -346,7 +347,8 @@ impl Component for Window {
             let _ = target.request_focus();
             None
         });
-        Border::new()
+        let body = Border::new()
+            .margin(Thickness::new(0.0, room.into(), 0.0, 0.0))
             .element_ref(&panel)
             .is_tab_stop(true)
             .on_preview_key_down(RoutedCallback::new(move |info: KeyEventInfo| {
@@ -361,8 +363,12 @@ impl Component for Window {
                             .height(scene.height.into())
                             .children(cells),
                     ),
-            )
-            .into()
+            );
+        let badge = Rect::new(0, room as i32, width, scene.height.unsigned_abs())
+            .and_then(|panel| HUD_CARD.badge(panel, TextDirection::Ltr));
+        let mut layers = vec![KeyedView::new("panel", body)];
+        layers.extend(badge.into_iter().flat_map(badge_images));
+        Grid::new().keyed_children(layers).into()
     }
 }
 
@@ -476,6 +482,13 @@ mod tests {
                     && matches!(&p.value, PropertyValue::Enum {variant,..} if *variant == value)
             })
         };
+        let marks = graph.objects().filter(|&id| {
+            let known = graph.properties(id).unwrap_or_default();
+            known
+                .iter()
+                .any(|p| format!("{:?}", p.value).contains("BrandMark"))
+        });
+        assert_eq!(marks.count(), 1, "one badge on the panel");
         let button = graph
             .objects()
             .find(|&id| graph.kind(id) == Some(ObjectType::Button))

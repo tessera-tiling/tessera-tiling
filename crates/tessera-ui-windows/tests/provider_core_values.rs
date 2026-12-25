@@ -1015,6 +1015,63 @@ impl tessera_ui_test_support::conformance::RealizedHud for LiveHud {
         .unwrap_or_default()
     }
 
+    /// UI Automation does not show the border of the card, so the card is taken as the window less
+    /// the room above it. The window, the badge and the content are read back.
+    fn drawn_badge(&self) -> tessera_ui_test_support::conformance::hud::DrawnBadge {
+        use tessera_core::geometry::Rect;
+        use windows::Win32::UI::Accessibility::{UIA_ButtonControlTypeId, UIA_TextControlTypeId};
+        use windows::Win32::UI::HiDpi::GetDpiForWindow;
+        let window = self.window.expect("the card is shown");
+        // SAFETY: a plain query of a live window.
+        let dpi = unsafe { GetDpiForWindow(window) };
+        let logical = |device: i32| {
+            let length = tessera_ui_platform_windows::util::to_logical(device.unsigned_abs(), dpi);
+            device.signum() * length as i32
+        };
+        let (frame, badge, content) = with_uia(window, |automation, root| {
+            // SAFETY: plain queries over the live UI Automation tree.
+            unsafe {
+                let all =
+                    root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
+                let (mut badge, mut content) = (None, Vec::new());
+                for index in 0..all.Length()? {
+                    let element = all.GetElement(index)?;
+                    let id = String::from_utf16_lossy(&element.CurrentAutomationId()?);
+                    let kind = element.CurrentControlType()?;
+                    let at = element.CurrentBoundingRectangle()?;
+                    if id == "BrandMark" {
+                        badge = Some(at);
+                    } else if kind == UIA_TextControlTypeId
+                        || kind == UIA_ButtonControlTypeId
+                        || ["Layout", "Warning", "Failure"].contains(&id.as_str())
+                    {
+                        content.push(at.top);
+                    }
+                }
+                Ok((root.CurrentBoundingRectangle()?, badge, content))
+            }
+        })
+        .expect("the live card");
+        let badge = badge.expect("one badge");
+        let rect = |at: windows::Win32::Foundation::RECT| {
+            Rect::new(
+                logical(at.left - frame.left),
+                logical(at.top - frame.top),
+                logical(at.right - at.left).unsigned_abs(),
+                logical(at.bottom - at.top).unsigned_abs(),
+            )
+            .expect("a rectangle")
+        };
+        let whole = rect(frame);
+        let room = tessera_ui::hud::HUD_CARD.badge_room();
+        tessera_ui_test_support::conformance::hud::DrawnBadge {
+            window: whole,
+            card: Rect::new(0, room as i32, whole.width(), whole.height() - room).expect("a card"),
+            badge: rect(badge),
+            content_top: logical(content.into_iter().min().expect("content") - frame.top),
+        }
+    }
+
     fn drawn_symbols(&self) -> Vec<(Symbol, u32)> {
         use windows::Win32::UI::HiDpi::GetDpiForWindow;
         let Some(window) = self.window else {

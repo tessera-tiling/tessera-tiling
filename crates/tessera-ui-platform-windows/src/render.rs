@@ -9,7 +9,7 @@ pub mod text;
 
 use std::fmt::Write as _;
 
-use tessera_ui::hud::{HudCard, HudColor};
+use tessera_ui::hud::{BADGE, HudCard, HudColor};
 use tessera_ui::preview::{PreviewPalette, miniature_cells, thumbnail_plan};
 use tessera_ui::toolkit::component::{Level, Miniature};
 use tessera_ui::toolkit::drawn::DrawnValues;
@@ -175,6 +175,38 @@ pub fn sign_svg(card: &HudCard, level: Level, resolve: &dyn Fn(ColorSpec) -> Hud
     document(side, side, painter.body())
 }
 
+/// The soft shadow of the badge's tile, in a square that is `BADGE.shadow_blur` larger than the tile
+/// on each side. The SVG of WinUI has no blur: tiles of one pixel less each time add up to it.
+pub fn badge_shadow_svg() -> String {
+    let (tile, blur) = (f64::from(BADGE.side), f64::from(BADGE.shadow_blur));
+    let color = BADGE.shadow;
+    let steps = 2 * BADGE.shadow_blur;
+    let mut painter = SvgPainter::default();
+    let mut under = 0.0;
+    for step in 1..=steps {
+        let inset = f64::from(step - 1);
+        let part = f64::from(step) / f64::from(steps);
+        let reached = f64::from(color.alpha_percent) / 100.0 * part * part * (3.0 - 2.0 * part);
+        let place = RectF {
+            x: inset,
+            y: inset,
+            width: tile + 2.0 * (blur - inset),
+            height: tile + 2.0 * (blur - inset),
+        };
+        let radius = (f64::from(BADGE.radius) + blur - inset).max(0.0);
+        let layer = Rgba {
+            red: color.red,
+            green: color.green,
+            blue: color.blue,
+            alpha: 1.0 - (1.0 - reached) / (1.0 - under),
+        };
+        painter.fill_rounded_rect(place, radius, layer);
+        under = reached;
+    }
+    let side = tile + 2.0 * blur;
+    document(side, side, painter.body())
+}
+
 /// Picks the light or dark [`PreviewPalette`] from `drawn`.
 pub fn palette_of(drawn: &DrawnValues, scheme: ColorScheme) -> PreviewPalette {
     match scheme {
@@ -203,4 +235,26 @@ pub fn miniature_svg(
     let mut painter = SvgPainter::default();
     paint_area_miniature(&mut painter, &plan, &palette_of(drawn, scheme));
     Some(document(width, height, painter.body()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_shadow_of_the_badge_adds_up_to_the_colour_of_the_core() {
+        let svg = badge_shadow_svg();
+        let clear: f64 = svg
+            .split("fill-opacity=\"")
+            .skip(1)
+            .map(|part| {
+                let alpha = part.split('"').next().expect("an opacity");
+                1.0 - alpha.parse::<f64>().expect("a number")
+            })
+            .product();
+        let wanted = f64::from(BADGE.shadow.alpha_percent) / 100.0;
+        assert!((1.0 - clear - wanted).abs() < 0.01, "{clear}");
+        let side = BADGE.side + 2 * BADGE.shadow_blur;
+        assert!(svg.contains(&format!("viewBox=\"0 0 {side} {side}\"")));
+    }
 }

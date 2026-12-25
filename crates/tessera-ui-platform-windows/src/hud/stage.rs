@@ -20,6 +20,16 @@ pub(crate) struct Frame {
     pub(crate) bottom: i32,
 }
 
+impl Frame {
+    /// The window of a card at this frame that has `room` more above the card.
+    pub(crate) fn with_room_above(self, room: i32) -> Self {
+        Self {
+            top: self.top - room,
+            ..self
+        }
+    }
+}
+
 /// A monitor as Windows reports it: its whole `screen` in device pixels, its effective `dpi`
 /// (0 when unreadable) and whether it is the primary one.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -104,9 +114,11 @@ impl Stage {
     /// The top-left corner in device pixels of a window whose `frame` stands in 96-dpi lengths
     /// on the work area at the origin.
     fn corner(&self, frame: Rect) -> Point {
+        // The clear room of a window may start before the work area.
+        let device = |at: i32| at.signum() * scale_dpi(at.unsigned_abs(), self.dpi);
         Point::new(
-            self.work.x() + scale_dpi(frame.x().unsigned_abs(), self.dpi),
-            self.work.y() + scale_dpi(frame.y().unsigned_abs(), self.dpi),
+            self.work.x() + device(frame.x()),
+            self.work.y() + device(frame.y()),
         )
     }
 
@@ -258,6 +270,22 @@ mod tests {
             (big.right - big.left, big.bottom - big.top),
             (2 * core.width() as i32, 2 * core.height() as i32)
         );
+    }
+
+    #[test]
+    fn the_room_above_a_card_leaves_the_card_in_its_place() {
+        let card = frame(10, 100, 210, 180);
+        assert_eq!(card.with_room_above(23), frame(10, 77, 210, 180));
+    }
+
+    #[test]
+    fn a_window_whose_clear_room_starts_before_the_work_area_keeps_its_offset() {
+        let stage = Stage::within(rect(0, 0, 960, 540), &[monitor(0, 0, 1920, 1080, 192)])
+            .expect("a monitor");
+        let (corner, _) = stage
+            .window(|_| Some(rect(4, -7, 100, 100)))
+            .expect("a frame");
+        assert_eq!(corner, Point::new(8, -14));
     }
 
     #[test]

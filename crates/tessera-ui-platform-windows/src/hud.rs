@@ -4,12 +4,16 @@
 //! borderless window that never takes the focus.
 
 #[cfg(windows)]
+mod badge;
+#[cfg(windows)]
 mod colors;
 #[cfg(windows)]
 mod overlay;
 pub(crate) mod stage;
 #[cfg(windows)]
 pub(crate) mod window;
+#[cfg(windows)]
+pub use badge::badge_images;
 #[cfg(windows)]
 pub use window::window_within;
 

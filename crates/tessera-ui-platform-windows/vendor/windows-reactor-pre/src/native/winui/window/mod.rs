@@ -1,5 +1,6 @@
 use super::*;
 
+mod clear;
 pub(super) mod placement;
 
 /// Advanced native window handle.
@@ -270,6 +271,10 @@ impl NativeWindow {
                     let backdrop: native::SystemBackdrop =
                         native::DesktopAcrylicBackdrop::new()?.cast()?;
                     window_2.SetSystemBackdrop(&backdrop)?;
+                }
+                WindowBackdrop::Clear => {
+                    window_2.SetSystemBackdrop(None::<&native::SystemBackdrop>)?;
+                    clear::show_through(&self.state.window, window_handle()?.cast())?;
                 }
             }
             self.state

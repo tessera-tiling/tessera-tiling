@@ -27,7 +27,7 @@ use windows_reactor::{
     AutomationLiveSetting, Border, Button, Component, ComponentContext, ComponentTimer,
     CornerRadius, EncodedImage, FontWeight, Grid, HorizontalAlignment, Image, KeyedView,
     Orientation, StackPanel, Stretch, TextBlock, TextWrapping, Thickness, VerticalAlignment, View,
-    ViewContext, WindowVisuals,
+    ViewContext, WindowBackdrop, WindowVisuals,
 };
 
 use super::colors::{brush, ground, ink, picture_scheme, sign_picture};
@@ -60,10 +60,8 @@ pub(crate) struct HudShow {
     detail: Option<String>,
     /// The miniature of the layout the card shows, drawn as an SVG image.
     thumbnail: Option<String>,
-    /// The icon of Tessera: on the corner of the thumbnail, or beside the text without one.
-    mark: Option<&'static [u8]>,
-    /// Whether the icon beside the text stands at its top.
-    mark_at_top: bool,
+    /// The badge in the window, in logical pixels.
+    badge: Option<Rect>,
     /// The sign of a warning or a failure, drawn as an SVG image before the title, and how far it
     /// stands below the top of the title: in the middle of its first line.
     sign: Option<(Level, String, f64)>,
@@ -74,7 +72,8 @@ pub(crate) struct HudShow {
     card: HudCard,
     /// The contrast theme that was on when the card opened.
     contrast: Option<ContrastTheme>,
-    /// The card on the desktop: left, top, width, height in device pixels.
+    /// The window on the desktop: left, top, width, height in device pixels. The card fills it
+    /// under the room of the badge.
     bounds: (i32, i32, i32, i32),
     buttons: Vec<String>,
     speak: bool,
@@ -175,18 +174,21 @@ pub(crate) fn plan_show(
             device(title_h + detail_h + button_height),
         ),
     )?;
-    let mark = if thumbnail.is_some() {
-        card.thumbnail_mark
-    } else {
-        card.mark
-    };
+    let inside = |device: i32| to_logical(device.unsigned_abs(), stage.dpi);
+    let badge = Rect::new(
+        0,
+        i32::try_from(card.badge_room()).ok()?,
+        inside(frame.right - frame.left),
+        inside(frame.bottom - frame.top),
+    )
+    .and_then(|within| card.badge(within, localizer.text_direction()));
+    let frame = frame.with_room_above(device(card.badge_room()));
     Some(HudShow {
         name,
         title,
         detail,
         thumbnail,
-        mark: crate::app_icon::frame_for(device(mark).unsigned_abs()),
-        mark_at_top: card.mark_at_top(title_h + detail_h + button_height),
+        badge,
         sign,
         lead,
         text_width,
@@ -268,18 +270,6 @@ fn report(monitor: HMONITOR) -> Option<Monitor> {
         dpi,
         primary: info.dwFlags & MONITORINFOF_PRIMARY != 0,
     })
-}
-
-/// The icon of Tessera in a square of `side`.
-fn mark_image(frame: &'static [u8], side: u32) -> Image {
-    Image::new()
-        .automation_id("BrandMark")
-        .source_data(EncodedImage::from_static(frame))
-        .width(f64::from(side))
-        .height(f64::from(side))
-        .stretch(Stretch::Uniform)
-        .horizontal_alignment(HorizontalAlignment::Left)
-        .vertical_alignment(VerticalAlignment::Top)
 }
 
 /// The timer that closes the window when the card's time is up; an empty input has none.
@@ -392,6 +382,7 @@ impl Component for HudWindow {
         context.window_title(show.name.clone());
         context.window_visuals(
             WindowVisuals::new()
+                .backdrop(WindowBackdrop::Clear)
                 .overlay(show.bounds.0, show.bounds.1, show.bounds.2, show.bounds.3)
                 .always_on_top(true)
                 .minimizable(false),
@@ -470,37 +461,15 @@ impl Component for HudWindow {
         }
         let mut row = vec![];
         if let Some(svg) = &show.thumbnail {
-            let mut picture = vec![KeyedView::new(
-                "layout",
-                Image::new()
-                    .source_svg(EncodedImage::new(svg.clone().into_bytes()))
-                    .stretch(Stretch::Uniform),
-            )];
-            if let Some(frame) = show.mark {
-                let out = -f64::from(card.thumbnail_mark_offset);
-                picture.push(KeyedView::new(
-                    "mark",
-                    mark_image(frame, card.thumbnail_mark)
-                        .margin(Thickness::new(out, out, 0.0, 0.0)),
-                ));
-            }
             row.push(KeyedView::new(
                 "thumbnail",
-                Grid::new()
+                Image::new()
+                    .automation_id("Layout")
+                    .source_svg(EncodedImage::new(svg.clone().into_bytes()))
+                    .stretch(Stretch::Uniform)
                     .width(f64::from(card.thumbnail_width))
                     .height(f64::from(card.thumbnail_height()))
-                    .vertical_alignment(VerticalAlignment::Center)
-                    .keyed_children(picture),
-            ));
-        } else if let Some(frame) = show.mark {
-            let place = if show.mark_at_top {
-                VerticalAlignment::Top
-            } else {
-                VerticalAlignment::Center
-            };
-            row.push(KeyedView::new(
-                "mark",
-                mark_image(frame, card.mark).vertical_alignment(place),
+                    .vertical_alignment(VerticalAlignment::Center),
             ));
         }
         row.push(KeyedView::new(
@@ -510,7 +479,8 @@ impl Component for HudWindow {
                 .vertical_alignment(VerticalAlignment::Center)
                 .keyed_children(lines),
         ));
-        Border::new()
+        let body = Border::new()
+            .margin(Thickness::new(0.0, f64::from(card.badge_room()), 0.0, 0.0))
             .horizontal_alignment(HorizontalAlignment::Stretch)
             .vertical_alignment(VerticalAlignment::Stretch)
             .corner_radius(CornerRadius::uniform(f64::from(card.radius)))
@@ -529,8 +499,10 @@ impl Component for HudWindow {
                     .vertical_alignment(VerticalAlignment::Center)
                     .spacing(f64::from(card.spacing))
                     .keyed_children(row),
-            )
-            .into()
+            );
+        let mut layers = vec![KeyedView::new("card", body)];
+        layers.extend(show.badge.into_iter().flat_map(super::badge::badge_images));
+        Grid::new().keyed_children(layers).into()
     }
 }
 
