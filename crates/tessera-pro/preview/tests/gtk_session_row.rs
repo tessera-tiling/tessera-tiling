@@ -14,7 +14,7 @@ use tessera_ui_gtk_toolkit::preferences::{GtkLook, PlainLook, show_section};
 use tessera_ui_linux_test_support::adwaita::{adwaita_look, libadwaita_or_unrun};
 use tessera_ui_linux_test_support::gtk::{
     OpenPreferences, ancestors, button_label, click_widget, find_named, find_widget, is_shown,
-    press_keys, settle, settle_page_layout, synced, widgets_under,
+    settle, settle_page_layout, synced, wait_until, widgets_under,
 };
 
 const NAME: &str = "Quarterly planning with the finance team";
@@ -42,6 +42,23 @@ fn assert_inside(control: &impl IsA<gtk4::Widget>, window: &gtk4::ApplicationWin
             "{} clipped: {bounds:?}",
             widget.widget_name()
         );
+    }
+}
+
+/// Scrolls the page until `control` is in its middle.
+fn scroll_to(control: &impl IsA<gtk4::Widget>) {
+    if let Some(scroller) = control
+        .ancestor(gtk4::ScrolledWindow::static_type())
+        .and_downcast::<gtk4::ScrolledWindow>()
+    {
+        let rect = control
+            .compute_bounds(&scroller)
+            .expect("control in scroller");
+        let adjustment = scroller.vadjustment();
+        adjustment.set_value(
+            adjustment.value() + f64::from(rect.y()) - f64::from(scroller.height()) / 2.0,
+        );
+        settle_page_layout();
     }
 }
 
@@ -94,70 +111,22 @@ fn every_control_beside_the_longest_session_is_inside_the_window() {
                             let launch = find_named(open.window.upcast_ref(), "launch")
                                 .and_downcast::<gtk4::Switch>()
                                 .expect("the launch missing applications switch");
-                            let scroller = launch
-                                .ancestor(gtk4::ScrolledWindow::static_type())
-                                .and_downcast::<gtk4::ScrolledWindow>()
-                                .expect("the page scroller");
-                            let switches: Vec<gtk4::Switch> = widgets_under(scroller.upcast_ref())
-                                .into_iter()
-                                .filter_map(|widget| widget.downcast::<gtk4::Switch>().ok())
-                                .filter(|switch| {
-                                    let name = switch.widget_name();
-                                    is_shown(switch.upcast_ref())
-                                        && (name == "launch" || name.starts_with("window-"))
-                                })
-                                .collect();
+                            scroll_to(&launch);
                             assert!(
-                                switches
-                                    .iter()
-                                    .any(|switch| switch.widget_name() == "launch"),
-                                "{style} {locale} {width}: the launch switch is not on the page"
+                                launch.is_sensitive(),
+                                "{style} {locale} {width}: launch is off"
                             );
-                            for switch in &switches {
-                                let rect = switch
-                                    .compute_bounds(&scroller)
-                                    .expect("switch in scroller");
-                                let adjustment = scroller.vadjustment();
-                                adjustment.set_value(
-                                    adjustment.value() + f64::from(rect.y())
-                                        - f64::from(scroller.height()) / 2.0,
-                                );
-                                settle_page_layout();
-                                assert!(
-                                    switch.is_sensitive(),
-                                    "{style} {locale} {width}: switch is not sensitive"
-                                );
-                                assert_inside(switch, &open.window, width);
-                                let bounds =
-                                    switch.compute_bounds(&open.window).expect("switch bounds");
-                                let hit = open
-                                    .window
-                                    .pick(
-                                        f64::from(bounds.x() + bounds.width() / 2.0),
-                                        f64::from(bounds.y() + bounds.height() / 2.0),
-                                        gtk4::PickFlags::DEFAULT,
-                                    )
-                                    .expect("a widget under the centre of the switch");
-                                assert!(
-                                    hit == *switch.upcast_ref::<gtk4::Widget>()
-                                        || switch.is_ancestor(&hit)
-                                        || hit.is_ancestor(switch),
-                                    "{style} {locale} {width}: {} covers the switch {} at {bounds:?}",
-                                    hit.type_().name(),
-                                    switch.widget_name()
-                                );
-                            }
-                            launch.grab_focus();
-                            settle();
+                            assert_inside(&launch, &open.window, width);
                             let before = launch.is_active();
-                            press_keys(&open.window, &["space"]);
+                            click_widget(&open.window, &launch);
+                            // A switch reports its new state when its animation ends.
                             assert!(
-                                open.changes.borrow().contains(
+                                wait_until(|| open.changes.borrow().contains(
                                     &tessera_ui::PreferencesChange::SetWindowSessionsLaunch(
                                         !before
                                     )
-                                ),
-                                "{style} {locale} {width}: the keyboard did not reach the page"
+                                )),
+                                "{style} {locale} {width}: the press on the switch did not reach the page"
                             );
                             continue;
                         }
@@ -188,20 +157,7 @@ fn every_control_beside_the_longest_session_is_inside_the_window() {
                             })
                             .collect();
                         let button = &buttons[selected];
-                        if let Some(scroller) = button
-                            .ancestor(gtk4::ScrolledWindow::static_type())
-                            .and_downcast::<gtk4::ScrolledWindow>()
-                        {
-                            let rect = button
-                                .compute_bounds(&scroller)
-                                .expect("button in scroller");
-                            let adjustment = scroller.vadjustment();
-                            adjustment.set_value(
-                                adjustment.value() + f64::from(rect.y())
-                                    - f64::from(scroller.height()) / 2.0,
-                            );
-                            settle_page_layout();
-                        }
+                        scroll_to(button);
                         assert_inside(button, &open.window, width);
                         let pressed = Rc::new(Cell::new(false));
                         let observed = Rc::clone(&pressed);
@@ -211,6 +167,22 @@ fn every_control_beside_the_longest_session_is_inside_the_window() {
                             pressed.get(),
                             "{style} {locale} {width}: press did not reach the button"
                         );
+                        // "Choose" opens one switch for each open window.
+                        if selected == 5 {
+                            settle_page_layout();
+                            let pick = find_named(open.window.upcast_ref(), "window-1")
+                                .and_downcast::<gtk4::Switch>()
+                                .expect("the switch of the open window");
+                            scroll_to(&pick);
+                            assert!(pick.is_sensitive(), "{style} {locale} {width}: pick is off");
+                            assert_inside(&pick, &open.window, width);
+                            let before = pick.is_active();
+                            click_widget(&open.window, &pick);
+                            assert!(
+                                wait_until(|| pick.is_active() != before),
+                                "{style} {locale} {width}: the press did not flip the pick"
+                            );
+                        }
                     }
                 }
             }
