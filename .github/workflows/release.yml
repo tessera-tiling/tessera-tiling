@@ -415,6 +415,8 @@ jobs:
 
   build-macos:
     name: Build (macos-universal)
+    # The Developer ID certificate is a secret of this environment; without it the app is ad-hoc signed and not notarized.
+    environment: ${{ github.event_name != 'pull_request' && 'release' || '' }}
     needs: [commits, lint, version, images]
     runs-on: xcode-27
     concurrency:
