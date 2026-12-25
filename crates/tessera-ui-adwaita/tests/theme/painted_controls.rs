@@ -49,7 +49,12 @@ fn the_chips_the_search_key_and_a_muted_tag_paint_the_declared_look() {
     support::synced(|| {
         let (adw, look, app) = style_session("AdwControls", "Painted");
         apply_and_check(&adw, "Greybird", ColorScheme::Light);
-        let window = support::open_preferences(&app, look).open();
+        let mut model = tessera_ui::PreferencesModel::from_config(
+            tessera_settings::Settings::default(),
+            &tessera_i18n::Localizer::with_locale("en"),
+        );
+        model.monitor_move_targets = vec![(1, "Display 1".into()), (2, "Display 2".into())];
+        let window = support::open_preferences(&app, look).model(model).open();
         window.set_default_size(1120, 800);
         assert!(wait_until(|| window.is_mapped() && window.width() > 0));
 
@@ -66,27 +71,53 @@ fn the_chips_the_search_key_and_a_muted_tag_paint_the_declared_look() {
         assert!((share() - 0.66).abs() < 0.01, "dark: {}", share());
         apply_and_check(&adw, "Greybird", ColorScheme::Light);
 
-        let chip = shown(&window, SectionId::Layouts, CHIP_CLASS)
-            .into_iter()
-            .find(|chip| {
-                chip.downcast_ref::<gtk4::Button>()
-                    .and_then(ButtonExt::label)
-                    .is_some_and(|label| label.ends_with('%'))
-            })
-            .expect("the page shows its ratio chips");
-        // 6 px in, the top edge is drawn at the 8 px radius of a control and not at a round end.
-        chip.set_state_flags(gtk4::StateFlags::CHECKED, false);
-        settle();
-        assert_eq!(alpha_at(&chip, 6, 0), 0, "a chip is a pill");
-        let row = chip.parent().expect("the chips stand in a row");
-        for class in [
-            "tessera-mon-nodes",
+        let radius = tessera_ui::toolkit::drawn::DrawnValues::for_design(tessera_ui::Design::Gnome)
+            .control_radius as usize;
+        let segment = shown(
+            &window,
+            SectionId::Shortcuts,
             AREA_SEGMENT_STYLE.trim_start_matches('.'),
-        ] {
-            row.add_css_class(class);
-            settle();
-            assert!(alpha_at(&chip, 6, 0) > 0, "{class}: the chip is a pill");
-            row.remove_css_class(class);
+        )
+        .into_iter()
+        .next()
+        .expect("the shortcut filter is shown");
+        assert!(
+            descendants(&segment)
+                .iter()
+                .filter(|widget| widget.has_css_class(CHIP_CLASS))
+                .count()
+                >= 2
+        );
+        let x = radius + 2;
+        let width = segment
+            .compute_bounds(&segment)
+            .expect("filter bounds")
+            .width() as usize;
+        assert!(
+            alpha_at(&segment, x, 0) > alpha_at(&segment, 0, 0)
+                && alpha_at(&segment, width - 1 - x, 0) > alpha_at(&segment, width - 1, 0),
+            "the filter ends are rounded too far"
+        );
+
+        let map = shown(&window, SectionId::Session, "tessera-mon-nodes")
+            .into_iter()
+            .next()
+            .expect("the monitor map is shown");
+        let monitors: Vec<_> = descendants(&map)
+            .into_iter()
+            .filter(|widget| widget.has_css_class(CHIP_CLASS) && widget.is_mapped())
+            .collect();
+        assert!(!monitors.is_empty(), "the monitor map shows chips");
+        for monitor in &monitors {
+            let width = monitor
+                .compute_bounds(monitor)
+                .expect("monitor bounds")
+                .width() as usize;
+            assert!(
+                alpha_at(monitor, x, 0) > alpha_at(monitor, 0, 0)
+                    && alpha_at(monitor, width - 1 - x, 0) > alpha_at(monitor, width - 1, 0),
+                "a monitor is rounded too far"
+            );
         }
         window.close();
     });
