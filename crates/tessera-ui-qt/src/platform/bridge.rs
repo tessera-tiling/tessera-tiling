@@ -418,10 +418,10 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "rowRingCorner"]
         fn row_ring_corner(self: &StyleCatalog, height: f64, box_radius: f64, to_end: f64) -> f64;
-        /// The width of the focus ring.
+        /// The width of the focus ring, wider when the desktop asks for more contrast.
         #[qinvokable]
         #[cxx_name = "ringWidth"]
-        fn ring_width(self: &StyleCatalog) -> f64;
+        fn ring_width(self: &StyleCatalog, increased_contrast: bool) -> f64;
         /// What the toast draws as a JSON object `Toast.qml` reads: the fill and the ink of
         /// each scheme, the measures and the time it stays, all from the core
         /// (`preferences/toast.rs`).

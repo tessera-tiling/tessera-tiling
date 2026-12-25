@@ -50,6 +50,8 @@ QQC2.ScrollView {
     // The tree the controller declares, the values the cards are drawn with, what the last input
     // said and where it sent the focus, and the question the page asked.
     property var model: ({ tree: null, drawn: null, heard: ({ seq: 0, text: "", focus: "" }), dialog: null })
+    // Whether the desktop asks for more contrast; the rings of the cycle are then wider.
+    property bool moreContrast: Translation.moreContrast
     // The rows of the model that belong to this page (the minimum size, the start, the limits),
     // which the panel draws after its parts; null when the panel is loaded without a window.
     property var rowsModel: null
@@ -206,6 +208,7 @@ QQC2.ScrollView {
         required property QQC2.ItemDelegate owner
         required property Flickable list
         required property real boxRadius
+        required property bool moreContrast
         objectName: owner.objectName + "-ground"
         readonly property real above: owner.y - list.contentY
         readonly property real below: list.height - above - owner.height
@@ -221,8 +224,8 @@ QQC2.ScrollView {
             visible: ground.owner.visualFocus
             color: "transparent"
             radius: StyleCatalog.rowRingCorner(height, ground.boxRadius, Math.min(Math.abs(ground.above), Math.abs(ground.below)))
-            border.width: StyleCatalog.ringWidth()
-            border.color: Kirigami.Theme.highlightColor
+            border.width: StyleCatalog.ringWidth(ground.moreContrast)
+            border.color: Translation.colorFocus
         }
     }
 
@@ -810,6 +813,7 @@ QQC2.ScrollView {
                                 background: CycleRowGround {
                                     owner: row
                                     list: cycleScroll
+                                    moreContrast: root.moreContrast
                                     boxRadius: galleryFrame.background.radius
                                     color: row.checked ? Ui.selectionColor : (row.hovered ? Qt.alpha(Kirigami.Theme.textColor, Translation.opacityHover) : "transparent")
 
@@ -972,6 +976,7 @@ QQC2.ScrollView {
                             background: CycleRowGround {
                                 owner: addButton
                                 list: cycleScroll
+                                moreContrast: root.moreContrast
                                 boxRadius: galleryFrame.background.radius
                                 color: addButton.hovered ? Qt.alpha(Kirigami.Theme.textColor, Translation.opacityHover) : "transparent"
                             }

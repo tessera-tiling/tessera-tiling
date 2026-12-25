@@ -94,9 +94,9 @@ impl qobject::StyleCatalog {
         Ringed::ListRow.corner(0.0, height, Some(row_in(box_radius, to_end)))
     }
 
-    /// The width of the focus ring.
-    pub fn ring_width(&self) -> f64 {
-        focus_ring::WIDTH
+    /// The core's focus ring width for the desktop's contrast preference.
+    pub fn ring_width(&self, increased_contrast: bool) -> f64 {
+        focus_ring::width(increased_contrast)
     }
 
     /// What the toast draws as a JSON object `Toast.qml` reads: the fill and the ink of

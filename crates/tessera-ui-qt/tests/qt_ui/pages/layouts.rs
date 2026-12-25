@@ -15,6 +15,7 @@ use tessera_ui::preferences::{
     CustomLayoutRow, CustomLayoutStatus, LayoutSuggestionRow, LayoutsGallery, PreferencesChange,
     PreferencesModel,
 };
+use tessera_ui::toolkit::focus_ring;
 use tessera_ui::view_model::UiModel;
 use tessera_ui::{ChangeFailure, SectionId};
 use tessera_ui_qt::platform::bridge;
@@ -843,6 +844,15 @@ crate::support::qt_tests! {
             !window.text("wrapper", "focusedName").is_empty(),
             "the row says no name for a screen reader"
         );
+        for increased_contrast in [false, true] {
+            assert!(window.root.set_text(
+                "layouts-panel", "moreContrast", &increased_contrast.to_string()
+            ));
+            assert!(support::until(|| {
+                window.number("wrapper", "cycleRingWidth") == focus_ring::width(increased_contrast)
+            }), "cycle row ring width with increased contrast = {increased_contrast}");
+        }
+        assert_eq!(window.text("wrapper", "cycleRingHasFocusColor"), "true");
         assert!(window.root.invoke("keySpace"));
         let focused_after_space = window.text("wrapper", "focused");
         assert!(
