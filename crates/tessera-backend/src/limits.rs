@@ -58,6 +58,10 @@ pub const INDICATOR_FALLBACK_ICON: &str = "view-grid-symbolic";
 
 /// Concurrent peers a shell extension tracks; beyond it a newcomer needs a peer to make room.
 pub const MAX_EXTENSION_CONNECTIONS: usize = 8;
+/// Largest installed component file that is read; a larger one is unreadable. The shipped script
+/// is ~19 KiB, so this leaves room for an edited copy while a device or a huge file cannot grow
+/// memory.
+pub const MAX_INSTALLED_COMPONENT_BYTES: usize = 1 << 20;
 /// What a shell extension does with a new peer.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PeerAdmission {
