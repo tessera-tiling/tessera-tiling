@@ -93,7 +93,7 @@ impl text::Renderer for Recorder {
     }
 }
 
-fn observe(g: &GuideWindow, theme: &Theme) -> Value {
+fn observe(g: &GuideWindow, whole: &GuideScene, theme: &Theme) -> Value {
     let mut view = render::<_, Recorder>(g, (), |_| iced::widget::text(DRAWING).into());
     let mut tree = Tree::new(&view);
     let mut recorder = Recorder::default();
@@ -141,8 +141,8 @@ fn observe(g: &GuideWindow, theme: &Theme) -> Value {
     if let Some((ground, parts)) = recorder.cells.split_first_mut() {
         ground["height"] = moved(&ground["height"]);
         // The core may also take the corners from a window without a clear part.
-        let cut = HUD_CARD.radius - g.look.radius;
-        ground["radius"] = json!(ground["radius"].as_u64().expect("a radius") as u32 + cut);
+        assert_eq!(ground["radius"], json!(g.canvas.cells[0].radius));
+        ground["radius"] = json!(whole.cells[0].radius);
         for part in parts {
             part["y"] = moved(&part["y"]);
         }
@@ -160,7 +160,7 @@ fn shortcuts_panel_reads_draw_calls() {
         let mut panel = fixture(mode);
         let show = |state: &mut State, p: &Panel| {
             let _ = apply_guide(state, Some((p.clone(), None)), &shared);
-            observe(state.guide.as_ref().unwrap(), &theme)
+            observe(state.guide.as_ref().unwrap(), &p.scene(&[]), &theme)
         };
         let event = |state: &mut State, message| {
             let _ = update(state, message, &shared);
