@@ -97,7 +97,7 @@ fn the_health_cards_share_a_line_wide_and_stand_two_by_two_narrow() {
 }
 
 /// Each health card holds its glyph where the core reserves it (`Solver::pad` of a status card
-/// with a symbol): inside the card's margin and the banner's inline padding, then the icon side
+/// with a symbol): inside the core's card margin and the banner's inline padding, then the icon side
 /// and the banner's gap before the text. A card that holds less is narrower than the core's
 /// column, so a reader of its natural width counts more columns than the core lays out.
 #[test]
@@ -105,7 +105,8 @@ fn the_health_cards_share_a_line_wide_and_stand_two_by_two_narrow() {
 fn the_health_cards_hold_the_glyph_and_gap_the_core_reserves() {
     use tessera_ui::toolkit::component::Look;
     use tessera_ui::toolkit::drawn::DrawnValues;
-    use tessera_ui::toolkit::layout::TranslationTable;
+    use tessera_ui::toolkit::id::{NodeId, Surface};
+    use tessera_ui::toolkit::layout::{TranslationTable, margin_of};
     use tessera_ui::toolkit::names::Measure;
     use tessera_ui_tables::gtk::GnomeHig;
 
@@ -115,6 +116,20 @@ fn the_health_cards_hold_the_glyph_and_gap_the_core_reserves() {
             tessera_settings::Settings::default(),
             &Localizer::with_locale("en"),
         );
+        let state = tessera_ui::preferences::AboutState::new(
+            model.clone(),
+            Rc::new(Localizer::with_locale("en")),
+        );
+        let page = tessera_ui::preferences::pages::about::page(
+            &NodeId::root(Surface::Preferences).child("content"),
+            &state,
+            &model,
+        );
+        let strip = page
+            .children
+            .iter()
+            .find(|node| node.id.name() == Some("health"))
+            .expect("core health strip");
         let services =
             PreferencesServices::new(Rc::new(move || model.clone()), Rc::new(|_| Ok(())));
         let window = present_preferences_with_services(&app, &PlainLook, &services);
@@ -128,14 +143,15 @@ fn the_health_cards_hold_the_glyph_and_gap_the_core_reserves() {
             .look_box(Look::StatusBanner)
             .expect("a status card has a box of its own");
         let icon = GnomeHig.metric(Measure::IconSide) as f32;
-        let glyph_start = (drawn.card.margin + banner.padding_inline) as f32;
         let gap = banner.gap.expect("a status card spaces its glyph") as f32;
         let cards: Vec<_> = support::descendants(&root)
             .into_iter()
             .filter(|w| w.is_mapped() && w.has_css_class("tessera-health-card"))
             .collect();
         assert_eq!(cards.len(), 4, "four health cards");
-        for card in &cards {
+        assert_eq!(strip.children.len(), cards.len(), "core and GTK card count");
+        for (card, declared) in cards.iter().zip(&strip.children) {
+            let glyph_start = (margin_of(declared, &drawn) + banner.padding_inline) as f32;
             let slot = card.parent().expect("a card stands in its slot");
             let parts = support::descendants(card);
             let glyph = parts
