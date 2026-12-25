@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Native `NSPanel` HUD behind [`crate::AppKitHudSurface`]: a borderless, non-activating,
 //! click-through floating panel whose content is the system's dark HUD material, rounded by
-//! its mask, with the window's own shadow.
+//! its mask, with the window's own shadow. The badge stands over it in a panel of its own.
 //!
 //! The card is the stack the factory realizes the HUD tree in: the thumbnail and the title
 //! over the smaller detail line are the peers of their nodes, padded and spaced by
@@ -105,6 +105,8 @@ impl HudSurface for AppKitHudSurface {
 #[cfg(target_os = "macos")]
 pub use imp::{HudWindow, NativeHud};
 
+#[cfg(target_os = "macos")]
+mod badge;
 #[cfg(target_os = "macos")]
 mod imp;
 #[cfg(target_os = "macos")]

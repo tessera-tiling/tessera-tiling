@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! A nonactivating key panel. Ordering it out returns AppKit's key window.
+use super::badge::{BadgeWindow, take_away};
 use crate::peers::tessera_icon;
 use crate::platform::AppKitEnvironmentAppearance;
 use crate::preferences::widgets::decorative;
@@ -16,6 +17,8 @@ use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_foundation::NSString;
 use std::cell::Cell;
 use tessera_core::geometry::Rect;
+use tessera_i18n::TextDirection;
+use tessera_ui::hud::HUD_CARD;
 use tessera_ui::panel::{Contrast, Panel, PanelEvent, PanelSurface, Scene};
 
 struct Input(Cell<Option<PanelEvent>>);
@@ -48,7 +51,7 @@ impl Window {
     }
     fn dismiss(&self, event: PanelEvent) {
         self.put(event);
-        self.orderOut(None);
+        take_away(self);
     }
 }
 fn color([r, g, b]: [u8; 3]) -> Retained<NSColor> {
@@ -70,28 +73,31 @@ enum Presentation {
     Offscreen(Option<Contrast>),
 }
 
-/// Build the real panel without ordering it onto the desktop or taking the keyboard.
+/// Build the real panel and the one of its badge without ordering them onto the desktop or taking
+/// the keyboard.
 #[doc(hidden)]
-pub fn panel_for_test(contrast: Option<Contrast>) -> (impl PanelSurface, Retained<NSPanel>) {
+pub fn panel_for_test(
+    contrast: Option<Contrast>,
+) -> (impl PanelSurface, Retained<NSPanel>, Retained<NSPanel>) {
     let mut guide = Guide::new();
     guide.presentation = Presentation::Offscreen(contrast);
     let window = Retained::into_super(guide.window.clone());
-    (guide, window)
+    let badge = guide.badge.panel.clone();
+    (guide, window, badge)
 }
 
 pub struct Guide {
     presentation: Presentation,
     window: Retained<Window>,
+    badge: BadgeWindow,
     area: Option<Rect>,
     /// The scene on the panel and the views of each cell.
     shown: Option<(Scene, Vec<Drawn>)>,
 }
 
-/// The views of one cell: a tile with its text, the Tessera icon, the picture of a layout, or
-/// the link.
+/// The views of one cell: a tile with its text, the picture of a layout, or the link.
 enum Drawn {
     Tile(Retained<NSView>, Retained<NSTextField>),
-    Icon,
     Picture(Retained<NSImageView>),
     Link(Retained<NSButton>),
 }
@@ -104,7 +110,6 @@ impl Drawn {
                     paint_layer(&layer, c, fill);
                 }
             }
-            Self::Icon => {}
             Self::Picture(view) => {
                 let picture = c.picture.clone();
                 let size = (f64::from(c.width), f64::from(c.height));
@@ -175,9 +180,16 @@ impl Guide {
         window.setBackgroundColor(Some(&NSColor::clearColor()));
         window.setHasShadow(true);
         window.setHidesOnDeactivate(false);
+        let badge = BadgeWindow::new(mtm);
+        let icon = NSImageView::new(mtm);
+        icon.setImageScaling(NSImageScaling::ScaleProportionallyUpOrDown);
+        icon.setImage(tessera_icon(mtm).as_deref());
+        decorative(&icon);
+        badge.hold(&icon);
         Self {
             presentation: Presentation::Desktop,
             window,
+            badge,
             area: None,
             shown: None,
         }
@@ -245,17 +257,12 @@ impl PanelSurface for Guide {
                 }
                 doc.addSubview(&b);
                 Drawn::Link(b)
-            } else if c.icon || c.picture.is_some() {
+            } else if c.picture.is_some() {
                 let image = NSImageView::initWithFrame(NSImageView::alloc(mtm), frame);
                 image.setImageScaling(NSImageScaling::ScaleProportionallyUpOrDown);
                 decorative(&image);
                 doc.addSubview(&image);
-                if c.icon {
-                    image.setImage(tessera_icon(mtm).as_deref());
-                    Drawn::Icon
-                } else {
-                    Drawn::Picture(image)
-                }
+                Drawn::Picture(image)
             } else {
                 let drawn = tile(c, frame, mtm);
                 if let Drawn::Tile(tile, _) = &drawn {
@@ -280,8 +287,12 @@ impl PanelSurface for Guide {
         } else {
             self.window.center();
         }
+        // The scene runs left to right in every language.
+        self.badge
+            .place(&self.window, &HUD_CARD, TextDirection::Ltr);
         if matches!(self.presentation, Presentation::Desktop) {
             self.window.makeKeyAndOrderFront(None);
+            self.badge.show_on(&self.window);
         }
         // The arrow and page keys scroll the panel.
         self.window.makeFirstResponder(Some(&scroll));
@@ -293,7 +304,7 @@ impl PanelSurface for Guide {
         })
     }
     fn close(&mut self) {
-        self.window.orderOut(None);
+        take_away(&self.window);
     }
 }
 
@@ -363,42 +374,37 @@ mod tests {
             text: text.into(),
             name: text.into(),
             edit: false,
-            icon: false,
             picture: None,
         };
         let original = Scene {
             width: 810,
-            height: 108,
+            height: 126,
             cells: vec![
                 Cell {
-                    height: 108,
+                    height: 126,
                     radius: 22,
                     fill: Some([28, 28, 31]),
                     ..label(0, 0, 810, "")
                 },
                 Cell {
-                    icon: true,
-                    ..label(24, 16, 28, "")
-                },
-                Cell {
                     size: 20,
-                    ..label(62, 16, 708, &panel.title)
+                    ..label(24, 30, 746, &panel.title)
                 },
                 Cell {
                     radius: 8,
                     fill: Some([66, 66, 72]),
                     name: String::new(),
-                    ..label(24, 62, 43, "Esc")
+                    ..label(24, 76, 43, "Esc")
                 },
                 Cell {
                     ink: [193, 193, 200],
-                    ..label(72, 62, 280, &panel.close)
+                    ..label(72, 76, 280, &panel.close)
                 },
                 Cell {
                     height: 36,
                     ink: [84, 169, 255],
                     edit: true,
-                    ..label(643, 58, 153, &panel.change)
+                    ..label(643, 72, 153, &panel.change)
                 },
             ],
         };

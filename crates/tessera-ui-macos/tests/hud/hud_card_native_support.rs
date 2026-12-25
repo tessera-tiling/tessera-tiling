@@ -62,15 +62,21 @@ fn shown_in(
 ) -> (Retained<NSWindow>, Retained<NSView>) {
     hud.place_within(area);
     hud.show(&Hud::tree(notice));
-    let panel = app
-        .windows()
+    let panel = crate::common::shown_cards(app.mtm())
         .into_iter()
-        .find(|window| window.isVisible())
+        .next()
         .expect("the HUD panel is on screen");
-    panel.setAlphaValue(0.0);
+    for window in std::iter::once(panel.clone()).chain(badge(&panel)) {
+        window.setAlphaValue(0.0);
+    }
     spin();
     let card = panel.contentView().expect("the panel has content");
     (panel, card)
+}
+
+/// The panel of the badge over `card`.
+fn badge(card: &NSWindow) -> Option<Retained<NSWindow>> {
+    card.childWindows()?.firstObject()
 }
 
 /// The HUD material, the first of the card's three views: the content sits beside it, not in it.

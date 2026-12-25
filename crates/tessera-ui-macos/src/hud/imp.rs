@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use super::Area;
+use super::badge::{BadgeWindow, take_away};
 use crate::peers::AppKitFactory;
 use crate::platform::AppKitEnvironmentAppearance;
 use crate::preferences::widgets::window_level;
@@ -78,6 +79,8 @@ pub struct NativeHud {
     root: Retained<NSView>,
     /// The node of the HUD: its thumbnail and lines are placed in it.
     content: Retained<NSStackView>,
+    /// The mark of Tessera, over the top edge of the card.
+    badge: BadgeWindow,
     /// Over the material: the card's background colour.
     background: Retained<NSBox>,
     /// The card the content is padded and spaced by.
@@ -156,6 +159,7 @@ impl NativeHud {
             panel,
             root,
             content,
+            badge: BadgeWindow::new(mtm),
             background,
             look: Cell::new(*look),
             localizer,
@@ -245,9 +249,6 @@ impl NativeHud {
         self.root.layoutSubtreeIfNeeded();
         let (text_width, text_height) = text_block(&self.content);
         let measured = (text_width.ceil() as u32, text_height.ceil() as u32);
-        if !thumbnail && look.mark_at_top(measured.1) {
-            self.content.setAlignment(NSLayoutAttribute::Top);
-        }
         let card = fit_card(&look, work, thumbnail, Some(measured)).card;
         (summary, card)
     }
@@ -266,7 +267,7 @@ impl NativeHud {
     }
 
     pub fn hide(&self) {
-        self.panel.orderOut(None);
+        take_away(&self.panel);
     }
 
     /// The opacity the panel shows now; `None` while it is not on screen.
@@ -289,23 +290,29 @@ impl tessera_ui::hud::HudWindowLayer for NativeHud {
             self.panel
                 .setFrameOrigin(NSPoint::new(f64::from(bounds.x()), y));
         }
-        if let Some(layer) = self.root.layer() {
+        let direction = self.localizer.text_direction();
+        self.badge.place(&self.panel, &self.look.get(), direction);
+        // Both layers start at the bottom left corner of the card, so they move as one.
+        for layer in [self.root.layer(), self.badge.layer()].iter().flatten() {
             if crate::preferences::widgets::motion::reduce_motion() {
                 // "Reduce motion": the card appears at once, without the fade and
                 // growth of an earlier show that may still run.
                 layer.removeAllAnimations();
             } else if entering {
-                enter(&layer, size, &self.look.get());
+                enter(layer, size, &self.look.get());
             }
         }
         self.panel.orderFrontRegardless();
+        self.badge.show_on(&self.panel);
         // The shadow is cut from the content's shape, which the new size changed.
         self.panel.invalidateShadow();
     }
 
     fn set_presentation(&mut self, opacity: f64, scale: f64) {
-        self.panel.setAlphaValue(opacity.clamp(0.0, 1.0));
-        if let Some(layer) = self.root.layer() {
+        for panel in [&self.panel, &self.badge.panel] {
+            panel.setAlphaValue(opacity.clamp(0.0, 1.0));
+        }
+        for layer in [self.root.layer(), self.badge.layer()].iter().flatten() {
             layer.setTransform(CATransform3D::new_scale(scale, scale, 1.0));
         }
     }
@@ -315,6 +322,7 @@ impl tessera_ui::hud::HudWindowLayer for NativeHud {
     }
 
     fn destroy(&mut self) {
+        take_away(&self.panel);
         self.panel.close();
     }
 }
@@ -489,8 +497,15 @@ impl Realized {
             &self.localizer,
             self.mtm,
         );
-        self.driver
-            .with_layer(|native| draw_buttons(&native.content, &self.drawn));
+        let mark = HudParts::of(tree)
+            .and_then(|parts| parts.mark)
+            .and_then(|mark| self.realizer.borrow().factory().view_of(&mark.id));
+        self.driver.with_layer(|native| {
+            draw_buttons(&native.content, &self.drawn);
+            if let Some(mark) = &mark {
+                native.badge.hold(mark);
+            }
+        });
         show_with_driver(&self.driver, tree);
     }
 }

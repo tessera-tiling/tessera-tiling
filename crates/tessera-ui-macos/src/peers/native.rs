@@ -144,6 +144,8 @@ pub(super) struct Scene {
     /// The nodes that float over a pane and not in the flow of their page, as their node
     /// anchors them.
     pub(super) floating: HashMap<NodeId, Float>,
+    /// The cards whose first child, the badge, stands outside the stack of the others.
+    pub(super) badged: std::collections::HashSet<NodeId>,
     /// The pane the toasts float over, once the window has made it.
     pub(super) host: Option<Retained<NSView>>,
     /// A chip and the note that describes it, so the note stands under the chip.

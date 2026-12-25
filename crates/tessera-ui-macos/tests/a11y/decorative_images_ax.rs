@@ -214,17 +214,16 @@ mod native {
         ] {
             hud.place_within(main_screen_area());
             hud.show(&Hud::tree(&notice));
-            let panel = app
-                .windows()
+            let panel = crate::common::shown_cards(app.mtm())
                 .into_iter()
-                .find(|window| window.isVisible())
+                .next()
                 .expect("the HUD panel is on screen");
             crate::common::make_invisible(&panel);
             spin();
-            images(
-                &panel.contentView().expect("the panel has content"),
-                &mut found,
-            );
+            let badge = panel.childWindows().and_then(|all| all.firstObject());
+            for window in [panel, badge.expect("the badge")] {
+                images(&window.contentView().expect("content"), &mut found);
+            }
             hud.destroy();
         }
         assert!(

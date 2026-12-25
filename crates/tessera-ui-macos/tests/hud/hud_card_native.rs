@@ -70,11 +70,7 @@ mod native {
             "{sizes:?}"
         );
         let pictures = visible::<NSImageView>(&card);
-        assert_eq!(
-            pictures.len(),
-            2,
-            "the layout thumbnail and the mark of Tessera"
-        );
+        assert_eq!(pictures.len(), 1, "the layout thumbnail");
         assert_eq!(
             pictures[0].frame().size.width,
             f64::from(DRAWN.hud.thumbnail_width)
@@ -103,11 +99,7 @@ mod native {
             &HudNotice::new(HudMessage::PermissionGranted, &en),
         );
         assert_eq!(visible::<NSTextField>(&card).len(), 1, "only the title");
-        assert_eq!(
-            visible::<NSImageView>(&card).len(),
-            1,
-            "the mark of Tessera and no thumbnail"
-        );
+        assert_eq!(visible::<NSImageView>(&card).len(), 0, "no thumbnail");
         hud.destroy();
     }
 
@@ -304,11 +296,7 @@ mod native {
                 panel.ignoresMouseEvents(),
                 "a card without an action takes the pointer"
             );
-            let panels = app
-                .windows()
-                .into_iter()
-                .filter(|window| window.isVisible())
-                .count();
+            let panels = crate::common::shown_cards(app.mtm()).len();
             assert_eq!(panels, 1, "one HUD panel, not one per notice");
             assert_eq!(
                 card.subviews().len(),
@@ -339,8 +327,8 @@ mod native {
             assert_eq!(shown_lines, model_lines, "the lines are the model's");
             assert_eq!(
                 visible::<NSImageView>(&card).len(),
-                1 + usize::from(parts.thumbnail.is_some()) + usize::from(parts.sign().is_some()),
-                "the mark of Tessera, and the thumbnail and the sign the model has"
+                usize::from(parts.thumbnail.is_some()) + usize::from(parts.sign().is_some()),
+                "the thumbnail and the sign the model has"
             );
             hud.destroy();
         }
@@ -429,12 +417,11 @@ mod native {
         let notice = HudNotice::layout_card(LayoutId::Tall, Some("DP-2"), Some(6), &en);
         hud.place_within(secondary);
         hud.show(&Hud::tree(&notice));
-        let panel = app
-            .windows()
+        let panel = crate::common::shown_cards(app.mtm())
             .into_iter()
-            .find(|window| window.isVisible())
+            .next()
             .expect("the HUD panel is on screen");
-        panel.setAlphaValue(0.0);
+        crate::common::make_invisible(&panel);
         spin();
         let frame = panel.frame();
         let top_left_y = primary_height - frame.origin.y - frame.size.height;
@@ -571,8 +558,11 @@ mod native {
                 );
                 let (panel, _) = shown_in(app, &hud, notice, work);
                 let backdrop = wallpaper(mtm, panel.frame());
-                panel.setLevel(WALLPAPER_LEVEL + 1);
-                panel.setAlphaValue(1.0);
+                let over = badge(&panel).expect("the badge");
+                for window in [&panel, &over] {
+                    window.setLevel(WALLPAPER_LEVEL + 1);
+                    window.setAlphaValue(1.0);
+                }
                 for _ in 0..40 {
                     spin();
                 }
@@ -580,7 +570,7 @@ mod native {
                     std::path::Path::new(&dir).join(format!("macos-hud-{state}-{theme}.png"));
                 // A region of the screen, not the window: a window shot has nothing behind the
                 // material to blur and draws it washed out.
-                let frame = panel.frame();
+                let frame = over.frame();
                 let screen_top = NSScreen::mainScreen(mtm)
                     .expect("a screen")
                     .frame()

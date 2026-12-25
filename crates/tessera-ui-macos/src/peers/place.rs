@@ -68,6 +68,16 @@ impl AppKitPeer {
             self.place_under_chip();
             return;
         }
+        // The badge of a card stands in the panel over the card, which places it.
+        if self.kind == NodeKind::Diagram && self.region == Region::Overlay {
+            self.scene.borrow_mut().badged.extend(self.parent.clone());
+            return;
+        }
+        let badged = self
+            .parent
+            .as_ref()
+            .is_some_and(|parent| self.scene.borrow().badged.contains(parent));
+        let index = index.saturating_sub(usize::from(badged));
         match (&self.native, self.parent_slot()) {
             (
                 Native::Row {
