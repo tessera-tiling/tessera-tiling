@@ -176,7 +176,7 @@ mod native {
             .into_iter()
             .find(|window| window.isVisible())
             .expect("the HUD panel is on screen");
-        panel.setAlphaValue(0.0);
+        crate::common::make_invisible(&panel);
         spin();
         // The material, the background and the content are siblings under the panel's root: the
         // labels beside the material draw as they are, not through its vibrancy.
@@ -288,9 +288,47 @@ mod native {
             );
         }
 
-        let pictures = visible::<NSImageView>(&root);
-        assert_eq!(pictures.len(), 1, "the layout thumbnail shows");
-        let picture = pictures[0]
+        let (holder, thumbnail) = visible::<NSStackView>(&root)
+            .into_iter()
+            .find_map(|holder| {
+                let thumbnail = holder
+                    .arrangedSubviews()
+                    .iter()
+                    .find_map(|view| view.downcast::<NSImageView>().ok())?;
+                Some((holder, thumbnail))
+            })
+            .expect("the layout thumbnail is arranged in its holder");
+        let mark = holder
+            .subviews()
+            .iter()
+            .filter_map(|view| view.downcast::<NSImageView>().ok())
+            .find(|view| **view != *thumbnail)
+            .expect("the thumbnail has a distinct Tessera mark overlay");
+        let mark_image = mark.image().expect("the mark has an image");
+        let expected_mark = tessera_ui_macos::peers::tessera_icon_for_native_test(mtm)
+            .expect("the Tessera mark is available");
+        assert_eq!(
+            mark_image
+                .TIFFRepresentation()
+                .expect("the mark rasterizes"),
+            expected_mark
+                .TIFFRepresentation()
+                .expect("the Tessera icon rasterizes"),
+            "the overlay is the Tessera mark"
+        );
+        is_probe(
+            mark.frame().size.width,
+            f64::from(probe.thumbnail_mark),
+            f64::from(default.thumbnail_mark),
+            "hud thumbnail mark width",
+        );
+        is_probe(
+            mark.frame().size.height,
+            f64::from(probe.thumbnail_mark),
+            f64::from(default.thumbnail_mark),
+            "hud thumbnail mark height",
+        );
+        let picture = thumbnail
             .image()
             .expect("the thumbnail has its picture")
             .size();
