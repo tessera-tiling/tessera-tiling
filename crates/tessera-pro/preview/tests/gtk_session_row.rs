@@ -14,7 +14,7 @@ use tessera_ui_gtk_toolkit::preferences::{GtkLook, PlainLook, show_section};
 use tessera_ui_linux_test_support::adwaita::{adwaita_look, libadwaita_or_unrun};
 use tessera_ui_linux_test_support::gtk::{
     OpenPreferences, ancestors, button_label, click_widget, find_named, find_widget, is_shown,
-    settle, synced, widgets_under,
+    settle, settle_page_layout, synced, widgets_under,
 };
 
 const NAME: &str = "Quarterly planning with the finance team";
@@ -67,7 +67,7 @@ fn every_control_beside_the_longest_session_is_inside_the_window() {
                             .size(width, 900)
                             .open();
                         assert!(show_section(&open.window, window_sessions::SECTION));
-                        settle();
+                        settle_page_layout();
                         let localizer = tessera_i18n::Localizer::with_locale(locale);
                         let messages = [
                             tessera_pro::i18n::ids::UI_WORKING_OPEN,
@@ -107,41 +107,25 @@ fn every_control_beside_the_longest_session_is_inside_the_window() {
                                 adjustment.value() + f64::from(rect.y())
                                     - f64::from(scroller.height()) / 2.0,
                             );
-                            settle();
+                            settle_page_layout();
                         }
                         let bounds = button
                             .compute_bounds(&open.window)
                             .expect("button in window");
-                        let ancestry: Vec<_> = ancestors(button.upcast_ref())
-                            .filter_map(|ancestor| {
-                                ancestor.compute_bounds(&open.window).map(|bounds| {
-                                    let scroll =
-                                        ancestor.downcast_ref::<gtk4::ScrolledWindow>().map(|s| {
-                                            let adjustment = s.vadjustment();
-                                            (adjustment.value(), adjustment.page_size())
-                                        });
-                                    (
-                                        ancestor.type_().name().to_string(),
-                                        ancestor.overflow(),
-                                        bounds,
-                                        scroll,
-                                        ancestor.is::<gtk4::Viewport>(),
-                                    )
-                                })
-                            })
-                            .collect();
-                        for (name, overflow, clip, _, viewport) in &ancestry {
-                            if *overflow != gtk4::Overflow::Hidden && !viewport {
-                                continue;
-                            }
+                        for ancestor in ancestors(button.upcast_ref()).filter(|ancestor| {
+                            ancestor.overflow() == gtk4::Overflow::Hidden
+                                || ancestor.is::<gtk4::Viewport>()
+                        }) {
+                            let clip = ancestor
+                                .compute_bounds(&open.window)
+                                .expect("ancestor in window");
                             assert!(
                                 bounds.x() >= clip.x()
                                     && bounds.y() >= clip.y()
                                     && bounds.x() + bounds.width() <= clip.x() + clip.width()
                                     && bounds.y() + bounds.height() <= clip.y() + clip.height(),
-                                "{style} {locale} {width}: {:?} allocation {:?} bounds {bounds:?}, clipped by {name}: {ancestry:?}",
-                                button_label(button),
-                                button.allocation()
+                                "{style} {locale} {width}: {:?} is clipped",
+                                button_label(button)
                             );
                         }
                         assert!(
