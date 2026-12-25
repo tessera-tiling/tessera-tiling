@@ -459,9 +459,9 @@ mod accent_paint {
                 tessera_ui_test_support::conformance::assert_permission_paint(
                     accent_paint(dark, ground),
                     text,
-                    painted(&native, ground),
                     high,
                     painted(&secondary, ground),
+                    &[ground],
                     |chosen| permission_colors(dark, chosen, text),
                 );
             }));

@@ -8,15 +8,18 @@ fn permission_and_secondary_paint() {
     let read = |name| bytes(role(name));
     let card = read(Role::Card);
     let text = read(Role::Text);
-    let muted = bytes(rgb(Win32Translation::role(Role::SecondaryText, dark)));
     tessera_ui_test_support::conformance::assert_accent_paint(dark, card, |paint| {
         let (fill, ink) = primary_pair(true);
         tessera_ui_test_support::conformance::assert_permission_paint(
             paint,
             text,
-            muted,
             false,
             read(Role::SecondaryText),
+            &[
+                read(Role::Card),
+                read(Role::WindowBackground),
+                read(Role::Sidebar),
+            ],
             |chosen| {
                 if chosen {
                     (bytes(fill), bytes(ink))

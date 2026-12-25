@@ -276,10 +276,10 @@ impl AccentPaint {
         }
     }
 
-    /// Secondary ink on this control's ground.
+    /// Secondary ink on every ground the rule paints it on.
     #[must_use]
-    pub fn secondary(self, muted: [u8; 3], high: bool) -> [u8; 3] {
-        crate::wcag::readable(Color::SecondaryText, muted, &[self.ground], high)
+    pub fn secondary(self, muted: [u8; 3], high: bool, grounds: &[[u8; 3]]) -> [u8; 3] {
+        crate::wcag::readable(Color::SecondaryText, muted, grounds, high)
     }
 
     fn over(self, color: [u8; 3], share: u32) -> [u8; 3] {
