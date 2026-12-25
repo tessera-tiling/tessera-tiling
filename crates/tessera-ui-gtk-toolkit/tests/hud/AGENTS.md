@@ -13,6 +13,7 @@ The GTK HUD: its text, window size and placement, focus, and the first frame it 
 | ``a11y_hud_label_truncation.rs`` | Label truncation. |
 | ``actions.rs`` | HUD actions. |
 | ``hud_above.rs`` | Stacking above windows. |
+| ``hud_badge_room.rs`` | The see-through room of the badge: a click there reaches the window below. |
 | ``hud_card_gnome.rs`, `hud_card_wm_shadow.rs`` | Card rendering under different window managers. |
 | ``hud_device_pixels.rs`` | Device pixel handling. |
 | ``hud_focus.rs`` | Focus avoidance. |

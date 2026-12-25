@@ -11,7 +11,7 @@ fn snapshot(title: &str, scene: &Scene) -> Value {
         .iter()
         .map(|c| {
             json!({
-                "text": c.text, "name": c.name, "edit": c.edit, "drawing": c.icon || c.picture.is_some(),
+                "text": c.text, "name": c.name, "edit": c.edit, "drawing": c.picture.is_some(),
                 "x": c.x, "y": c.y, "width": c.width, "height": c.height,
                 "radius": c.radius, "size": c.size, "ink": c.ink, "fill": c.fill, "line": c.line,
             })

@@ -65,12 +65,20 @@ pub fn hud_detail(hud: &GtkHud) -> Option<gtk4::Label> {
         .and_downcast()
 }
 
-/// The text of the card, its last child.
-fn hud_lines(hud: &GtkHud) -> gtk4::Box {
+/// The card, under the badge that stands over its edge.
+pub fn hud_card(hud: &GtkHud) -> gtk4::Box {
     hud.window()
         .child()
+        .and_downcast::<gtk4::Overlay>()
+        .expect("the HUD window holds the card and its badge")
+        .child()
         .and_downcast::<gtk4::Box>()
-        .expect("the HUD window holds its card")
+        .expect("the overlay holds the card")
+}
+
+/// The text of the card, its last child.
+fn hud_lines(hud: &GtkHud) -> gtk4::Box {
+    hud_card(hud)
         .last_child()
         .and_downcast::<gtk4::Box>()
         .expect("the card ends with its text")

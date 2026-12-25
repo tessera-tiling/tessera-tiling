@@ -320,6 +320,19 @@ mod session {
         let size = conn.get_geometry(card).unwrap().reply().unwrap();
         let origin = conn.translate_coordinates(card, root, 0, 0);
         let origin = origin.unwrap().reply().unwrap();
+        // The clear room of the window is no part of its input shape: a press there goes below.
+        let shape = conn.shape_get_rectangles(card, SK::INPUT);
+        let shape = shape.unwrap().reply().unwrap().rectangles;
+        let [taken] = shape[..] else {
+            println!("DETAIL hud_live: input shape {shape:?}");
+            return vec![("the card alone takes a press", false)];
+        };
+        let compositor = atom(format!("_NET_WM_CM_S{screen}").as_bytes());
+        let compositor = conn.get_selection_owner(compositor).unwrap();
+        let clear = compositor.reply().unwrap().owner != x11rb::NONE;
+        println!("DETAIL hud_live: window {size:?} takes {taken:?}, compositor {clear}");
+        let alone = (taken.x > 0 && taken.y > 0) == clear
+            && (taken.width < size.width && taken.height < size.height) == clear;
         let xdotool = |args: &[&str]| {
             let status = std::process::Command::new("xdotool").args(args).status();
             assert!(status.expect("xdotool runs").success(), "xdotool {args:?}");
@@ -332,14 +345,17 @@ mod session {
         let focus = || conn.get_input_focus().unwrap().reply().unwrap().focus;
         xdotool(&[
             "mousemove",
-            &(i32::from(origin.dst_x) + i32::from(size.width) - aside as i32).to_string(),
-            &(i32::from(origin.dst_y) + i32::from(size.height) - inset as i32).to_string(),
+            &(i32::from(origin.dst_x + taken.x) + i32::from(taken.width) - aside as i32)
+                .to_string(),
+            &(i32::from(origin.dst_y + taken.y) + i32::from(taken.height) - inset as i32)
+                .to_string(),
         ]);
         xdotool(&["mousedown", "1"]);
         let held = focus();
         xdotool(&["mouseup", "1"]);
         vec![
             ("a card with an action shows", true),
+            ("the card alone takes a press, not its clear room", alone),
             (
                 "a held press leaves the input focus where it was",
                 held == before.focus,

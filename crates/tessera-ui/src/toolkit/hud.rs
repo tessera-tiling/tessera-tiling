@@ -20,7 +20,7 @@ use crate::toolkit::component::{
     Level, Miniature, NodeKind, Symbol, TextArg, TextRef, Tree, TreeNode,
 };
 use crate::toolkit::id::{NodeId, Surface};
-use crate::toolkit::layout::{Align, Axis, LayoutSpec};
+use crate::toolkit::layout::{Align, Axis, LayoutSpec, Region};
 use crate::toolkit::names::{DrawnText, Spacing};
 use tessera_core::layout::LayoutId;
 
@@ -89,11 +89,14 @@ pub(crate) fn build(notice: &HudNotice, speak: bool, progress: Option<Miniature>
                 .with_text(TextRef::new(layout_message(layout)))
                 .with_miniature(miniature(layout))
             })
-        })
-        .map(|thumbnail| thumbnail.with_symbol(Symbol::BrandMark));
-    let mark = thumbnail
-        .is_none()
-        .then(|| TreeNode::new(root.child(MARK), NodeKind::Diagram).with_symbol(Symbol::BrandMark));
+        });
+    // The badge stands on the card's edge, outside the flow of its content.
+    let mark = TreeNode::new(root.child(MARK), NodeKind::Diagram)
+        .with_symbol(Symbol::BrandMark)
+        .with_layout(LayoutSpec {
+            region: Region::Overlay,
+            ..LayoutSpec::of(NodeKind::Diagram)
+        });
     let mut title = line(
         &lines_id,
         TITLE,
@@ -147,7 +150,7 @@ pub(crate) fn build(notice: &HudNotice, speak: bool, progress: Option<Miniature>
             text: None,
             ..LayoutSpec::of(NodeKind::Hud)
         })
-        .with_children(mark)
+        .with_child(mark)
         .with_children(thumbnail)
         .with_child(lines);
     let mut card = card;
@@ -156,17 +159,17 @@ pub(crate) fn build(notice: &HudNotice, speak: bool, progress: Option<Miniature>
 }
 
 /// The nodes of a HUD tree a surface paints: the title, the detail line when the card has one,
-/// and at its left the thumbnail when the notice names a layout, else the mark of Tessera. A
-/// thumbnail has the mark on its top left corner ([`HudCard::thumbnail_mark`]); a title with a
-/// symbol shows it before its first word.
+/// the thumbnail at its left when the notice names a layout, and the mark of Tessera, which
+/// stands on the card's top edge ([`HudCard::badge`]). A title with a symbol shows it before
+/// its first word.
 ///
-/// [`HudCard::thumbnail_mark`]: crate::hud::HudCard::thumbnail_mark
+/// [`HudCard::badge`]: crate::hud::HudCard::badge
 /// A surface that draws the card
 /// itself in pixels (a layered window) paints exactly these, in this order, from the
 /// geometry [`DrawnValues::hud`] gives; the title and the detail name their type in
 /// [`TreeNode::drawn_text`], and the thumbnail carries its [`Miniature`] in
 /// [`TreeNode::miniature`]. A surface that realizes every node through the factory reaches
-/// the same three nodes.
+/// the same nodes.
 ///
 /// [`DrawnValues::hud`]: crate::toolkit::drawn::DrawnValues::hud
 #[derive(Clone, Copy, Debug)]

@@ -14,6 +14,7 @@
 #[cfg(target_os = "macos")]
 mod native {
     include!("probe_support.rs");
+    use objc2::MainThreadOnly;
 
     fn the_probe_changes_every_peer(mtm: MainThreadMarker) {
         let tree = reference_trees().swap_remove(0);
@@ -171,12 +172,11 @@ mod native {
             Some(6),
             &en,
         )));
-        let panel = app
-            .windows()
+        let panel = crate::common::shown_cards(app.mtm())
             .into_iter()
-            .find(|window| window.isVisible())
+            .next()
             .expect("the HUD panel is on screen");
-        panel.setAlphaValue(0.0);
+        crate::common::make_invisible(&panel);
         spin();
         // The material, the background and the content are siblings under the panel's root: the
         // labels beside the material draw as they are, not through its vibrancy.

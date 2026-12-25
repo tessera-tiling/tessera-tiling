@@ -11,8 +11,7 @@ fn progress_keeps_the_cancel_button_when_detail_appears() {
     use std::rc::Rc;
     let mut card = view("Starting", None);
     card.labels.push("Cancel".into());
-    let work = Rect::new(0, 0, 1280, 720).expect("rect");
-    let render = |card: &HudView| card_element(card, work, Duration::ZERO, |_| ());
+    let render = |card: &HudView| card_element(card, Duration::ZERO, |_| ());
     let mut widgets = Tree::new(render(&card));
     let marker = Rc::new(());
     let lines = widgets.children.last_mut().unwrap();
@@ -45,7 +44,7 @@ fn wide_letters_leave_every_button_its_height() {
     card.labels = vec!["Try again".into(), "Cancel".into()];
     let work = Rect::new(0, 0, 1280, 720).expect("rect");
     let rect = card_geometry(&card, work).expect("the card fits");
-    let mut element: Element<'_, ()> = card_element(&card, work, Duration::ZERO, |_| ());
+    let mut element: Element<'_, ()> = card_element(&card, Duration::ZERO, |_| ());
     let mut tree = Tree::new(&element);
     let size = Size::new(rect.width() as f32, rect.height() as f32);
     let node = element.as_widget_mut().layout(
@@ -54,7 +53,7 @@ fn wide_letters_leave_every_button_its_height() {
         &layout::Limits::new(Size::ZERO, size),
     );
     let layout = Layout::new(&node);
-    for button in layout.child(0).child(1).children().skip(1) {
+    for button in layout.child(0).children().skip(1) {
         let bounds = button.bounds();
         let full = (HUD_CARD.title_font_size * 2 + 12) as f32;
         assert!((bounds.height - full).abs() < 0.5, "{bounds:?} in {size:?}");
@@ -70,6 +69,7 @@ pub(super) fn view(title: &str, detail: Option<&str>) -> HudView {
         said: format!("Tessera: {title}\n{}", detail.unwrap_or_default()),
         title: title.to_string(),
         sign: None,
+        direction: tessera_i18n::TextDirection::Ltr,
         detail: detail.map(str::to_string),
         thumbnail: None,
         card: HUD_CARD,
@@ -103,20 +103,14 @@ fn the_thumbnail_stands_before_the_lines() {
         thumbnail: Some(picture()),
         ..view("Main on left", Some("Work"))
     };
-    let mut card: Element<'_, ()> = card_element(
-        &view,
-        Rect::new(0, 0, 1280, 720).expect("rect"),
-        Duration::from_secs(1),
-        |_| (),
-    );
+    let mut card: Element<'_, ()> = card_element(&view, Duration::from_secs(1), |_| ());
     let mut tree = Tree::new(&card);
     let node = card.as_widget_mut().layout(
         &mut tree,
         &renderer,
         &layout::Limits::new(Size::ZERO, Size::new(400.0, 120.0)),
     );
-    // The mark of Tessera lies over the card, on the corner of the thumbnail.
-    let content = Layout::new(&node).child(0).child(0);
+    let content = Layout::new(&node).child(0);
     let [first, second]: [_; 2] = content
         .children()
         .map(|part| part.bounds())
@@ -185,4 +179,44 @@ fn card_geometry_grows_for_the_detail_line() {
         with_detail.height() > title_only.height(),
         "the detail line stacks below the title"
     );
+}
+
+/// What a window lays out: its texts, its named parts and where its content scrolls.
+#[derive(Default)]
+pub(crate) struct Parts {
+    pub(crate) texts: Vec<(String, iced::Rectangle)>,
+    named: Vec<(iced::widget::Id, iced::Rectangle)>,
+    pub(crate) scroll: Option<iced::Rectangle>,
+}
+
+impl Parts {
+    pub(crate) fn of(&self, name: &'static str) -> Option<Rect> {
+        let (_, at) = self
+            .named
+            .iter()
+            .find(|(id, _)| *id == iced::widget::Id::new(name))?;
+        Rect::new(at.x as i32, at.y as i32, at.width as u32, at.height as u32)
+    }
+}
+
+impl iced::advanced::widget::Operation for Parts {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn iced::advanced::widget::Operation)) {
+        operate(self);
+    }
+    fn container(&mut self, id: Option<&iced::widget::Id>, bounds: iced::Rectangle) {
+        self.named.extend(id.cloned().map(|id| (id, bounds)));
+    }
+    fn text(&mut self, _: Option<&iced::widget::Id>, bounds: iced::Rectangle, text: &str) {
+        self.texts.push((text.to_owned(), bounds));
+    }
+    fn scrollable(
+        &mut self,
+        _: Option<&iced::widget::Id>,
+        bounds: iced::Rectangle,
+        _: iced::Rectangle,
+        _: iced::Vector,
+        _: &mut dyn iced::advanced::widget::operation::Scrollable,
+    ) {
+        self.scroll = Some(bounds);
+    }
 }

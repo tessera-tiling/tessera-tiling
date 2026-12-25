@@ -2,8 +2,12 @@
 //! Inspect the fixed canvas, including cells outside the viewport.
 use gtk4::{self as gtk, gdk, gsk, prelude::*};
 use serde_json::{Value, json};
+use tessera_i18n::TextDirection;
+use tessera_ui::hud::{HUD_CARD, HudCard};
 use tessera_ui::{AppLifecycle, HudHost};
-use tessera_ui_gtk_toolkit::{GtkRuntimeAdapter, preferences::set_provider_high_contrast};
+use tessera_ui_gtk_toolkit::{
+    GtkRuntimeAdapter, hud::look_on, preferences::set_provider_high_contrast,
+};
 use tessera_ui_test_support::conformance::guide::{fixture, strong, verify};
 
 fn rgb(c: gdk::RGBA) -> [u8; 3] {
@@ -44,18 +48,8 @@ fn cell(canvas: &gtk::Fixed, w: &gtk::Widget) -> Value {
     } else {
         w.clone()
     };
-    let icon = content.downcast_ref::<gtk::Image>();
-    let drawing = icon.is_some() || content.is::<gtk::DrawingArea>();
-    let text = if let Some(icon) = icon {
-        assert_eq!(
-            icon.icon_name().as_deref(),
-            Some(tessera_ui::WINDOW_ICON_NAME)
-        );
-        assert!(
-            gtk::IconTheme::for_display(&icon.display()).has_icon(tessera_ui::WINDOW_ICON_NAME)
-        );
-        String::new()
-    } else if content.is::<gtk::DrawingArea>() {
+    let drawing = content.is::<gtk::DrawingArea>();
+    let text = if drawing {
         String::new()
     } else if !edit && content.is::<gtk::Box>() {
         assert!(content.first_child().is_none(), "a fill has no children");
@@ -101,13 +95,32 @@ fn window() -> gtk::Window {
         .unwrap()
 }
 
+/// The panel under its badge, which stands on the top edge at the core's place, whole in the
+/// window and outside the part that scrolls.
+fn panel_under_badge(window: &gtk::Window, look: HudCard) -> gtk::ScrolledWindow {
+    let over = window.child().and_downcast::<gtk::Overlay>().unwrap();
+    let scroll = over.child().and_downcast::<gtk::ScrolledWindow>().unwrap();
+    let badge = over.last_child().and_downcast::<gtk::Image>().unwrap();
+    assert_eq!(
+        badge.icon_name().as_deref(),
+        Some(tessera_ui::WINDOW_ICON_NAME)
+    );
+    assert!(gtk::IconTheme::for_display(&badge.display()).has_icon(tessera_ui::WINDOW_ICON_NAME));
+    assert_eq!(badge.accessible_role(), gtk::AccessibleRole::Presentation);
+    assert!(!badge.can_target(), "the badge takes no press");
+    let window: &gtk::Widget = window.upcast_ref();
+    let place = super::bounds_in(badge.upcast_ref(), window);
+    let panel = super::bounds_in(scroll.upcast_ref(), window);
+    assert_eq!(Some(place), look.badge(panel, TextDirection::Ltr));
+    let whole = super::bounds_in(window, window);
+    assert_eq!(whole.intersection(place), Some(place), "the badge is cut");
+    scroll
+}
+
 fn observe(window: &gtk::Window) -> (Value, gtk::Button) {
     super::settle_layout();
-    let scroll = window
-        .child()
-        .unwrap()
-        .downcast::<gtk::ScrolledWindow>()
-        .unwrap();
+    let look = look_on(HUD_CARD, WidgetExt::display(window).is_composited());
+    let scroll = panel_under_badge(window, look);
     let canvas = scroll
         .child()
         .unwrap()
@@ -117,7 +130,13 @@ fn observe(window: &gtk::Window) -> (Value, gtk::Button) {
         .unwrap();
     let widgets: Vec<_> =
         std::iter::successors(canvas.first_child(), WidgetExt::next_sibling).collect();
-    let cells: Vec<_> = widgets.iter().map(|w| cell(&canvas, w)).collect();
+    let mut cells: Vec<_> = widgets.iter().map(|w| cell(&canvas, w)).collect();
+    // The room the core puts over the parts where the badge stands inside the panel.
+    let room = (look.padding_top - HUD_CARD.padding_top) as i32;
+    for (at, cell) in cells.iter_mut().enumerate() {
+        let moved = if at == 0 { "height" } else { "y" };
+        cell[moved] = json!(cell[moved].as_i64().unwrap() - i64::from(room));
+    }
     let button = widgets
         .into_iter()
         .find_map(|w| w.downcast::<gtk::Button>().ok())
@@ -125,7 +144,7 @@ fn observe(window: &gtk::Window) -> (Value, gtk::Button) {
     let role = window.accessible_role();
     (
         json!({"role":if role==gtk::AccessibleRole::Dialog{"dialog"}else{"other"},
-        "title":window.title().unwrap().as_str(),"width":canvas.width_request(),"height":canvas.height_request(),"cells":cells}),
+        "title":window.title().unwrap().as_str(),"width":canvas.width_request(),"height":canvas.height_request() - room,"cells":cells}),
         button,
     )
 }

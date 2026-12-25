@@ -50,11 +50,6 @@ pub(super) fn paint(
             }
         }
     }
-    if let Some(view) = parts.mark.and_then(|node| factory.view_of(&node.id))
-        && view.constraints().is_empty()
-    {
-        fix_size(&view, drawn.hud.mark);
-    }
     let Some(node) = parts.thumbnail else {
         return;
     };
@@ -69,19 +64,6 @@ pub(super) fn paint(
     {
         // The title names the layout: the picture is decoration, and so is its holder.
         view.setAccessibilityElement(false);
-        // The factory made the picture alone; the mark over it stays for the next notice.
-        if holder.subviews().len() == 1 {
-            let mark = self::picture(mtm);
-            mark.setImage(crate::peers::tessera_icon(mtm).as_deref());
-            let out = -f64::from(drawn.hud.thumbnail_mark_offset);
-            pin_over(
-                &mark,
-                holder,
-                &picture,
-                (out, out),
-                drawn.hud.thumbnail_mark,
-            );
-        }
         picture.setImage(miniature_image(miniature, drawn).as_deref());
     }
 }

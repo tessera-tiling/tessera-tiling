@@ -10,6 +10,7 @@ The implementation of the borderless, non-activating, click-through `NSPanel` HU
 | File | Description |
 |---|---|
 | `imp.rs` | The panel and what it keeps between two notices. |
+| `badge.rs` | The badge on the top edge of a card or of the shortcuts panel, in a see-through, click-through child panel. |
 | `imp/draw.rs` | Realizing the card tree, painting its picture and miniature, and laying out and masking its text. |
 | `paint.rs` | CoreGraphics / AppKit implementation of `VectorPainter` for `drawRect:` contexts. |
 

@@ -43,8 +43,6 @@ Window {
     // The size in device pixels the composition root places the window by.
     readonly property real pixelWidth: width * Screen.devicePixelRatio
     readonly property real pixelHeight: height * Screen.devicePixelRatio
-    // Room around the card for its shadow, the same on every side so the card stays centred.
-    readonly property real shadowRoom: card.shadowBlur + card.shadowOffsetY
 
     // Shows `content` (the JSON object `shown` holds); the card goes away after `milliseconds`.
     function present(content, milliseconds) {
@@ -87,8 +85,8 @@ Window {
     property string pointerMode: ""
     flags: (pointerMode === "button" ? 0 : Qt.WindowTransparentForInput) | Qt.FramelessWindowHint | (above ? Qt.WindowStaysOnTopHint : 0) | Qt.Tool | Qt.WindowDoesNotAcceptFocus
     color: "transparent"
-    width: Math.ceil(card.width + 2 * shadowRoom)
-    height: Math.ceil(card.height + 2 * shadowRoom)
+    width: Math.ceil(card.width + 2 * card.room)
+    height: Math.ceil(card.height + 2 * card.room)
 
     Timer {
         id: hideTimer

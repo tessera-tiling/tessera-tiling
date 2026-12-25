@@ -7,6 +7,7 @@ mod host;
 
 pub use host::*;
 
+pub mod badge;
 pub mod colour;
 pub mod fixtures;
 pub mod input;

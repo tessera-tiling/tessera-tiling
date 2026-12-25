@@ -15,6 +15,7 @@ The QML module `app.tesseratiling.tessera`: the Preferences window, the HUD and 
 | `Translation.qml` | The one QML place with native design values |
 | `Ui.qml` | Shared QML helpers |
 | `HudWindow.qml, HudCard.qml, HudLayer.qml` | The HUD surface and its card |
+| `CardBadge.qml` | The mark of Tessera on the top edge of the HUD card and of the shortcuts panel |
 | `RulesPagePanel.qml, LayoutGalleryPanel.qml, AreasPanel.qml, AboutPanel.qml, ShortcutsPanel.qml, SettingsPanel.qml` | Panels of the pages (rich panels and tree-driven pages) |
 | `SwitchRow.qml, ChoiceRow.qml, NumberRow.qml, EntryRow.qml, ColorRow.qml, ButtonRow.qml, RadioRow.qml, InfoRow.qml, FieldRow.qml, FormRow.qml` | Form rows of the preference controls |
 | `Toast.qml, StatusBand.qml, QuestionPrompt.qml, OverlaySheet.qml, ColorDialogHost.qml` | Notices, status band and modal surfaces |

@@ -6,6 +6,8 @@
 
 #[path = "common/mod.rs"]
 mod common;
+#[path = "hud/mac_hud.rs"]
+mod mac_hud;
 
 use std::sync::Arc;
 
@@ -14,9 +16,8 @@ use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2_app_kit::{
     NSAccessibility, NSAppearanceCustomization, NSApplication, NSApplicationActivationPolicy,
-    NSButton, NSCellImagePosition, NSColorSpace, NSColorWell, NSImageView, NSMenuItem,
-    NSPopUpButton, NSTableCellView, NSTableView, NSTextField, NSUserInterfaceItemIdentification,
-    NSView, NSWindow,
+    NSButton, NSCellImagePosition, NSColorSpace, NSColorWell, NSMenuItem, NSPopUpButton,
+    NSTableCellView, NSTableView, NSTextField, NSView, NSWindow,
 };
 use objc2_app_kit::{NSEvent, NSEventModifierFlags, NSEventType};
 use objc2_foundation::NSString;
@@ -26,7 +27,7 @@ use tessera_ui::preferences::chord::NamedKey;
 use tessera_ui::preferences::chord::{ChordKey, ChordMods};
 use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::window_controller::WindowInput;
-use tessera_ui::toolkit::component::{Level, NodeKind, Symbol};
+use tessera_ui::toolkit::component::{Level, NodeKind};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::realize::{Placement, Realizer};
 use tessera_ui::toolkit::reference::reference_trees;
@@ -36,9 +37,8 @@ use tessera_ui_macos::preferences::widgets::DialogContent;
 use tessera_ui_macos::profile::AppKitRole;
 use tessera_ui_test_support::adapters::FakeSystemAppearance;
 use tessera_ui_test_support::conformance::{
-    AccessibleFacts, NativeKeyboard, NativeRecorder, RealizedHud, RecorderOutcome,
-    assert_hud_conforms, assert_hud_plays_timeline, assert_keyboard_conforms,
-    assert_recorder_follows_core,
+    AccessibleFacts, NativeKeyboard, NativeRecorder, RecorderOutcome, assert_hud_conforms,
+    assert_hud_plays_timeline, assert_keyboard_conforms, assert_recorder_follows_core,
 };
 use tessera_ui_test_support::conformance::{
     CONFORMANCE_COLOR, ProvidedNode, RealizedAccent, RealizedCycleRow,
@@ -1172,100 +1172,8 @@ fn the_keyboard_reaches_the_core_and_the_focus_comes_back() {
     );
 }
 
-/// The work area of the main screen, in the core's screen-root space.
-fn main_area(mtm: MainThreadMarker) -> tessera_core::geometry::Rect {
-    let primary = objc2_app_kit::NSScreen::screens(mtm)
-        .iter()
-        .next()
-        .expect("a screen");
-    let view = objc2_app_kit::NSScreen::mainScreen(mtm)
-        .expect("a main screen")
-        .visibleFrame();
-    tessera_core::geometry::Rect::new(
-        view.origin.x.round() as i32,
-        (primary.frame().size.height - view.origin.y - view.size.height).round() as i32,
-        view.size.width.round() as u32,
-        view.size.height.round() as u32,
-    )
-    .expect("a screen has an area")
-}
-
-/// The live HUD panel: its texts read from its labels, its accessible text from what it
-/// announced to VoiceOver.
-struct MacHud {
-    surface: tessera_ui_macos::AppKitHudSurface,
-    mtm: MainThreadMarker,
-    announced: String,
-}
-
-impl RealizedHud for MacHud {
-    fn show(&mut self, tree: &tessera_ui::toolkit::component::Tree) {
-        use tessera_ui::HudSurface;
-        let _ = common::take_posted();
-        self.surface.place_within(main_area(self.mtm));
-        self.surface.show(tree);
-        common::spin_for(0.05);
-        self.announced = common::take_posted().pop().unwrap_or_default();
-    }
-    fn drawn_texts(&self) -> Vec<String> {
-        let mut texts = Vec::new();
-        self.walk(&mut |view| {
-            if let Some(field) = view.downcast_ref::<NSTextField>()
-                && !field.isHidden()
-            {
-                let text = field.stringValue().to_string();
-                if !text.is_empty() {
-                    texts.push(text);
-                }
-            }
-        });
-        texts
-    }
-    fn accessible_text(&self) -> String {
-        self.announced.clone()
-    }
-    /// The picture of a layout is the one image of the card that is not square.
-    fn drawn_symbols(&self) -> Vec<(Symbol, u32)> {
-        let mut symbols = Vec::new();
-        self.walk(&mut |view| {
-            let size = view.frame().size;
-            if view.downcast_ref::<NSImageView>().is_some() && size.width == size.height {
-                let name = view.identifier().map(|name| name.to_string());
-                let symbol = match name.as_deref() {
-                    Some("Warning") => Symbol::Level(Level::Warning),
-                    Some("Failure") => Symbol::Level(Level::Failure),
-                    _ => Symbol::BrandMark,
-                };
-                symbols.push((symbol, size.width as u32));
-            }
-        });
-        symbols
-    }
-}
-
-impl MacHud {
-    fn walk(&self, visit: &mut impl FnMut(&NSView)) {
-        for window in NSApplication::sharedApplication(self.mtm).windows() {
-            if window.isVisible()
-                && window.downcast_ref::<objc2_app_kit::NSPanel>().is_some()
-                && let Some(content) = window.contentView()
-            {
-                common::walk(&content, visit);
-            }
-        }
-    }
-}
-
 fn the_hud_shows_and_speaks_what_the_core_built(mtm: MainThreadMarker) {
-    let mut hud = MacHud {
-        surface: tessera_ui_macos::AppKitHudSurface::new(
-            std::time::Duration::from_secs(5),
-            Arc::new(Localizer::with_locale("en")),
-            DrawnValues::DEFAULT,
-        ),
-        mtm,
-        announced: String::new(),
-    };
+    let mut hud = mac_hud::MacHud::new(mtm);
     assert_hud_conforms(&mut hud, &Localizer::with_locale("en"));
     let card = tessera_ui::hud::HudCard {
         background: tessera_ui::hud::HUD_CARD_MATERIAL_FILL,

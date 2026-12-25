@@ -8,6 +8,8 @@ pub enum WindowBackdrop {
     Mica,
     MicaAlt,
     Acrylic,
+    /// None: the desktop shows through what the content leaves clear. The window has no frame.
+    Clear,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]

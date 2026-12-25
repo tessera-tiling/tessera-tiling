@@ -9,6 +9,8 @@ The HUD card.
 ## Key Files
 | File | Description |
 |---|---|
+| `card_badge.rs` | The badge of each card and of the shortcuts panel, with every window unseen. `TESSERA_HUD_CAPTURE_DIR` writes pictures. |
+| `mac_hud.rs` | `MacHud`: the live HUD as the conformance suite reads it. |
 | `hud_accent_color.rs` | The HUD takes the theme accent. Own target `hud_accent_color` (no native feature). |
 | `hud_card_native.rs, hud_card_native_support.rs` | The notice as a card on the system HUD material. |
 | `hud_icon_unbundled.rs` | Unbundled runs draw the shipped SVG app icon. |

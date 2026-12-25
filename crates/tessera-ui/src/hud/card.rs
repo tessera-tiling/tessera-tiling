@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+use super::badge::BADGE;
 use crate::toolkit::component::Level;
 use crate::toolkit::layout::Weight;
 use crate::toolkit::names::{Color, ColorScheme, ColorSpec};
@@ -80,13 +81,8 @@ pub struct HudCard {
     pub shadow_blur: u32,
     /// Outer shadow colour.
     pub shadow: HudColor,
-    /// Side of the mark of Tessera at the left of a card without a thumbnail, in logical pixels. It
-    /// stands at the top of a text that is taller, and beside the middle of one that is not.
-    pub mark: u32,
-    /// Side of the mark on the top left corner of the thumbnail, in logical pixels.
-    pub thumbnail_mark: u32,
-    /// How far that mark stands out of the corner, up and left, in logical pixels.
-    pub thumbnail_mark_offset: u32,
+    /// How far the badge's tile stands out of the top edge; see [`HudCard::badge`].
+    pub badge_outside: u32,
     /// Side of the sign before the title of a warning or a failure, in logical pixels.
     pub sign: u32,
     /// Gap from the sign to the first word of the title, in logical pixels.
@@ -144,12 +140,6 @@ impl HudCard {
     /// layout preview, rounded to the nearest pixel.
     pub const fn thumbnail_height(&self) -> u32 {
         (self.thumbnail_width * 10 + 8) / 16
-    }
-
-    /// Whether the mark of Tessera stands at the top of what is beside it, the lines and the
-    /// buttons together `text_height` high; else it stands beside its middle.
-    pub fn mark_at_top(&self, text_height: u32) -> bool {
-        text_height > self.mark
     }
 
     /// The colour of the sign of `level`, `None` when the level has none. `resolve` gives the value
@@ -232,9 +222,9 @@ pub const HUD_CARD_MATERIAL_FILL: ColorSpec = ColorSpec::role(Color::Overlay).al
 /// The card, the same in the light and the dark theme.
 pub const HUD_CARD: HudCard = HudCard {
     radius: 18,
-    padding_top: 14,
+    padding_top: BADGE.side / 2 + BADGE.space,
     padding_right: 20,
-    padding_bottom: 14,
+    padding_bottom: 12 + BADGE.space / 2,
     padding_left: 14,
     spacing: 14,
 
@@ -256,9 +246,7 @@ pub const HUD_CARD: HudCard = HudCard {
         blue: 0,
         alpha_percent: 47,
     },
-    mark: 32,
-    thumbnail_mark: 24,
-    thumbnail_mark_offset: 4,
+    badge_outside: BADGE.side / 2,
     sign: 19,
     sign_gap: 7,
     warning: ColorSpec::role(Color::Warning),
@@ -355,9 +343,7 @@ mod tests {
     }
 
     #[test]
-    fn the_mark_goes_to_the_top_of_a_taller_text_and_the_sign_to_the_middle_of_its_line() {
-        assert!(!HUD_CARD.mark_at_top(HUD_CARD.mark));
-        assert!(HUD_CARD.mark_at_top(HUD_CARD.mark + 1));
+    fn the_sign_stands_in_the_middle_of_its_line() {
         assert_eq!(HUD_CARD.sign_top(f64::from(HUD_CARD.sign)), 0.0);
         assert_eq!(HUD_CARD.sign_top(f64::from(HUD_CARD.sign) + 3.0), 1.5);
         assert_eq!(HUD_CARD.sign_top(f64::from(HUD_CARD.sign) - 1.0), -0.5);

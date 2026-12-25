@@ -14,8 +14,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use iced::widget::{container, responsive, text};
-use iced::{Color, Element, Length, Padding, Subscription, Task, time, window};
+use iced::widget::{responsive, text};
+use iced::{Color, Element, Subscription, Task, time, window};
 use iced_layershell::build_pattern::daemon;
 use iced_layershell::reexport::{
     Anchor, KeyboardInteractivity, Layer, NewLayerShellSettings, OutputOption,
@@ -143,6 +143,20 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
         crate::a11y::adapter::update_card(window, slot.view.accessibility(pointer_rect(slot)));
         return input_region(slot);
     }
+    if let Message::Sized(window, size) = message
+        && let Some(g) = state.guide.as_ref().filter(|g| g.id == window)
+    {
+        let room = crate::shell::guide::room(&g.look);
+        return region(
+            window,
+            Rect::new(
+                0,
+                room.top as i32,
+                size.width as u32,
+                (size.height - room.y()) as u32,
+            ),
+        );
+    }
     if let Message::Held(m) = message
         && state.guide.is_some()
     {
@@ -197,7 +211,8 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
                         crate::a11y::adapter::update(g.id, tree);
                         g.canvas = canvas;
                     } else {
-                        let (size, _) = crate::shell::guide::frame(&canvas, area);
+                        let look = tessera_ui::hud::HUD_CARD;
+                        let (size, _) = crate::shell::guide::window_frame(&canvas, area, &look);
                         let (id, task) = Message::layershell_open(NewLayerShellSettings {
                             size: Some((size.width as u32, size.height as u32)),
                             anchor: Anchor::empty(),
@@ -211,6 +226,7 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
                             id,
                             panel.title,
                             canvas,
+                            look,
                         ));
                         crate::a11y::adapter::attach_surface(id, tree, Arc::clone(shared));
                         tasks.push(task);
@@ -327,9 +343,13 @@ fn pointer_rect(slot: &Slot) -> Option<Rect> {
 }
 
 fn input_region(slot: &Slot) -> Task<Message> {
-    let rect = pointer_rect(slot);
+    region(slot.window, pointer_rect(slot))
+}
+
+/// Only `rect` of the surface takes the pointer.
+fn region(id: window::Id, rect: Option<Rect>) -> Task<Message> {
     Task::done(Message::SetInputRegion {
-        id: slot.window,
+        id,
         callback: iced_layershell::actions::ActionCallback::new(move |region| {
             if let Some(r) = rect {
                 region.add(r.x(), r.y(), r.width() as i32, r.height() as i32);
@@ -362,25 +382,16 @@ fn card_in(
     size: iced::Size,
     window: window::Id,
 ) -> Element<'static, Message> {
-    let fitted = Rect::new(0, 0, size.width as u32, size.height as u32)
-        .and_then(|work| Some((work, hud_draw::card_geometry(card, work)?)));
-    let Some((work, rect)) = fitted else {
+    let place = Rect::new(0, 0, size.width as u32, size.height as u32)
+        .and_then(|work| hud_draw::card_geometry(card, work));
+    let Some(place) = place else {
         return text("").into();
     };
-    let placed = container(hud_draw::card_element(card, work, age, |index| {
+    let content = hud_draw::card_element(card, age, |index| {
         Message::Press(window, card.press.clone(), index)
-    }))
-    .width(rect.width() as f32)
-    .height(rect.height() as f32);
-    container(placed)
-        .padding(Padding {
-            top: rect.y().max(0) as f32,
-            left: rect.x().max(0) as f32,
-            ..Padding::ZERO
-        })
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .into()
+    });
+    let mark = card.card.badge(place, card.direction);
+    hud_draw::placed(content, place, mark, hud_draw::card_alpha(card, age))
 }
 
 /// What the daemon reports for a window command it cannot host.

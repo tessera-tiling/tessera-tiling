@@ -186,7 +186,7 @@ pub fn assert_notice_press(mtm: MainThreadMarker, hud: &dyn tessera_ui::HudSurfa
         .metric(tessera_ui::toolkit::names::Measure::MinTarget)
         .into();
     let panel = || {
-        shown_windows(mtm)
+        shown_cards(mtm)
             .into_iter()
             .find(|window| window.downcast_ref::<NSPanel>().is_some())
     };
@@ -238,6 +238,13 @@ pub fn shown_windows(mtm: MainThreadMarker) -> Vec<Retained<NSWindow>> {
         .into_iter()
         .filter(|window| window.isVisible())
         .collect()
+}
+
+/// The windows on screen without the badge that stands over a card.
+pub fn shown_cards(mtm: MainThreadMarker) -> Vec<Retained<NSWindow>> {
+    let mut windows = shown_windows(mtm);
+    windows.retain(|window| window.parentWindow().is_none());
+    windows
 }
 
 /// Closes every window on screen and lets the run loop turn.
@@ -400,6 +407,9 @@ pub fn find_text(view: &NSView, text: &str) -> Option<Retained<NSTextField>> {
 pub fn make_invisible(window: &NSWindow) {
     window.setAlphaValue(0.0);
     window.setIgnoresMouseEvents(true);
+    for child in window.childWindows().iter().flat_map(|all| all.iter()) {
+        make_invisible(&child);
+    }
 }
 
 /// Opens `section` in an invisible, mouse-ignoring Preferences window.

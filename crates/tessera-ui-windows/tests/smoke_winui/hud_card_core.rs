@@ -89,7 +89,6 @@ fn shown(notice: &HudNotice) -> Shown {
     // The card closes on the shell thread: the next card must not find this one still up.
     crate::hud_area::wait_for_hud(false);
 
-    // The window is the card itself: the WinUI card draws no shadow room around it.
     Shown {
         card: area(at),
         work: area(info.rcWork),

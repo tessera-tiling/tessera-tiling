@@ -42,7 +42,7 @@ impl LiveHud {
     }
 
     pub(super) fn card(&self) -> Option<gtk4::Widget> {
-        self.hud.window().child()
+        Some(crate::gtk::hud_card(&self.hud).upcast())
     }
 }
 
@@ -68,14 +68,10 @@ impl tessera_ui_test_support::conformance::RealizedHud for LiveHud {
 
     fn drawn_symbols(&self) -> Vec<(tessera_ui::toolkit::component::Symbol, u32)> {
         use tessera_ui::toolkit::component::{Level, Symbol};
-        let Some(card) = self.card() else {
-            return Vec::new();
-        };
-        descendants(&card)
+        descendants(self.hud.window().upcast_ref())
             .into_iter()
             .filter(crate::gtk::is_shown)
             .filter_map(|widget| {
-                // The artwork is smaller than its box, as the core declares for the mark.
                 if let Some(image) = widget.downcast_ref::<gtk4::Image>() {
                     return Some((Symbol::BrandMark, image.width().unsigned_abs()));
                 }
@@ -88,6 +84,36 @@ impl tessera_ui_test_support::conformance::RealizedHud for LiveHud {
                 Some((Symbol::Level(level), area.content_width().unsigned_abs()))
             })
             .collect()
+    }
+
+    fn drawn_badge(&self) -> tessera_ui_test_support::conformance::hud::DrawnBadge {
+        let window: &gtk4::Widget = self.hud.window().upcast_ref();
+        let card = crate::gtk::hud_card(&self.hud).upcast();
+        let shown = |parent: &gtk4::Widget| {
+            let mut all = descendants(parent);
+            all.retain(crate::gtk::is_shown);
+            all
+        };
+        let badge = shown(window).into_iter().find(|w| w.is::<gtk4::Image>());
+        let drawn = |w: &gtk4::Widget| {
+            w.is::<gtk4::Label>() || w.is::<gtk4::DrawingArea>() || w.is::<gtk4::Button>()
+        };
+        tessera_ui_test_support::conformance::hud::DrawnBadge {
+            window: crate::gtk::bounds_in(window, window),
+            card: crate::gtk::bounds_in(&card, window),
+            badge: crate::gtk::bounds_in(&badge.expect("the card has its badge"), window),
+            content_top: shown(&card)
+                .iter()
+                .filter(|w| drawn(w))
+                .map(|w| crate::gtk::bounds_in(w, window).y())
+                .min()
+                .expect("the card draws something"),
+        }
+    }
+
+    fn look(&self) -> tessera_ui::hud::HudCard {
+        let composited = WidgetExt::display(self.hud.window()).is_composited();
+        tessera_ui_gtk_toolkit::hud::look_on(tessera_ui::hud::HUD_CARD, composited)
     }
 
     fn accessible_text(&self) -> String {

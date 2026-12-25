@@ -23,14 +23,13 @@ Kirigami.ShadowedRectangle {
     // The layout of the notice as a JSON array of `{x, y, w, h, main, float}` in the card's
     // own pixels; empty draws none.
     property string frames: ""
-    // Whether the card has the mark of Tessera: on the corner of the thumbnail, or at the left of
-    // the lines when it draws none.
+    // Whether the card has the mark of Tessera, and where the core puts it (`CardBadge.qml`).
     property bool mark: false
+    property string badge: ""
     // The sign before the title of a warning or a failure, as the calls of the core that paint it
     // (`Ui.replay`); empty draws none.
     property string sign: ""
-    // Where the core puts them for the lines Qt laid out.
-    property bool markAtTop: false
+    // Where the core puts it for the lines Qt laid out.
     property real signTop: 0
     // Whether a screen reader hears the card as an alert (the HUD does, a preview does not).
     property bool announces: true
@@ -41,8 +40,8 @@ Kirigami.ShadowedRectangle {
     property bool fitted: false
     property real fittedWidth: 0
     property real fittedHeight: 0
-    // What the parts are named after: "thumbnail", "thumbnailMark", "mark", "lines", "message",
-    // "sign" and "detail" behind it.
+    // What the parts are named after: "thumbnail", "mark", "lines", "message", "sign"
+    // and "detail" behind it.
     property string namePrefix: ""
 
     property real borderWidth
@@ -67,9 +66,8 @@ Kirigami.ShadowedRectangle {
     property real thumbnailHeight
     property real thumbnailRadius
     property color thumbnailBackground
-    property real markSize
-    property real thumbnailMarkSize
-    property real thumbnailMarkOffset
+    // The clear room a window keeps on each side of the card, for its shadow and its badge.
+    property real room
     property real signSize
     property real signGap
     property color tileBorder
@@ -80,14 +78,6 @@ Kirigami.ShadowedRectangle {
     property real tileDashGap
     property color tileFill
     property color mainTile
-
-    // The icon of the application in its own colours. A screen reader hears the name in the text.
-    component Mark: Image {
-        height: width
-        source: "qrc:/icons/hicolor/scalable/apps/app.tesseratiling.Tessera.svg"
-        sourceSize: Qt.size(width, height)
-        Accessible.ignored: true
-    }
 
     // Text and positioners lay out on the next polish; the window is sized by `width` at once.
     function layoutNow() {
@@ -154,21 +144,6 @@ Kirigami.ShadowedRectangle {
                     }
                 }
             }
-
-            Mark {
-                objectName: card.namePrefix + "thumbnailMark"
-                visible: card.mark
-                x: -card.thumbnailMarkOffset
-                y: -card.thumbnailMarkOffset
-                width: card.thumbnailMarkSize
-            }
-        }
-
-        Mark {
-            objectName: card.namePrefix + "mark"
-            visible: card.mark && card.frames === ""
-            y: card.markAtTop ? 0 : Math.round((row.height - height) / 2)
-            width: card.markSize
         }
 
         Column {
@@ -264,5 +239,10 @@ Kirigami.ShadowedRectangle {
                 }
             }
         }
+    }
+
+    CardBadge {
+        objectName: card.namePrefix + "mark"
+        badge: card.mark ? card.badge : ""
     }
 }
