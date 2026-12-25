@@ -12,7 +12,7 @@ mod native {
         NSView, NSVisualEffectView, NSWindow,
     };
     use objc2_core_graphics::CGContext;
-    use objc2_foundation::{NSDictionary, NSSize};
+    use objc2_foundation::{NSDictionary, NSRect, NSSize};
     use tessera_core::geometry::Rect;
     use tessera_core::layout::LayoutId;
     use tessera_i18n::{Localizer, TextDirection};
@@ -181,6 +181,39 @@ mod native {
         std::fs::write(path, png.to_vec()).expect("the picture is written");
     }
 
+    /// Every word of a title with a sign is on the card: the cell needs no more height at the
+    /// label's width than the label has.
+    fn a_title_beside_its_sign_is_whole(mtm: MainThreadMarker) {
+        let mut hud = MacHud::new(mtm);
+        for locale in tessera_i18n::shipped_locales() {
+            let localizer = Localizer::with_locale(locale);
+            for message in [
+                HudMessage::IgnoredSettings(2),
+                HudMessage::SizesUnsaved,
+                HudMessage::WriteRefused,
+                HudMessage::PermissionRevoked,
+                HudMessage::FirstArrangementFailed,
+            ] {
+                let notice = HudNotice::new(message, &localizer);
+                hud.show(&Hud::tree(&notice));
+                let content = hud.card().contentView().expect("the card");
+                content.layoutSubtreeIfNeeded();
+                let mut labels = Vec::new();
+                common::collect::<NSTextField>(&content, &mut labels);
+                for label in labels {
+                    let bounds = label.bounds();
+                    let unbounded = NSRect::new(bounds.origin, NSSize::new(bounds.size.width, 1e4));
+                    let needed = label.cell().expect("a cell").cellSizeForBounds(unbounded);
+                    assert!(
+                        needed.height <= bounds.size.height + 0.5,
+                        "{locale}: {:?} needs {needed:?} in {bounds:?}",
+                        label.stringValue()
+                    );
+                }
+            }
+        }
+    }
+
     pub fn main() {
         let mtm = MainThreadMarker::new().expect("the main thread");
         quiet::begin();
@@ -188,6 +221,8 @@ mod native {
         println!("test the_room_takes_no_click ... ok");
         a_card_has_its_badge_on_the_edge(mtm);
         println!("test a_card_has_its_badge_on_the_edge ... ok");
+        a_title_beside_its_sign_is_whole(mtm);
+        println!("test a_title_beside_its_sign_is_whole ... ok");
         the_shortcuts_panel_has_the_same_badge();
         println!("test the_shortcuts_panel_has_the_same_badge ... ok");
     }

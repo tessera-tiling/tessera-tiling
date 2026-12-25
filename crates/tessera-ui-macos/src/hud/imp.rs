@@ -239,6 +239,7 @@ impl NativeHud {
         // The core says how much room a line of text has; AppKit wraps it there.
         let room = fit_card(&look, work, thumbnail, None).text_room;
         wrap_text_at(&self.content, f64::from(room));
+        make_room_for_sign(&self.content, &look, f64::from(room));
         // AppKit lays the lines out once, so they can be measured; the core then sizes
         // and places the card around what it measured.
         self.content.setAlignment(NSLayoutAttribute::CenterY);

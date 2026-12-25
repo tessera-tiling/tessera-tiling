@@ -171,6 +171,46 @@ pub(super) fn wrap_text_at(view: &NSView, width: f64) {
     }
 }
 
+/// AppKit leaves the indent of a first line out of a label's natural size and keeps it when the
+/// label wraps, so a title with a sign lost its last word to a line the card had no height for.
+/// Each one under `view` gets the width its indented text needs, up to `room`, and that height.
+pub(super) fn make_room_for_sign(view: &NSView, card: &HudCard, room: f64) {
+    let own = NSString::from_str("sign-room");
+    for child in view.subviews().iter() {
+        let Some(label) = child.downcast_ref::<NSTextField>() else {
+            make_room_for_sign(&child, card, room);
+            continue;
+        };
+        for old in label.constraints().iter() {
+            if old.identifier().is_some_and(|name| *name == *own) {
+                old.setActive(false);
+            }
+        }
+        let signed = label
+            .subviews()
+            .iter()
+            .any(|sub| sub.downcast_ref::<NSImageView>().is_some());
+        let Some(cell) = label.cell().filter(|_| signed) else {
+            continue;
+        };
+        let needed = |width| {
+            let bounds = NSSize::new(width, f64::from(f32::MAX));
+            cell.cellSizeForBounds(NSRect::new(label.bounds().origin, bounds))
+        };
+        let width = (needed(f64::from(f32::MAX)).width + f64::from(card.sign + card.sign_gap))
+            .ceil()
+            .min(room);
+        for (anchor, least) in [
+            (label.widthAnchor(), width),
+            (label.heightAnchor(), needed(width).height.ceil()),
+        ] {
+            let keep = anchor.constraintGreaterThanOrEqualToConstant(least);
+            keep.setIdentifier(Some(&own));
+            keep.setActive(true);
+        }
+    }
+}
+
 /// Draws the buttons under `view` as the action of a toast: the system bezel loses its label in
 /// the material of the card.
 pub(super) fn draw_buttons(view: &NSView, drawn: &DrawnValues) {
