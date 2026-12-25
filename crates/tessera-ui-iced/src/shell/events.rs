@@ -6,7 +6,7 @@ use iced::{Subscription, time};
 
 pub(super) fn subscription() -> Subscription<Message> {
     Subscription::batch([
-        time::every(TICK).map(|_| Message::Tick),
+        time::every(TICK).map(Message::Tick),
         window::open_events().map(Message::Opened),
         window::close_events().map(Message::Closed),
         window::resize_events().map(|(id, size)| Message::Resized(id, size)),

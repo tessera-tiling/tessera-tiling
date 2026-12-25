@@ -41,7 +41,7 @@ enum Message {
     ChangeKeys,
     Escape,
     Blur(window::Id),
-    Tick,
+    Tick(Instant),
 }
 
 /// One HUD card on screen.
@@ -71,7 +71,7 @@ pub(crate) fn run(shared: Arc<Shared>) -> u8 {
     )
     .subscription(|_state: &State| -> Subscription<Message> {
         Subscription::batch([
-            time::every(TICK).map(|_| Message::Tick),
+            time::every(TICK).map(Message::Tick),
             window::resize_events().map(|(id, size)| Message::Sized(id, size)),
             iced::keyboard::listen().filter_map(|event| match event {
                 iced::keyboard::Event::ModifiersChanged(m) => Some(Message::Held(m)),
@@ -125,6 +125,11 @@ fn overlay_settings() -> NewLayerShellSettings {
 }
 
 fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Message> {
+    if let Message::Tick(due) = message
+        && shared.stale(due)
+    {
+        return Task::none();
+    }
     if let Message::Press(window, press, index) = message {
         if let Some(id) = state.windows.get(&window).copied()
             && press.activate_button(index)
@@ -176,7 +181,7 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
         state.guide = None;
         return Task::done(Message::RemoveWindow(id));
     }
-    if !matches!(message, Message::Tick) {
+    if !matches!(message, Message::Tick(_)) {
         return Task::none();
     }
     let mut batch = shared.take_queue();

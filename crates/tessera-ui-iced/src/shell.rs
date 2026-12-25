@@ -118,7 +118,7 @@ enum Message {
     Held(iced::keyboard::Modifiers),
     ChangeKeys,
     Blur(window::Id),
-    Tick,
+    Tick(Instant),
     Opened(window::Id),
     /// The accessibility adapter of a card's window is attached.
     Attached(window::Id),
@@ -336,6 +336,11 @@ pub(crate) fn run(shared: Arc<Shared>) -> u8 {
 }
 
 fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Message> {
+    if let Message::Tick(due) = message
+        && shared.stale(due)
+    {
+        return Task::none();
+    }
     if let Message::Press(window, press, index) = message {
         if let Some(id) = state.windows.get(&window).copied()
             && press.activate_button(index)
@@ -499,7 +504,7 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
     }
     let mut tasks = Vec::new();
     let mut batch = shared.take_queue();
-    if matches!(message, Message::Tick) {
+    if matches!(message, Message::Tick(_)) {
         shared.tick();
         batch.append(&mut shared.take_queue());
     }
