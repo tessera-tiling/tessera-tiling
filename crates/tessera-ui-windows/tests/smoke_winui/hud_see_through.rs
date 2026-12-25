@@ -138,6 +138,19 @@ fn shot(area: RECT, name: &str) -> Vec<u32> {
     pixels.iter().map(|pixel| pixel & 0x00ff_ffff).collect()
 }
 
+/// Keeps the picture `name` of a check that fails. The next try writes over `name`, not over this.
+struct KeepRed<'a>(&'a str);
+
+impl Drop for KeepRed<'_> {
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            let folder = "C:/tessera-ci/card-badge";
+            let red = format!("{folder}/red-{}-{}.bmp", self.0, std::process::id());
+            let _ = std::fs::copy(format!("{folder}/{}.bmp", self.0), red);
+        }
+    }
+}
+
 fn click(at: POINT) -> bool {
     let before = CLICKS.load(Ordering::SeqCst);
     let press = |flags| INPUT {
@@ -248,6 +261,7 @@ fn check_edge(window: HWND, name: &str, direction: TextDirection) -> RECT {
         bottom: at.bottom + 20,
     };
     let pixels = shot(around, name);
+    let _red = KeepRed(name);
     let wide = around.right - around.left;
     let pixel = |x: i32, y: i32| pixels[((y - around.top) * wide + x - around.left) as usize];
     let (start, end) = match direction {
@@ -292,6 +306,11 @@ fn check_edge(window: HWND, name: &str, direction: TextDirection) -> RECT {
         ("bottom left", at.left, at.bottom - 1),
         ("bottom right", at.right - 1, at.bottom - 1),
     ] {
+        if pixel(x, y) != GROUND {
+            // Shows whether the corner stays like this.
+            crate::common::uia::pump_for(Duration::from_secs(1));
+            shot(around, &format!("red-{name}-later-{}", std::process::id()));
+        }
         assert_eq!(pixel(x, y), GROUND, "{name}: the {corner} corner is clear");
     }
     for (place, x) in [("room", end), ("badge", start)] {
