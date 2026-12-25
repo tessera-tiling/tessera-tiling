@@ -10,7 +10,7 @@ use tessera_core::geometry::Rect;
 use tessera_i18n::{Localizer, TextDirection};
 use tessera_ui::HudHost;
 use tessera_ui::color_scheme::SchemeChoice;
-use tessera_ui::hud::{Hud, HudNotice, HudSurface, NoticeAction};
+use tessera_ui::hud::{Hud, HudNotice, NoticeAction};
 use tessera_ui::toolkit::component::TextRef;
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::tray::TrayAction;
