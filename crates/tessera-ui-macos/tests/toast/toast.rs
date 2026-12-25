@@ -610,13 +610,69 @@ mod native {
             &Localizer::with_locale("en").text("ui-feedback-retry"),
         )
         .expect("the failure band has a retry button");
+        let native = retry.downcast_ref::<NSButton>().expect("retry is a button");
         assert!(
-            retry
-                .downcast_ref::<NSButton>()
-                .expect("retry is a button")
-                .isBordered(),
-            "retry uses the native bordered button"
+            native.isEnabled() && native.action().is_some() && native.target().is_some(),
+            "retry is enabled and wired"
         );
+        let cell = native.cell().expect("retry has an accessibility cell");
+        assert!(
+            cell.isAccessibilityElement(),
+            "retry is exposed to accessibility"
+        );
+        assert_eq!(
+            cell.accessibilityRole()
+                .map(|role| role.to_string())
+                .as_deref(),
+            Some("AXButton")
+        );
+        assert_eq!(
+            cell.accessibilityTitle().map(|title| title.to_string()),
+            Some(native.title().to_string())
+        );
+        let layer = native.layer().expect("retry has a drawn face");
+        // SAFETY: both names are immutable AppKit appearance constants.
+        for (name, scheme) in unsafe {
+            [
+                (NSAppearanceNameAqua, &DRAWN.light),
+                (NSAppearanceNameDarkAqua, &DRAWN.dark),
+            ]
+        } {
+            let appearance = NSAppearance::appearanceNamed(name).expect("a named appearance");
+            native.setAppearance(Some(&appearance));
+            let face = scheme.button_face;
+            let expected = |spec| {
+                let color = Cell::new(([0; 3], 0));
+                appearance.performAsCurrentDrawingAppearance(&StackBlock::new(|| {
+                    color.set(rgba(&tessera_ui_macos::peers::spec_color(spec)));
+                }));
+                color.get()
+            };
+            assert_eq!(
+                fill(&retry),
+                expected(face.fill),
+                "retry face fill in {name}"
+            );
+            assert_eq!(
+                layer.borderWidth(),
+                face.border_width,
+                "retry face border in {name}"
+            );
+            let border = layer
+                .borderColor()
+                .and_then(|color| NSColor::colorWithCGColor(&color))
+                .expect("retry has a border color");
+            assert_eq!(
+                rgba(&border),
+                expected(face.border),
+                "retry face border color in {name}"
+            );
+            assert_eq!(
+                layer.cornerRadius(),
+                f64::from(DRAWN.control_radius),
+                "retry face radius in {name}"
+            );
+        }
         window.close();
     }
 
