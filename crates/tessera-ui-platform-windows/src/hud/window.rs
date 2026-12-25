@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use tessera_core::geometry::Rect;
-use tessera_i18n::Localizer;
+use tessera_i18n::{Localizer, TextDirection};
 use tessera_ui::hud::HudCard;
 use tessera_ui::toolkit::component::Level;
 use tessera_ui::toolkit::drawn::DrawnValues;
@@ -27,7 +27,7 @@ use windows_reactor::{
     AutomationLiveSetting, Border, Button, Component, ComponentContext, ComponentTimer,
     CornerRadius, EncodedImage, FontWeight, Grid, HorizontalAlignment, Image, KeyedView,
     Orientation, StackPanel, Stretch, TextBlock, TextWrapping, Thickness, VerticalAlignment, View,
-    ViewContext, WindowBackdrop, WindowVisuals,
+    ViewContext, WindowBackdrop, WindowTheme, WindowVisuals,
 };
 
 use super::colors::{brush, ground, ink, picture_scheme, sign_picture};
@@ -68,6 +68,8 @@ pub(crate) struct HudShow {
     sign: Option<(Level, String, f64)>,
     /// What starts the title: the room of the sign, if there is one.
     lead: String,
+    /// The space between two lines of the card, in logical pixels.
+    gap: u32,
     /// The width the text wraps at, in logical pixels.
     text_width: u32,
     card: HudCard,
@@ -165,13 +167,15 @@ pub(crate) fn plan_show(
         .max()
         .unwrap_or(0);
     let button_height = buttons.len() as u32 * 40;
+    let gap = parts.gap.map_or(0, |gap| Win32Translation.spacing(gap));
+    let gaps = gap * (usize::from(detail.is_some()) + buttons.len()) as u32;
     let text_width = title_w.max(detail_w).max(button_width);
     let frame = stage.card(
         &card,
         thumbnail.is_some(),
         (
             device(text_width),
-            device(title_h + detail_h + button_height),
+            device(title_h + detail_h + button_height + gaps),
         ),
     )?;
     let inside = |device: i32| to_logical(device.unsigned_abs(), stage.dpi);
@@ -205,6 +209,7 @@ pub(crate) fn plan_show(
         badge,
         sign,
         lead,
+        gap,
         text_width,
         card,
         contrast,
@@ -230,6 +235,24 @@ pub fn window_within(
     fit: impl FnOnce(Rect) -> Option<Rect>,
 ) -> Option<(tessera_core::geometry::Point, Rect)> {
     pick_stage(area)?.window(fit)
+}
+
+/// The window of the badge of the frame that `fit` places on `area`: left, top, width and height
+/// in device pixels.
+pub fn badge_within(
+    area: Rect,
+    direction: TextDirection,
+    fit: impl FnOnce(Rect) -> Option<Rect>,
+) -> Option<(i32, i32, i32, i32)> {
+    let stage = pick_stage(area)?;
+    let (corner, frame) = stage.window(|area| {
+        let place = tessera_ui::hud::HUD_CARD.badge(fit(area)?, direction)?;
+        let edge = super::badge_window::EDGE as i32;
+        let side = super::badge_window::WINDOW;
+        Rect::new(place.x() - edge, place.y() - edge, side, side)
+    })?;
+    let side = scale_dpi(frame.width(), stage.dpi);
+    Some((corner.x, corner.y, side, side))
 }
 
 /// The monitor stage of the work `area`.
@@ -402,6 +425,8 @@ impl Component for HudWindow {
         context.window_visuals(
             WindowVisuals::new()
                 .backdrop(WindowBackdrop::Clear)
+                // The card is dark in both schemes, and so are the buttons on it.
+                .theme(WindowTheme::Dark)
                 .overlay(show.bounds.0, show.bounds.1, show.bounds.2, show.bounds.3)
                 .always_on_top(true)
                 .minimizable(false),
@@ -495,6 +520,7 @@ impl Component for HudWindow {
             "lines",
             StackPanel::new()
                 .max_width(f64::from(show.text_width))
+                .spacing(f64::from(show.gap))
                 .vertical_alignment(VerticalAlignment::Center)
                 .keyed_children(lines),
         ));

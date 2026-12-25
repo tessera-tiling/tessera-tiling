@@ -11,7 +11,7 @@ use crate::render::badge_shadow_svg;
 
 /// The shadow of the badge and its image over it, for a `Grid` that fills the window. `place` is
 /// the core's rectangle in that window, in logical pixels.
-pub fn badge_images(place: Rect) -> Vec<KeyedView> {
+pub(super) fn badge_images(place: Rect) -> Vec<KeyedView> {
     let at = |image: Image, x: f64, y: f64, side: u32| {
         image
             .width(f64::from(side))

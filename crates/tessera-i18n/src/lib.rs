@@ -179,6 +179,7 @@ pub enum TextDirection {
 pub struct Localizer {
     loader: LazyLock<FluentLanguageLoader, LoaderInit>,
     locale: &'static str,
+    direction: Option<TextDirection>,
 }
 
 impl Localizer {
@@ -240,7 +241,20 @@ impl Localizer {
             loader
         }) as LoaderInit);
 
-        Self { loader, locale }
+        Self {
+            loader,
+            locale,
+            direction: None,
+        }
+    }
+
+    /// The same texts in `direction`: no shipped locale runs right to left, so a live test of a
+    /// mirrored surface asks for it here.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn with_text_direction(mut self, direction: TextDirection) -> Self {
+        self.direction = Some(direction);
+        self
     }
 
     /// The normalized locale in use, always one of [`shipped_locales`].
@@ -252,6 +266,9 @@ impl Localizer {
     /// (`language-direction`), so a new catalog directory declares it without a code change. A
     /// catalog that declares nothing, or anything but `rtl`, reads as left to right.
     pub fn text_direction(&self) -> TextDirection {
+        if let Some(direction) = self.direction {
+            return direction;
+        }
         match self.text(ids::LANGUAGE_DIRECTION.as_str()).as_str() {
             "rtl" => TextDirection::Rtl,
             _ => TextDirection::Ltr,

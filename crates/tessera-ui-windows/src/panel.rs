@@ -7,10 +7,8 @@ use std::sync::{
 };
 use std::time::Duration;
 use tessera_core::geometry::Rect;
-use tessera_i18n::TextDirection;
-use tessera_ui::hud::HUD_CARD;
 use tessera_ui::panel::{Contrast, Panel, PanelEvent, PanelSurface, Picture, Scene};
-use tessera_ui_platform_windows::hud::badge_images;
+use tessera_ui_platform_windows::hud::{PanelBadge, PanelBadgeInput, badge_within, window_within};
 use tessera_ui_platform_windows::render::{SvgPainter, document};
 use tessera_ui_tables::windows::ContrastTheme;
 use windows::Win32::Foundation::HWND;
@@ -23,10 +21,9 @@ use windows::Win32::UI::{
 };
 use windows_reactor::{
     Border, Button, ButtonStyle, Canvas, Color, Component, ComponentContext, ComponentTimer,
-    ElementRef, EncodedImage, FontWeight, Grid, HorizontalAlignment, Image, KeyEventInfo,
-    KeyedView, RoutedCallback, ScreenPoint, ScrollBarVisibility, ScrollViewer, Stretch,
-    TextAlignment, TextBlock, TextWrapping, Thickness, VerticalAlignment, View, ViewContext,
-    WindowBackdrop, WindowVisuals,
+    ElementRef, EncodedImage, FontWeight, HorizontalAlignment, Image, KeyEventInfo, RoutedCallback,
+    ScreenPoint, ScrollBarVisibility, ScrollViewer, Stretch, TextAlignment, TextBlock,
+    TextWrapping, Thickness, VerticalAlignment, View, ViewContext, WindowBackdrop, WindowVisuals,
 };
 
 use crate::peers::tree::badged;
@@ -36,11 +33,11 @@ use crate::preferences::svg::plan_badge;
 mod observation;
 
 const KEY: &str = "shortcuts";
+const BADGE_KEY: &str = "shortcuts-badge";
 #[derive(Clone)]
 struct Input {
     scene: Scene,
     title: String,
-    direction: TextDirection,
     card_names: Vec<String>,
     result: Arc<AtomicU8>,
     area: Option<Rect>,
@@ -81,6 +78,7 @@ impl PanelSurface for Guide {
         // Read once: `show` comes again with each change of the held keys.
         // SAFETY: a plain query.
         let front = || unsafe { GetForegroundWindow() }.0 as isize;
+        let opens = self.2.is_none();
         let before = *self.2.get_or_insert_with(front);
         let input = Input {
             scene: panel.scene_in(
@@ -89,11 +87,18 @@ impl PanelSurface for Guide {
             ),
             card_names: card_names(panel),
             title: panel.title.clone(),
-            direction: panel.direction,
             result: self.0.clone(),
             area: self.1,
             before,
         };
+        let badge = self
+            .1
+            .filter(|_| opens)
+            .and_then(|area| badge_within(area, panel.direction, |area| input.scene.within(area)))
+            .map(|bounds| PanelBadgeInput {
+                bounds,
+                ended: self.0.clone(),
+            });
         if tessera_ui_platform_windows::shell::open_window(
             KEY,
             Box::new(move || Box::new(move |view| view.window::<Window>(KEY, input.clone()))),
@@ -101,6 +106,14 @@ impl PanelSurface for Guide {
         .is_err()
         {
             self.close();
+        } else if let Some(badge) = badge {
+            // Without its badge the panel still does its work.
+            let _ = tessera_ui_platform_windows::shell::open_window(
+                BADGE_KEY,
+                Box::new(move || {
+                    Box::new(move |view| view.window::<PanelBadge>(BADGE_KEY, badge.clone()))
+                }),
+            );
         }
     }
     fn close(&mut self) {
@@ -265,27 +278,15 @@ impl Component for Window {
         let mut visuals = WindowVisuals::new()
             .always_on_top(true)
             .backdrop(WindowBackdrop::Clear);
-        // The window starts the room of the badge before the panel.
-        let room = HUD_CARD.badge_room();
-        let fit = |area: Rect| {
-            let panel = scene.within(area)?;
-            let top = panel.y().checked_sub_unsigned(room)?;
-            Rect::new(panel.x(), top, panel.width(), panel.height() + room)
-        };
-        let mut width = scene.width.unsigned_abs();
         visuals = if let Some((corner, frame)) = input
             .area
-            .and_then(|area| tessera_ui_platform_windows::hud::window_within(area, fit))
+            .and_then(|area| window_within(area, |area| scene.within(area)))
         {
-            width = frame.width();
             visuals
                 .client_size(frame.width().into(), frame.height().into())
                 .initial_position(ScreenPoint::new(corner.x, corner.y))
         } else {
-            visuals.client_size(
-                scene.width.into(),
-                f64::from(scene.height) + f64::from(room),
-            )
+            visuals.client_size(scene.width.into(), scene.height.into())
         };
         ctx.window_visuals(visuals);
         let mut cells: Vec<View> = vec![];
@@ -349,8 +350,7 @@ impl Component for Window {
             let _ = target.request_focus();
             None
         });
-        let body = Border::new()
-            .margin(Thickness::new(0.0, room.into(), 0.0, 0.0))
+        Border::new()
             .element_ref(&panel)
             .is_tab_stop(true)
             .on_preview_key_down(RoutedCallback::new(move |info: KeyEventInfo| {
@@ -365,12 +365,8 @@ impl Component for Window {
                             .height(scene.height.into())
                             .children(cells),
                     ),
-            );
-        let badge = Rect::new(0, room as i32, width, scene.height.unsigned_abs())
-            .and_then(|panel| HUD_CARD.badge(panel, input.direction));
-        let mut layers = vec![KeyedView::new("panel", body)];
-        layers.extend(badge.into_iter().flat_map(badge_images));
-        Grid::new().keyed_children(layers).into()
+            )
+            .into()
     }
 }
 
@@ -469,14 +465,22 @@ mod tests {
             scene,
             card_names: card_names(&panel),
             title: panel.title,
-            direction: TextDirection::Ltr,
             result: Arc::default(),
             area: None,
             before: 0,
         };
         let host = ComponentHost::mount(
             RecordingAdapter::new(),
-            [component::<Window>("panel", input)],
+            [
+                component::<Window>("panel", input),
+                component::<PanelBadge>(
+                    "badge",
+                    PanelBadgeInput {
+                        bounds: (0, 0, 50, 50),
+                        ended: Arc::default(),
+                    },
+                ),
+            ],
         );
         let graph = host.runtime().graph();
         let aligned = |id, property, value: &str| {

@@ -61,7 +61,39 @@ windows_core::link!("api-ms-win-core-winrt-l1-1-0.dll" "system" fn RoActivateIns
 windows_core::link!("coremessaging.dll" "system" fn CreateDispatcherQueueController(options : DispatcherQueueOptions, controller : *mut *mut c_void) -> HRESULT);
 windows_core::link!("dwmapi.dll" "system" fn DwmEnableBlurBehindWindow(hwnd : native::HWND, blur : *const BlurBehind) -> HRESULT);
 windows_core::link!("gdi32.dll" "system" fn CreateRectRgn(left : i32, top : i32, right : i32, bottom : i32) -> *mut c_void);
+windows_core::link!("comctl32.dll" "system" fn SetWindowSubclass(hwnd : native::HWND, procedure : SubclassProcedure, id : usize, data : usize) -> windows_core::BOOL);
+windows_core::link!("comctl32.dll" "system" fn DefSubclassProc(hwnd : native::HWND, message : u32, wparam : usize, lparam : isize) -> isize);
+windows_core::link!("gdi32.dll" "system" fn GetStockObject(object : i32) -> *mut c_void);
+windows_core::link!("user32.dll" "system" fn FillRect(dc : *mut c_void, area : *const [i32; 4], brush : *mut c_void) -> i32);
+windows_core::link!("user32.dll" "system" fn GetClientRect(hwnd : native::HWND, area : *mut [i32; 4]) -> windows_core::BOOL);
 windows_core::link!("gdi32.dll" "system" fn DeleteObject(object : *mut c_void) -> windows_core::BOOL);
+
+type SubclassProcedure =
+    unsafe extern "system" fn(native::HWND, u32, usize, isize, usize, usize) -> isize;
+
+/// Erases the window in black. GDI leaves the alpha at 0 and DWM adds the colour to what is behind,
+/// so the white that WinUI erases with in the light theme would show as a white window.
+unsafe extern "system" fn erase_in_black(
+    hwnd: native::HWND,
+    message: u32,
+    wparam: usize,
+    lparam: isize,
+    _id: usize,
+    _data: usize,
+) -> isize {
+    const WM_ERASEBKGND: u32 = 0x0014;
+    const BLACK_BRUSH: i32 = 4;
+    unsafe {
+        if message == WM_ERASEBKGND {
+            let mut area = [0; 4];
+            if GetClientRect(hwnd, &mut area).as_bool() {
+                FillRect(wparam as *mut c_void, &area, GetStockObject(BLACK_BRUSH));
+                return 1;
+            }
+        }
+        DefSubclassProc(hwnd, message, wparam, lparam)
+    }
+}
 
 thread_local! {
     /// The system compositor of this thread. It needs a system dispatcher queue on the thread.
@@ -117,6 +149,8 @@ pub(super) fn show_through(
         const WS_POPUP: isize = 0x8000_0000_u32 as i32 as isize;
         // SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED
         const FLAGS: u32 = 0x0001 | 0x0002 | 0x0004 | 0x0010 | 0x0020;
+        // The same procedure and id again only keep the one that is there.
+        _ = SetWindowSubclass(hwnd, erase_in_black, 1, 0);
         native::SetWindowLongPtrW(hwnd, GWL_STYLE, WS_POPUP);
         _ = native::SetWindowPos(hwnd, core::ptr::null_mut(), 0, 0, 0, 0, FLAGS);
         (Interface::vtable(&target).set_system_backdrop)(

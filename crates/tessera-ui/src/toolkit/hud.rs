@@ -178,6 +178,8 @@ pub struct HudParts<'a> {
     pub detail: Option<&'a TreeNode>,
     pub thumbnail: Option<&'a TreeNode>,
     pub mark: Option<&'a TreeNode>,
+    /// The space between two lines of the card, its buttons included.
+    pub gap: Option<Spacing>,
 }
 
 impl HudParts<'_> {
@@ -195,6 +197,7 @@ impl<'a> HudParts<'a> {
     pub fn of(tree: &'a Tree) -> Option<Self> {
         let lines = NodeId::root(Surface::Hud).child("hud").child(LINES);
         Some(Self {
+            gap: tree.get(&lines)?.layout.gap,
             mark: tree.get(&NodeId::root(Surface::Hud).child("hud").child(MARK)),
             title: tree.get(&lines.child(TITLE))?,
             detail: tree.get(&lines.child(DETAIL)),
