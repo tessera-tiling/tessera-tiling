@@ -6,8 +6,8 @@ use crate::preferences::GtkEnvironmentAppearance;
 use gtk4::gdk::{Key, ModifierType as Mask};
 use gtk4::{self as gtk, prelude::*};
 use std::{cell::Cell, rc::Rc};
-use tessera_ui::hud::{HUD_CARD, HudCard};
 use tessera_ui::hud::HudPlacement;
+use tessera_ui::hud::{HUD_CARD, HudCard};
 use tessera_ui::panel::{Contrast, Panel, PanelEvent, PanelSurface, Scene};
 
 pub struct Guide {
