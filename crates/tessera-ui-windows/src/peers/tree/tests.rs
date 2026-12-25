@@ -773,22 +773,22 @@ fn every_searchable_control_kind_binds_the_focus_reference() {
         (
             "group-container",
             TreeNode::new(id("group"), NodeKind::Group)
-                .with_child(TreeNode::new(id("group-btn"), NodeKind::Button)),
+                .with_child(TreeNode::new(id("group").child("btn"), NodeKind::Button)),
         ),
         (
             "list-container",
             TreeNode::new(id("list"), NodeKind::List)
-                .with_child(TreeNode::new(id("list-btn"), NodeKind::Button)),
+                .with_child(TreeNode::new(id("list").child("btn"), NodeKind::Button)),
         ),
         (
             "table-container",
             TreeNode::new(id("table"), NodeKind::Table)
-                .with_child(TreeNode::new(id("table-btn"), NodeKind::Button)),
+                .with_child(TreeNode::new(id("table").child("btn"), NodeKind::Button)),
         ),
         (
             "card-container",
             TreeNode::new(id("card"), NodeKind::Card)
-                .with_child(TreeNode::new(id("card-btn"), NodeKind::Button)),
+                .with_child(TreeNode::new(id("card").child("btn"), NodeKind::Button)),
         ),
     ];
     let localizer = Localizer::with_locale("en");
