@@ -3,6 +3,7 @@
 
 use super::*;
 use iced::{Subscription, time};
+use tessera_ui::preferences::chord::{ChordKey, ChordMods};
 
 pub(super) fn subscription() -> Subscription<Message> {
     Subscription::batch([
@@ -78,6 +79,22 @@ pub(super) fn subscription() -> Subscription<Message> {
                 key: iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape),
                 ..
             } => Some(Message::Escape),
+            iced::keyboard::Event::KeyPressed {
+                key: iced::keyboard::Key::Character(c),
+                modifiers,
+                ..
+            } if modifiers.control() || modifiers.logo() => c.chars().next().map(|c| {
+                Message::Chord(RawKeyStroke {
+                    key: ChordKey::Char(c.to_ascii_lowercase()),
+                    mods: ChordMods {
+                        control: modifiers.control(),
+                        alt: modifiers.alt(),
+                        shift: modifiers.shift(),
+                        super_key: modifiers.logo(),
+                    },
+                    pressed: true,
+                })
+            }),
             iced::keyboard::Event::KeyPressed { key, .. } => {
                 guide::GuideKey::of(&key).map(Message::GuideKey)
             }

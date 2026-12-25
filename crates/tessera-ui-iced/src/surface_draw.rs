@@ -14,6 +14,7 @@ use iced::widget::{
 };
 use iced::{Color as Rgb, Element, Length, Theme};
 
+use tessera_ui::preferences::navigation::search_node;
 use tessera_ui::preferences::pages::dialogs::FOOTER_KEY;
 use tessera_ui::toolkit::drawn::IconTileValues;
 use tessera_ui::toolkit::factory::ResolvedNode;
@@ -369,13 +370,16 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
             list.text_size(BODY).into()
         }
         Widget::Entry { value, icon } => {
+            // Return in the search field is a press of it.
+            let submit = (on && id == search_node()).then(|| Msg(id.clone(), IcedInput::Press));
             let mut field =
                 text_input(item.style.placeholder.as_deref().unwrap_or_default(), value)
                     .id(id.to_string())
                     .size(BODY)
                     .on_input_maybe(
                         on.then_some(move |typed| Msg(id.clone(), IcedInput::Text(typed))),
-                    );
+                    )
+                    .on_submit_maybe(submit);
             if let Some((glyph, gap)) = icon {
                 field = field.icon(text_input::Icon {
                     font: FONT,

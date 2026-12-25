@@ -43,6 +43,17 @@ impl qobject::ShellActions {
         app().is_some_and(|app| app.model().tiling_enabled)
     }
 
+    pub fn search_sequence(&self) -> QString {
+        let keys = tessera_ui::preferences::navigation::search_accelerator(tessera_ui::Design::Kde);
+        QString::from(crate::peers::recorder::sequence_of(keys).as_str())
+    }
+
+    pub fn search_listens(&self, recording: bool) -> bool {
+        app().is_some_and(|app| {
+            tessera_ui::preferences::navigation::search_listens(recording, app.asks())
+        })
+    }
+
     /// The line beside the header's switch, in the shell's wording.
     pub fn tiling_state_text(&self) -> QString {
         QString::from(

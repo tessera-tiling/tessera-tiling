@@ -1027,6 +1027,34 @@ pub(super) mod with_pages {
     }
 
     #[test]
+    fn a_recording_and_a_question_are_told_to_whoever_takes_a_key() {
+        use crate::toolkit::component::NodeKind;
+        let (mut window, mut host) = opened_on(SectionId::Shortcuts);
+        assert_eq!((window.recording(), window.asks()), (false, false));
+        let recorder = window
+            .page()
+            .expect("the page is open")
+            .tree()
+            .nodes()
+            .find(|node| node.kind == NodeKind::ShortcutRecorder)
+            .expect("a command")
+            .id
+            .clone();
+        window.handle(WindowInput::Edit(recorder, Edit::Toggle(true)), &mut host);
+        assert_eq!((window.recording(), window.asks()), (true, false));
+
+        let (mut window, mut host) = opened_on(SectionId::Layouts);
+        window.handle(
+            WindowInput::Ask {
+                request: DialogRequest::ResetLayouts,
+                focus_return: None,
+            },
+            &mut host,
+        );
+        assert_eq!((window.recording(), window.asks()), (false, true));
+    }
+
+    #[test]
     fn a_language_change_reopens_the_page_and_keeps_what_the_window_carries() {
         let (mut window, mut host) = opened_on(SectionId::Shortcuts);
         let focus = nav_item_id(SectionId::Shortcuts);

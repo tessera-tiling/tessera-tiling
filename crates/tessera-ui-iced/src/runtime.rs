@@ -476,6 +476,7 @@ impl PreferencesHost for IcedRuntime {
                         shell::PaneEvent::Hover(node, held) => host.hover(&node, held),
                         shell::PaneEvent::Undo(focus) => host.undo(focus),
                         shell::PaneEvent::Escape => host.escape(),
+                        shell::PaneEvent::Chord(stroke) => host.chord(&stroke),
                         shell::PaneEvent::Closed(key) if key == PREFERENCES_PANE => host.closed(),
                         shell::PaneEvent::Closed(key) if key == DIALOG_PANE => host.dialog_closed(),
                         shell::PaneEvent::Closed(_) => {}
