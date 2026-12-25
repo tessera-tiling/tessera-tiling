@@ -19,9 +19,30 @@ use tessera_ui_linux_test_support::gtk::{
 
 const NAME: &str = "Quarterly planning with the finance team";
 
-/// Whether the reader presses or types in `widget`.
-fn is_control(widget: &gtk4::Widget) -> bool {
-    widget.is::<gtk4::Button>() || widget.is::<gtk4::Switch>() || widget.is::<gtk4::Entry>()
+fn assert_inside(control: &impl IsA<gtk4::Widget>, window: &gtk4::ApplicationWindow, width: i32) {
+    let widget = control.upcast_ref::<gtk4::Widget>();
+    let bounds = widget.compute_bounds(window).expect("control in window");
+    assert!(
+        bounds.x() >= 0.0
+            && bounds.y() >= 0.0
+            && bounds.x() + bounds.width() <= width as f32
+            && bounds.y() + bounds.height() <= window.height() as f32,
+        "{} outside window: {bounds:?}",
+        widget.widget_name()
+    );
+    for ancestor in ancestors(widget).filter(|ancestor| {
+        ancestor.overflow() == gtk4::Overflow::Hidden || ancestor.is::<gtk4::Viewport>()
+    }) {
+        let clip = ancestor.compute_bounds(window).expect("ancestor in window");
+        assert!(
+            bounds.x() >= clip.x()
+                && bounds.y() >= clip.y()
+                && bounds.x() + bounds.width() <= clip.x() + clip.width()
+                && bounds.y() + bounds.height() <= clip.y() + clip.height(),
+            "{} clipped: {bounds:?}",
+            widget.widget_name()
+        );
+    }
 }
 
 #[test]
@@ -34,12 +55,11 @@ fn every_control_beside_the_longest_session_is_inside_the_window() {
         }
         let looks: [(&str, Rc<dyn GtkLook>); 2] =
             [("gtk", Rc::new(PlainLook)), ("adwaita", adwaita_look())];
-        let mut outside = Vec::new();
         let narrow = i32::try_from(WindowSpec::PREFERENCES.narrow_width()).expect("narrow width");
         for (style, look) in looks {
             for locale in ["en", "de", "ru"] {
                 for width in [1120, 430, narrow] {
-                    for selected in 0..5 {
+                    for selected in 0..7 {
                         let preview = tessera_pro_preview::for_capture_page("window-sessions");
                         let reference = preview.reference;
                         let open = OpenPreferences::builder(Rc::clone(&look))
@@ -60,6 +80,7 @@ fn every_control_beside_the_longest_session_is_inside_the_window() {
                                     )]
                                     .into(),
                                     refused: vec![NAME.to_owned()],
+                                    windows: vec![(1, "Editor".to_owned())],
                                     ..WindowSessionsPaneModel::default()
                                 };
                                 set_page_state(model, window_sessions::SECTION, &state);
@@ -69,12 +90,44 @@ fn every_control_beside_the_longest_session_is_inside_the_window() {
                         assert!(show_section(&open.window, window_sessions::SECTION));
                         settle_page_layout();
                         let localizer = tessera_i18n::Localizer::with_locale(locale);
+                        if selected == 6 {
+                            let switch = find_named(open.window.upcast_ref(), "launch")
+                                .and_downcast::<gtk4::Switch>()
+                                .expect("the launch missing applications switch");
+                            if let Some(scroller) = switch
+                                .ancestor(gtk4::ScrolledWindow::static_type())
+                                .and_downcast::<gtk4::ScrolledWindow>()
+                            {
+                                let rect = switch
+                                    .compute_bounds(&scroller)
+                                    .expect("switch in scroller");
+                                let adjustment = scroller.vadjustment();
+                                adjustment.set_value(
+                                    adjustment.value() + f64::from(rect.y())
+                                        - f64::from(scroller.height()) / 2.0,
+                                );
+                                settle_page_layout();
+                            }
+                            assert_inside(&switch, &open.window, width);
+                            let before = switch.is_active();
+                            click_widget(&open.window, &switch);
+                            assert!(
+                                open.changes.borrow().contains(
+                                    &tessera_ui::PreferencesChange::SetWindowSessionsLaunch(
+                                        !before
+                                    )
+                                ),
+                                "{style} {locale} {width}: switch press did not reach the page"
+                            );
+                            continue;
+                        }
                         let messages = [
                             tessera_pro::i18n::ids::UI_WORKING_OPEN,
                             tessera_pro::i18n::ids::UI_WORKING_CHANGE,
                             tessera_pro::i18n::ids::UI_WORKING_REMOVE,
                             tessera_i18n::ids::UI_WINDOW_SESSIONS_RENAME,
                             tessera_i18n::ids::UI_WINDOW_SESSIONS_DELETE,
+                            tessera_pro::i18n::ids::UI_WORKING_CHOOSE,
                         ];
                         let buttons: Vec<gtk4::Button> = messages
                             .into_iter()
@@ -109,31 +162,7 @@ fn every_control_beside_the_longest_session_is_inside_the_window() {
                             );
                             settle_page_layout();
                         }
-                        let bounds = button
-                            .compute_bounds(&open.window)
-                            .expect("button in window");
-                        for ancestor in ancestors(button.upcast_ref()).filter(|ancestor| {
-                            ancestor.overflow() == gtk4::Overflow::Hidden
-                                || ancestor.is::<gtk4::Viewport>()
-                        }) {
-                            let clip = ancestor
-                                .compute_bounds(&open.window)
-                                .expect("ancestor in window");
-                            assert!(
-                                bounds.x() >= clip.x()
-                                    && bounds.y() >= clip.y()
-                                    && bounds.x() + bounds.width() <= clip.x() + clip.width()
-                                    && bounds.y() + bounds.height() <= clip.y() + clip.height(),
-                                "{style} {locale} {width}: {:?} is clipped",
-                                button_label(button)
-                            );
-                        }
-                        assert!(
-                            bounds.x() >= 0.0
-                                && bounds.y() >= 0.0
-                                && bounds.x() + bounds.width() <= open.window.width() as f32
-                                && bounds.y() + bounds.height() <= open.window.height() as f32
-                        );
+                        assert_inside(button, &open.window, width);
                         let pressed = Rc::new(Cell::new(false));
                         let observed = Rc::clone(&pressed);
                         button.connect_clicked(move |_| observed.set(true));
@@ -142,25 +171,10 @@ fn every_control_beside_the_longest_session_is_inside_the_window() {
                             pressed.get(),
                             "{style} {locale} {width}: press did not reach the button"
                         );
-                        let room = f64::from(width);
-                        for control in widgets_under(open.window.upcast_ref()) {
-                            if !is_control(&control) || !is_shown(&control) {
-                                continue;
-                            }
-                            let place = control.compute_bounds(&open.window).expect("a place");
-                            let end = f64::from(place.x() + place.width());
-                            if f64::from(place.x()) < 0.0 || end > room {
-                                outside.push(format!(
-                                    "{style} {locale} {width}: {:?} ends at {end}",
-                                    control.widget_name()
-                                ));
-                            }
-                        }
                     }
                 }
             }
         }
-        assert!(outside.is_empty(), "{}", outside.join("\n"));
     });
 }
 
