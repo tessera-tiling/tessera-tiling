@@ -332,6 +332,7 @@ pub const fn child_form(layout: &LayoutSpec, compact: bool) -> ChildHint {
         title_inset: layout.title_inset,
         buttons_beside: layout.buttons_beside,
         bar: layout.bar,
+        give_way: layout.give_way,
         keeps_widest: layout.keeps_widest,
         header: layout.header,
         one_line: matches!(layout.lines, Some(NonZeroU8::MIN)),
