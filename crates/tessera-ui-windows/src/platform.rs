@@ -191,7 +191,6 @@ pub(crate) fn ask(
     let mut page_model = model.clone();
     page_model.welcome = None;
     open(
-        localizer,
         &page_model,
         open_windows,
         sections,
