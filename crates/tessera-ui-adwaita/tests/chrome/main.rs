@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #![cfg(target_os = "linux")]
+#[path = "../narrow_width/room.rs"]
+mod room;
 #[path = "../support/chrome.rs"]
 mod support;
 

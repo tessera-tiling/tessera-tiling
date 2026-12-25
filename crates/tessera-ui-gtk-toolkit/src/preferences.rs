@@ -18,7 +18,7 @@ pub mod widgets;
 
 mod chrome;
 mod sheet;
-pub(crate) use sheet::work_area;
+pub use sheet::work_area;
 pub use sheet::{NativeDialog, UnsupportedDialog};
 pub mod navigation;
 pub use navigation::NavigationShell;
