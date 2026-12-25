@@ -50,11 +50,13 @@ mod import;
 mod local;
 mod own;
 mod pane;
+mod records;
 use base::Base;
 pub use error::SyncError;
 use error::file_error;
 use files::{conflict_name, place, remove_in, write_in};
 use local::LocalFiles;
+use records::Records;
 
 type Files = BTreeMap<String, String>;
 /// The edits the value of each Shared key and synced file includes.
@@ -148,17 +150,16 @@ impl SyncFollower {
 
     /// Records that the configuration file was missing, before a save makes a new one: the
     /// next poll brings the settings back.
-    fn note_lost(&self, store: &ConfigStore) {
+    fn note_lost(&self, store: &ConfigStore) -> Result<(), SyncError> {
         let Some(link) = self.link.as_ref().filter(|_| store.file_is_missing()) else {
-            return;
+            return Ok(());
         };
-        let mut base = link.recorded();
+        let mut base = link.recorded()?.base;
         if !base.files.is_empty() {
             base.lost = true;
-            if let Err(error) = link.save_base(&base) {
-                tracing::warn!(%error, "a missing configuration file was not recorded");
-            }
+            link.save_base(&base)?;
         }
+        Ok(())
     }
 }
 
@@ -176,7 +177,9 @@ impl SessionComponent for SyncFollower {
     /// The other machines may have published since the file was last read.
     fn on_config_changed(&mut self, ctx: &mut SessionContext<'_>) {
         self.next_poll = None;
-        self.note_lost(ctx.store);
+        if let Err(error) = self.note_lost(ctx.store) {
+            tracing::warn!(%error, "a missing configuration file was not recorded");
+        }
     }
 }
 
@@ -184,10 +187,6 @@ fn unix_now() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| since.as_secs())
-}
-
-fn read_json<T: for<'de> Deserialize<'de>>(file: &Path) -> Option<T> {
-    serde_json::from_slice(&std::fs::read(file).ok()?).ok()
 }
 
 pub(super) fn write_atomic(file: &Path, bytes: &[u8]) -> Result<(), SyncError> {
@@ -253,23 +252,6 @@ impl SyncLink {
             && (!is_synced_file(name) || cap_of(name).is_some() && names.holds(name))
     }
 
-    /// What this machine recorded. A file with a name that it cannot hold is not one that the user
-    /// removed, so nothing is known of it.
-    fn recorded(&self) -> Base {
-        let file: serde_json::Value =
-            read_json(&self.state.base_dir().join(BASE_FILE)).unwrap_or_default();
-        let older = file.get("edits").is_none();
-        let mut base: Base = serde_json::from_value(file).unwrap_or_default();
-        if older {
-            base.before_update = base.seen.clone();
-        }
-        base.files.retain(|name, _| self.has_place(name));
-        base.edits.retain(|name, _| self.has_place(name));
-        base.displaced.retain(|name| self.has_place(name));
-        base.unsure.retain(|name| self.has_place(name));
-        base
-    }
-
     /// Whether the chosen folder is absent or cannot be listed.
     fn is_out_of_reach(&self) -> bool {
         !self
@@ -286,31 +268,6 @@ impl SyncLink {
     fn save_base(&self, base: &Base) -> Result<(), SyncError> {
         let bytes = serde_json::to_vec_pretty(base).unwrap_or_default();
         write_in(&self.state.base_dir(), BASE_FILE, self.file_names(), &bytes)
-    }
-
-    /// The conflicts, one for each key: a copy of a conflict file under another name is none.
-    fn conflicts(&self) -> Vec<ConflictRecord> {
-        let Ok(entries) = std::fs::read_dir(self.state.conflicts_dir()) else {
-            return Vec::new();
-        };
-        let names = self.file_names();
-        let mut records: Vec<ConflictRecord> = entries
-            .filter_map(|entry| {
-                let entry = entry.ok()?;
-                read_json(&entry.path())
-                    .filter(|record: &ConflictRecord| self.has_place(&record.key))
-                    .filter(|record| entry.file_name() == *conflict_name(&record.key, names))
-            })
-            .collect();
-        records.sort_by(|a, b| a.key.cmp(&b.key));
-        records
-    }
-
-    /// The recorded conflict of `key`.
-    fn conflict(&self, key: &str) -> Option<ConflictRecord> {
-        let names = self.file_names();
-        let name = conflict_name(key, names);
-        read_json(&file_in(&self.state.conflicts_dir(), &name, names)?)
     }
 
     fn forget_conflict(&self, key: &str) -> Result<(), SyncError> {
@@ -342,6 +299,11 @@ impl App {
                     .require(crate::extensions::Feature::CONFIG_SYNC)
                     .is_ok()
                 {
+                    if let Err(error) = link.recorded() {
+                        self.sync.link = Some(link);
+                        self.sync_outcome(&Err(error));
+                        return;
+                    }
                     for key in [
                         "screen-padding-left",
                         "screen-padding-right",
@@ -356,7 +318,9 @@ impl App {
                     }
                 }
                 self.sync.link = Some(link);
-                self.sync.note_lost(&self.store);
+                if let Err(error) = self.sync.note_lost(&self.store) {
+                    self.sync_outcome(&Err(error));
+                }
             }
             Err(error) => tracing::warn!(%error, "folder sync state not opened"),
         }
@@ -383,7 +347,7 @@ impl App {
         let Some(link) = self.sync.link.as_ref().filter(|_| self.following_sync()) else {
             return Ok(());
         };
-        let mut base = link.recorded();
+        let mut base = link.recorded()?.base;
         let mut config = self.store.profile_base();
         let before = self.shared_settings(&config)?;
         let mut prefs = config.preferences()?;
@@ -473,6 +437,7 @@ impl App {
         self.store.refuse_while_broken()?;
         let config_dir = self.store.path().parent().map(Path::to_path_buf);
         let link = self.sync.link.as_mut().ok_or(SyncError::Off)?;
+        link.recorded()?;
         let state_dir = link.state.base_dir();
         let state_dir = state_dir.parent().unwrap_or(&state_dir);
         let own: Vec<&Path> = config_dir
@@ -534,7 +499,7 @@ impl App {
         let shown = report::shown_key(&answer);
         let key = shown.unwrap_or(&answer);
         let record = link
-            .conflict(key)
+            .conflict(key)?
             .filter(|record| record.key == key && link.has_place(key));
         let record = record.ok_or_else(|| SyncError::NoConflict(key.to_owned()))?;
         let remote = take_remote
@@ -546,7 +511,13 @@ impl App {
             .as_mut()
             .ok_or(SyncError::Off)?
             .leave_shared_id()?;
-        let base = self.sync.link.as_ref().ok_or(SyncError::Off)?.recorded();
+        let base = self
+            .sync
+            .link
+            .as_ref()
+            .ok_or(SyncError::Off)?
+            .recorded()?
+            .base;
         let here = self.local_sync_files(&base)?;
         if let Some(error) = here.refusal(key) {
             return Err(error);
@@ -569,7 +540,7 @@ impl App {
             self.take_remote(key, value, &here)?;
         }
         let link = self.sync.link.as_ref().ok_or(SyncError::Off)?;
-        let mut base = link.base();
+        let mut base = link.base()?.base;
         let here = self.local_sync_files(&base)?;
         base.commit(&link.machine, &here, self.store.path(), self.store.saved())?;
         // The answer is an edit that includes the two values listed, so a machine that holds

@@ -146,13 +146,13 @@ impl App {
         self.restore_lost()?;
         let link = self.sync.link.as_mut().ok_or(SyncError::Off)?;
         link.leave_shared_id()?;
-        let base = link.base();
+        let base = link.base()?.base;
         let (candidate, refused) = self.sync_candidate(&base)?;
         if let Some(candidate) = candidate {
             let link = self.sync.link.as_mut().ok_or(SyncError::Off)?;
             link.leave_id_shared_by(&candidate.manifest)?;
-            let base = link.base();
-            self.sync_import(base, candidate)?;
+            let records = link.base()?;
+            self.sync_import(records, candidate)?;
         }
         let refused_here = self.sync_export()?;
         if let Some(error) = refused.or(refused_here) {
@@ -187,7 +187,11 @@ impl App {
         Ok(edited)
     }
 
-    fn sync_import(&mut self, mut base: Base, candidate: Candidate) -> Result<(), SyncError> {
+    fn sync_import(&mut self, records: Records, candidate: Candidate) -> Result<(), SyncError> {
+        let Records {
+            mut base,
+            conflicts,
+        } = records;
         self.store.refuse_while_broken()?;
         self.take_outside_edit()?;
         let path = self.store.path().to_path_buf();
@@ -364,13 +368,15 @@ impl App {
             let mut edits = remote.edits.get(&key).cloned().unwrap_or_default();
             let theirs = to_json(&theirs);
             let mut local = local.as_ref().and_then(to_json::<RawValue>);
-            if let Some(before) = link.conflict(&key) {
+            if let Some(before) = conflicts.iter().find(|record| record.key == key) {
                 // The answer to this value is one to every computer that holds it.
-                if before.remote == theirs {
-                    include(&mut edits, &before.edits.unwrap_or_default());
+                if before.remote == theirs
+                    && let Some(previous) = &before.edits
+                {
+                    include(&mut edits, previous);
                 }
                 // A plain answer replaces only the value that the conflict began with.
-                local = before.local;
+                local.clone_from(&before.local);
             }
             link.record(&ConflictRecord {
                 key,
