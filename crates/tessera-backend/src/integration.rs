@@ -34,6 +34,19 @@ pub enum InstallReport {
     NotEnabled(String),
 }
 
+impl InstallReport {
+    /// What an install reports once activation was asked for. A failed activation leaves the new
+    /// files in place; a desktop that `needs_reload` to see them says so.
+    #[must_use]
+    pub fn of_activation(activation: Result<(), String>, needs_reload: bool) -> Self {
+        match activation {
+            Err(detail) => Self::NotEnabled(detail),
+            Ok(()) if needs_reload => Self::NextLogin,
+            Ok(()) => Self::Enabled,
+        }
+    }
+}
+
 /// What a removal did beyond deleting the files.
 #[derive(Debug, Eq, PartialEq)]
 pub struct RemoveReport {
@@ -112,6 +125,23 @@ pub trait IntegrationInstaller: IntegrationProbe {
 mod tests {
     use super::*;
     use std::cell::Cell;
+
+    #[test]
+    fn an_install_reports_a_failed_activation_before_a_needed_reload() {
+        let failed = || Err("off".to_owned());
+        assert_eq!(
+            InstallReport::of_activation(failed(), true),
+            InstallReport::NotEnabled("off".to_owned())
+        );
+        assert_eq!(
+            InstallReport::of_activation(Ok(()), true),
+            InstallReport::NextLogin
+        );
+        assert_eq!(
+            InstallReport::of_activation(Ok(()), false),
+            InstallReport::Enabled
+        );
+    }
 
     #[test]
     fn a_removal_waits_for_the_compositors_write_and_gives_up_after_its_looks() {

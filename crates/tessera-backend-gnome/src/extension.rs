@@ -418,11 +418,8 @@ pub fn install_with_home(
 ) -> std::io::Result<InstallReport> {
     let next_login = inspect_with_home(data_home, home) != Installed::Current || !shell.known();
     install_files_with_home(data_home, home)?;
-    Ok(match shell.enable() {
-        Err(error) => InstallReport::NotEnabled(error.to_string()),
-        Ok(()) if next_login => InstallReport::NextLogin,
-        Ok(()) => InstallReport::Enabled,
-    })
+    let activation = shell.enable().map_err(|error| error.to_string());
+    Ok(InstallReport::of_activation(activation, next_login))
 }
 
 /// Disables the extension, deletes its files and drops it from GNOME's disabled list. The one
