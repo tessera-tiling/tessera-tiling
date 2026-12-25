@@ -78,13 +78,9 @@ fn seq_restarts_at_one_and_increments_per_connection() {
 fn at_the_cap_the_oldest_peer_that_has_not_handshaken_makes_room() {
     let out = &*OUT;
     let cap = &out["cap"];
-    // 12 silent peers against the backend's cap: the Shell never tracks more than it, and each
-    // newcomer evicts the oldest peer that has not handshaken, so the newest ones remain.
-    assert_eq!(
-        cap["opened"].as_u64().unwrap(),
-        tessera_backend::limits::MAX_EXTENSION_CONNECTIONS as u64,
-        "{cap}"
-    );
+    // 12 silent peers against the cap of 8: the Shell never tracks more than 8, and each
+    // newcomer evicts the oldest peer that has not handshaken, so the newest 8 remain.
+    assert_eq!(cap["opened"].as_u64().unwrap(), 8, "{cap}");
     assert_eq!(cap["refused"].as_u64().unwrap(), 4, "{cap}");
     assert_eq!(cap["oldest_closed"], true, "{cap}");
     assert_eq!(cap["newest_open"], true, "{cap}");

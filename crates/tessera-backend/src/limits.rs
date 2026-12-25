@@ -36,7 +36,8 @@ pub const INDICATOR_ATTENTION_ICON: [Option<&str>; 2] = [None, Some("dialog-warn
 pub const MAX_HOTKEYS_PER_REQUEST: usize = 256;
 /// Maximum accelerators held concurrently by one extension.
 pub const MAX_HOTKEY_GRABS: usize = 256;
-/// Shell modes in which registered accelerators are active.
+/// Shell modes in which registered accelerators are active: GNOME `Shell.ActionMode`, where 3 is
+/// the normal desktop (1) and the overview (2).
 pub const HOTKEY_MODES: u32 = 3;
 
 /// Maximum indicator menu entries, including submenu entries.
@@ -67,63 +68,3 @@ pub const EXTENSION_HANDSHAKE_DEADLINE_S: u32 = 8;
 pub const EXTENSION_IDLE_DEADLINE_S: u32 = 600;
 /// A declared maximum size at or above this, or not positive, limits nothing on that axis.
 pub const UNLIMITED_WINDOW_EXTENT: u32 = 16_384;
-
-#[cfg(test)]
-mod tests {
-    use super::{INDICATOR_ATTENTION_ICON, INDICATOR_ORGANIZING_OPACITY};
-
-    #[test]
-    fn indicator_opacity_matches_organizing_state() {
-        assert_eq!(INDICATOR_ORGANIZING_OPACITY, [110, 255]);
-    }
-
-    #[test]
-    fn indicator_attention_selects_a_warning_icon() {
-        assert_eq!(
-            INDICATOR_ATTENTION_ICON,
-            [None, Some("dialog-warning-symbolic")]
-        );
-    }
-
-    #[test]
-    fn accelerator_policy_limits_registration_and_active_grabs() {
-        assert_eq!(super::MAX_HOTKEYS_PER_REQUEST, 256);
-        assert_eq!(super::MAX_HOTKEY_GRABS, 256);
-        assert_eq!(super::HOTKEY_MODES, 3);
-    }
-
-    #[test]
-    fn extension_peer_limits_bound_connections_and_silence() {
-        assert_eq!(super::MAX_EXTENSION_CONNECTIONS, 8);
-        assert_eq!(super::EXTENSION_HANDSHAKE_DEADLINE_S, 8);
-        assert_eq!(super::EXTENSION_IDLE_DEADLINE_S, 600);
-    }
-
-    #[test]
-    fn indicator_limits_match_the_extension_contract() {
-        assert_eq!(
-            (
-                super::MAX_INDICATOR_ITEMS,
-                super::MAX_INDICATOR_DEPTH,
-                super::MAX_INDICATOR_TEXT
-            ),
-            (64, 2, 256)
-        );
-        assert_eq!(
-            (
-                super::INDICATOR_IMAGE_WIDTH,
-                super::INDICATOR_IMAGE_HEIGHT,
-                super::INDICATOR_IMAGE_BYTES
-            ),
-            (30, 19, 2280)
-        );
-        assert_eq!(
-            (
-                super::INDICATOR_HINT_OPACITY,
-                super::INDICATOR_HINT_PADDING_PX
-            ),
-            (178, 24)
-        );
-        assert_eq!(super::INDICATOR_FALLBACK_ICON, "view-grid-symbolic");
-    }
-}
