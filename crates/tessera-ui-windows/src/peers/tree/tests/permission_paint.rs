@@ -54,6 +54,7 @@ fn permission_and_secondary_paint() {
                         dark,
                         card,
                         |paint| {
+                            let (fill, ink) = primary_pair_in(true, dark, contrast);
                             tessera_ui_test_support::conformance::assert_permission_paint(
                                 paint,
                                 text,
