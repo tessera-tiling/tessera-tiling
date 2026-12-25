@@ -1230,7 +1230,7 @@ impl LiveRecorder {
         .unwrap_or_default()
     }
 
-    /// Focuses the first recorder and starts it as a click does.
+    /// Focuses the first recorder, starts it as a click does and answers its name.
     fn start(&self) -> String {
         use windows::Win32::UI::Accessibility::{IUIAutomationInvokePattern, UIA_InvokePatternId};
         let recorder = wait_until(APPEAR, || self.button(&self.change_prefix))
@@ -1239,17 +1239,20 @@ impl LiveRecorder {
             common::uia::bring_to_foreground(self.window()),
             "the window is in front for the recorder"
         );
-        // SAFETY: focuses and invokes a live element of this process's window.
-        unsafe {
+        // SAFETY: names, focuses and invokes a live element of this process's window.
+        let name = unsafe {
+            // Read before the start: the focus can be on another row while the page is built again.
+            let name = recorder.CurrentName().expect("the recorder has a name");
             recorder.SetFocus().expect("the recorder takes the focus");
             recorder
                 .GetCurrentPatternAs::<IUIAutomationInvokePattern>(UIA_InvokePatternId)
                 .expect("the recorder is a button")
                 .Invoke()
                 .expect("the recorder is pressed");
-        }
+            name.display().to_string()
+        };
         wait_until(APPEAR, || self.recording().then_some(())).expect("the recorder records");
-        self.focused_name()
+        name
     }
 }
 
