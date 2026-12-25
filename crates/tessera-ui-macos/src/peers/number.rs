@@ -2,13 +2,16 @@
 //! The number control: a slider with a box that reads the same value, or the box alone where
 //! the core declares the number `box_only`.
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use objc2::rc::Retained;
 use objc2_app_kit::{
-    NSAccessibility, NSFont, NSLayoutConstraintOrientation, NSLayoutPriorityDefaultHigh,
-    NSLayoutPriorityRequired, NSSlider, NSStackViewDistribution, NSStepper, NSTextAlignment,
-    NSTextField,
+    NSAccessibility, NSButton, NSFont, NSLayoutConstraintOrientation, NSLayoutPriorityDefaultHigh,
+    NSLayoutPriorityRequired, NSSlider, NSStackViewDistribution, NSTextAlignment, NSTextField,
 };
 use objc2_foundation::{NSNumber, NSString};
-use tessera_ui::toolkit::component::{Look, NodeKind, NodeState};
+use tessera_ui::toolkit::component::{Look, NodeKind, NodeState, NumberState};
 use tessera_ui::toolkit::factory::ResolvedNode;
 use tessera_ui::toolkit::layout::{GiveWay, SizeRule, Span, TranslationTable};
 use tessera_ui::toolkit::names::{Measure, Spacing, Text};
@@ -34,7 +37,7 @@ pub(super) fn track_rgb(dark: bool, card: [u8; 3]) -> [u8; 3] {
 /// box refuses nothing.
 pub(super) fn apply_number(
     slider: Option<&NSSlider>,
-    stepper: Option<&NSStepper>,
+    stepper: Option<&Stepper>,
     field: &NSTextField,
     node: &ResolvedNode,
 ) {
@@ -45,9 +48,6 @@ pub(super) fn apply_number(
         let tint = tessera_ui::accent::user_accent()
             .map(|_| declared_color(|dark| track_rgb(dark, card_rgb(dark))));
         slider.setTrackFillColor(tint.as_deref());
-    }
-    if let Some(stepper) = stepper {
-        stepper.setEnabled(node.enabled);
     }
     let NodeState::Number(number) = &node.state else {
         return;
@@ -69,15 +69,6 @@ pub(super) fn apply_number(
         slider.setAccessibilityValueDescription(said.as_deref());
         slider.setDoubleValue(f64::from(number.value.max(number.low).min(number.high)));
     }
-    if let Some(stepper) = stepper {
-        // One step past each limit: AppKit sends no action for a step it stops, and the box can
-        // hold a typed number to step from. The core ends the step at the limits.
-        stepper.setMinValue(f64::from(number.low) - f64::from(number.step));
-        stepper.setMaxValue(f64::from(number.high) + f64::from(number.step));
-        stepper.setIncrement(f64::from(number.step));
-        stepper.setTag(number.knob_value() as isize);
-        stepper.setIntegerValue(stepper.tag());
-    }
     // SAFETY: an NSNumber is the type the AXMinValue and AXMaxValue attributes hold.
     unsafe {
         field.setAccessibilityMinValue(Some(&NSNumber::new_u32(number.low)));
@@ -91,6 +82,37 @@ pub(super) fn apply_number(
             _ => text.clone(),
         };
         field.setStringValue(&NSString::from_str(&text));
+    }
+    if let Some(stepper) = stepper {
+        stepper.show(number, node.enabled, &field.stringValue().to_string());
+    }
+}
+
+/// Minus and plus of a number the core declares a stepper, one on each side of its box.
+pub(super) struct Stepper {
+    pub(super) less: Retained<NSButton>,
+    pub(super) more: Retained<NSButton>,
+    /// The number the core last gave, and whether its row is on.
+    number: RefCell<Option<(NumberState, bool)>>,
+}
+
+impl Stepper {
+    /// Takes the number of the node; each button keeps its step in its tag.
+    fn show(&self, number: &NumberState, enabled: bool, typed: &str) {
+        let step = number.step as isize;
+        self.less.setTag(-step);
+        self.more.setTag(step);
+        *self.number.borrow_mut() = Some((number.clone(), enabled));
+        self.follow(typed);
+    }
+
+    /// Each button is on while the core lets the number in the box go its way.
+    pub(super) fn follow(&self, typed: &str) {
+        if let Some((number, enabled)) = self.number.borrow().as_ref() {
+            let (down, up) = number.steps(typed);
+            self.less.setEnabled(*enabled && down);
+            self.more.setEnabled(*enabled && up);
+        }
     }
 }
 
@@ -116,16 +138,31 @@ impl AppKitFactory {
             );
             Knob { slider, width }
         });
-        // `.stepper`: the value, with the arrows that step it.
+        // `.stepper`: minus, the box and plus.
+        // shortcut: a held button steps once, add `setContinuous` when a range grows long.
         let stepper = node.stepper.then(|| {
-            let stepper = NSStepper::new(self.mtm);
-            stepper.setTranslatesAutoresizingMaskIntoConstraints(false);
-            stepper.setContinuous(false);
-            stepper.setContentCompressionResistancePriority_forOrientation(
-                NSLayoutPriorityRequired,
-                NSLayoutConstraintOrientation::Horizontal,
-            );
-            stepper
+            let button = |sign: &str| {
+                // SAFETY: a button with no target yet, made on the main thread.
+                let button = unsafe {
+                    NSButton::buttonWithTitle_target_action(
+                        &NSString::from_str(sign),
+                        None,
+                        None,
+                        self.mtm,
+                    )
+                };
+                button.setTranslatesAutoresizingMaskIntoConstraints(false);
+                button.setContentCompressionResistancePriority_forOrientation(
+                    NSLayoutPriorityRequired,
+                    NSLayoutConstraintOrientation::Horizontal,
+                );
+                button
+            };
+            Rc::new(Stepper {
+                less: button("\u{2212}"),
+                more: button("+"),
+                number: RefCell::new(None),
+            })
         });
         let field = NSTextField::textFieldWithString(&NSString::new(), self.mtm);
         field.setTranslatesAutoresizingMaskIntoConstraints(false);
@@ -224,9 +261,12 @@ impl AppKitFactory {
             if let Some(knob) = &knob {
                 outer.addArrangedSubview(&knob.slider);
             }
+            if let Some(stepper) = &stepper {
+                outer.addArrangedSubview(&stepper.less);
+            }
             outer.addArrangedSubview(&field);
             if let Some(stepper) = &stepper {
-                outer.addArrangedSubview(stepper);
+                outer.addArrangedSubview(&stepper.more);
             }
             outer
         };
@@ -242,15 +282,16 @@ impl AppKitFactory {
             knob.as_ref().map(|knob| {
                 ControlTarget::wire(&knob.slider, node, NodeKind::Number, &self.events, None)
             }),
-            stepper
-                .as_ref()
-                .map(|stepper| ControlTarget::wire_step(stepper, &field, node, &self.events)),
-            ControlTarget::wire(
+            stepper.as_ref().map(|stepper| {
+                [&stepper.less, &stepper.more]
+                    .map(|button| ControlTarget::wire_step(button, &field, node, &self.events))
+            }),
+            ControlTarget::wire_box(
                 &field,
                 node,
-                NodeKind::Number,
                 &self.events,
                 self.escape.as_ref(),
+                stepper.as_ref(),
             ),
         );
         let built = Built {

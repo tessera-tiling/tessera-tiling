@@ -11,8 +11,8 @@ mod native {
     use objc2::rc::Retained;
     use objc2::{DowncastTarget, MainThreadMarker, Message};
     use objc2_app_kit::{
-        NSAccessibility, NSApplication, NSEvent, NSEventMask, NSEventModifierFlags, NSEventType,
-        NSImageView, NSSlider, NSStepper, NSTextField, NSView, NSWindow,
+        NSAccessibility, NSApplication, NSButton, NSEvent, NSEventMask, NSEventModifierFlags,
+        NSEventType, NSImageView, NSSlider, NSTextField, NSTextView, NSView, NSWindow,
     };
     use objc2_foundation::{NSDate, NSDefaultRunLoopMode, NSPoint, NSString};
     use tessera_ui::Platform;
@@ -33,6 +33,21 @@ mod native {
         })
         .and_then(|view| view.downcast::<T>().ok())
         .unwrap_or_else(|| panic!("no control named {label:?}"))
+    }
+
+    /// The button with the sign `sign` of the stepper of the number `name`: its help is the name.
+    fn button(window: &NSWindow, name: &str, sign: &str) -> Retained<NSButton> {
+        let content = window.contentView().expect("the window has content");
+        common::find(&content, &|view| {
+            view.downcast_ref::<NSButton>().is_some_and(|button| {
+                button.title().to_string() == sign
+                    && button
+                        .accessibilityHelp()
+                        .is_some_and(|help| help.to_string() == name)
+            })
+        })
+        .and_then(|view| view.downcast::<NSButton>().ok())
+        .unwrap_or_else(|| panic!("no button {sign:?} of {name:?}"))
     }
 
     /// Presses and releases the pointer at `across` and `up`, shares of the size of `view`. The
@@ -91,6 +106,12 @@ mod native {
         click(window, &field, 0.5, 0.5);
         let editor = field.currentEditor().expect("the click opens the box");
         editor.setString(&NSString::from_str(text));
+        // A text the program sets is not announced; a typed one is.
+        editor
+            .downcast::<NSTextView>()
+            .expect("the field editor")
+            .didChangeText();
+        common::spin();
     }
 
     fn press_return(window: &NSWindow) {
@@ -133,18 +154,22 @@ mod native {
             let shown = named::<NSTextField>(&window, &names.count).stringValue();
             assert_eq!(shown.to_string(), wanted.to_string(), "{what}");
         };
-        let arrow = |up: f64| {
-            let arrows: Retained<NSStepper> = named(&window, &names.count);
-            // On a loaded Mac the repeat of a held arrow can come before the release of the click.
-            arrows.setAutorepeat(false);
-            click(&window, &arrows, 0.5, up);
-        };
-        arrow(0.75);
-        count("the upper arrow", 2);
-        arrow(0.75);
-        count("the upper arrow again", 3);
-        arrow(0.25);
-        count("the lower arrow", 2);
+        let less = || button(&window, &names.count, "\u{2212}");
+        let more = || button(&window, &names.count, "+");
+        let press = |button: Retained<NSButton>| click(&window, &button, 0.5, 0.5);
+        let across = |view: &NSView| view.convertRect_toView(view.bounds(), None).origin.x;
+        let field: Retained<NSTextField> = named(&window, &names.count);
+        assert!(
+            across(&less()) < across(&field) && across(&field) < across(&more()),
+            "minus, the box, plus"
+        );
+        assert!(!less().isEnabled() && more().isEnabled(), "at the lowest");
+        press(more());
+        count("plus", 2);
+        press(more());
+        count("plus again", 3);
+        press(less());
+        count("minus", 2);
 
         type_in(&window, &names.count, "1");
         press_return(&window);
@@ -154,16 +179,23 @@ mod native {
         common::spin();
         count("typed, then the box left", 2);
         type_in(&window, &names.count, "4");
-        arrow(0.75);
-        count("typed, then the upper arrow", 5);
+        press(more());
+        count("typed, then plus", 5);
         type_in(&window, &names.count, "3");
-        arrow(0.25);
-        count("typed, then the lower arrow", 2);
+        press(less());
+        count("typed, then minus", 2);
         type_in(&window, &names.count, "3");
-        arrow(0.25);
+        press(less());
         count("typed, then back to the number in use", 2);
+        press(less());
+        count("minus to the lowest", 1);
+        assert!(!less().isEnabled(), "minus is off at the lowest");
+        type_in(&window, &names.count, "3");
+        assert!(less().isEnabled(), "a typed number turns minus on");
+        press(less());
+        count("typed at the lowest, then minus", 2);
         type_in(&window, &names.count, "x");
-        arrow(0.75);
+        press(more());
         assert_eq!(
             held.model().main_pane_count,
             2,

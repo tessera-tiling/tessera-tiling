@@ -97,8 +97,8 @@ mod native {
             &mut found,
         );
         seen += found.len();
-        // The number control ends at its box, or at the stepper beside the box: that edge is
-        // what the rows share (a stepper row starts its box earlier by the stepper it carries).
+        // The number control ends at its box, or at the plus beside the box: that edge is
+        // what the rows share (a stepper row starts its box earlier by the buttons it carries).
         let edges: Vec<(f64, f64, String)> = found
             .iter()
             .map(|(field, unit)| {
@@ -108,7 +108,7 @@ mod native {
                 // SAFETY: the box is a live view of the window, read on the main thread.
                 if let Some(holder) = unsafe { field.superview() } {
                     for part in holder.subviews() {
-                        if part.downcast_ref::<objc2_app_kit::NSStepper>().is_some() {
+                        if part.downcast_ref::<objc2_app_kit::NSButton>().is_some() {
                             let frame = part.convertRect_toView(part.bounds(), None);
                             end = end.max(frame.origin.x + frame.size.width);
                         }

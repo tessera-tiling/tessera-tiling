@@ -11,8 +11,8 @@ mod native {
     use objc2::runtime::AnyObject;
     use objc2::{DowncastTarget, MainThreadMarker, Message, msg_send};
     use objc2_app_kit::{
-        NSAccessibility, NSButton, NSControl, NSPopUpButton, NSSlider, NSStepper, NSTextField,
-        NSView, NSWindow,
+        NSAccessibility, NSButton, NSControl, NSPopUpButton, NSSlider, NSTextField, NSView,
+        NSWindow,
     };
     use objc2_foundation::{NSString, ns_string};
     use tessera_core::layout::LayoutId;
@@ -52,10 +52,20 @@ mod native {
         common::spin();
     }
 
+    /// Presses plus of the stepper of `label`: the button that says the number's name as help.
     fn step_up(window: &NSWindow, label: &str) {
-        let stepper: Retained<NSStepper> = named(window, label);
-        stepper.setDoubleValue(stepper.doubleValue() + stepper.increment());
-        send(&stepper);
+        let content = window.contentView().expect("the window has content");
+        let plus = common::find(&content, &|view| {
+            view.downcast_ref::<NSButton>().is_some_and(|button| {
+                button.title().to_string() == "+"
+                    && button
+                        .accessibilityHelp()
+                        .is_some_and(|help| help.to_string() == label)
+            })
+        })
+        .and_then(|view| view.downcast::<NSButton>().ok())
+        .unwrap_or_else(|| panic!("no plus of {label:?}"));
+        press(&plus);
     }
 
     fn field(window: &NSWindow, label: &str) -> String {
