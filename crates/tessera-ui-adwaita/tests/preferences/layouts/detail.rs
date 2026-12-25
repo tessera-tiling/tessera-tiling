@@ -98,6 +98,36 @@ fn the_use_button_names_the_current_area() {
         );
     });
 }
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn main_pane_arrow_keys_follow_the_shared_cases() {
+    for case in tessera_ui_test_support::conformance::main_pane_arrow_cases() {
+        each_page_with(
+            move |model| model.main_pane_ratio_percent = case.initial,
+            move |page| {
+                let slider = find_named(&page.scope, "session.main-pane-ratio-slider")
+                    .expect("the size slider")
+                    .downcast::<gtk4::Scale>()
+                    .expect("a slider");
+                assert_eq!(slider.value(), f64::from(case.initial), "{}", page.style);
+                assert!(slider.grab_focus());
+                assert!(wait_until(|| slider.has_focus()));
+                press_keys(
+                    &page.window,
+                    &[if case.increase { "Right" } else { "Left" }],
+                );
+                assert!(
+                    wait_until(
+                        || page._open.session.borrow().main_pane_ratio_percent == case.expected
+                    ),
+                    "{}: {case:?}",
+                    page.style
+                );
+                assert_eq!(slider.value(), f64::from(case.expected), "{}", page.style);
+            },
+        );
+    }
+}
 
 /// Each control of the card, used through its widget while the page shows monitor A: the change
 /// goes to the session for that monitor, and the widget shows what the session then holds.

@@ -52,10 +52,10 @@ pub use peers::{
 };
 pub use reorder_hint::assert_reorder_hint_keycaps;
 pub use rows::{
-    BuiltAnchors, PreferenceRow, RowAction, RowInput, RowOutcome, anchors_match,
-    operate_through_state, page_conditions, preference_rows, preference_rows_cover_the_sections,
-    preference_rows_dispatch, provider_rows_conform, searchable_anchors, section_control_ids,
-    state_built_anchors,
+    BuiltAnchors, MainPaneArrowCase, PreferenceRow, RowAction, RowInput, RowOutcome, anchors_match,
+    main_pane_arrow_cases, operate_through_state, page_conditions, preference_rows,
+    preference_rows_cover_the_sections, preference_rows_dispatch, provider_rows_conform,
+    searchable_anchors, section_control_ids, state_built_anchors,
 };
 pub use sweep::{
     SWEPT_SCHEMES, SWEPT_WIDTHS, SessionState, SweptPage, Transition, assert_patched_equals_fresh,
