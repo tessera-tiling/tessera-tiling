@@ -23,7 +23,7 @@ use tessera_backend::facets::{
 use tessera_backend::operation::{OperationId, OperationResult};
 use tessera_backend::registry::{BackendEvent, BackendFactory, SessionDriver};
 use tessera_backend_kwin::protocol::LIVENESS_MS;
-use tessera_backend_kwin::{KWinWaylandAdapter, Timeouts};
+use tessera_backend_kwin::{KWinIpcClient, KWinWaylandAdapter, Timeouts};
 use tessera_backend_test_support::keyboard::Keyboard;
 use tessera_core::layout::WindowId;
 
@@ -236,7 +236,7 @@ fn shortcuts_with_shift_and_a_sign_fire_in_us_and_abnt2() {
 
     // An earlier release registered the configured form, as the daemon still does before it has
     // read the layout.
-    register(driver.as_ref(), &bindings);
+    register(&client, driver.as_ref(), &bindings);
     let earlier = "'tessera:Alt+Shift+/'";
     assert!(shortcut_list().contains(earlier), "{}", shortcut_list());
 
@@ -253,7 +253,7 @@ fn shortcuts_with_shift_and_a_sign_fire_in_us_and_abnt2() {
                 .contains(&BackendEvent::KeyboardLayoutChanged)
                 .then_some(())
         });
-        register(driver.as_ref(), &bindings);
+        register(&client, driver.as_ref(), &bindings);
         wait_for("the entry of the earlier release to go", || {
             (!shortcut_list().contains(earlier)).then_some(())
         });
@@ -351,7 +351,9 @@ fn gdbus(arguments: &[&str]) -> String {
     String::from_utf8_lossy(&output.stdout).into_owned()
 }
 
-fn register(driver: &dyn SessionDriver, bindings: &[KeyBinding]) {
+/// Registers `bindings` as the app does: a session takes no change before it has read a snapshot.
+fn register(client: &KWinIpcClient, driver: &dyn SessionDriver, bindings: &[KeyBinding]) {
+    client.fetch_snapshot().expect("a snapshot of the session");
     let answer = driver
         .hotkey_register()
         .expect("the script registers shortcuts")
