@@ -48,7 +48,9 @@ impl Timers for QtRuntime {
 
 impl HudHost for QtRuntime {
     fn create_panel(&self) -> Option<Box<dyn tessera_ui::panel::PanelSurface>> {
-        Some(Box::new(crate::panel::Guide::new()))
+        Some(Box::new(crate::panel::Guide::new(
+            self.preferences.localizer.borrow().text_direction(),
+        )))
     }
     fn create_hud(
         &self,

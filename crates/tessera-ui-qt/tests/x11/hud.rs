@@ -6,6 +6,9 @@ use crate::{support, x11};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui_qt::hud::{CardContent, load_window};
 use tessera_ui_qt::platform::shim;
+use x11rb::connection::Connection;
+use x11rb::protocol::xproto::ConnectionExt;
+use x11rb::rust_connection::RustConnection;
 
 fn line(title: &str) -> String {
     CardContent {
@@ -167,6 +170,59 @@ crate::support::qt_tests! {
         hud.destroy();
         assert!(in_use.set_bool("visible", false));
         support::settle();
+    }
+
+    /// The card with a button takes the mouse; the clear room around it and the half of the badge
+    /// over it do not. The X server names the window a click there reaches.
+    fn only_the_card_takes_the_mouse() {
+        use crate::support::badge;
+        use tessera_ui::hud::{Hud, HudNotice, HudSurface, NoticeAction};
+        use tessera_ui::toolkit::component::TextRef;
+        use tessera_ui::tray::TrayAction;
+
+        let en = tessera_i18n::Localizer::with_locale("en");
+        let notice = Hud::tree(&HudNotice::from("Problem".to_owned()).with_actions(
+            NoticeAction {
+                label: TextRef::verbatim("Open"),
+                action: TrayAction::OpenPreferences,
+            },
+            None,
+            &en,
+        ));
+        let hud = tessera_ui_qt::hud::QtHud::detached(
+            std::time::Duration::from_secs(8),
+            std::sync::Arc::new(en),
+            DrawnValues::DEFAULT,
+        );
+        hud.place_within(tessera_core::geometry::Rect::new(0, 0, 800, 600).expect("a work area"));
+        hud.show(&notice);
+        let root = support::track(shim::top_window("hud")).expect("the HUD window is loaded");
+        assert!(root.set_text("hud", "lessMotion", "true"));
+        hud.show(&notice);
+        support::settle();
+        let shown = badge::drawn(root);
+        let id = root.window_id() as u32;
+        let scale = f64::from(x11::geometry(root.window_id()).0) / f64::from(shown.window.width());
+        let (conn, screen) = RustConnection::connect(None).expect("the X display");
+        let desktop = conn.setup().roots[screen].root;
+        let takes = |x: i32, y: i32| {
+            let pixel = |at: i32| (f64::from(at) * scale).round() as i16;
+            conn.warp_pointer(x11rb::NONE, id, 0, 0, 0, 0, pixel(x), pixel(y)).expect("a pointer");
+            // The windows that hold the pointer, from the desktop down.
+            let under = |window: u32| {
+                let child = conn.query_pointer(window).expect("a pointer").reply().expect("a reply").child;
+                (child != x11rb::NONE).then_some(child)
+            };
+            std::iter::successors(under(desktop), |window| under(*window)).any(|window| window == id)
+        };
+        let (card, mark) = (shown.card, shown.badge);
+        let middle = card.x() + card.width() as i32 / 2;
+        assert!(takes(middle, card.y() + 4), "the card");
+        assert!(takes(mark.x() + 20, card.y() + 4), "the badge inside the card");
+        assert!(!takes(mark.x() + 20, card.y() - 4), "the badge over the card");
+        assert!(!takes(middle, card.y() - 4), "the room over the card");
+        assert!(!takes(card.x() - 4, card.y() + 20), "the room beside the card");
+        hud.destroy();
     }
 
     /// The Preferences window is an ordinary window: the core gives only the HUD the stacking

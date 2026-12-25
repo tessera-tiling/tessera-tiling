@@ -280,6 +280,7 @@ fn main() {
             "qml/InfoRow.qml",
             "qml/StatusBand.qml",
             "qml/HudCard.qml",
+            "qml/CardBadge.qml",
             "qml/NumberRow.qml",
             "qml/ColorRow.qml",
             "qml/ColorDialogHost.qml",
@@ -348,7 +349,8 @@ fn main() {
             "src/platform/shortcuts.rs",
             "src/platform/about.rs",
         ])
-        .cpp_file("cpp/shim.cpp");
+        .cpp_file("cpp/shim.cpp")
+        .cpp_file("cpp/input_area.cpp");
     // The QML test driver is part of the build only for the tests (feature `probe`).
     let builder = if std::env::var_os("CARGO_FEATURE_PROBE").is_some() {
         builder.cpp_file("cpp/shim_probe.cpp")

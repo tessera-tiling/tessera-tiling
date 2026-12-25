@@ -46,7 +46,7 @@ mod values {
     use tessera_ui_qt::profile::{QtProfile, QtRole};
     use tessera_ui_test_support::adapters::FakeSystemAppearance;
     use tessera_ui_test_support::conformance::{
-        AccessibleFacts, NativeKeyboard, NativeRecorder, ProvidedNode, RealizedAccent,
+        AccessibleFacts, DrawnBadge, NativeKeyboard, NativeRecorder, ProvidedNode, RealizedAccent,
         RealizedCycleRow, RealizedHud, ReasonRow, ReasonStep, RecorderOutcome, ShownReason,
         assert_accent_refresh_conforms, assert_cycle_rows_conform, assert_disabled_reason_conforms,
         assert_hud_conforms, assert_hud_plays_timeline, assert_keyboard_conforms,
@@ -752,6 +752,8 @@ Window {
                 DrawnValues::DEFAULT,
             );
             hud.place_within(Rect::new(0, 0, 1280, 800).expect("a work area"));
+            hud.show(&Hud::tree(&HudNotice::from("Tall".to_owned())));
+            assert!(Self::window().set_text("hud", "lessMotion", "true"));
             Self { hud }
         }
 
@@ -783,15 +785,10 @@ Window {
             let window = Self::window();
             let shown = |name: &str| window.text_of(name, "visible").as_deref() == Some("true");
             // An icon that did not load has no size of its own.
-            let marks = ["mark", "thumbnailMark"]
-                .into_iter()
-                .filter(|name| shown(name))
-                .map(|name| {
-                    (
-                        Symbol::BrandMark,
-                        window.number(name, "implicitWidth") as u32,
-                    )
-                });
+            let mark = shown("mark").then(|| {
+                let side = window.number("mark", "implicitWidth") as u32;
+                (Symbol::BrandMark, side)
+            });
             // Of the two signs only the triangle of a warning is a polygon.
             let sign = shown("sign").then(|| {
                 let ops = window.text_of("sign", "ops").unwrap_or_default();
@@ -802,7 +799,10 @@ Window {
                 };
                 (Symbol::Level(level), window.number("sign", "width") as u32)
             });
-            marks.chain(sign).collect()
+            mark.into_iter().chain(sign).collect()
+        }
+        fn drawn_badge(&self) -> DrawnBadge {
+            support::badge::drawn(Self::window())
         }
     }
 

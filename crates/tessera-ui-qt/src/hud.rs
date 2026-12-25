@@ -18,9 +18,11 @@ use std::time::Duration;
 
 use tessera_core::geometry::{Point, Rect};
 use tessera_core::layout::LayoutId;
-use tessera_i18n::Localizer;
+use tessera_i18n::{Localizer, TextDirection};
 use tessera_ui::HudSurface;
-use tessera_ui::hud::{HudColor, HudDriver, HudPlacement, HudWindowLayer, NativeWindow, fit_card};
+use tessera_ui::hud::{
+    BADGE, HudCard, HudColor, HudDriver, HudPlacement, HudWindowLayer, NativeWindow, fit_card,
+};
 use tessera_ui::preview::PreviewRect;
 use tessera_ui::preview::tiles::hud_tiles;
 use tessera_ui::toolkit::component::{Miniature, Symbol, Tree};
@@ -209,7 +211,15 @@ impl HudSurface for QtHud {
         } else {
             i32::try_from(self.timeout.borrow().as_millis()).unwrap_or(i32::MAX)
         };
-        show_card(root, &content, &drawn, self.area.get(), milliseconds);
+        let direction = self.localizer.text_direction();
+        show_card(
+            root,
+            &content,
+            &drawn,
+            direction,
+            self.area.get(),
+            milliseconds,
+        );
         if let Some(bounds) = self.area.get() {
             self.driver.trigger(bounds, &QtTimers, &appearance);
         } else {

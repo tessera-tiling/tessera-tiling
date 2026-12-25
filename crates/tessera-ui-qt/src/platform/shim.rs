@@ -17,6 +17,7 @@ use std::time::Duration;
 mod probe;
 #[cfg(feature = "probe")]
 pub use probe::*;
+mod input_area;
 mod scheme;
 pub use scheme::apply_scheme;
 

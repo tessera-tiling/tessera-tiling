@@ -10,6 +10,7 @@ The C++ side of the Qt provider: the application object, the shared QML engine, 
 | File | Description |
 |---|---|
 | `shim.cpp / shim.h` | Application object, QML engine, timers, descriptor watches, clipboard; the C ABI `shim.rs` calls |
+| `input_area.cpp` | The part of a window that takes the mouse: the input shape on X11, the window mask on Wayland |
 | `shim_probe.cpp / shim_probe.h` | Test driver: reading, driving and rendering the loaded QML; the Rust side is `src/platform/shim/probe.rs`, built only with the `probe` feature |
 
 ## For AI Agents
