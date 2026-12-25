@@ -10,6 +10,7 @@
 //! layouts of its compositor, so it needs a private one (nextest gives each test its own).
 
 use std::fs;
+use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::thread;
@@ -215,93 +216,24 @@ fn shortcuts_with_shift_and_a_sign_fire_with_abnt2_alone() {
     sign_shortcuts_fire(&[("br", "abnt2")]);
 }
 
-/// Gives the private KWin `layouts` (each with its variant) and presses [`SIGN_SHORTCUTS`] in
-/// each of them.
-fn sign_shortcuts_fire(layouts: &[(&str, &str)]) {
-    if !test_env::require_profile("sign_shortcuts", &["kwin-wayland"])
-        || !test_env::throwaway_shell("sign_shortcuts")
-    {
-        return;
-    }
-    use_layouts(layouts);
-    let dir = tempfile::tempdir().unwrap();
-    let (client, service) = serving(Timeouts::default());
-    let mut clients = Vec::new();
-    await_hello(&client, dir.path(), &mut clients);
-    let adapter = KWinWaylandAdapter::with_client(Arc::clone(&client));
-    let driver = adapter.open(&adapter.probe()).expect("the session");
-    let bindings: Vec<KeyBinding> = SIGN_SHORTCUTS
-        .iter()
-        .zip(1..)
-        .map(|(&(key, control, _), number)| KeyBinding {
-            chord: KeyChord {
-                key: key.to_owned(),
-                modifiers: Modifiers {
-                    control,
-                    alt: true,
-                    shift: true,
-                    super_key: false,
-                },
-            },
-            action: ShortcutAction::ThrowToWorkspace(number),
-        })
-        .collect();
-
-    // An earlier release registered the configured form, as the daemon still does before it has
-    // read the layout.
-    register(&client, driver.as_ref(), &bindings);
-    let earlier = "'tessera:Alt+Shift+/'";
-    assert!(shortcut_list().contains(earlier), "{}", shortcut_list());
-
-    client.follow_layout(service.clone());
-    let mut keyboard = Keyboard::start();
-    let mut missed = Vec::new();
-    for (index, &(layout, _)) in layouts.iter().enumerate() {
-        if index > 0 {
-            keyboard_layouts("setLayout", &[&index.to_string()]);
-        }
-        wait_for("the daemon to read the layout", || {
-            let events = driver.events().expect("events");
-            events
-                .contains(&BackendEvent::KeyboardLayoutChanged)
-                .then_some(())
-        });
-        register(&client, driver.as_ref(), &bindings);
-        wait_for("the entry of the earlier release to go", || {
-            (!shortcut_list().contains(earlier)).then_some(())
-        });
-        for (binding, &(key, control, code)) in bindings.iter().zip(&SIGN_SHORTCUTS) {
-            let code = if layout == "br" && key == "/" {
-                KEY_RO
-            } else {
-                code
-            };
-            let fired = press(&mut keyboard, driver.as_ref(), control, code);
-            if fired != [binding.action] {
-                missed.push(format!("{layout}: {key} fired {fired:?}"));
-            }
-        }
-    }
-    assert!(missed.is_empty(), "{missed:#?}\n{}", shortcut_list());
-}
-
 /// Gives the private KWin `layouts`, the first one in use. KWin reads `kxkbrc` again when
-/// `KConfig` announces a change, as `kwriteconfig6 --notify` does.
+/// `KConfig` announces a change, as `kwriteconfig6 --notify` does. One announcement follows the
+/// whole file: KWin does not always read a second change that comes right after the first.
 fn use_layouts(layouts: &[(&str, &str)]) {
     let names: Vec<&str> = layouts.iter().map(|&(name, _)| name).collect();
     let variants: Vec<&str> = layouts.iter().map(|&(_, variant)| variant).collect();
-    for (key, value) in [
-        ("Use", "true".to_owned()),
-        ("VariantList", variants.join(",")),
-        ("LayoutList", names.join(",")),
-    ] {
-        let status = Command::new("kwriteconfig6")
-            .args(["--notify", "--file", "kxkbrc", "--group", "Layout"])
-            .args(["--key", key, &value])
-            .status()
-            .expect("kwriteconfig6 is part of a Plasma system");
-        assert!(status.success());
-    }
+    let config = std::env::var("XDG_CONFIG_HOME").expect("the profile sets XDG_CONFIG_HOME");
+    fs::write(
+        Path::new(&config).join("kxkbrc"),
+        format!("[Layout]\nUse=true\nVariantList={}\n", variants.join(",")),
+    )
+    .expect("the config home of the profile is private");
+    let status = Command::new("kwriteconfig6")
+        .args(["--notify", "--file", "kxkbrc", "--group", "Layout"])
+        .args(["--key", "LayoutList", &names.join(",")])
+        .status()
+        .expect("kwriteconfig6 is part of a Plasma system");
+    assert!(status.success());
     wait_for("the layouts of KWin", || {
         let listed = Command::new("gdbus")
             .args([
