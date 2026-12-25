@@ -17,7 +17,7 @@ struct Received(Option<std::io::Result<String>>);
 
 impl Dispatch<wl_keyboard::WlKeyboard, ()> for Received {
     fn event(
-        &mut self,
+        state: &mut Self,
         _: &wl_keyboard::WlKeyboard,
         event: wl_keyboard::Event,
         (): &(),
@@ -26,7 +26,7 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Received {
     ) {
         if let wl_keyboard::Event::Keymap { fd, size, .. } = event {
             let mut text = vec![0; size as usize];
-            self.0 = Some(File::from(fd).read_exact_at(&mut text, 0).map(|()| {
+            state.0 = Some(File::from(fd).read_exact_at(&mut text, 0).map(|()| {
                 String::from_utf8_lossy(&text)
                     .trim_end_matches('\0')
                     .to_owned()
@@ -37,7 +37,7 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Received {
 
 impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Received {
     fn event(
-        &mut self,
+        _: &mut Self,
         _: &wl_registry::WlRegistry,
         _: wl_registry::Event,
         _: &GlobalListContents,
