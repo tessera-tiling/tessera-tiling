@@ -151,7 +151,12 @@ crate::support::qt_tests! {
 
         // The reader types: the title stays, and it is not the placeholder.
         assert!(shortcut.open.root.set_text("shortcuts-filter", "text", "mo"));
-        support::settle();
+        assert!(support::until(|| {
+            shortcut.open.text("shortcuts-filter", "text") == "mo"
+                && shortcut.open.text(label, "visible") == "true"
+                && shortcut.open.text(label, "text") == title
+                && shortcut.open.text("shortcuts-filter", "placeholderText").is_empty()
+        }));
         assert_eq!(shortcut.open.text(label, "visible"), "true");
         assert_eq!(shortcut.open.text(label, "text"), title);
         assert_eq!(
