@@ -17,7 +17,7 @@ use tessera_backend::facets::{
 };
 use tessera_backend::operation::{Clock, DiagnosticCode};
 use tessera_backend::timing::BackendTimings;
-use tessera_backend::{OperationId, OperationResult, WindowId};
+use tessera_backend::{OperationId, OperationResult, Unanswered, WindowId};
 use tessera_core::WorkspaceId;
 use tessera_core::geometry::Rect;
 use tessera_core::window::decoration_restore_needed;
@@ -62,31 +62,6 @@ pub enum BridgeCommand {
         window: WindowId,
         decorations: Decorations,
     },
-}
-
-/// Why a command got no reply from the peer's script.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Unanswered {
-    /// No peer is connected, or it did not announce the command.
-    Unavailable,
-    /// The transport refused the command before the script answered.
-    Refused(DiagnosticCode),
-    /// No reply arrived within the command budget.
-    TimedOut,
-}
-
-impl Unanswered {
-    /// The result a command without a reply reports.
-    #[must_use]
-    pub const fn into_result<T>(self) -> OperationResult<T> {
-        match self {
-            Self::Unavailable => OperationResult::Unsupported {
-                reason: DiagnosticCode::CapabilityUnavailable,
-            },
-            Self::Refused(reason) => OperationResult::Denied { reason },
-            Self::TimedOut => OperationResult::timed_out(),
-        }
-    }
 }
 
 /// A change the peer reported on its own after a command, in core ids.

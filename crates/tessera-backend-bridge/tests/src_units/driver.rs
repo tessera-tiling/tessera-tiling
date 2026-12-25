@@ -5,6 +5,7 @@ use std::os::fd::BorrowedFd;
 use std::sync::Mutex;
 use std::time::Instant;
 use std::{collections::HashSet, sync::Arc};
+use tessera_backend::Unanswered;
 use tessera_backend::operation::Clock;
 use tessera_backend::{
     BackendError, BackendEvent, BackendOperation, BackendTick, OperationId, OperationResult,
@@ -13,7 +14,7 @@ use tessera_backend::{
 use tessera_backend::{DecorationFacet, WindowFocusRequest, WindowMinimize};
 use tessera_backend_bridge::{
     BridgeCommand, BridgeMutationTransport, BridgeSessionCore, BridgeSessionDriver, BridgeSignal,
-    CompositorBridgeClient, CompositorPlatform, OperationReply, Unanswered,
+    CompositorBridgeClient, CompositorPlatform, OperationReply,
 };
 use tessera_core::{geometry::Rect, layout::WindowId};
 

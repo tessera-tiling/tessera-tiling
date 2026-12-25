@@ -99,7 +99,9 @@ pub use inspection::{
 };
 pub use inventory::inventory_events;
 pub use ipc_trust::{PeerAttestor, PeerRefusal};
-pub use operation::{DiagnosticCode, OperationId, OperationResult, SettleBudgets, SettlePolicy};
+pub use operation::{
+    DiagnosticCode, OperationId, OperationResult, SettleBudgets, SettlePolicy, Unanswered,
+};
 pub use package::{
     CompositorPackage, PackageDescriptor, PackageError, PackageInstallOutcome,
     PackageRemoveOutcome, PackageStatus,

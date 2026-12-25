@@ -183,3 +183,24 @@ fn reaching_a_clamped_frame_is_a_clamp_of_the_frame_asked_for() {
         }
     );
 }
+
+#[test]
+fn a_command_without_a_reply_says_whether_it_could_have_been_served() {
+    use tessera_backend::Unanswered;
+    assert_eq!(
+        Unanswered::Unavailable.into_result::<()>(),
+        OperationResult::Unsupported {
+            reason: DiagnosticCode::CapabilityUnavailable
+        }
+    );
+    assert_eq!(
+        Unanswered::Refused(DiagnosticCode::StaleEpoch).into_result::<()>(),
+        OperationResult::Denied {
+            reason: DiagnosticCode::StaleEpoch
+        }
+    );
+    assert_eq!(
+        Unanswered::TimedOut.into_result::<()>(),
+        OperationResult::timed_out()
+    );
+}

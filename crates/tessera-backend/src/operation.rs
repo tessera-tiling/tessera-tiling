@@ -269,6 +269,31 @@ impl<T> OperationResult<T> {
     }
 }
 
+/// Why a command got no reply from the peer's script.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Unanswered {
+    /// No peer is connected, or it did not announce the command.
+    Unavailable,
+    /// The transport refused the command before the script answered.
+    Refused(DiagnosticCode),
+    /// No reply arrived within the command budget.
+    TimedOut,
+}
+
+impl Unanswered {
+    /// The result a command without a reply reports.
+    #[must_use]
+    pub const fn into_result<T>(self) -> OperationResult<T> {
+        match self {
+            Self::Unavailable => OperationResult::Unsupported {
+                reason: DiagnosticCode::CapabilityUnavailable,
+            },
+            Self::Refused(reason) => OperationResult::Denied { reason },
+            Self::TimedOut => OperationResult::timed_out(),
+        }
+    }
+}
+
 /// Confirmation and settle timing budgets, in milliseconds, as a script or a wire reads them.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct SettleBudgets {

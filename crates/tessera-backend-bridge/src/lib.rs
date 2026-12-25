@@ -42,7 +42,7 @@ pub use policy::ExtensionPolicy;
 pub use prelude::{SCRIPT_PRELUDE, render_prelude_module};
 pub use session::{BridgeSessionCore, CompositorBridgeClient, bridge_event, fault_error};
 pub use transport::{
-    BridgeCommand, BridgeMutationTransport, BridgeSignal, Unanswered, submit_activate_workspace,
+    BridgeCommand, BridgeMutationTransport, BridgeSignal, submit_activate_workspace,
     submit_decoration, submit_focus, submit_fullscreen, submit_geometry, submit_maximize,
     submit_minimize, submit_move_to_workspace, submit_sticky,
 };

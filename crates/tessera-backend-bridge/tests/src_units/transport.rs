@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+use tessera_backend::Unanswered;
 use tessera_backend::facets::{
     DecorationFacet, DecorationRefusal, Decorations, GeometryRequest, GeometryStatus,
     MinimumClientSize, WindowFocusRequest, WindowFullscreen, WindowMaximize, WindowMinimize,
@@ -8,9 +9,7 @@ use tessera_backend::operation::DiagnosticCode;
 use tessera_backend::{
     BackendError, OperationResult, SessionDriver, Snapshot, WindowId, WindowInfo, WindowMetadata,
 };
-use tessera_backend_bridge::{
-    BridgeCommand, BridgeSignal, Observation, OperationReply, Unanswered, WireRect,
-};
+use tessera_backend_bridge::{BridgeCommand, BridgeSignal, Observation, OperationReply, WireRect};
 use tessera_backend_test_support::{assert_eq, ordinary};
 use tessera_core::WorkspaceId;
 use tessera_core::geometry::Rect;

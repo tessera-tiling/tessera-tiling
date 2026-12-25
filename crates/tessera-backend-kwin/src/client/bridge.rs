@@ -14,6 +14,7 @@ use crate::session::{DesktopsSeen, session_epoch};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 use tessera_backend::HeldDrags;
+use tessera_backend::Unanswered;
 use tessera_backend::capabilities::BackendOperation;
 use tessera_backend::facets::{Decorations, Snapshot};
 use tessera_backend::operation::{Clock, DiagnosticCode, OperationId, SettlePolicy};
@@ -23,7 +24,7 @@ use tessera_backend::{
     EnvironmentDebugInfo, InspectionRequest, SessionInvalidation, WindowDebugInfo,
 };
 use tessera_backend_bridge::{
-    BridgeCommand, BridgeMutationTransport, BridgeSignal, CompositorBridgeClient, Unanswered,
+    BridgeCommand, BridgeMutationTransport, BridgeSignal, CompositorBridgeClient,
 };
 use tessera_backend_bridge::{BridgeEventRouter, IpcFault, Page};
 use tessera_core::geometry::Rect;
