@@ -44,6 +44,62 @@ fn first_line(strip: &gtk4::Widget, cards: &[gtk4::Widget]) -> usize {
         .count()
 }
 
+fn core_track(open: &support::OpenPreferences, cards: &[gtk4::Widget]) -> u32 {
+    use tessera_ui::preferences::{AboutState, pages::about};
+    use tessera_ui::toolkit::component::Tree;
+    use tessera_ui::toolkit::id::{NodeId, Surface};
+    use tessera_ui::toolkit::layout::{Size, grid_track};
+
+    let localizer = Rc::new(Localizer::with_locale("en"));
+    let state = AboutState::new(open.model.clone(), Rc::clone(&localizer));
+    let page = about::page(
+        &NodeId::root(Surface::Preferences).child("content"),
+        &state,
+        &open.model,
+    );
+    let health = page
+        .children
+        .into_iter()
+        .find(|node| node.id.name() == Some("health"))
+        .expect("core health strip");
+    let tree = Tree::new(health).expect("valid health tree");
+    let health = tree.root();
+    grid_track(
+        &tree,
+        health,
+        &XfceGreybird,
+        false,
+        &open.model.drawn,
+        |node, width| {
+            let index = health
+                .children
+                .iter()
+                .position(|card| node.id.is_child_of(&card.id))
+                .expect("health text belongs to a card");
+            let text = node.text.as_ref().expect("health text").resolve(&localizer);
+            let label = support::widgets_under(&cards[index])
+                .into_iter()
+                .filter_map(|widget| widget.downcast::<gtk4::Label>().ok())
+                .find(|label| label.text() == text)
+                .expect("health text widget");
+            let across = label.margin_start() + label.margin_end();
+            let available = i32::try_from(width).unwrap_or(i32::MAX);
+            let wide = (label.measure(gtk4::Orientation::Horizontal, -1).1.max(0) - across)
+                .clamp(0, available);
+            let high = label
+                .measure(gtk4::Orientation::Vertical, wide + across)
+                .1
+                .max(0);
+            Size {
+                width: wide as u32,
+                height: high as u32,
+            }
+        },
+        u32::MAX,
+    )
+    .expect("health grid track")
+}
+
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn the_health_strip_wraps_during_allocation_before_the_next_frame() {
@@ -146,8 +202,9 @@ fn the_health_strip_wraps_into_the_columns_the_core_declares() {
             assert_eq!(
                 line,
                 want,
-                "{width}px dark={dark}: the first line holds the core's columns; strip={} natural_track={least} spacing={} max_columns={}",
+                "{width}px dark={dark}: the first line holds the core's columns; strip={} natural_track={least} core_track_now={} spacing={} max_columns={}",
                 strip.width(),
+                core_track(&open, &cards),
                 flow.column_spacing(),
                 flow.max_children_per_line(),
             );
