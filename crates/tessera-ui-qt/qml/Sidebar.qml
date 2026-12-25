@@ -148,6 +148,13 @@ Rectangle {
                         Accessible.announce(answer.Accessible.name + ". " + answer.Accessible.description, Accessible.Polite);
                     }
                 }
+                Connections {
+                    target: Bus
+                    // The core emptied the query: the field shows it, and the answers with it.
+                    function onClearSearch() {
+                        field.text = "";
+                    }
+                }
                 onTextChanged: {
                     results.search(text);
                     if (results.searchHasQuery) {

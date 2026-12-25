@@ -1517,6 +1517,22 @@ pub(super) mod with_pages {
     }
 
     #[test]
+    fn an_opened_result_empties_the_search() {
+        let (mut window, mut host) = opened_on(OPENING_PAGE);
+        window.handle(WindowInput::Search("gap".into()), &mut host);
+        host.clear();
+        window.handle(
+            WindowInput::SearchHit {
+                section: SectionId::Spacing,
+                anchor: "no-such-anchor".into(),
+            },
+            &mut host,
+        );
+        assert_eq!(window.search(), "");
+        assert!(host.contains(&WindowCommand::ClearSearch));
+    }
+
+    #[test]
     fn a_search_hit_opens_its_section_and_focuses_the_anchor() {
         let (mut window, mut host) = opened_on(OPENING_PAGE);
         window.handle(WindowInput::SectionPicked(SectionId::Shortcuts), &mut host);

@@ -339,6 +339,10 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "activateNotice"]
         fn activate_notice(self: &ShellActions, index: u32);
+        /// A search result opened on a page that reveals nothing (`Areas`): the core empties the query.
+        #[qinvokable]
+        #[cxx_name = "openResult"]
+        fn open_result(self: &ShellActions, section: i32, anchor: &QString);
         /// The window went off the screen: the controller closes it too.
         #[qinvokable]
         #[cxx_name = "windowClosed"]
@@ -454,6 +458,10 @@ pub mod qobject {
         #[qsignal]
         #[cxx_name = "toastHidden"]
         fn toast_hidden(self: Pin<&mut Bus>);
+        /// The core emptied the search query (an opened result).
+        #[qsignal]
+        #[cxx_name = "clearSearch"]
+        fn clear_search(self: Pin<&mut Bus>);
         /// The controller closed the window (Escape that nothing took).
         #[qsignal]
         #[cxx_name = "closeWindow"]
