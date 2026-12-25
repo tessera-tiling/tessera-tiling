@@ -71,6 +71,19 @@ impl Probe {
         }
     }
 
+    /// Available through a connected component; `whole` is a reason that holds for the component
+    /// as a whole, such as an installed copy that drifted, and degrades every operation it serves.
+    #[must_use]
+    pub fn available_with(operations: OperationSet, whole: Option<DegradedReason>) -> Self {
+        match whole {
+            Some(reason) => Self::available_degraded(
+                operations,
+                operations.iter().map(|op| (op, reason.clone())),
+            ),
+            None => Self::available(operations),
+        }
+    }
+
     /// Available with a reduced-fidelity implementation for one or more operations.
     pub fn available_degraded(
         operations: OperationSet,
@@ -407,5 +420,26 @@ mod session_facts_tests {
         assert!(!facts.with_display(Some(":0")).is_macos());
         assert!(!facts.with_session_type(Some("x11")).is_macos());
         assert!(!facts.is_macos());
+    }
+}
+
+#[cfg(test)]
+mod drift_tests {
+    use super::*;
+
+    #[test]
+    fn a_drifted_component_degrades_the_operations_it_serves() {
+        let operations = OperationSet::default().with(BackendOperation::WindowMove);
+        let drifted = DegradedReason::IntegrationDrifted {
+            kind: crate::IntegrationKind::ShellExtension,
+        };
+        assert_eq!(
+            Probe::available_with(operations, Some(drifted.clone())),
+            Probe::available_degraded(operations, [(BackendOperation::WindowMove, drifted)])
+        );
+        assert_eq!(
+            Probe::available_with(operations, None),
+            Probe::available(operations)
+        );
     }
 }

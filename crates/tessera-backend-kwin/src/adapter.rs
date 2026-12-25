@@ -160,13 +160,7 @@ impl BackendFactory for KWinWaylandAdapter {
         let drift = self.data_home.as_ref().and_then(|home| {
             inspect_installed(&installed_main_js(home), crate::package::main_js()).degraded_reason()
         });
-        match drift {
-            Some(reason) => Probe::available_degraded(
-                operations,
-                operations.iter().map(|op| (op, reason.clone())),
-            ),
-            None => Probe::available(operations),
-        }
+        Probe::available_with(operations, drift)
     }
 
     /// What the dump reports: this process's own script session when it has one, else what the
