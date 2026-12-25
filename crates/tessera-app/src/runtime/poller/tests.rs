@@ -232,3 +232,58 @@ fn a_tray_page_reaches_the_window_that_is_open() {
     window.join().expect("the window thread");
     assert!(ran.take().is_empty(), "the daemon opens nothing itself");
 }
+
+#[cfg(unix)]
+#[test]
+fn tray_integration_selects_one_window_in_both_arrival_orders() {
+    use crate::platform::control::connect_preferences_session;
+    use tessera_ui::preferences::remote::Push;
+
+    let dir = tempfile::tempdir().unwrap();
+    let (waker, _wakes) = crate::platform::wake_channel().unwrap();
+    let port = crate::platform::ControlPort::start_in(dir.path(), waker);
+    let service = PreferencesService::new(
+        Rc::new(|| tessera_ui::PreferencesModel::new(&Localizer::with_locale("en"))),
+        Rc::new(|_| Ok(())),
+    );
+    let ran = Rc::new(RefCell::new(Vec::new()));
+    let application = ApplicationHandle::from_runtime_with_clipboard(RecordingAdapter::offering(
+        &ran,
+        vec![tessera_ui::ASK_INTEGRATION_INSTALL_ACTION],
+    ));
+
+    show_integration_install(&port, &application);
+    assert_eq!(ran.take(), [tessera_ui::ASK_INTEGRATION_INSTALL_ACTION]);
+
+    let runtime = dir.path().to_path_buf();
+    let (tell, told) = std::sync::mpsc::channel();
+    let (go, wait) = std::sync::mpsc::channel();
+    let window = std::thread::spawn(move || {
+        let mut session = connect_preferences_session(&runtime).unwrap();
+        session.subscribe().unwrap();
+        tell.send(session.poll().unwrap()).unwrap();
+        wait.recv().unwrap();
+        session.subscribe().unwrap();
+        tell.send(session.poll().unwrap()).unwrap();
+    });
+    let receive = || loop {
+        port.run_preferences(&service);
+        match told.recv_timeout(std::time::Duration::from_millis(2)) {
+            Ok(heard) => break heard,
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+            Err(error) => panic!("window ended: {error}"),
+        }
+    };
+    assert!(
+        receive().is_empty(),
+        "a later remote window gets no duplicate question"
+    );
+    show_integration_install(&port, &application);
+    go.send(()).unwrap();
+    assert_eq!(receive(), [Push::ActivateIntegrationInstall]);
+    assert!(
+        ran.take().is_empty(),
+        "a connected remote window takes the request"
+    );
+    window.join().unwrap();
+}

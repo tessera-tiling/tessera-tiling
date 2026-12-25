@@ -30,7 +30,7 @@ use super::super::daemon::{DaemonNotifier, SignalIntent};
 use super::super::hud_controller::{announce, report, show_feedback};
 use super::{
     apply_reload, confirm_reset_layouts, copy_report, follow_active_locale, follow_session_changes,
-    poll_outcome, show_page, stop_controller,
+    poll_outcome, show_integration_install, show_page, stop_controller,
 };
 
 /// Everything one tick reads or carries to the next.
@@ -338,15 +338,7 @@ impl TickState {
                     show_page(&self.control, &self.application, section);
                 }
                 Ok(Reply::AskIntegrationInstall) => {
-                    let actions = self.application.actions();
-                    let local = actions.has_action(tessera_ui::ASK_INTEGRATION_INSTALL_ACTION);
-                    if !self.control.activate_integration_install(!local) {
-                        if local {
-                            actions.activate_action(tessera_ui::ASK_INTEGRATION_INSTALL_ACTION);
-                        } else {
-                            actions.activate_action(PREFERENCES_ACTION);
-                        }
-                    }
+                    show_integration_install(&self.control, &self.application);
                 }
                 Ok(Reply::AskPermission) => {
                     // A provider with no permission to ask for opens Preferences.

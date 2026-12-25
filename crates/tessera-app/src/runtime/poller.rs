@@ -398,6 +398,21 @@ fn show_page(
     }
 }
 
+fn show_integration_install(
+    control: &crate::platform::ControlPort,
+    application: &ApplicationHandle,
+) {
+    let actions = application.actions();
+    let local = actions.has_action(tessera_ui::ASK_INTEGRATION_INSTALL_ACTION);
+    if !control.activate_integration_install(!local) {
+        if local {
+            actions.activate_action(tessera_ui::ASK_INTEGRATION_INSTALL_ACTION);
+        } else {
+            actions.activate_action(PREFERENCES_ACTION);
+        }
+    }
+}
+
 /// Presents the preferences window on `section`. A provider without per-page
 /// actions opens its window on the page its snapshot names.
 fn open_page(application: &ApplicationHandle, section: SectionId) {
