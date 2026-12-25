@@ -130,7 +130,39 @@ impl<P: CountPage, F: Fn() -> Option<Vec<Rect>>> Scenario<P, F> {
         self.last.len() == 2 && self.equal >= STILL && apart(&self.last)
     }
 
-    /// Whether both windows are in the main pane: one under the other, not side by side.
+    /// Whether the active layout places two windows one under the other for `count` main windows.
+    fn expects_stacked(&self, count: u32) -> Option<bool> {
+        let session = self.session.borrow();
+        let output = preferences_model(&session)
+            .layout_output
+            .map(tessera_core::model::OutputId::new)?;
+        let layout = session.state().effective(Some(output));
+        let area = session.state().output_work_area(output)?;
+        let options = tessera_core::layout::LayoutOptions {
+            main_pane_count: count as usize,
+            ..layout.user().options
+        };
+        let placed = tessera_core::layout::compute_layout(
+            layout.layout(),
+            area,
+            &[
+                tessera_core::layout::WindowTile {
+                    window: tessera_core::layout::WindowId::new(1),
+                },
+                tessera_core::layout::WindowTile {
+                    window: tessera_core::layout::WindowId::new(2),
+                },
+            ],
+            &options,
+        )
+        .ok()?;
+        Some(matches!(
+            placed.as_slice(),
+            [one, other] if one.frame.x() == other.frame.x() && one.frame.y() != other.frame.y()
+        ))
+    }
+
+    /// Whether both windows lie one under the other, not side by side.
     fn stacked(&self) -> bool {
         matches!(self.last[..], [one, other] if one.x() == other.x() && one.y() != other.y())
     }
@@ -204,7 +236,8 @@ impl<P: CountPage, F: Fn() -> Option<Vec<Rect>>> Scenario<P, F> {
         let (name, _, wanted) = ACTS[at];
         let shown = self.page.shown_count();
         let (place, saved) = self.saved();
-        let moved = self.last != self.before && self.stacked() == (wanted == 2);
+        let moved =
+            self.last != self.before && self.expects_stacked(wanted) == Some(self.stacked());
         let good = shown == Some(wanted) && saved == Some(wanted) && moved && self.still();
         if !good && self.since.elapsed() <= ACTION {
             return false;
@@ -238,6 +271,13 @@ impl<P: CountPage, F: Fn() -> Option<Vec<Rect>>> Look for Scenario<P, F> {
                     && self.page.shown_count() == Some(1)
                 {
                     self.before.clone_from(&self.last);
+                    (self.change)(PreferencesChange::OnOutput {
+                        output,
+                        change: Box::new(PreferencesChange::SelectLayout(
+                            tessera_core::layout::LayoutId::Tall,
+                        )),
+                    })
+                    .map_err(|error| format!("the layout of the monitor: {error:?}"))?;
                     (self.change)(PreferencesChange::OnOutput {
                         output,
                         change: Box::new(PreferencesChange::SetMainPaneRatio(SIZE)),
