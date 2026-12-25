@@ -59,10 +59,10 @@ define_class!(
     struct SeparatorCell;
 
     impl SeparatorCell {
-        #[unsafe(method(viewDidMoveToSuperview))]
-        fn moved_to_row(&self) {
-            // SAFETY: The superclass callback takes and returns nothing.
-            let () = unsafe { msg_send![super(self), viewDidMoveToSuperview] };
+        #[unsafe(method(layout))]
+        fn layout(&self) {
+            // SAFETY: The superclass layout method takes and returns nothing.
+            let () = unsafe { msg_send![super(self), layout] };
             // SAFETY: AppKit owns the hierarchy throughout this main-thread callback.
             let Some(row) = (unsafe { self.superview() }) else {
                 return;
@@ -70,12 +70,12 @@ define_class!(
             let Some(line) = self.subviews().firstObject() else {
                 return;
             };
-            // A source list indents the cell. The divider spans the row instead.
             let inset = f64::from(DrawnValues::for_design(Design::MacOs).sidebar_separator.inset);
-            activate(&[
-                line.leadingAnchor().constraintEqualToAnchor_constant(&row.leadingAnchor(), inset),
-                line.trailingAnchor().constraintEqualToAnchor_constant(&row.trailingAnchor(), -inset),
-            ]);
+            let room = self.convertRect_fromView(row.bounds(), Some(&row));
+            let mut alignment = line.alignmentRectForFrame(line.frame());
+            alignment.origin.x = room.origin.x + inset;
+            alignment.size.width = (room.size.width - 2.0 * inset).max(0.0);
+            line.setFrame(line.frameForAlignmentRect(alignment));
         }
     }
 );

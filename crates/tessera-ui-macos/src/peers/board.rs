@@ -20,8 +20,8 @@ use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::event::{EventSink, UiEvent};
 use tessera_ui::toolkit::factory::{Position, ResolvedNode};
 use tessera_ui::toolkit::layout::{
-    Align, Axis, ContainerHint, FlowCard, FlowCards, Inset, LayoutSpec, RowForm, Size, SizeRule,
-    Span, TranslationTable, Viewport, child_form, flow_lines, row_form,
+    Align, Axis, ContainerHint, FlowCard, FlowCards, GiveWay, Inset, LayoutSpec, RowForm, Size,
+    SizeRule, Span, TranslationTable, Viewport, child_form, flow_lines, row_form,
 };
 
 use super::factory::AppKitFactory;
@@ -574,6 +574,12 @@ impl WrapBoard {
     pub(super) fn follow(&self, node: &ResolvedNode) {
         if let Some(hint) = hint_of(node) {
             self.ivars().hint.set(hint);
+        }
+        if node.layout.give_way == GiveWay::Early {
+            self.setContentCompressionResistancePriority_forOrientation(
+                AppKitTable.metric(Measure::RowTextCompressionResistance) as f32,
+                NSLayoutConstraintOrientation::Horizontal,
+            );
         }
         // A board that fills its line takes the room it is given and asks for none.
         if child(node).size == SizeRule::Intrinsic {

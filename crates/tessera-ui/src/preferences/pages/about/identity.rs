@@ -115,6 +115,7 @@ pub(super) fn identity(bindings: &mut Commands, page: &NodeId, state: &AboutStat
             gap: Some(Spacing::Symbol),
             lead: Some(Spacing::Related),
             wrap: true,
+            give_way: GiveWay::Early,
             ..LayoutSpec::of(NodeKind::Group)
         })
         .with_children(
