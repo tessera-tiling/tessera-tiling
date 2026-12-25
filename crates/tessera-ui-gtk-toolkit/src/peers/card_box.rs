@@ -10,6 +10,9 @@ use gtk4::glib;
 use gtk4::prelude::*;
 use gtk4::subclass::prelude::*;
 
+/// The one name of the card's box, in the subclass and in the declared tables of the looks.
+pub(crate) const TYPE_NAME: &str = "TesseraCardBox";
+
 mod imp {
     use super::*;
 
@@ -18,7 +21,7 @@ mod imp {
 
     #[glib::object_subclass]
     impl ObjectSubclass for CardBox {
-        const NAME: &'static str = "TesseraCardBox";
+        const NAME: &'static str = super::TYPE_NAME;
         type Type = super::CardBox;
         type ParentType = gtk4::Box;
     }

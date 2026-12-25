@@ -654,7 +654,8 @@ fn a_card_a_chip_a_button_and_a_radio_report_the_press_or_the_choice_they_read()
         };
         let board = TreeNode::new(page.child("board"), NodeKind::AreaBoard).with_child(
             TreeNode::new(page.child("board").child("card"), NodeKind::Card)
-                .with_text(TextRef::new(tessera_i18n::ids::UI_AREAS_SEARCH)),
+                .with_text(TextRef::new(tessera_i18n::ids::UI_AREAS_SEARCH))
+                .with_look(tessera_ui::toolkit::component::Look::AreaCard),
         );
         let nodes = [
             board,
