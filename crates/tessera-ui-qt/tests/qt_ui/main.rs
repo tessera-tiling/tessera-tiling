@@ -59,7 +59,12 @@ fn main() -> std::process::ExitCode {
     if !rerun::is_rerun() {
         let args: Vec<String> = std::env::args().skip(1).collect();
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
-        let envs = [("QT_QPA_PLATFORMTHEME", "generic".as_ref())];
+        let envs = [
+            ("QT_QPA_PLATFORMTHEME", "generic".as_ref()),
+            // This program holds the Qt provider itself, and a session loads every installed UI
+            // plugin: a second copy of the provider in one process makes Qt abort.
+            ("TESSERA_UI_PLUGIN_DIR", "/nonexistent".as_ref()),
+        ];
         let status = rerun::rerun_with_env(&args, &envs, &[]);
         return status
             .code()
