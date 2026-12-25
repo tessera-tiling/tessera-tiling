@@ -114,11 +114,11 @@ mod native {
 
     /// Counts what the window asks the system to open.
     #[derive(Default)]
-    struct Panes(Cell<u32>);
+    struct Panes(std::sync::atomic::AtomicU32);
 
     impl tessera_ui::Opener for Panes {
         fn open(&self, _: tessera_ui::OpenRequest) -> Result<(), tessera_ui::OpenError> {
-            self.0.set(self.0.get() + 1);
+            self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             Ok(())
         }
     }
@@ -158,11 +158,15 @@ mod native {
         let content = window.contentView().expect("the window has content");
         let words = Localizer::with_locale("en");
         let button = |id: &str| crate::common::titled(&content, &words.text(id));
-        button("ui-welcome-permission")
-            .expect("the button that asks")
-            .performClick(None);
+        let ask = button("ui-welcome-permission").expect("the button that asks");
+        // SAFETY: the run loop owns the main thread; performClick takes no sender.
+        unsafe { ask.performClick(None) };
         crate::common::spin_for(0.3);
-        assert_eq!(panes.0.get(), 1, "the press opens the settings pane");
+        assert_eq!(
+            panes.0.load(std::sync::atomic::Ordering::SeqCst),
+            1,
+            "the press opens the settings pane"
+        );
         assert_eq!(
             crate::common::shown_windows(mtm).len(),
             1,
