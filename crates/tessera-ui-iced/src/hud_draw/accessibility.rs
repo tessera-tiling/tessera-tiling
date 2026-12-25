@@ -2,8 +2,9 @@
 //! Accessible card content and button activation.
 
 use tessera_core::geometry::Rect;
+use tessera_ui::hud::HUD_BUTTON;
 
-use super::{HudView, button_height};
+use super::{HudView, button_width};
 
 impl HudView {
     /// The card for a screen reader. `card` is its rectangle in its window, once that is known.
@@ -35,22 +36,25 @@ impl HudView {
         }
     }
 
-    /// Where `card_element` draws the button `index`: the buttons fill the lines' width and end at
-    /// the card's lower padding. Lines with a button are taller than the thumbnail beside them.
+    /// Where `card_element` draws the button `index`: each is as wide as its label and
+    /// the last ends at the card's lower padding. Lines with a button are taller than the thumbnail beside them.
     fn button_bounds(&self, card: Rect, index: usize) -> accesskit::Rect {
         let look = &self.card;
         let beside = self
             .thumbnail
             .as_ref()
             .map_or(0, |_| look.thumbnail_width + look.spacing);
-        let height = f64::from(button_height(look));
+        let height = f64::from(HUD_BUTTON.height);
         let below = (self.labels.len() - 1 - index) as f64 * (height + f64::from(look.spacing));
         let (left, top) = (f64::from(card.x()), f64::from(card.y()));
         let bottom = top + f64::from(card.height()) - f64::from(look.padding_bottom) - below;
+        let start = look.padding_left + beside;
+        let room = card.width().saturating_sub(start + look.padding_right);
+        let left = left + f64::from(start);
         accesskit::Rect::new(
-            left + f64::from(look.padding_left + beside),
+            left,
             bottom - height,
-            left + f64::from(card.width()) - f64::from(look.padding_right),
+            left + f64::from(button_width(&self.labels[index], room)),
             bottom,
         )
     }

@@ -56,7 +56,7 @@ neutral event path, and never forks iced (upstream 0.14, `iced_layershell` 0.19)
   `tessera-ui` resolves. This crate only mirrors nodes and maps widgets to them.
 - Depend on a backend crate (`tessera-backend*`) or `tessera-config` in production
   dependencies, or use `unsafe` beyond the documented blocks: the HUD dress and
-  the clear room around a card (`pass_room`) in `src/platform.rs`, the timer boxes in `src/shell/shared.rs`, and the macOS
+  the shape of its window and of its badge's (`pass_room`, `round_window`, `hold_badge`) in `src/platform.rs`, the timer boxes in `src/shell/shared.rs`, and the macOS
   `accesskit_macos::SubclassingAdapter::new` in `src/a11y/adapter.rs` (a valid `NSView`: the
   live window's content view, inside `window::run` on the main thread).
 - Require a display or a bus for `cargo nextest run --locked -p tessera-ui-iced` (mirror unit tests run

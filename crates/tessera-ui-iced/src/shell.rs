@@ -28,7 +28,7 @@ use tessera_ui::toolkit::id::NodeId;
 pub(crate) const PANE_TITLE: &str = "Tessera";
 
 /// How often the loop wakes when nothing else pokes it.
-pub(crate) const TICK: Duration = Duration::from_millis(tessera_ui::hud::POINTER_CHECK_MS as u64);
+pub(crate) const TICK: Duration = Duration::from_millis(30);
 
 /// What a HUD card draws, owned so the poller thread can hand it over.
 #[derive(Clone, Debug)]
@@ -125,6 +125,8 @@ enum Message {
     Opened(window::Id),
     /// The accessibility adapter of a card's window is attached.
     Attached(window::Id),
+    /// The window of the guide is on the screen.
+    Hold(window::Id),
     Sink,
     Hover(NodeId, bool),
     Control(window::Id, Msg),
@@ -154,7 +156,7 @@ mod pane;
 mod shared;
 mod view;
 mod welcome;
-use card_window::{apply, pass_room};
+use card_window::{apply, shape};
 use events::{subscription, undo_target};
 use pane::apply_pane;
 pub(crate) use shared::{Shared, register_wake};
@@ -165,6 +167,8 @@ struct Slot {
     view: HudView,
     area: Option<Rect>,
     window: Option<window::Id>,
+    /// The window of the badge, where it has one of its own.
+    badge: Option<window::Id>,
     /// The accessibility adapter is attached, so the window may show.
     attached: bool,
     shown: Instant,
@@ -183,6 +187,25 @@ struct State {
 }
 
 impl State {
+    /// What `window` shows when it is the one of a badge.
+    fn badge_view(&self, window: window::Id) -> Option<Element<'static, Message>> {
+        if let Some(g) = self.guide.as_ref().filter(|g| g.badge == Some(window)) {
+            return Some(guide::badge_view(g));
+        }
+        let mut slots = self.slots.values();
+        let slot = slots.find(|slot| slot.badge == Some(window))?;
+        let view = &slot.view;
+        let alpha = hud_draw::card_alpha(view, slot.shown.elapsed());
+        let room = hud_draw::room(&view.card);
+        Some(hud_draw::around(
+            view.card,
+            room,
+            view.direction,
+            true,
+            alpha,
+        ))
+    }
+
     /// Whether the HUD window may be dressed: the platform finds it by its title, so every card
     /// that has a window must be ready to show.
     fn may_dress(&self) -> bool {
@@ -326,11 +349,19 @@ pub(crate) fn run(shared: Arc<Shared>) -> u8 {
             g.title.clone()
         } else if state.panes.windows.contains_key(&window) {
             PANE_TITLE.to_string()
+        } else if state.badge_view(window).is_some() {
+            // Not the title of a card, by which the dress finds those.
+            String::new()
         } else {
             "Tessera HUD".to_string()
         }
     })
     .theme(window_theme)
+    // A card shows the desktop around it; a pane paints its own ground.
+    .style(|_: &State, theme: &iced::Theme| iced::theme::Style {
+        background_color: iced::Color::TRANSPARENT,
+        ..iced::theme::Base::base(theme)
+    })
     .subscription(|_: &State| subscription());
     match program.run() {
         Ok(()) => 0,
@@ -448,7 +479,7 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
         } else {
             // A resize can drop what the dress set, so it is applied again.
             card_window::dress(state);
-            return pass_room(state, Some(window));
+            return shape(state, window);
         }
         return Task::none();
     }
@@ -482,7 +513,10 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
     }
     if let Message::Attached(window) = message {
         let shown = card_window::show_attached(state, window);
-        return shown.chain(pass_room(state, Some(window)));
+        return shown.chain(shape(state, window));
+    }
+    if let Message::Hold(window) = message {
+        return shape(state, window);
     }
     if let Message::Opened(window) = message {
         if let Some(slot) = state
@@ -503,9 +537,6 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
         card_window::dress(state);
     }
     let mut tasks = Vec::new();
-    if !platform::ROOM_HOLDS {
-        tasks.push(pass_room(state, None));
-    }
     let mut batch = shared.take_queue();
     if matches!(message, Message::Tick) {
         shared.tick();

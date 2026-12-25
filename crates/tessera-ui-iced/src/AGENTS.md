@@ -20,7 +20,7 @@ The sources of the iced provider. The crate description is in `../AGENTS.md`.
 | `shell.rs` | The `iced::daemon` loop: HUD and pane windows, timers and wakes. |
 | `layer.rs` | The layer-shell host of the HUD card on wlr compositors. |
 | `process.rs` | The separate Preferences window process of a layer-shell session. |
-| `platform.rs` | Per-OS dress of the HUD window: click-through, no focus, and the clear room that takes no click. |
+| `platform.rs` | Per-OS dress of the HUD window: click-through, no focus, and the shape of the card: an input shape on X11, a window of its own for the badge on macOS, a cut window with the badge inside the card on Windows. |
 | `hud.rs` | `placement_for`, `IcedHud`: where each session puts the HUD. |
 | `hud_draw.rs` | Geometry and widgets of the HUD card. |
 | `services.rs` | `IcedTray`, `IcedNotifier`: forward to the platform backends. |
