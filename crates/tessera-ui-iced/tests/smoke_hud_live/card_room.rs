@@ -378,7 +378,7 @@ fn card(notice: &str) -> ExitCode {
     let localizer = Arc::new(Localizer::with_locale("en"));
     if notice == "panel" {
         let mut panel = runtime.create_panel().expect("iced has a panel");
-        panel.place_within(Rect::new(0, 0, 1024, 768).expect("work area"));
+        panel.place_within(Rect::new(0, 0, 1280, 800).expect("work area"));
         panel.show(&shortcuts(&localizer));
         runtime.run(&[]);
         return ExitCode::FAILURE;

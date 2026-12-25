@@ -2,16 +2,17 @@
 //! Drawing the HUD card: its geometry (the two-pass [`fit_card`] the core
 //! defines) and its iced widget tree, thumbnail tiles included.
 
+use std::sync::LazyLock;
 use std::time::Duration;
 
 use iced::mouse;
 use iced::widget::canvas::{self, Frame, LineDash, Stroke};
-use iced::widget::{container, row};
+use iced::widget::{button, container, image, row};
 use iced::{Color, Element, Length, Point, Size, alignment};
 
 use tessera_core::geometry::Rect;
 use tessera_i18n::TextDirection;
-use tessera_ui::hud::{BADGE, HudCard, HudColor, HudTimeline, fit_card};
+use tessera_ui::hud::{BADGE, HUD_BUTTON, HudCard, HudColor, HudTimeline, fit_card};
 use tessera_ui::toolkit::component::{Level, Miniature, MiniaturePiece};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::layout::Weight;
@@ -71,11 +72,12 @@ fn text_size(view: &HudView, room: u32) -> TextMeasure {
         None => title.height,
     };
     let width = view.labels.iter().fold(width, |w, label| {
-        w.max(measure(label, card.title_font_size, Weight::Regular, room).width + 32)
+        let label = measure(label, HUD_BUTTON.font_size, HUD_BUTTON.font_weight, room);
+        w.max(label.width + 2 * HUD_BUTTON.padding)
     });
     TextMeasure {
         width,
-        height: height + view.labels.len() as u32 * (card.spacing + button_height(card)),
+        height: height + view.labels.len() as u32 * (card.spacing + HUD_BUTTON.height),
     }
 }
 
@@ -83,11 +85,6 @@ fn text_size(view: &HudView, room: u32) -> TextMeasure {
 fn sign_top(card: &HudCard) -> f64 {
     let line = measure("X", card.title_font_size, card.title_font_weight, u32::MAX);
     card.sign_top(f64::from(line.height)).max(0.0)
-}
-
-/// How tall each button of the card is.
-fn button_height(card: &HudCard) -> u32 {
-    card.title_font_size * 2 + 12
 }
 
 /// The card's opacity `age` after it was shown: the core timeline's, held until the shell's
@@ -147,11 +144,19 @@ pub(crate) fn card_element<M: Clone + 'static>(
     }
     for (index, label) in view.labels.iter().enumerate() {
         lines = lines.push(
-            iced::widget::button(words(label.clone()).size(card.title_font_size))
-                .width(Length::Fill)
-                .height(button_height(&card) as f32)
-                .style(iced::widget::button::secondary)
-                .on_press(press(index)),
+            button(
+                words(label.clone())
+                    .size(HUD_BUTTON.font_size)
+                    .font(font(HUD_BUTTON.font_weight))
+                    .width(Length::Fill)
+                    .height(Length::Fill)
+                    .center(),
+            )
+            .width(Length::Fill)
+            .height(HUD_BUTTON.height as f32)
+            .padding([0.0, HUD_BUTTON.padding as f32])
+            .style(move |_theme, status| button_style(&card, status, alpha))
+            .on_press(press(index)),
         );
     }
     let mut content: Element<'static, M> = lines.width(Length::Fill).into();
@@ -254,6 +259,12 @@ pub(crate) fn around<M: 'static>(
     .into()
 }
 
+/// The icon of Tessera. One handle: the renderer keeps its pixels by the handle's identity.
+static ICON: LazyLock<image::Handle> = LazyLock::new(|| {
+    let side = tessera_ui::ICON_RGBA_SIDE;
+    image::Handle::from_rgba(side, side, tessera_ui::ICON_RGBA.as_slice())
+});
+
 /// The badge at `place` in its window, over its own shadow. It takes no press.
 pub(crate) fn mark_on<M: 'static>(place: Option<Rect>, alpha: f32) -> Element<'static, M> {
     let Some(place) = place else {
@@ -272,7 +283,10 @@ pub(crate) fn mark_on<M: 'static>(place: Option<Rect>, alpha: f32) -> Element<'s
             ..container::Style::default()
         });
     let tile = container(shadow).center(place.width() as f32);
-    let image = square(place.width(), Mark { alpha });
+    let image = image(ICON.clone())
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .opacity(alpha);
     at(iced::widget::stack![tile, image].into(), place, MARK)
 }
 
@@ -303,53 +317,6 @@ fn square<M: 'static>(
         .width(Length::Fixed(side as f32))
         .height(Length::Fixed(side as f32))
         .into()
-}
-
-/// The icon of Tessera, as the tray shows it.
-/// shortcut: one rectangle for each pixel of the raster, upgrade when iced draws images here.
-struct Mark {
-    alpha: f32,
-}
-
-impl<Message> canvas::Program<Message> for Mark {
-    type State = ();
-
-    fn draw(
-        &self,
-        _state: &Self::State,
-        renderer: &iced::Renderer,
-        _theme: &iced::Theme,
-        bounds: iced::Rectangle,
-        _cursor: mouse::Cursor,
-    ) -> Vec<canvas::Geometry<iced::Renderer>> {
-        let mut frame = Frame::new(renderer, bounds.size());
-        let rasters = tessera_ui::tray::icon_rgba(tessera_ui::tray::TrayIcon::Enabled);
-        let mut sizes = tessera_ui::tray::ICON_SIZES.into_iter().zip(rasters);
-        let raster = sizes.clone().find(|(size, _)| *size as f32 >= bounds.width);
-        let Some((size, pixels)) = raster.or_else(|| sizes.next_back()) else {
-            return Vec::new();
-        };
-        let step = bounds.width / size as f32;
-        // Each square reaches under its neighbour: on a scale like 1.25 their soft edges would let
-        // the card through as thin lines.
-        let side = step + 0.5;
-        for (index, pixel) in pixels.as_chunks::<4>().0.iter().enumerate() {
-            let index = index as u32;
-            if pixel[3] > 0 {
-                frame.fill_rectangle(
-                    Point::new((index % size) as f32 * step, (index / size) as f32 * step),
-                    Size::new(side, side),
-                    Color::from_rgba8(
-                        pixel[0],
-                        pixel[1],
-                        pixel[2],
-                        f32::from(pixel[3]) / 255.0 * self.alpha,
-                    ),
-                );
-            }
-        }
-        vec![frame.into_geometry()]
-    }
 }
 
 /// The sign of a warning or of a failure, as the core paints it.
@@ -384,6 +351,23 @@ impl<Message> canvas::Program<Message> for Sign {
             color
         });
         vec![frame.into_geometry()]
+    }
+}
+
+fn button_style(card: &HudCard, status: button::Status, alpha: f32) -> button::Style {
+    let fill = match status {
+        button::Status::Hovered | button::Status::Pressed => HUD_BUTTON.hover,
+        button::Status::Active | button::Status::Disabled => HUD_BUTTON.fill,
+    };
+    button::Style {
+        background: Some(iced::Background::Color(color(fill, alpha))),
+        text_color: color(HUD_BUTTON.text, alpha),
+        border: iced::Border {
+            color: color(card.text, alpha),
+            width: card.border_width as f32,
+            radius: iced::border::Radius::new(HUD_BUTTON.radius as f32),
+        },
+        ..button::Style::default()
     }
 }
 

@@ -175,6 +175,13 @@ pub const PERMISSIONS_PAGE: &str = "permissions";
 /// Scalable SVG application icon shipped with Tessera.
 pub const ICON_SVG: &str = include_str!("../assets/icons/app.tesseratiling.Tessera.svg");
 
+/// Side in pixels of [`ICON_RGBA`]: the badge of a card at twice its size.
+pub const ICON_RGBA_SIDE: u32 = 80;
+
+/// [`ICON_SVG`] as straight alpha RGBA, for a toolkit that draws no SVG.
+pub const ICON_RGBA: &[u8; (ICON_RGBA_SIDE * ICON_RGBA_SIDE * 4) as usize] =
+    include_bytes!("../assets/icons/tessera-icon-80.rgba");
+
 /// Icon name used by the preferences window.
 pub const WINDOW_ICON_NAME: &str = "tessera-window";
 
