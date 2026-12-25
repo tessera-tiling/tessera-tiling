@@ -26,6 +26,7 @@ fn band_parts() -> (String, String, String) {
 }
 
 fn open(id: &str) -> (gtk4::Application, gtk4::ApplicationWindow) {
+    crate::room::require_room(id, WIDTH);
     let app = application(id);
     let window = window_with_failed_save(&app, support::adwaita_look(), WIDTH);
     (app, window)
