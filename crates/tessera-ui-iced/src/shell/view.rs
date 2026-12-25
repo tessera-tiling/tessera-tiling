@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! What each window of the daemon shows, and the theme it is painted with.
 
-use super::{Element, Message, State, guide, hud_draw, surface_draw, window};
+use super::{Element, Message, State, card_window, guide, hud_draw, surface_draw, window};
 use crate::surface_draw::Report;
 
 /// The theme of a pane window is its scene's, so the window behind the page follows the
@@ -36,10 +36,14 @@ pub(super) fn view(state: &State, window: window::Id) -> Element<'_, Message> {
         .windows
         .get(&window)
         .and_then(|id| state.slots.get(id));
-    let Some((slot, area)) = slot.and_then(|slot| Some((slot, slot.area?))) else {
+    let Some((slot, place)) = slot.and_then(|slot| Some((slot, card_window::own_rect(slot)?)))
+    else {
         return iced::widget::text("").into();
     };
-    hud_draw::card_element(&slot.view, area, slot.shown.elapsed(), |index| {
+    let age = slot.shown.elapsed();
+    let card = hud_draw::card_element(&slot.view, age, |index| {
         Message::Press(window, slot.view.press.clone(), index)
-    })
+    });
+    let mark = slot.view.card.badge(place, slot.view.direction);
+    hud_draw::placed(card, place, mark, hud_draw::card_alpha(&slot.view, age))
 }

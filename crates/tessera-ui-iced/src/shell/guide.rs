@@ -2,7 +2,10 @@
 use super::*;
 use iced::keyboard::key::{Key, Named};
 use iced::widget::{operation, scrollable};
-use tessera_ui::panel::{Cell, LINE, Panel, Scene as GuideScene};
+use tessera_i18n::TextDirection;
+use tessera_ui::hud::HUD_CARD;
+use tessera_ui::panel::Picture;
+use tessera_ui::panel::{LINE, Panel, Scene as GuideScene};
 
 /// The guide and the work area it stands in, when the session knows one.
 pub(crate) type Placed = (Panel, Option<Rect>);
@@ -13,6 +16,8 @@ pub(crate) struct GuideWindow {
     pub id: window::Id,
     pub title: String,
     pub canvas: GuideScene,
+    /// The values of the badge, for a window with or without a clear part.
+    pub look: HudCard,
     /// Whether the keyboard is on the one control of the guide.
     pub focused: bool,
 }
@@ -44,11 +49,12 @@ impl GuideKey {
 }
 
 impl GuideWindow {
-    pub(crate) fn new(id: window::Id, title: String, canvas: GuideScene) -> Self {
+    pub(crate) fn new(id: window::Id, title: String, canvas: GuideScene, look: HudCard) -> Self {
         Self {
             id,
             title,
             canvas,
+            look,
             focused: false,
         }
     }
@@ -90,6 +96,24 @@ pub(crate) fn frame(canvas: &GuideScene, area: Option<Rect>) -> (iced::Size, Opt
     )
 }
 
+/// The clear room above the guide for its badge. The same room under it keeps the guide in the
+/// centre where a compositor centres the whole window.
+pub(crate) fn room(look: &HudCard) -> iced::Padding {
+    iced::Padding::default().vertical(look.badge_room() as f32)
+}
+
+/// The window of the guide: its frame and the clear room.
+pub(crate) fn window_frame(
+    canvas: &GuideScene,
+    area: Option<Rect>,
+    look: &HudCard,
+) -> (iced::Size, Option<iced::Point>) {
+    let (size, origin) = frame(canvas, area);
+    let room = room(look);
+    let origin = origin.map(|at| at - iced::Vector::new(room.left, room.top));
+    (size.expand(room), origin)
+}
+
 /// `area` in the units of a window position. X11 and Windows give the work area in the pixels of
 /// the device; macOS gives points.
 fn logical(area: Rect, scale: f32) -> Option<Rect> {
@@ -104,8 +128,15 @@ fn logical(area: Rect, scale: f32) -> Option<Rect> {
 }
 
 /// Puts the guide in its work area: only an open window knows the scale of its desktop.
-fn place(window: window::Id, canvas: &GuideScene, area: Option<Rect>, scale: f32) -> Task<Message> {
-    let (size, origin) = frame(canvas, area.and_then(|area| logical(area, scale)));
+fn place(
+    window: window::Id,
+    canvas: &GuideScene,
+    area: Option<Rect>,
+    look: &HudCard,
+    scale: f32,
+) -> Task<Message> {
+    let area = area.and_then(|area| logical(area, scale));
+    let (size, origin) = window_frame(canvas, area, look);
     window::resize(window, size)
         .chain(origin.map_or_else(Task::none, |at| window::move_to(window, at)))
 }
@@ -121,7 +152,12 @@ pub(super) fn apply_guide(
             window::close(g.id)
         });
     };
-    let canvas = panel.scene(&[]);
+    let (look, canvas) = if platform::clear_window() {
+        (HUD_CARD, panel.scene(&[]))
+    } else {
+        let canvas = panel.scene(&[]).without_clear_window();
+        (HUD_CARD.without_clear_window(), canvas)
+    };
     let tree = a11y::guide(
         &panel.title,
         &canvas,
@@ -134,7 +170,7 @@ pub(super) fn apply_guide(
         return Task::none();
     }
     let (id, task) = window::open(window::Settings {
-        size: frame(&canvas, area).0,
+        size: window_frame(&canvas, area, &look).0,
         position: window::Position::Centered,
         decorations: false,
         transparent: true,
@@ -144,7 +180,7 @@ pub(super) fn apply_guide(
         ..Default::default()
     });
     a11y::adapter::expect(id, tree);
-    state.guide = Some(GuideWindow::new(id, panel.title, canvas.clone()));
+    state.guide = Some(GuideWindow::new(id, panel.title, canvas.clone(), look));
     let shared = Arc::clone(shared);
     task.then(move |window| {
         let (shared, canvas) = (Arc::clone(&shared), canvas.clone());
@@ -152,23 +188,34 @@ pub(super) fn apply_guide(
             a11y::adapter::attach(handle, window, shared);
         })
         .then(move |()| window::scale_factor(window))
-        .then(move |scale| place(window, &canvas, area, scale))
+        .then(move |scale| place(window, &canvas, area, &look, scale))
         .chain(window::set_mode(window, window::Mode::Windowed))
         .chain(window::gain_focus(window))
     })
 }
 
 pub(crate) fn guide_view<M: Clone + 'static>(g: &GuideWindow, change: M) -> Element<'_, M> {
-    render(g, change, |cell| match &cell.picture {
-        Some(picture) => iced::widget::canvas(crate::picture::CardPicture((**picture).clone()))
-            .width(iced::Fill)
-            .height(iced::Fill)
-            .into(),
-        None => crate::hud_draw::square(
-            cell.width.unsigned_abs(),
-            crate::hud_draw::Mark { alpha: 1. },
-        ),
-    })
+    let look = g.look;
+    let room = room(&look);
+    iced::widget::stack![
+        iced::widget::container(render(g, change, |picture| {
+            iced::widget::canvas(crate::picture::CardPicture(picture.clone()))
+                .width(iced::Fill)
+                .height(iced::Fill)
+                .into()
+        }))
+        .padding(room),
+        iced::widget::responsive(move |size| {
+            let place = Rect::new(
+                0,
+                room.top as i32,
+                size.width as u32,
+                (size.height - room.y()).max(0.) as u32,
+            );
+            hud_draw::mark_on(place.and_then(|at| look.badge(at, TextDirection::Ltr)), 1.)
+        }),
+    ]
+    .into()
 }
 
 #[cfg(test)]
@@ -177,7 +224,7 @@ mod observation;
 fn render<M: Clone + 'static, R: iced::advanced::text::Renderer<Font = iced::Font> + 'static>(
     g: &GuideWindow,
     change: M,
-    drawing: impl Fn(&Cell) -> Element<'static, M, iced::Theme, R>,
+    drawing: impl Fn(&Picture) -> Element<'static, M, iced::Theme, R>,
 ) -> Element<'_, M, iced::Theme, R> {
     use iced::widget::{Stack, container, mouse_area, text};
     let color = |[r, g, b]: [u8; 3]| iced::Color::from_rgb8(r, g, b);
@@ -185,8 +232,8 @@ fn render<M: Clone + 'static, R: iced::advanced::text::Renderer<Font = iced::Fon
         .width(g.canvas.width as f32)
         .height(g.canvas.height as f32);
     for c in &g.canvas.cells {
-        let label: Element<'_, M, iced::Theme, R> = if c.icon || c.picture.is_some() {
-            drawing(c)
+        let label: Element<'_, M, iced::Theme, R> = if let Some(picture) = &c.picture {
+            drawing(picture)
         } else {
             text(c.text.as_str())
                 .size(c.size as f32)
@@ -237,7 +284,12 @@ mod tests {
         let l = tessera_i18n::Localizer::with_locale("en");
         let model = tessera_ui::PreferencesModel::new(&l);
         let panel = Panel::build(&model, &l, 2, 3, "tall", [10, 132, 255]);
-        GuideWindow::new(window::Id::unique(), String::new(), panel.scene(&[]))
+        GuideWindow::new(
+            window::Id::unique(),
+            String::new(),
+            panel.scene(&[]),
+            HUD_CARD,
+        )
     }
 
     /// Tab reaches the control of the guide, and only then a press works.
@@ -313,6 +365,44 @@ mod tests {
         assert!(size.width <= 1024. && size.height <= 640.);
         assert!(origin.x >= 1920. && origin.x + size.width <= 2944.);
         assert!(origin.y >= 30. && origin.y + size.height <= 670.);
+    }
+
+    /// The badge stands whole on the top edge of the guide, which keeps its place; it does not
+    /// scroll with the guide.
+    #[test]
+    fn the_badge_stands_on_the_edge_of_the_guide() {
+        use iced::advanced::{layout, renderer::Headless as _, widget::Tree};
+        let g = guide();
+        let area = Rect::new(1920, 30, 1024, 640);
+        let (panel, at) = frame(&g.canvas, area);
+        let (size, window) = window_frame(&g.canvas, area, &g.look);
+        let renderer = iced::futures::executor::block_on(iced::Renderer::new(
+            crate::surface_draw::FONT,
+            iced::Pixels(16.0),
+            Some("tiny-skia"),
+        ))
+        .expect("tiny-skia lays out without a display");
+        let mut view = guide_view(&g, ());
+        let mut tree = Tree::new(&view);
+        let node = view.as_widget_mut().layout(
+            &mut tree,
+            &renderer,
+            &layout::Limits::new(iced::Size::ZERO, size),
+        );
+        let layout = iced::advanced::Layout::new(&node);
+        let mut parts = hud_draw::Parts::default();
+        view.as_widget_mut()
+            .operate(&mut tree, layout, &renderer, &mut parts);
+        let scroll = parts.scroll.expect("the guide scrolls");
+        assert_eq!(scroll.size(), panel);
+        assert_eq!(
+            window.unwrap() + (scroll.position() - iced::Point::ORIGIN),
+            at.unwrap()
+        );
+        let mark = parts.of(hud_draw::MARK).expect("the badge");
+        let edge = Rect::new(0, scroll.y as i32, panel.width as u32, panel.height as u32).unwrap();
+        assert_eq!(Some(mark), HUD_CARD.badge(edge, TextDirection::Ltr));
+        assert!(mark.y() >= 0, "the window does not cut it: {mark:?}");
     }
 
     #[test]

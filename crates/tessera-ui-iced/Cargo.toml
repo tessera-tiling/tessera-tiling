@@ -49,15 +49,18 @@ accesskit_unix = { version = "0.24.2", default-features = false, features = [
 # The tray delegates to the status item and the notifier to the user
 # notification centre.
 tessera-ui-platform-macos = { workspace = true }
-# The HUD dresses its NSWindow: mouse pass-through and non-activating.
+# The HUD dresses its NSWindow: mouse pass-through, which follows the pointer, and non-activating.
 objc2 = { workspace = true }
 objc2-app-kit = { workspace = true, features = [
   "NSAccessibility",
   "NSWorkspace",
   "NSApplication",
+  "NSEvent",
   "NSOpenPanel",
   "NSPanel",
+  "NSResponder",
   "NSSavePanel",
+  "NSView",
   "NSWindow",
   "block2",
   "std",

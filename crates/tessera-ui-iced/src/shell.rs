@@ -20,6 +20,7 @@ use tessera_ui::toolkit::component::{Level, Miniature};
 
 use crate::a11y;
 use crate::hud_draw;
+use crate::platform;
 use crate::surface_draw::{self, Drag, Item, Msg, Report, RowDrag};
 use tessera_ui::toolkit::id::NodeId;
 
@@ -41,6 +42,8 @@ pub(crate) struct HudView {
     pub(crate) title: String,
     /// The level whose sign stands before the title.
     pub(crate) sign: Option<Level>,
+    /// The side where reading starts, at which the badge stands.
+    pub(crate) direction: tessera_i18n::TextDirection,
     pub(crate) detail: Option<String>,
     pub(crate) thumbnail: Option<Miniature>,
     pub(crate) card: HudCard,
@@ -151,7 +154,7 @@ mod pane;
 mod shared;
 mod view;
 mod welcome;
-use card_window::apply;
+use card_window::{apply, pass_room};
 use events::{subscription, undo_target};
 use pane::apply_pane;
 pub(crate) use shared::{Shared, register_wake};
@@ -445,6 +448,7 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
         } else {
             // A resize can drop what the dress set, so it is applied again.
             card_window::dress(state);
+            return pass_room(state, Some(window));
         }
         return Task::none();
     }
@@ -477,7 +481,8 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
         return Task::none();
     }
     if let Message::Attached(window) = message {
-        return card_window::show_attached(state, window);
+        let shown = card_window::show_attached(state, window);
+        return shown.chain(pass_room(state, Some(window)));
     }
     if let Message::Opened(window) = message {
         if let Some(slot) = state
@@ -498,6 +503,9 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
         card_window::dress(state);
     }
     let mut tasks = Vec::new();
+    if !platform::ROOM_HOLDS {
+        tasks.push(pass_room(state, None));
+    }
     let mut batch = shared.take_queue();
     if matches!(message, Message::Tick) {
         shared.tick();

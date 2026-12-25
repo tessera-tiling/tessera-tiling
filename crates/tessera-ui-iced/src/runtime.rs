@@ -147,6 +147,9 @@ impl HudSurface for RuntimeHud {
         };
         let title = text(parts.title);
         let detail = parts.detail.map(text).filter(|detail| !detail.is_empty());
+        // Only a window of X11 can lack a clear part: a Wayland session is its own compositor.
+        let clear = !matches!(self.placement, HudPlacement::WindowManager(_))
+            || crate::platform::clear_window();
         let thumbnail = parts.thumbnail.and_then(|node| node.miniature.clone());
         self.send(HudCommand::Show(
             self.id,
@@ -157,9 +160,14 @@ impl HudSurface for RuntimeHud {
                 said: text(tree.root()),
                 title,
                 sign: parts.sign(),
+                direction: self.localizer.text_direction(),
                 detail,
                 thumbnail,
-                card: self.card,
+                card: if clear {
+                    self.card
+                } else {
+                    self.card.without_clear_window()
+                },
                 reduced_motion: (self.reduced_motion)(),
             }),
         ));

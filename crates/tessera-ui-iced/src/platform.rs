@@ -11,6 +11,160 @@ pub(crate) fn dress_hud_window(interactive: bool) -> bool {
     dress(interactive)
 }
 
+/// Whether [`pass_room`] holds until the window changes. X11 keeps an input shape for each window;
+/// macOS and Windows let a whole window through or none of it, so there it follows the pointer.
+pub(crate) const ROOM_HOLDS: bool = cfg!(target_os = "linux");
+
+/// Whether a window here can have a see-through part: an X11 session needs a compositor for it.
+#[cfg(not(target_os = "linux"))]
+pub(crate) const fn clear_window() -> bool {
+    true
+}
+
+/// Whether a window here can have a see-through part: an X11 session needs a compositor for it.
+#[cfg(target_os = "linux")]
+pub(crate) fn clear_window() -> bool {
+    use x11rb::protocol::xproto::ConnectionExt as _;
+
+    let Ok((conn, screen)) = x11rb::connect(None) else {
+        return true;
+    };
+    let owner = || {
+        let name = format!("_NET_WM_CM_S{screen}");
+        let atom = conn
+            .intern_atom(false, name.as_bytes())
+            .ok()?
+            .reply()
+            .ok()?;
+        let reply = conn.get_selection_owner(atom.atom).ok()?.reply().ok()?;
+        Some(reply.owner != x11rb::NONE)
+    };
+    owner().unwrap_or(true)
+}
+
+/// Lets a click in the clear `room` of `window` reach the window below; a click inside it still
+/// reaches `window`. `room` is in logical units, of which one has `scale` pixels.
+#[cfg(target_os = "linux")]
+pub(crate) fn pass_room(window: &dyn iced::window::Window, room: iced::Padding, scale: f32) {
+    use iced::window::raw_window_handle::RawWindowHandle;
+    use x11rb::connection::Connection as _;
+    use x11rb::protocol::shape::{ConnectionExt as _, SK, SO};
+    use x11rb::protocol::xproto::{ClipOrdering, ConnectionExt as _, Rectangle};
+
+    let id = match window.window_handle().map(|handle| handle.as_raw()) {
+        Ok(RawWindowHandle::Xlib(handle)) => handle.window as u32,
+        Ok(RawWindowHandle::Xcb(handle)) => handle.window.get(),
+        _ => return,
+    };
+    let Ok((conn, _)) = x11rb::connect(None) else {
+        return;
+    };
+    let size = conn.get_geometry(id).ok().and_then(|c| c.reply().ok());
+    let Some(size) = size else {
+        return;
+    };
+    let px = |side: f32| (side * scale).round() as u16;
+    let inside = Rectangle {
+        x: px(room.left) as i16,
+        y: px(room.top) as i16,
+        width: size.width.saturating_sub(px(room.x())),
+        height: size.height.saturating_sub(px(room.y())),
+    };
+    let ordering = ClipOrdering::UNSORTED;
+    let _ = conn.shape_rectangles(SO::SET, SK::INPUT, ordering, id, 0, 0, &[inside]);
+    let _ = conn.flush();
+    // The server drops what a connection asked for when it closes without waiting for an answer.
+    let _ = conn
+        .shape_get_rectangles(id, SK::INPUT)
+        .map(|cookie| cookie.reply());
+}
+
+/// Lets a click in the clear `room` of `window` reach the window below while the pointer is there.
+#[cfg(target_os = "macos")]
+pub(crate) fn pass_room(window: &dyn iced::window::Window, room: iced::Padding, _scale: f32) {
+    use iced::window::raw_window_handle::RawWindowHandle;
+    use objc2_app_kit::{NSEvent, NSView};
+
+    let Ok(RawWindowHandle::AppKit(handle)) = window.window_handle().map(|h| h.as_raw()) else {
+        return;
+    };
+    // SAFETY: the handle names the content view of a live window, borrowed for this call only,
+    // which the event loop makes on the main thread.
+    let view: &NSView = unsafe { handle.ns_view.cast().as_ref() };
+    let Some(window) = view.window() else {
+        return;
+    };
+    // Both are in points of the screen, whose y grows upwards.
+    let (frame, at) = (window.frame(), NSEvent::mouseLocation());
+    let passes = in_room(
+        (
+            at.x - frame.origin.x,
+            frame.origin.y + frame.size.height - at.y,
+        ),
+        (frame.size.width, frame.size.height),
+        room,
+        1.0,
+    );
+    if window.ignoresMouseEvents() != passes {
+        window.setIgnoresMouseEvents(passes);
+    }
+}
+
+/// Lets a click in the clear `room` of `window` reach the window below while the pointer is there.
+#[cfg(target_os = "windows")]
+pub(crate) fn pass_room(window: &dyn iced::window::Window, room: iced::Padding, scale: f32) {
+    use iced::window::raw_window_handle::RawWindowHandle;
+    use windows::Win32::Foundation::{HWND, POINT, RECT};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GWL_EXSTYLE, GetCursorPos, GetWindowLongPtrW, GetWindowRect, SetWindowLongPtrW,
+        WS_EX_TRANSPARENT,
+    };
+
+    let Ok(RawWindowHandle::Win32(handle)) = window.window_handle().map(|h| h.as_raw()) else {
+        return;
+    };
+    let hwnd = HWND(handle.hwnd.get() as *mut _);
+    let (mut frame, mut at) = (RECT::default(), POINT::default());
+    // SAFETY: the handle names a live window of this process, both slots are live, and the style
+    // bits are plain integers.
+    unsafe {
+        if GetWindowRect(hwnd, &mut frame).is_err() || GetCursorPos(&mut at).is_err() {
+            return;
+        }
+        let passes = in_room(
+            (f64::from(at.x - frame.left), f64::from(at.y - frame.top)),
+            (
+                f64::from(frame.right - frame.left),
+                f64::from(frame.bottom - frame.top),
+            ),
+            room,
+            scale,
+        );
+        let old = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        let through = WS_EX_TRANSPARENT.0 as isize;
+        let new = if passes {
+            old | through
+        } else {
+            old & !through
+        };
+        if new != old {
+            let _ = SetWindowLongPtrW(hwnd, GWL_EXSTYLE, new);
+        }
+    }
+}
+
+/// Whether the point `at` lies in the clear `room` of a window of `size`, outside what it shows.
+/// Both are in pixels from the top left corner.
+#[cfg(not(target_os = "linux"))]
+fn in_room(at: (f64, f64), size: (f64, f64), room: iced::Padding, scale: f32) -> bool {
+    let within = |room: iced::Padding| {
+        let px = |side: f32| f64::from(side * scale);
+        (px(room.left)..size.0 - px(room.right)).contains(&at.0)
+            && (px(room.top)..size.1 - px(room.bottom)).contains(&at.1)
+    };
+    within(iced::Padding::ZERO) && !within(room)
+}
+
 #[cfg(target_os = "macos")]
 fn dress(interactive: bool) -> bool {
     use objc2::MainThreadMarker;
@@ -112,9 +266,13 @@ fn dress_card(hwnd: windows::Win32::Foundation::HWND, interactive: bool) {
         // The window opens hidden and framed. Make it a bare popup and show it without
         // activation, so the foreground stays with the window the user is in. A window is hidden
         // while its frame changes; a card that is dressed already does not blink.
-        if old != (style | WS_VISIBLE.0, ex_style) {
+        // Whether clicks pass changes with the pointer and does not touch the frame.
+        let passes = WS_EX_TRANSPARENT.0;
+        if (old.0, old.1 | passes) != (style | WS_VISIBLE.0, ex_style | passes) {
             let _ = ShowWindow(hwnd, SW_HIDE);
             let _ = SetWindowLongPtrW(hwnd, GWL_STYLE, style as isize);
+        }
+        if old.1 != ex_style {
             let _ = SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex_style as isize);
         }
         let _ = SetWindowPos(
@@ -212,6 +370,30 @@ pub(crate) fn reduced_motion() -> bool {
         )
     };
     result.is_ok() && enabled == 0
+}
+
+#[cfg(all(test, not(target_os = "linux")))]
+mod room_tests {
+    /// A click passes in the clear room alone, not on the card or beside the window.
+    #[test]
+    fn only_the_clear_room_lets_a_click_pass() {
+        let room = iced::Padding {
+            top: 26.0,
+            right: 40.0,
+            bottom: 54.0,
+            left: 40.0,
+        };
+        for scale in [1.0_f32, 1.5, 2.0] {
+            let px = |side: f64| side * f64::from(scale);
+            let passes = |x, y| super::in_room((px(x), px(y)), (px(380.0), px(180.0)), room, scale);
+            for (x, y) in [(40.0, 26.0), (339.0, 125.0), (-1.0, 60.0), (60.0, 180.0)] {
+                assert!(!passes(x, y), "{x},{y} at {scale}");
+            }
+            for (x, y) in [(39.0, 60.0), (60.0, 25.0), (340.0, 60.0), (60.0, 126.0)] {
+                assert!(passes(x, y), "{x},{y} at {scale}");
+            }
+        }
+    }
 }
 
 #[cfg(all(test, target_os = "windows"))]

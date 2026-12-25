@@ -10,8 +10,9 @@ use iced::widget::{container, row};
 use iced::{Color, Element, Length, Point, Size, alignment};
 
 use tessera_core::geometry::Rect;
-use tessera_ui::hud::{HudCard, HudColor, HudTimeline, fit_card};
+use tessera_ui::hud::{BADGE, HudCard, HudColor, HudTimeline, fit_card};
 use tessera_ui::toolkit::component::{Level, Miniature, MiniaturePiece};
+use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::layout::Weight;
 use tessera_ui::toolkit::names::ColorSpec;
 use tessera_ui::toolkit::paint::{RectF, paint_level_sign};
@@ -99,10 +100,9 @@ pub(crate) fn card_alpha(view: &HudView, age: Duration) -> f32 {
 }
 
 /// The card as widgets: title and detail stacked beside the thumbnail, all on
-/// the card's own look, for a card that stands in `work`. `age` drives the fade-in the card declares.
+/// the card's own look. `age` drives the fade-in the card declares.
 pub(crate) fn card_element<M: Clone + 'static>(
     view: &HudView,
-    work: Rect,
     age: Duration,
     press: impl Fn(usize) -> M,
 ) -> Element<'static, M> {
@@ -121,6 +121,7 @@ pub(crate) fn card_element<M: Clone + 'static>(
             Some(level) => lines.push(
                 row![
                     container(square(card.sign, Sign { level, card, alpha }))
+                        .id(SIGN)
                         .padding(iced::Padding::ZERO.top(sign_top(&card) as f32)),
                     title
                 ]
@@ -162,23 +163,13 @@ pub(crate) fn card_element<M: Clone + 'static>(
         .width(Length::Fixed(card.thumbnail_width as f32))
         .height(Length::Fixed(card.thumbnail_height() as f32))
         .into();
-        content = row![tiles, content]
+        content = row![container(tiles).id(PICTURE), content]
             .spacing(card.spacing as f32)
             .align_y(alignment::Vertical::Center)
             .into();
-    } else {
-        let text = text_size(view, text_room(view, work));
-        content = row![square(card.mark, Mark { alpha }), content]
-            .spacing(card.spacing as f32)
-            .align_y(if card.mark_at_top(text.height) {
-                alignment::Vertical::Top
-            } else {
-                alignment::Vertical::Center
-            })
-            .into();
     }
 
-    let body = container(content)
+    container(content)
         .padding(iced::Padding {
             top: card.padding_top as f32,
             right: card.padding_right as f32,
@@ -187,27 +178,81 @@ pub(crate) fn card_element<M: Clone + 'static>(
         })
         .width(Length::Fill)
         .height(Length::Fill)
-        .style(move |_theme| card_style(&card, alpha));
-    if view.thumbnail.is_none() {
-        return body.into();
-    }
-    // The mark stands out of the top left corner of the thumbnail, which is in the middle of the
-    // card's height.
-    let out = card.thumbnail_mark_offset;
-    let corner = container(square(card.thumbnail_mark, Mark { alpha }))
-        .height(Length::Fixed((card.thumbnail_height() + 2 * out) as f32));
-    iced::widget::stack![
-        body,
-        container(corner)
-            .padding(iced::Padding::ZERO.left(card.padding_left.saturating_sub(out) as f32))
-            .height(Length::Fill)
-            .align_y(alignment::Vertical::Center),
-    ]
-    .into()
+        .style(move |_theme| card_style(&card, alpha))
+        .into()
 }
 
+/// The clear room a window keeps around the card: what the shadow reaches and, above, the badge
+/// if that is more. A window without a see-through part has none.
+pub(crate) fn room(card: &HudCard) -> iced::Padding {
+    let badge = card.badge_room();
+    if badge == 0 {
+        return iced::Padding::ZERO;
+    }
+    let (blur, down) = (card.shadow_blur, card.shadow_offset_y);
+    iced::Padding {
+        top: blur.saturating_sub(down).max(badge) as f32,
+        right: blur as f32,
+        bottom: (blur + down) as f32,
+        left: blur as f32,
+    }
+}
+
+/// `card` at `place` in its window, with the badge `mark` over it.
+pub(crate) fn placed<'a, M: 'static>(
+    card: Element<'a, M>,
+    place: Rect,
+    mark: Option<Rect>,
+    alpha: f32,
+) -> Element<'a, M> {
+    iced::widget::stack![at(card, place, CARD), mark_on(mark, alpha)]
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .into()
+}
+
+/// The badge at `place` in its window, over its own shadow. It takes no press.
+pub(crate) fn mark_on<M: 'static>(place: Option<Rect>, alpha: f32) -> Element<'static, M> {
+    let Some(place) = place else {
+        return iced::widget::Space::new().into();
+    };
+    let shadow: container::Container<'static, M> = container(iced::widget::Space::new())
+        .width(BADGE.side as f32)
+        .height(BADGE.side as f32)
+        .style(move |_theme| container::Style {
+            border: iced::Border::default().rounded(BADGE.radius as f32),
+            shadow: iced::Shadow {
+                color: color_hud(BADGE.shadow, alpha),
+                offset: iced::Vector::new(0.0, BADGE.shadow_offset_y as f32),
+                blur_radius: BADGE.shadow_blur as f32,
+            },
+            ..container::Style::default()
+        });
+    let tile = container(shadow).center(place.width() as f32);
+    let image = square(place.width(), Mark { alpha });
+    at(iced::widget::stack![tile, image].into(), place, MARK)
+}
+
+/// `content` in the rectangle `place` of its window.
+fn at<'a, M: 'a>(content: Element<'a, M>, place: Rect, id: &'static str) -> Element<'a, M> {
+    let part = container(content)
+        .id(id)
+        .width(place.width() as f32)
+        .height(place.height() as f32);
+    iced::widget::pin(part)
+        .x(place.x() as f32)
+        .y(place.y() as f32)
+        .into()
+}
+
+/// The names of the parts of a card's window.
+pub(crate) const CARD: &str = "hud-card";
+pub(crate) const MARK: &str = "hud-mark";
+pub(crate) const SIGN: &str = "hud-sign";
+pub(crate) const PICTURE: &str = "hud-picture";
+
 /// A square of the card that `program` paints.
-pub(crate) fn square<M: 'static>(
+fn square<M: 'static>(
     side: u32,
     program: impl canvas::Program<M> + 'static,
 ) -> Element<'static, M> {
@@ -219,8 +264,8 @@ pub(crate) fn square<M: 'static>(
 
 /// The icon of Tessera, as the tray shows it.
 /// shortcut: one rectangle for each pixel of the raster, upgrade when iced draws images here.
-pub(crate) struct Mark {
-    pub(crate) alpha: f32,
+struct Mark {
+    alpha: f32,
 }
 
 impl<Message> canvas::Program<Message> for Mark {
@@ -401,14 +446,14 @@ impl Tiles {
     ) {
         let card = &self.card;
         let rect = &piece.rect;
-        let origin = Point::new(
-            bounds.x + (rect.x * f64::from(bounds.width)) as f32,
-            bounds.y + (rect.y * f64::from(bounds.height)) as f32,
+        // The core gives the pieces in the units of its preview area.
+        let area = DrawnValues::DEFAULT.preview.area;
+        let (across, down) = (
+            f64::from(bounds.width) / f64::from(area.width()),
+            f64::from(bounds.height) / f64::from(area.height()),
         );
-        let size = Size::new(
-            (rect.width * f64::from(bounds.width)) as f32,
-            (rect.height * f64::from(bounds.height)) as f32,
-        );
+        let origin = Point::new((rect.x * across) as f32, (rect.y * down) as f32);
+        let size = Size::new((rect.width * across) as f32, (rect.height * down) as f32);
         let path = canvas::Path::rounded_rectangle(
             origin,
             size,
@@ -453,3 +498,5 @@ mod accessibility;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+pub(crate) use tests::Parts;

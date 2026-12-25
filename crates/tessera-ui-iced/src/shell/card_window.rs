@@ -6,8 +6,8 @@ use std::time::Instant;
 use iced::{Task, window};
 use tessera_core::geometry::Rect;
 
-use super::{HudCommand, Message, Slot, State};
-use crate::hud_draw;
+use super::{HudCommand, Message, Slot, State, guide};
+use crate::{hud_draw, platform};
 
 /// Carries out one duty of the HUD.
 pub(super) fn apply(state: &mut State, command: HudCommand) -> Option<Task<Message>> {
@@ -47,10 +47,26 @@ pub(super) fn apply(state: &mut State, command: HudCommand) -> Option<Task<Messa
     }
 }
 
-/// The card's rectangle in its own window, which it fills.
+/// The card's rectangle in its own window, inside the clear room.
 pub(super) fn own_rect(slot: &Slot) -> Option<Rect> {
     let card = hud_draw::card_geometry(&slot.view, slot.area?)?;
-    Rect::new(0, 0, card.width(), card.height())
+    let room = hud_draw::room(&slot.view.card);
+    Rect::new(
+        room.left as i32,
+        room.top as i32,
+        card.width(),
+        card.height(),
+    )
+}
+
+/// Where the card's window stands and how large it is: the card keeps its place on the screen, and
+/// the clear room lies outside it.
+pub(super) fn frame(slot: &Slot) -> Option<(iced::Point, iced::Size)> {
+    let card = hud_draw::card_geometry(&slot.view, slot.area?)?;
+    let room = hud_draw::room(&slot.view.card);
+    let origin = iced::Point::new(card.x() as f32 - room.left, card.y() as f32 - room.top);
+    let size = iced::Size::new(card.width() as f32, card.height() as f32);
+    Some((origin, size.expand(room)))
 }
 
 /// Opens or moves the card's window to the rectangle the card fits in.
@@ -58,17 +74,15 @@ pub(super) fn place(state: &mut State, id: u64) -> Task<Message> {
     let Some(slot) = state.slots.get(&id) else {
         return Task::none();
     };
-    let Some(area) = slot.area else {
+    if slot.area.is_none() {
         return Task::none();
-    };
+    }
     if let Some(window) = slot.window {
         crate::a11y::adapter::update_card(window, slot.view.accessibility(own_rect(slot)));
     }
-    let Some(rect) = hud_draw::card_geometry(&slot.view, area) else {
+    let Some((origin, size)) = frame(slot) else {
         return Task::none();
     };
-    let size = iced::Size::new(rect.width() as f32, rect.height() as f32);
-    let origin = iced::Point::new(rect.x() as f32, rect.y() as f32);
     match slot.window {
         Some(window) => Task::batch([
             window::resize(window, size),
@@ -90,9 +104,7 @@ pub(super) fn place(state: &mut State, id: u64) -> Task<Message> {
 /// not attached yet stays hidden: a later call dresses it.
 pub(super) fn dress(state: &mut State) {
     state.dressed = state.may_dress()
-        && crate::platform::dress_hud_window(
-            state.slots.values().any(|slot| slot.view.press.enabled()),
-        );
+        && platform::dress_hud_window(state.slots.values().any(|slot| slot.view.press.enabled()));
 }
 
 /// Shows the card of `window`, whose accessibility adapter is attached now, without activation.
@@ -133,4 +145,26 @@ pub(super) fn hud_window_settings(origin: iced::Point, size: iced::Size) -> wind
         },
         ..window::Settings::default()
     }
+}
+
+/// Lets a click in the clear room around `only`, or around every window that takes a press, reach
+/// the window below.
+pub(super) fn pass_room(state: &State, only: Option<window::Id>) -> Task<Message> {
+    let cards = state
+        .slots
+        .values()
+        .filter(|slot| slot.attached && slot.view.press.enabled())
+        .filter_map(|slot| Some((slot.window?, hud_draw::room(&slot.view.card))));
+    let guide = state.guide.iter().map(|g| (g.id, guide::room(&g.look)));
+    Task::batch(
+        cards
+            .chain(guide)
+            .filter(|(id, _)| only.is_none_or(|only| only == *id))
+            .map(|(id, room)| {
+                window::scale_factor(id).then(move |scale| {
+                    window::run(id, move |handle| platform::pass_room(handle, room, scale))
+                        .discard()
+                })
+            }),
+    )
 }

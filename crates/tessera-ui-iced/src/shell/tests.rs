@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::events::theme_change;
 use super::*;
+
+#[cfg(test)]
+mod conformance;
+
 #[test]
 fn card_motion_tracks_each_show() {
     let mut state = State::default();
@@ -389,8 +393,7 @@ fn click_card(state: &State, label: &str, button: bool) -> Vec<Message> {
     use tessera_ui::toolkit::{layout::TranslationTable, names::Measure};
 
     let slot = state.slots.values().next().expect("card");
-    let rect = hud_draw::card_geometry(&slot.view, slot.area.expect("work area")).expect("fits");
-    let size = Size::new(rect.width() as f32, rect.height() as f32);
+    let (_, size) = card_window::frame(slot).expect("fits");
     let renderer = iced::futures::executor::block_on(iced::Renderer::new(
         crate::surface_draw::FONT,
         iced::Pixels(16.0),
