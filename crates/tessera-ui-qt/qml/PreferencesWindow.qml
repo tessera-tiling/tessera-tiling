@@ -84,7 +84,6 @@ QQC2.ApplicationWindow {
 
     // The state was replaced: list the sections and show the open one again.
     function reload() {
-        sidebar.searchField.text = "";
         sidebar.reload();
         sectionModel.load();
         window.section = ShellActions.initialSection();
@@ -110,9 +109,17 @@ QQC2.ApplicationWindow {
                     pageBox.list.positionViewAtIndex(row, ListView.Contain);
                 }
             }
+            window.resultOpened(index, anchor);
         } else {
             pageBox.list.positionViewAtBeginning();
         }
+    }
+
+    // A search result opened on a page whose panel reveals nothing: the core empties the
+    // query and focuses its control, the library only shows it.
+    function resultOpened(index, anchor) {
+        sidebar.dismissSearch();
+        ShellActions.openResult(index, anchor);
     }
 
     // `open` for a caller that passes text first (the shim calls `method(text, number)`).

@@ -123,6 +123,22 @@ impl qobject::ShellActions {
         }
     }
 
+    /// A search result opened on a page that reveals nothing (`Areas`): the core empties the
+    /// query and focuses the control its anchor names.
+    pub fn open_result(&self, section: i32, anchor: &QString) {
+        let Some(app) = super::app() else { return };
+        let sections = app.sections();
+        let Some(shown) = sections.get(usize::try_from(section).unwrap_or(usize::MAX)) else {
+            return;
+        };
+        app.post(
+            tessera_ui::preferences::window_controller::WindowInput::SearchHit {
+                section: *shown,
+                anchor: anchor.to_string(),
+            },
+        );
+    }
+
     /// The window went off the screen.
     pub fn window_closed(&self) {
         if let Some(app) = super::app() {
