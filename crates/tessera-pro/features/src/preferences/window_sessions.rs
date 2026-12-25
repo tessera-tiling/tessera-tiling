@@ -421,8 +421,9 @@ fn row(
         .chain(refused),
         [super::controls_line(id.child("controls"), controls)],
     );
-    // The buttons are wider than the narrow window in several languages.
+    // The controls wrap or stack under the text when the row has no room for both beside it.
     line.layout.compact = Compact::Stack;
+    line.layout.wrap = true;
     if pane.sessions.first() == Some(session) {
         line = line.with_anchor("window-sessions.shortcut");
     }

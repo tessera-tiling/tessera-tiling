@@ -449,6 +449,63 @@ crate::support::qt_tests! {
         assert_eq!(window.text(slider, "enabled"), "true");
     }
 
+    /// A step button of the number of main windows counts a typed number that is not confirmed:
+    /// the core decides the number it steps from. A number out of range and an empty box are
+    /// refused with their reason, and the box shows the number in use again.
+    fn a_step_button_of_the_count_steps_from_a_typed_number() {
+        let card = tessera_app_test_support::control_walk::layout_card::LayoutCard::open(tessera_ui::Platform::Linux);
+        let session = card.clone();
+        let window = OpenWindow::builder()
+            .model(card.model())
+            .follow(move |model, change| *model = session.apply(change))
+            .open();
+        window.show(SectionId::Layouts);
+        let count = "layout-knob-session.main-pane-count";
+        let field = format!("{count}-field-text");
+        let held = || window.held.borrow().main_pane_count;
+        let press = |part: &str| {
+            assert!(window.root.click_item(&format!("{count}-{part}")), "{part}");
+            support::settle();
+        };
+        let refused = || window.text("layouts-gallery-error", "visible") == "true";
+        assert!(window.root.set_text(count, "value", "2"));
+        assert!(window.root.emit(count, "valueModified"));
+        support::settle();
+        assert_eq!(held(), 2);
+        assert!(!refused());
+
+        assert!(window.root.set_text(&field, "text", "3"));
+        assert!(window.root.press_key(count, 0x0100_0015, 0, ""), "Down");
+        support::settle();
+        assert_eq!(held(), 2, "the Down key steps from the typed 3");
+
+        assert!(window.root.set_text(&field, "text", "3"));
+        press("minus");
+        assert_eq!(held(), 2, "minus steps from the typed 3");
+        assert_eq!(window.text(count, "value"), "2");
+
+        assert!(window.root.set_text(&field, "text", "1"));
+        press("plus");
+        assert_eq!(held(), 2, "plus steps from the typed 1");
+        assert_eq!(window.text(count, "value"), "2");
+
+        assert!(window.root.set_text(&field, "text", "99"));
+        press("plus");
+        assert_eq!(held(), 2, "a number out of range is refused");
+        assert!(refused(), "the reason of the number out of range");
+        assert_eq!(window.text(&field, "text"), "2", "the box shows the number in use again");
+
+        assert!(window.root.set_text(&field, "text", "1"));
+        press("plus");
+        assert!(!refused(), "a step the core takes clears the reason");
+
+        assert!(window.root.set_text(&field, "text", ""));
+        press("minus");
+        assert_eq!(held(), 2, "an empty box is refused");
+        assert!(refused(), "the reason of the empty box");
+        assert_eq!(window.text(&field, "text"), "2", "the box shows the number in use again");
+    }
+
     /// The card of the reader's own layouts draws the JS Studio row: its tabs, the command of
     /// the tab chosen and the button that copies it; pressing a tab shows its command.
     fn the_custom_layouts_card_draws_the_js_studio_row() {

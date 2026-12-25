@@ -55,6 +55,9 @@ mod qobject {
         /// A number field of the page changed.
         #[qinvokable]
         fn number(self: Pin<&mut LayoutsController>, id: &QString, value: i32);
+        /// The reader stepped a number `by` steps while its box reads `typed`.
+        #[qinvokable]
+        fn step(self: Pin<&mut LayoutsController>, id: &QString, by: i32, typed: &QString);
         /// The reader typed `text` in a field of the page.
         #[qinvokable]
         fn edit(self: Pin<&mut LayoutsController>, id: &QString, text: &QString);
@@ -152,6 +155,16 @@ impl qobject::LayoutsController {
         if let Ok(value) = u32::try_from(value) {
             self.act(id, Edit::Number(value));
         }
+    }
+
+    fn step(self: Pin<&mut Self>, id: &QString, by: i32, typed: &QString) {
+        self.act(
+            id,
+            Edit::Step {
+                by,
+                typed: typed.to_string(),
+            },
+        );
     }
 
     fn edit(self: Pin<&mut Self>, id: &QString, text: &QString) {

@@ -2109,6 +2109,7 @@ fn the_solver_reads_the_hints_and_keeps_every_reference_frame() {
                         title_inset: layout.title_inset,
                         buttons_beside: layout.buttons_beside,
                         bar: layout.bar,
+                        give_way: layout.give_way,
                         keeps_widest: layout.keeps_widest,
                         header: layout.header,
                         one_line: layout.lines == Some(NonZeroU8::MIN),
