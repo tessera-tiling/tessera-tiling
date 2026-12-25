@@ -86,22 +86,7 @@ pub fn keysym_name(key: &str) -> Option<String> {
         .filter(|name| name.len() > 1 || name.chars().all(|c| c.is_ascii_alphanumeric()))
 }
 
-/// The prefix of the media keys (`XF86AudioPlay`), none of which types text.
-const MEDIA_KEY_PREFIX: &str = "xf86";
-
-/// Keysyms the Shell may report for a key that types nothing, besides the named keys of the core table
-/// (the keypad Enter, the other spellings of Tab, Page Up and Page Down, Print, Pause, Scroll
-/// Lock and the Menu key).
-const OTHER_NON_TEXT_KEYSYMS: &[&str] = &[
-    "kp_enter",
-    "iso_left_tab",
-    "prior",
-    "next",
-    "print",
-    "pause",
-    "scroll_lock",
-    "menu",
-];
+use tessera_backend::facets::{GNOME_MEDIA_KEY_PREFIX, GNOME_OTHER_NON_TEXT_KEYSYMS};
 
 /// What the extension needs to refuse a grab without Control, Alt or Super on a key that types
 /// text, which it must also decide for an accelerator that never went through `keysym_name`: a
@@ -115,7 +100,7 @@ pub fn extension_rule() -> serde_json::Value {
         .map(|keysym| keysym.to_ascii_lowercase());
     let non_text: std::collections::BTreeSet<String> = named
         .chain(
-            OTHER_NON_TEXT_KEYSYMS
+            GNOME_OTHER_NON_TEXT_KEYSYMS
                 .iter()
                 .map(|&keysym| keysym.to_owned()),
         )
@@ -126,7 +111,7 @@ pub fn extension_rule() -> serde_json::Value {
         "max_hotkeys": tessera_backend::limits::MAX_HOTKEYS_PER_REQUEST,
         "max_grabs": tessera_backend::limits::MAX_HOTKEY_GRABS,
         "modes": tessera_backend::limits::HOTKEY_MODES,
-        "non_text_prefix": MEDIA_KEY_PREFIX,
+        "non_text_prefix": GNOME_MEDIA_KEY_PREFIX,
         "refusals": {
             "occupied": GnomeHotkeyRefusal::Occupied,
             "grabbed": GnomeHotkeyRefusal::Grabbed,
@@ -179,7 +164,9 @@ impl ProtocolKeymap for GnomeKeymap {
 /// punctuation, space). Shift alone does not make it safe; F-keys and the keys of `keysym_name`
 /// that type nothing are exempt.
 pub fn is_unmodified_text_key(chord: &KeyChord) -> bool {
-    GnomeKeymap.is_printable_key(&chord.key) && !chord.modifiers.guards_text_key()
+    chord
+        .modifiers
+        .refuses_text_key(GnomeKeymap.is_printable_key(&chord.key))
 }
 
 /// What a registration sends, and what it already refused before sending.

@@ -196,3 +196,43 @@ pub trait GlobalHotkeyUnregister {
     /// Releases every grab Tessera owns, leaving shortcuts owned by others untouched.
     fn unregister(&self) -> Result<OperationResult<HotkeyUnregisterOutcome>, BackendError>;
 }
+
+/// The prefix of the media keys (`XF86AudioPlay`), none of which types text.
+pub const GNOME_MEDIA_KEY_PREFIX: &str = "xf86";
+
+/// Keysyms the Shell may report for a key that types nothing, besides the named keys of the core table
+/// (the keypad Enter, the other spellings of Tab, Page Up and Page Down, Print, Pause, Scroll
+/// Lock and the Menu key).
+pub const GNOME_OTHER_NON_TEXT_KEYSYMS: &[&str] = &[
+    "kp_enter",
+    "iso_left_tab",
+    "prior",
+    "next",
+    "print",
+    "pause",
+    "scroll_lock",
+    "menu",
+];
+
+/// GNOME's script-side implementation of the accelerator guard.
+pub const GNOME_SHORTCUT_SCRIPT: &str = include_str!("compositor_shortcuts.js")
+    .split_at("// SPDX-License-Identifier: GPL-3.0-or-later\n".len())
+    .1;
+
+/// Order native reservations by their slot and keep one per slot.
+pub fn normalize_reserved_shortcuts<T, K: Ord>(reservations: &mut Vec<T>, slot: impl Fn(&T) -> K) {
+    reservations.sort_unstable_by_key(&slot);
+    reservations.dedup_by_key(|item| slot(item));
+}
+
+#[cfg(test)]
+mod reservation_tests {
+    use super::normalize_reserved_shortcuts;
+
+    #[test]
+    fn reservations_are_ordered_and_kept_once_per_slot() {
+        let mut found = vec![(2, 'b'), (1, 'a'), (2, 'c')];
+        normalize_reserved_shortcuts(&mut found, |entry| entry.0);
+        assert_eq!(found.iter().map(|e| e.0).collect::<Vec<_>>(), [1, 2]);
+    }
+}

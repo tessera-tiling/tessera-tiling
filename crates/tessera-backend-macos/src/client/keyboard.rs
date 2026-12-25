@@ -142,8 +142,9 @@ pub fn system_hotkeys() -> Option<Vec<SystemHotkey>> {
         }
         CFRelease(array);
     }
-    found.sort_unstable_by_key(|h| (h.key_code, h.modifiers));
-    found.dedup();
+    tessera_backend::facets::normalize_reserved_shortcuts(&mut found, |h| {
+        (h.key_code, h.modifiers)
+    });
     Some(found)
 }
 

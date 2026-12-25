@@ -52,13 +52,15 @@ pub use outputs::{OutputEnumeration, OutputGeometry, PointerPosition, WorkAreaSo
 pub use picker::{CANCEL_GRACE, PickButton, PickInput, PickMachine, PickStep, PickerFacet};
 pub(crate) use refusal_memory::RefusalMemory;
 pub use shortcuts::{
-    BindingCollision, BindingOwner, ConflictDetection, GlobalHotkeyRegister,
+    BindingCollision, BindingOwner, ConflictDetection, GNOME_MEDIA_KEY_PREFIX,
+    GNOME_OTHER_NON_TEXT_KEYSYMS, GNOME_SHORTCUT_SCRIPT, GlobalHotkeyRegister,
     GlobalHotkeyUnregister, GrabPlan, HotkeyRegisterOutcome, HotkeyRegistrar,
     HotkeyUnregisterOutcome, IndexedCollision, KeyBinding, KeyChord, LayoutKey, Modifiers,
     PlannedEntry, PlannedGrab, PlannedRegistration, ProtocolKeymap, ShortcutAction, ShortcutForm,
     ShortcutQueryRequest, ShortcutQueryResult, ShortcutQueryState, UnresolvedReason,
-    entry_is_unchanged, hotkey_registration_outcome, lock_mask_grab_verdict, plan_grabs,
-    plan_shortcut_registration, register_hotkeys, shortcut_query_deadline, unregister_hotkeys,
+    entry_is_unchanged, hotkey_registration_outcome, lock_mask_grab_verdict,
+    normalize_reserved_shortcuts, plan_grabs, plan_shortcut_registration, register_hotkeys,
+    shortcut_query_deadline, unregister_hotkeys,
 };
 pub use size_limits::{WindowSizeLimits, WindowSizeLimitsRead};
 pub use workspace::{
