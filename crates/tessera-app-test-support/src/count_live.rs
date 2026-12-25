@@ -62,15 +62,17 @@ enum Act {
     TypeThenMinus(u32),
 }
 
-/// Each action and the number it gives; every one starts from the other number.
-const ACTS: [(&str, Act, u32); 7] = [
+/// Each action and the number it gives; every one starts from another number. The step after a
+/// typed number starts above the minimum, where the minus button takes a click.
+const ACTS: [(&str, Act, u32); 8] = [
     ("plus", Act::Press(true), 2),
     ("minus", Act::Press(false), 1),
     ("2 and Return", Act::Type(End::Return), 2),
     ("minus again", Act::Press(false), 1),
     ("2 and leave", Act::Type(End::Leave), 2),
     ("minus once more", Act::Press(false), 1),
-    ("3, then minus", Act::TypeThenMinus(3), 2),
+    ("3 and Return", Act::Type(End::Return), 3),
+    ("2, then minus", Act::TypeThenMinus(2), 1),
 ];
 
 #[derive(Clone, Copy, Debug)]
