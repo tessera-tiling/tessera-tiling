@@ -58,21 +58,29 @@ impl qobject::StyleCatalog {
         QString::from(DrawnValues::kde_key_hint_ink(dark).hex().as_str())
     }
 
-    /// The least share of `ink` that an outline on `ground` keeps ([`QtTable::outline_floor`]).
-    pub fn outline_floor(&self, ink: &QString, ground: &QString, frame: f64) -> f64 {
+    /// The least share of `ink` that an outline on `ground` keeps
+    /// ([`tessera_ui::wcag::outline_floor`], fed with [`QtTable::outline_floor`]).
+    pub fn outline_floor(&self, ink: &QString, ground: &QString, frame: f64, asked: bool) -> f64 {
         let rgb = |color: &QString| parse_hex_rgb(&color.to_string());
         rgb(ink).zip(rgb(ground)).map_or(0.0, |(ink, ground)| {
-            QtTable::outline_floor(ink, ground, frame)
+            let frame = QtTable::outline_floor(ink, ground, frame);
+            tessera_ui::wcag::outline_floor(ink, ground, asked, frame)
         })
     }
 
-    pub fn secondary_text_floor(&self, ink: &QString, window: &QString, tinted: &QString) -> f64 {
+    pub fn secondary_text_floor(
+        &self,
+        ink: &QString,
+        window: &QString,
+        tinted: &QString,
+        asked: bool,
+    ) -> f64 {
         let rgb = |color: &QString| parse_hex_rgb(&color.to_string());
         rgb(ink)
             .zip(rgb(window))
             .zip(rgb(tinted))
             .map_or(0.0, |((ink, window), tinted)| {
-                tessera_ui::wcag::secondary_text_floor(ink, window, &[tinted])
+                tessera_ui::wcag::secondary_text_floor(ink, window, &[tinted], asked)
             })
     }
 

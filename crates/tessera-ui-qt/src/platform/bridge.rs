@@ -387,10 +387,17 @@ pub mod qobject {
         #[cxx_name = "keyHintInk"]
         fn key_hint_ink(self: &StyleCatalog, dark: bool) -> QString;
         /// The least share of the text colour `ink` that an outline on `ground` keeps (both as
-        /// `#rrggbb`), where the frames of the desktop have the share `frame`.
+        /// `#rrggbb`), where the frames of the desktop have the share `frame` and the desktop
+        /// asks for more contrast or not.
         #[qinvokable]
         #[cxx_name = "outlineFloor"]
-        fn outline_floor(self: &StyleCatalog, ink: &QString, ground: &QString, frame: f64) -> f64;
+        fn outline_floor(
+            self: &StyleCatalog,
+            ink: &QString,
+            ground: &QString,
+            frame: f64,
+            asked: bool,
+        ) -> f64;
         /// The least share of the text colour `ink` that secondary text keeps on the window
         /// ground `window` and on the ground `tinted` with the accent (all as `#rrggbb`).
         #[qinvokable]
@@ -400,6 +407,7 @@ pub mod qobject {
             ink: &QString,
             window: &QString,
             tinted: &QString,
+            asked: bool,
         ) -> f64;
         /// The corner of the fill of a row in a box with corners of `box_radius`, `to_end` away
         /// from the upper or the lower end of the box.

@@ -12,25 +12,60 @@ pub const HIGH_CONTRAST_PALETTE_RATIO: f64 = 19.0;
 /// WCAG AAA minimum contrast ratio for normal-sized text.
 const AAA_NORMAL_TEXT_RATIO: f64 = 7.0;
 
-/// The least share of the text colour `ink` that secondary text keeps. A palette of high
-/// contrast (`ink` on `window`) keeps 7:1 on `window` and on each of the other `grounds` it is
-/// drawn on, so the share is the least that does so; any other palette asks for none.
+/// The least share of the text colour `ink` that secondary text keeps. A person who asks for
+/// more contrast, or a palette of high contrast (`ink` on `window`), keeps 7:1 on `window` and on
+/// each of the other `grounds` it is drawn on, so the share is the least that does so; any other
+/// palette asks for none.
 #[must_use]
-pub fn secondary_text_floor(ink: [u8; 3], window: [u8; 3], grounds: &[[u8; 3]]) -> f64 {
-    let ink = ink.map(f64::from);
-    if contrast_ratio(ink, window.map(f64::from)) < HIGH_CONTRAST_PALETTE_RATIO {
+pub fn secondary_text_floor(
+    ink: [u8; 3],
+    window: [u8; 3],
+    grounds: &[[u8; 3]],
+    asked: bool,
+) -> f64 {
+    let ratio = contrast_ratio(ink.map(f64::from), window.map(f64::from));
+    if !asked && ratio < HIGH_CONTRAST_PALETTE_RATIO {
         return 0.0;
     }
-    // The share is judged as it is drawn: an alpha of 8 bits and pixels of 8 bits, both taken
-    // towards less contrast.
+    least_share(
+        Color::SecondaryText,
+        ink,
+        std::iter::once(&window).chain(grounds),
+    )
+}
+
+/// The least share of the text colour `ink` that an outline on `ground` keeps when a person asks
+/// for more contrast or `frame`, the share of the desktop's frames in a palette of high
+/// contrast, is not zero: 3:1, and never less than `frame`. Otherwise none.
+#[must_use]
+pub fn outline_floor(ink: [u8; 3], ground: [u8; 3], asked: bool, frame: f64) -> f64 {
+    if asked || frame > 0.0 {
+        frame.max(least_share(Color::Outline, ink, std::iter::once(&ground)))
+    } else {
+        0.0
+    }
+}
+
+/// The least share of `ink` with which `role` has its ratio of more contrast on every ground.
+/// The share is judged as it is drawn: an alpha of 8 bits and pixels of 8 bits, both taken
+/// towards less contrast.
+fn least_share<'a>(
+    role: Color,
+    ink: [u8; 3],
+    grounds: impl Iterator<Item = &'a [u8; 3]> + Clone,
+) -> f64 {
+    let Some(ratio) = minimum_contrast(role, true) else {
+        return 0.0;
+    };
+    let ink = ink.map(f64::from);
     let reads = |share: f64| {
         let alpha = (share * 255.0).floor() / 255.0;
-        std::iter::once(&window).chain(grounds).all(|ground| {
+        grounds.clone().all(|ground| {
             let ground = ground.map(f64::from);
             let seen = std::array::from_fn(|channel| {
                 ground[channel] + ((ink[channel] - ground[channel]) * alpha).trunc()
             });
-            contrast_ratio(seen, ground) >= AAA_NORMAL_TEXT_RATIO
+            contrast_ratio(seen, ground) >= ratio
         })
     };
     (0..100)
@@ -122,7 +157,7 @@ pub fn readable(role: Color, ink: [u8; 3], grounds: &[[u8; 3]], high: bool) -> [
 pub fn minimum_contrast(role: Color, high: bool) -> Option<f64> {
     match role {
         Color::Outline | Color::Separator | Color::DisabledText if !high => None,
-        Color::SecondaryText if high => Some(7.0),
+        Color::SecondaryText if high => Some(AAA_NORMAL_TEXT_RATIO),
         Color::Outline | Color::Separator | Color::Focus | Color::Success => Some(3.0),
         _ => Some(AA_NORMAL_TEXT_RATIO),
     }

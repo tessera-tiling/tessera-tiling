@@ -178,9 +178,11 @@ QtObject {
     readonly property real measureKeyHintRadius: values.measureKeyHintRadius
     readonly property real measureOrigin: values.measureOrigin
     readonly property real opacityHint: values.opacityHint
+    // Qt before 6.10 has no accessibility contrast hint.
+    readonly property bool moreContrast: Qt.styleHints.accessibility?.contrastPreference === 1 // Qt.HighContrast
     // The least share of an outline: a colour scheme of high contrast asks for that of the
     // desktop's own frames.
-    readonly property real opacityOutlineFloor: StyleCatalog.outlineFloor(String(colorText), String(colorWindowBackground), Kirigami.Theme.frameContrast)
+    readonly property real opacityOutlineFloor: StyleCatalog.outlineFloor(String(colorText), String(colorWindowBackground), Kirigami.Theme.frameContrast, moreContrast)
     readonly property real opacityOutline: Math.max(values.opacityOutline, opacityOutlineFloor)
     readonly property real opacityOutlineSoft: Math.max(values.opacityOutlineSoft, opacityOutlineFloor)
     readonly property real opacityOutlineMid: Math.max(values.opacityOutlineMid, opacityOutlineFloor)
@@ -189,7 +191,7 @@ QtObject {
     // `--hover` of the KDE sidebar row: the accent at 15 %.
     readonly property real opacityNavHover: values.opacityNavHover
     // A colour scheme of high contrast fades secondary text no further than the core allows.
-    readonly property real opacitySecondaryFloor: StyleCatalog.secondaryTextFloor(String(colorText), String(colorWindowBackground), String(Qt.tint(colorWindowBackground, Qt.alpha(colorAccent, opacitySelection))))
+    readonly property real opacitySecondaryFloor: StyleCatalog.secondaryTextFloor(String(colorText), String(colorWindowBackground), String(Qt.tint(colorWindowBackground, Qt.alpha(colorAccent, opacitySelection))), moreContrast)
     readonly property real opacitySecondaryText: Math.max(values.opacitySecondaryText, opacitySecondaryFloor)
     readonly property real opacityDescription: Math.max(values.opacityDescription, opacitySecondaryFloor)
     readonly property real opacityPillOutline: Math.max(values.opacityPillOutline, opacityOutlineFloor)
