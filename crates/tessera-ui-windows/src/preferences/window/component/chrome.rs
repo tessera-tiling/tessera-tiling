@@ -62,7 +62,7 @@ impl PreferencesWindow {
                 .map(|(index, tree)| {
                     #[cfg(test)]
                     if let Some(target) = &self.focus_probe {
-                        let resolved = crate::peers::tree::focus_in_tree(tree.root(), Some(target));
+                        let resolved = tree.root().focus_target(target);
                         return KeyedView::new(
                             format!("test-{index}"),
                             crate::peers::tree::render_with_focus(
@@ -434,7 +434,7 @@ impl PreferencesWindow {
             let generation = self.page_dialog_gen;
             let item = ElementRef::new();
             let host = self.app.host();
-            let requested = crate::peers::tree::focus_in_tree(dialog.root(), host.focused());
+            let requested = host.focused().and_then(|id| dialog.root().focus_target(id));
             if requested.is_some() {
                 let reference = item.clone();
                 context.use_effect("sheet-focus", (generation, host.focus_seq()), move || {
@@ -517,17 +517,17 @@ impl PreferencesWindow {
         let foot = f64::from(page_foot(tree));
         let room = crate::preferences::paint::page_room(self.width, pane, &drawn);
         let host = self.app.host();
-        let focus_button =
-            if let Some(target) = crate::peers::tree::focus_in_tree(tree, host.focused()) {
-                let seq = host.focus_seq();
-                if self.pending.page_armed.get() != seq {
-                    self.pending.page_armed.set(seq);
-                    let _ = context.sender().send(Message::FocusPage(seq));
-                }
-                Some((target, &self.page_item))
-            } else {
-                None
-            };
+        let focus_button = if let Some(target) = host.focused().and_then(|id| tree.focus_target(id))
+        {
+            let seq = host.focus_seq();
+            if self.pending.page_armed.get() != seq {
+                self.pending.page_armed.set(seq);
+                let _ = context.sender().send(Message::FocusPage(seq));
+            }
+            Some((target, &self.page_item))
+        } else {
+            None
+        };
         drop(host);
         // The page tree heads itself with its title; the window adds none.
         let children = vec![KeyedView::new(

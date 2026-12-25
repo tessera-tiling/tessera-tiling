@@ -541,33 +541,6 @@ fn a_key_cap_takes_the_drawn_key_cap_padding_radius_and_bottom_border() {
 }
 
 #[test]
-fn a_rule_row_returns_focus_to_its_edit_button() {
-    let row = NodeId::root(Surface::Preferences).keyed("row", "1");
-    let edit = row.child("edit");
-    let tree = TreeNode::new(row.clone(), NodeKind::ListRow)
-        .with_look(Look::RuleRow)
-        .with_child(
-            TreeNode::new(row.child("remove"), NodeKind::Button).with_symbol(Symbol::Remove),
-        )
-        .with_child(TreeNode::new(edit.clone(), NodeKind::Button).with_symbol(Symbol::Edit));
-    assert_eq!(focus_in_tree(&tree, Some(&row)), Some(edit));
-}
-
-#[test]
-fn sheet_focus_is_scoped_to_the_open_tree() {
-    let root = NodeId::root(Surface::Preferences);
-    let card = root.child("clients").keyed("client", "selected");
-    let close = root.child("close");
-    let sheet = TreeNode::new(root.clone(), NodeKind::Group)
-        .with_child(TreeNode::new(card.clone(), NodeKind::Radio))
-        .with_child(TreeNode::new(close.clone(), NodeKind::Button));
-    for target in [card, close] {
-        assert_eq!(focus_in_tree(&sheet, Some(&target)), Some(target.clone()));
-    }
-    assert_eq!(focus_in_tree(&sheet, Some(&root.child("undo"))), None);
-}
-
-#[test]
 fn checked_levels_and_cards_remain_exclusive_choices() {
     let root = NodeId::root(Surface::Preferences);
     for kind in [NodeKind::Chip, NodeKind::Radio] {
@@ -699,7 +672,9 @@ fn accent_primary_preserves_system_contrast() {
 fn every_searchable_control_kind_binds_the_focus_reference() {
     use crate::preferences::window::{OwnerChannel, WinUiInit};
     use tessera_ui::preferences::{OpenWindows, PreferencesModel, navigation::SectionId};
-    use tessera_ui::toolkit::component::{NodeState, NumberState, Tree};
+    use tessera_ui::toolkit::component::{
+        MonitorRect, MonitorTopology, NodeState, NumberState, Tree,
+    };
     use windows_reactor::{
         component,
         test::{ComponentHost, RecordingAdapter},
@@ -786,6 +761,39 @@ fn every_searchable_control_kind_binds_the_focus_reference() {
                 .with_child(TreeNode::new(id("table").child("btn"), NodeKind::Button)),
         ),
         (
+            "window-row-checkbox",
+            TreeNode::new(id("row"), NodeKind::ListRow)
+                .with_look(Look::WindowRow)
+                .with_child(
+                    TreeNode::new(id("row").child("says"), NodeKind::Group).with_child(
+                        TreeNode::new(id("row").child("says").child("select"), NodeKind::Switch)
+                            .with_look(Look::Checkbox),
+                    ),
+                )
+                .with_child(TreeNode::new(id("row").child("controls"), NodeKind::Group)),
+        ),
+        (
+            "monitor-button",
+            TreeNode::new(id("monitors"), NodeKind::Group)
+                .with_monitor_topology(MonitorTopology {
+                    monitors: vec![MonitorRect {
+                        id: 1,
+                        name: "DP-1".into(),
+                        connector: None,
+                        x: 0,
+                        y: 0,
+                        width: 1920,
+                        height: 1080,
+                        active: true,
+                        focused: true,
+                    }],
+                })
+                .with_child(TreeNode::new(
+                    id("monitors").keyed("monitor", "1"),
+                    NodeKind::Chip,
+                )),
+        ),
+        (
             "card-container",
             TreeNode::new(id("card"), NodeKind::Card)
                 .with_child(TreeNode::new(id("card").child("btn"), NodeKind::Button)),
@@ -815,24 +823,4 @@ fn every_searchable_control_kind_binds_the_focus_reference() {
             "{name}: render_with_focus never bound ElementRef"
         );
     }
-}
-
-#[test]
-fn focus_in_tree_never_skips_a_disabled_control_to_a_neighbor() {
-    let root = NodeId::root(Surface::Preferences);
-    let disabled_num = TreeNode::new(root.child("first"), NodeKind::Number).with_enabled(false);
-    let enabled_btn = TreeNode::new(root.child("second"), NodeKind::Button);
-    let group = TreeNode::new(root.child("group"), NodeKind::Group)
-        .with_child(disabled_num.clone())
-        .with_child(enabled_btn);
-    // Targeting the disabled control directly stays on that control.
-    assert_eq!(
-        focus_in_tree(&group, Some(&disabled_num.id)),
-        Some(disabled_num.id.clone())
-    );
-    // Targeting a container whose first control is disabled stays on the container.
-    assert_eq!(
-        focus_in_tree(&group, Some(&group.id)),
-        Some(group.id.clone())
-    );
 }

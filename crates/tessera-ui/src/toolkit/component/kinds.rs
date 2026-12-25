@@ -209,9 +209,10 @@ impl NodeKind {
         }
     }
 
-    /// Whether a control of this kind takes keyboard focus directly; containers delegate to their
-    /// first enabled control that does.
-    pub const fn takes_focus(self) -> bool {
+    /// Whether a control of this kind takes keyboard focus directly. A container passes the focus
+    /// to its first control that does; a disabled first control ends the search
+    /// ([`TreeNode::focus_target`](super::TreeNode::focus_target)).
+    pub(super) const fn takes_focus(self) -> bool {
         match self {
             Self::Search
             | Self::NavItem
