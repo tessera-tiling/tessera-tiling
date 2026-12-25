@@ -2,11 +2,12 @@
 //! Drawing the HUD card: its geometry (the two-pass [`fit_card`] the core
 //! defines) and its iced widget tree, thumbnail tiles included.
 
+use std::sync::LazyLock;
 use std::time::Duration;
 
 use iced::mouse;
 use iced::widget::canvas::{self, Frame, LineDash, Stroke};
-use iced::widget::{button, container, row};
+use iced::widget::{button, container, image, row};
 use iced::{Color, Element, Length, Point, Size, alignment};
 
 use tessera_core::geometry::Rect;
@@ -258,6 +259,12 @@ pub(crate) fn around<M: 'static>(
     .into()
 }
 
+/// The icon of Tessera. One handle: the renderer keeps its pixels by the handle's identity.
+static ICON: LazyLock<image::Handle> = LazyLock::new(|| {
+    let side = tessera_ui::ICON_RGBA_SIDE;
+    image::Handle::from_rgba(side, side, tessera_ui::ICON_RGBA.as_slice())
+});
+
 /// The badge at `place` in its window, over its own shadow. It takes no press.
 pub(crate) fn mark_on<M: 'static>(place: Option<Rect>, alpha: f32) -> Element<'static, M> {
     let Some(place) = place else {
@@ -276,7 +283,10 @@ pub(crate) fn mark_on<M: 'static>(place: Option<Rect>, alpha: f32) -> Element<'s
             ..container::Style::default()
         });
     let tile = container(shadow).center(place.width() as f32);
-    let image = square(place.width(), Mark { alpha });
+    let image = image(ICON.clone())
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .opacity(alpha);
     at(iced::widget::stack![tile, image].into(), place, MARK)
 }
 
@@ -307,53 +317,6 @@ fn square<M: 'static>(
         .width(Length::Fixed(side as f32))
         .height(Length::Fixed(side as f32))
         .into()
-}
-
-/// The icon of Tessera, as the tray shows it.
-/// shortcut: one rectangle for each pixel of the raster, upgrade when iced draws images here.
-struct Mark {
-    alpha: f32,
-}
-
-impl<Message> canvas::Program<Message> for Mark {
-    type State = ();
-
-    fn draw(
-        &self,
-        _state: &Self::State,
-        renderer: &iced::Renderer,
-        _theme: &iced::Theme,
-        bounds: iced::Rectangle,
-        _cursor: mouse::Cursor,
-    ) -> Vec<canvas::Geometry<iced::Renderer>> {
-        let mut frame = Frame::new(renderer, bounds.size());
-        let rasters = tessera_ui::tray::icon_rgba(tessera_ui::tray::TrayIcon::Enabled);
-        let mut sizes = tessera_ui::tray::ICON_SIZES.into_iter().zip(rasters);
-        let raster = sizes.clone().find(|(size, _)| *size as f32 >= bounds.width);
-        let Some((size, pixels)) = raster.or_else(|| sizes.next_back()) else {
-            return Vec::new();
-        };
-        let step = bounds.width / size as f32;
-        // Each square reaches under its neighbour: on a scale like 1.25 their soft edges would let
-        // the card through as thin lines.
-        let side = step + 0.5;
-        for (index, pixel) in pixels.as_chunks::<4>().0.iter().enumerate() {
-            let index = index as u32;
-            if pixel[3] > 0 {
-                frame.fill_rectangle(
-                    Point::new((index % size) as f32 * step, (index / size) as f32 * step),
-                    Size::new(side, side),
-                    Color::from_rgba8(
-                        pixel[0],
-                        pixel[1],
-                        pixel[2],
-                        f32::from(pixel[3]) / 255.0 * self.alpha,
-                    ),
-                );
-            }
-        }
-        vec![frame.into_geometry()]
-    }
 }
 
 /// The sign of a warning or of a failure, as the core paints it.

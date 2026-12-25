@@ -23,6 +23,7 @@ iced = { workspace = true, features = [
   "wgpu",
   "tiny-skia",
   "canvas",
+  "image-without-codecs",
   "tokio",
   "advanced",
 ] }
