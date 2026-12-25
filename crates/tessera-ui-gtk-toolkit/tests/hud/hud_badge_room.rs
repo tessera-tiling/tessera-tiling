@@ -103,7 +103,11 @@ fn check(name: &str, window: &gtk4::Window, presses: &Cell<u32>) {
     presses.set(0);
     let inside = root(middle, at.card.y() + 4);
     support::click_root(inside.0, inside.1);
-    assert_eq!(presses.get(), 0, "{name}: a click on the card is the card's");
+    assert_eq!(
+        presses.get(),
+        0,
+        "{name}: a click on the card is the card's"
+    );
     support::click_root(
         root(middle, at.card.y() - 4).0,
         root(middle, at.card.y() - 4).1,
