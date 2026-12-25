@@ -385,6 +385,12 @@ fn system_accent_paints_add_row_in_theme_accent_and_cycle_row_without_ring() {
             let list = gtk4::ListBox::new();
             let row = gtk4::ListBoxRow::new();
             row.set_size_request(stand_in::ROW.0, stand_in::ROW.1);
+            // A ring is a shadow outside the row's box: the margin keeps it inside the list's
+            // paint, where the check below compares it before and after the focus.
+            row.set_margin_top(4);
+            row.set_margin_bottom(4);
+            row.set_margin_start(4);
+            row.set_margin_end(4);
             row.add_css_class("tessera-cycle-row");
             row.add_css_class("tessera-area-current");
             row.set_child(Some(&gtk4::Label::new(Some("layout"))));
@@ -393,6 +399,14 @@ fn system_accent_paints_add_row_in_theme_accent_and_cycle_row_without_ring() {
             content.append(&list);
             win.window.set_child(Some(&content));
             win.present_and_settle();
+            let (rest, ..) = paint_widget(&win.window, list.upcast_ref::<gtk4::Widget>());
+            row.grab_focus();
+            win.window.set_focus_visible(true);
+            settle_frames();
+            assert!(
+                row.has_visible_focus(),
+                "cycle row is keyboard-focused for the focus-ring check"
+            );
             let accent = tessera_ui::accent::painted_accent([0, 255, 0], false);
             // The ground is the card colour of the core's own table, not the palette of the
             // crate under test.
@@ -400,16 +414,25 @@ fn system_accent_paints_add_row_in_theme_accent_and_cycle_row_without_ring() {
                 tessera_ui::accent::AccentPaint::new(accent, false, Color::Card.srgb(false)).text();
             let label = add.first_child().expect("add-row label");
             assert_rgba_near(label.color(), PreviewColor(r, g, b), "add-row ink");
-            let [r, g, b] = accent;
-            let (bytes, ..) = paint_widget(&win.window, row.upcast_ref::<gtk4::Widget>());
-            assert!(
-                !bytes.as_chunks::<4>().0.iter().any(|px| {
-                    px[3] > 200
-                        && px[2].abs_diff(r) <= 30
-                        && px[1].abs_diff(g) <= 30
-                        && px[0].abs_diff(b) <= 30
-                }),
-                "selected cycle row must not draw the accent ring"
+            let (focused, width, _) = paint_widget(&win.window, list.upcast_ref::<gtk4::Widget>());
+            let inside = row.compute_bounds(&list).expect("the row is in the list");
+            let changed_outside = rest
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .zip(focused.as_chunks::<4>().0)
+                .enumerate()
+                .filter(|(at, (before, after))| {
+                    let pixel = gtk4::graphene::Point::new(
+                        (at % width) as f32 + 0.5,
+                        (at / width) as f32 + 0.5,
+                    );
+                    before != after && !inside.contains_point(&pixel)
+                })
+                .count();
+            assert_eq!(
+                changed_outside, 0,
+                "a focused selected cycle row must not draw a ring around itself"
             );
         },
     );

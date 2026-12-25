@@ -460,8 +460,9 @@ fn the_xfce_search_key_and_a_muted_tag_paint_the_muted_ink() {
     });
 }
 
-/// The primary button paints the gradient of the prototype, and the faded fill of the theme while
-/// it is disabled.
+/// The primary button paints the accent fill the core takes from the GTK accent, and the faded
+/// fill of the theme while it is disabled. The enabled colours are pinned: since 7e2b6ad69 that
+/// fill replaces the gradient of the prototype (`[65, 147, 233]` light, `[20, 94, 171]` dark).
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn the_xfce_primary_button_paints_the_prototype_fill_unless_disabled() {
@@ -478,7 +479,10 @@ fn the_xfce_primary_button_paints_the_prototype_fill_unless_disabled() {
             let (bytes, w, h) = paint_box(&open.window, &button);
             rgb(&bytes, w, 4, h / 2)
         };
-        for (theme, disabled) in [("light", [62, 146, 234]), ("dark", [18, 82, 149])] {
+        for (theme, enabled, disabled_fill) in [
+            ("light", [29, 108, 210], [62, 146, 234]),
+            ("dark", [120, 174, 237], [18, 82, 149]),
+        ] {
             let settings = gtk4::Settings::default().expect("GTK settings");
             settings.set_gtk_application_prefer_dark_theme(theme == "dark");
             // The theme name reloads the theme in the variant of the scheme.
@@ -486,19 +490,14 @@ fn the_xfce_primary_button_paints_the_prototype_fill_unless_disabled() {
             settings.set_gtk_theme_name(Some("Greybird"));
             button.set_sensitive(true);
             pump_frames(&open.window, 30);
-            let dark = theme == "dark";
-            let accent = tessera_ui::accent::accent_in_force(dark).unwrap_or_else(|| {
-                tessera_ui::accent::painted_accent(
-                    theme_color(&open.window, "@accent_bg_color"),
-                    dark,
-                )
-            });
-            // The core's rule for the fill of an enabled action, from the accent of this window.
-            let enabled = tessera_ui::accent::accent_fill(accent).0;
             assert!(near(fill(), enabled, 6), "{theme}: {:?}", fill());
             button.set_sensitive(false);
             pump_frames(&open.window, 30);
-            assert!(near(fill(), disabled, 6), "{theme} disabled: {:?}", fill());
+            assert!(
+                near(fill(), disabled_fill, 6),
+                "{theme} disabled: {:?}",
+                fill()
+            );
         }
     });
 }
