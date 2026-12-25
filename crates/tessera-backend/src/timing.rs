@@ -55,6 +55,8 @@ pub const SCRIPT_FAREWELL: Duration = Duration::from_millis(250);
 pub fn walk_overran(elapsed: Duration, budget: Duration) -> bool {
     elapsed > budget
 }
+/// The pause between two looks at a list a compositor writes back while a component is removed.
+pub const REMOVAL_SETTLE_PAUSE: Duration = Duration::from_millis(50);
 /// How long KWin may take to describe its own D-Bus interface.
 pub const INTROSPECT_LIMIT: Duration = Duration::from_secs(2);
 /// Initial and minimum delay before retrying a KWin script `Hello`.

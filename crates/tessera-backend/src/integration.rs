@@ -41,6 +41,43 @@ pub struct RemoveReport {
     pub cleanup_failures: Vec<String>,
 }
 
+/// Most looks each phase of [`settle_removal`] takes.
+pub const REMOVAL_SETTLE_POLLS: u32 = 40;
+
+/// Removes an entry that the compositor may write back. With `expected`, first waits for the
+/// compositor's own write to land; then removes the entry and reads back until it stays gone.
+/// `Ok(false)` when it is still listed after the last look.
+///
+/// # Errors
+/// The first failed read or write.
+pub fn settle_removal<L, E>(
+    expected: bool,
+    read: &mut dyn FnMut() -> Result<L, E>,
+    listed: impl Fn(&L) -> bool,
+    write_without: &mut dyn FnMut(L) -> Result<(), E>,
+    pause: &mut dyn FnMut(),
+) -> Result<bool, E> {
+    let mut list = read()?;
+    if expected {
+        for _ in 0..REMOVAL_SETTLE_POLLS {
+            if listed(&list) {
+                break;
+            }
+            pause();
+            list = read()?;
+        }
+    }
+    for _ in 0..REMOVAL_SETTLE_POLLS {
+        if !listed(&list) {
+            return Ok(true);
+        }
+        write_without(list)?;
+        pause();
+        list = read()?;
+    }
+    Ok(!listed(&list))
+}
+
 /// Read-only view of the installed component.
 pub trait IntegrationProbe {
     /// Which kind of component this is.
@@ -69,4 +106,43 @@ pub trait IntegrationInstaller: IntegrationProbe {
     /// # Errors
     /// The I/O failure that left the files in place.
     fn remove(&self) -> std::io::Result<RemoveReport>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::Cell;
+
+    #[test]
+    fn a_removal_waits_for_the_compositors_write_and_gives_up_after_its_looks() {
+        // Listed from the third read on, and written back after the first removal.
+        let (reads, writes) = (Cell::new(0), Cell::new(0));
+        let gone = settle_removal(
+            true,
+            &mut || {
+                reads.set(reads.get() + 1);
+                Ok::<_, ()>(reads.get() >= 3 && writes.get() < 2)
+            },
+            |listed| *listed,
+            &mut |_| {
+                writes.set(writes.get() + 1);
+                Ok(())
+            },
+            &mut || {},
+        );
+        assert_eq!((gone, writes.get()), (Ok(true), 2));
+
+        let mut writes = 0;
+        let gone = settle_removal(
+            false,
+            &mut || Ok::<_, ()>(true),
+            |listed| *listed,
+            &mut |_| {
+                writes += 1;
+                Ok(())
+            },
+            &mut || {},
+        );
+        assert_eq!((gone, writes), (Ok(false), REMOVAL_SETTLE_POLLS));
+    }
 }
