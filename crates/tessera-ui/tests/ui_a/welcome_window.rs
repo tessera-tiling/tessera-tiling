@@ -124,11 +124,8 @@ fn welcome_window_events_and_unavailable_login() {
     model.welcome = Some(state);
     let install = welcome::Install::default();
     let tree = install.tree(&model).unwrap();
-    let login = tree
-        .children
-        .iter()
-        .find(|n| n.id == welcome::login())
-        .unwrap();
+    let login = &tree.children.last().unwrap().children[0];
+    assert_eq!(login.id, welcome::login());
     assert!(!login.enabled && login.disabled_reason.is_some());
     assert!(welcome::event(state, &login.id, Edit::Toggle(true)).is_none());
     let main = welcome::main_button();
@@ -232,7 +229,11 @@ fn welcome_window_consent_cancel_retry_and_next_login() {
         if retry {
             assert_eq!(
                 main.disabled_reason.as_ref().unwrap().resolve(&l),
-                l.text(UI_WELCOME_RELOGIN)
+                format!(
+                    "{}\n{}",
+                    l.text(tessera_i18n::ids::UI_WELCOME_INSTALLED),
+                    l.text(UI_WELCOME_RELOGIN)
+                )
             );
             assert!(install.ask(&model).is_none());
         } else {
@@ -277,7 +278,7 @@ fn welcome_window_keys_follow_platform_rebinding_and_removal() {
                 model
                     .shortcuts
                     .command_accelerators
-                    .insert((*cmd).into(), format!("Super+F{}", i + 1));
+                    .insert((*cmd).into(), format!("<Super>F{}", i + 1));
             }
             model
                 .shortcuts
@@ -287,11 +288,11 @@ fn welcome_window_keys_follow_platform_rebinding_and_removal() {
             for (child, key) in root
                 .children
                 .iter()
-                .zip(["intro", "picture", "keys", "login", "footer"])
+                .zip(["head", "picture", "keys", "answers"])
             {
                 assert_eq!(child.id, welcome::id().child(key));
             }
-            assert_eq!(root.children.len(), 5);
+            assert_eq!(root.children.len(), 4);
             let rows = shortcut_rows(&root);
             for (i, cmd) in commands.iter().enumerate() {
                 assert_eq!(rows[i].id, row_id(cmd));
@@ -300,7 +301,7 @@ fn welcome_window_keys_follow_platform_rebinding_and_removal() {
                 let spoken = rows[i].accessible_name.as_ref().unwrap().resolve(&l);
                 assert!(spoken.contains(&key), "{spoken}");
             }
-            let login = &root.children[3];
+            let login = &root.children[3].children[0];
             assert_eq!(login.state, NodeState::Checked(false));
             assert_eq!(
                 welcome::event(model.welcome.unwrap(), &login.id, Edit::Toggle(true)),
@@ -309,7 +310,7 @@ fn welcome_window_keys_follow_platform_rebinding_and_removal() {
             assert_eq!(
                 welcome::event(
                     model.welcome.unwrap(),
-                    &root.children[4].children[0].id,
+                    &root.children[3].children[1].children[0].id,
                     Edit::Press
                 ),
                 Some(welcome::Action::Change(C::PressWelcome(
