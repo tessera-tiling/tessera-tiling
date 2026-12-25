@@ -578,3 +578,43 @@ fn each_layout_card_is_one_stop_that_adds_the_layout() {
         window.destroy();
     });
 }
+
+/// A card that only holds what it shows is no Tab stop, however it is named.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn a_named_card_that_only_holds_is_no_tab_stop() {
+    use tessera_ui::toolkit::component::{Look, TextRef};
+
+    let test = "a_named_card_that_only_holds_is_no_tab_stop";
+    if !crate::test_env::require_profile(test, crate::DISPLAY_PROFILES) {
+        return;
+    }
+    gtk4::test_synced(|| {
+        let Some(adw) = initialized() else {
+            return;
+        };
+        let localizer = Rc::new(Localizer::with_locale("en"));
+        let card = NodeId::root(TreeSurface::Preferences).child("identity-card");
+        let tree = Tree::of(
+            TreeNode::new(card.clone(), NodeKind::Card)
+                .with_look(Look::Identity)
+                .with_accessible_name(TextRef::verbatim("Tessera")),
+        );
+        let app = test_app("IdentityCard");
+        let mut realizer = Realizer::new(
+            AdwFactory::new(adw, &app, Rc::clone(&localizer), Rc::new(|_| {}))
+                .expect("libadwaita initializes"),
+        );
+        realizer
+            .realize(
+                &tree,
+                &DrawnValues::for_design(Design::Gnome),
+                &localizer,
+                Placement::Containers,
+            )
+            .expect("realize succeeds");
+        let widget = realizer.factory().native(&card).expect("the card");
+        assert!(!widget.is_focusable());
+        assert_eq!(widget.accessible_role(), gtk4::AccessibleRole::Group);
+    });
+}

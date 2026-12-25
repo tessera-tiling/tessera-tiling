@@ -299,8 +299,12 @@ fn unnamed_card_is_an_unfocusable_group_and_cycle_row_is_a_focusable_row() {
         let plain_card = page.child("container-card");
         let list = page.child("cycle");
         let row_id = list.keyed("card", "tall");
+        let identity = page.child("identity-card");
         let nodes = [
             TreeNode::new(plain_card.clone(), NodeKind::Card),
+            TreeNode::new(identity.clone(), NodeKind::Card)
+                .with_look(Look::Identity)
+                .with_accessible_name(TextRef::verbatim("Tessera")),
             TreeNode::new(list, NodeKind::List).with_child(
                 TreeNode::new(row_id.clone(), NodeKind::ListRow)
                     .with_look(Look::CycleRow)
@@ -334,6 +338,11 @@ fn unnamed_card_is_an_unfocusable_group_and_cycle_row_is_a_focusable_row() {
             .expect("container card");
         assert!(!card_widget.is_focusable());
         assert_eq!(card_widget.accessible_role(), gtk4::AccessibleRole::Group);
+        let identity_widget = realizer.factory().native(&identity).expect("identity card");
+        assert!(
+            !identity_widget.is_focusable(),
+            "a named card that only holds is no Tab stop"
+        );
 
         let row_widget = realizer.factory().native(&row_id).expect("cycle row");
         assert!(row_widget.is::<gtk4::ListBoxRow>());

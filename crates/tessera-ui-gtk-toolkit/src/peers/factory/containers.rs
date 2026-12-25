@@ -370,10 +370,12 @@ impl GtkFactory {
     }
 
     pub(super) fn realize_card(&mut self, node: &ResolvedNode) -> GtkCard {
-        let interactive = !(node.text.is_none()
-            && node.accessible_name.is_none()
-            && matches!(node.state, tessera_ui::toolkit::component::NodeState::None));
-        let built = card(interactive);
+        let interactive = node.look.pressable_card();
+        // A card that shows whether it is chosen is a toggle; the others are plain buttons.
+        let built = card(interactive.then_some(match node.state {
+            tessera_ui::toolkit::component::NodeState::None => gtk4::AccessibleRole::Button,
+            _ => gtk4::AccessibleRole::ToggleButton,
+        }));
         match node.look {
             tessera_ui::toolkit::component::Look::AreaCard => {
                 built.root.add_css_class("tessera-area-card")

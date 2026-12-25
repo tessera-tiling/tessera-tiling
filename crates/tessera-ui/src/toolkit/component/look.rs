@@ -244,6 +244,15 @@ pub enum Look {
 }
 
 impl Look {
+    /// Whether the user presses a card of this look as a whole. Every other card only holds
+    /// what it shows, however it is named.
+    #[must_use]
+    pub const fn pressable_card(self) -> bool {
+        matches!(self, Self::AreaCard | Self::CatalogCard)
+    }
+}
+
+impl Look {
     /// Whether the library tints the surface of this look, so a text over it takes that tint
     /// and paints no ground of its own.
     pub const fn tints(self) -> bool {
