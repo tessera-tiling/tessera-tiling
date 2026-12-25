@@ -33,7 +33,7 @@ pub(crate) struct SeatFollower {
     known: Option<(String, FeatureAccess)>,
     /// The store could not be read; nothing is written until it can.
     read_failed: bool,
-    retry_read: Option<Instant>,
+    retry_read: Backoff,
     /// The licence id whose seat is held, and when its lease is due for renewal (Unix seconds).
     held: Option<(String, u64)>,
     /// The renewal or the user's request, running on its own thread.
@@ -51,7 +51,7 @@ impl Default for SeatFollower {
         Self {
             known: None,
             read_failed: false,
-            retry_read: None,
+            retry_read: Backoff::with_policy(RETRY),
             held: None,
             running: None,
             request: None,
@@ -98,7 +98,7 @@ impl SeatFollower {
         let (Some(seats), Some(license)) = (seats, license) else {
             self.held = None;
             self.read_failed = false;
-            self.retry_read = None;
+            self.retry_read.record_success();
             return;
         };
         if self.read_failed {
@@ -109,7 +109,9 @@ impl SeatFollower {
             Err(crate::seat::SeatStoreError::Damaged) => self.held = None,
             Err(_) => self.read_failed = true,
         }
-        self.retry_read = None;
+        if !self.read_failed {
+            self.retry_read.record_success();
+        }
     }
 
     /// Runs `request` for the user in the background, after the request that runs now, if any.
@@ -175,7 +177,13 @@ impl SeatFollower {
             return;
         }
         if cell.borrow().read_failed {
-            let due = *cell.borrow_mut().retry_read.get_or_insert(now + RETRY.base);
+            let due = {
+                let mut seat = cell.borrow_mut();
+                if seat.retry_read.next_at().is_none() {
+                    seat.retry_read.record_failure(now);
+                }
+                seat.retry_read.next_at().unwrap_or(now)
+            };
             if now < due
                 && FeatureAccess::read(host.access())
                     .valid_until()
@@ -183,7 +191,7 @@ impl SeatFollower {
             {
                 return;
             }
-            cell.borrow_mut().retry_read = Some(now + RETRY.base);
+            cell.borrow_mut().retry_read.record_failure(now);
             host.reload_license();
             if cell.borrow().read_failed {
                 return;
@@ -231,7 +239,7 @@ impl SeatFollower {
         let wall = seats.clock.now();
         let at = |unix: u64| now + Duration::from_secs(unix.saturating_sub(wall));
         if self.read_failed {
-            let retry = self.retry_read.unwrap_or(now);
+            let retry = self.retry_read.next_at().unwrap_or(now);
             return Some(access.valid_until().map_or(retry, |end| retry.min(at(end))));
         }
         let (_, due) = self.held.as_ref()?;

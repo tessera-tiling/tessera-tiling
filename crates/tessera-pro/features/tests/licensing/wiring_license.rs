@@ -557,6 +557,27 @@ mod renewal {
     const RETRY: Duration = Duration::from_secs(15 * 60);
 
     #[test]
+    fn a_locked_store_is_retried_with_a_doubling_pause() {
+        use std::sync::atomic::Ordering;
+
+        let dir = tempfile::tempdir().unwrap();
+        let rig = rig().activated();
+        let clock = FakeClock::new();
+        *rig.store.failure.lock().unwrap() = Some(tessera_pro::seat::SeatStoreError::Locked);
+        let mut app = renewing(dir.path(), &rig, &clock);
+        let mut reads = rig.store.reads.load(Ordering::SeqCst);
+        for pause in [RETRY, RETRY * 2, RETRY * 4] {
+            clock.advance(pause - Duration::from_secs(1));
+            app.handle(Input::Tick).result.unwrap();
+            assert_eq!(rig.store.reads.load(Ordering::SeqCst), reads);
+            clock.advance(Duration::from_secs(1));
+            app.handle(Input::Tick).result.unwrap();
+            reads += 1;
+            assert_eq!(rig.store.reads.load(Ordering::SeqCst), reads);
+        }
+    }
+
+    #[test]
     fn a_locked_store_at_startup_is_read_again() {
         tessera_pro::i18n::register();
         let dir = tempfile::tempdir().unwrap();

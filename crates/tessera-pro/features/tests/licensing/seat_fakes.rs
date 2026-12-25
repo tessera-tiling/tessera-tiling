@@ -46,6 +46,7 @@ fn mint(installation: &str, generation: u64, secret: &str, iat: u64) -> String {
 
 #[derive(Default)]
 pub(crate) struct FakeStore {
+    pub(crate) reads: AtomicU64,
     pub(crate) fail_backup: std::sync::atomic::AtomicBool,
     pub(crate) copies: Mutex<Vec<(String, Vec<u8>)>>,
     pub(crate) bytes: Mutex<Option<Vec<u8>>>,
@@ -54,6 +55,7 @@ pub(crate) struct FakeStore {
 
 impl SeatStore for FakeStore {
     fn load(&self) -> Result<Option<Vec<u8>>, SeatStoreError> {
+        self.reads.fetch_add(1, Ordering::SeqCst);
         match *self.failure.lock().unwrap() {
             Some(error) => Err(error),
             None => Ok(self.bytes.lock().unwrap().clone()),

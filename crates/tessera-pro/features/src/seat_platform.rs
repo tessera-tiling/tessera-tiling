@@ -101,10 +101,10 @@ fn store(fallback: PathBuf) -> Arc<dyn SeatStore> {
     let entry = native_store().and_then(|store| store.build(SERVICE, ACCOUNT, None).ok());
     match entry.map(Arc::new) {
         Some(entry) => {
-            let probe = Arc::clone(&entry);
-            // A store still waiting on its unlock prompt is a keyring store, only locked.
+            let keyring = KeyringStore::new(entry);
+            let first = keyring.read();
             let unusable = matches!(
-                within(UNLOCK_WAIT, move || probe.get_secret()),
+                &first,
                 Some(Err(
                     keyring_core::Error::PlatformFailure(_) | keyring_core::Error::NoDefaultStore
                 ))
@@ -112,7 +112,11 @@ fn store(fallback: PathBuf) -> Arc<dyn SeatStore> {
             if unusable {
                 Arc::new(FileStore(fallback))
             } else {
-                Arc::new(KeyringStore(entry))
+                *keyring
+                    .first
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner()) = first;
+                Arc::new(keyring)
             }
         }
         None => Arc::new(FileStore(fallback)),
@@ -122,20 +126,54 @@ fn store(fallback: PathBuf) -> Arc<dyn SeatStore> {
 /// How long a read waits for the store, which may be showing its unlock prompt.
 const UNLOCK_WAIT: Duration = Duration::from_secs(2);
 
-/// Runs `call` on its own thread and gives up waiting after `wait`, so a store
-/// that prompts for its unlock password never holds up startup.
-///
-/// shortcut: an unanswered prompt leaves its thread waiting and each later read
-/// asks again; upgrade by asking the store whether it is locked without a prompt.
-fn within<T: Send + 'static>(
-    wait: Duration,
-    call: impl FnOnce() -> T + Send + 'static,
-) -> Option<T> {
-    let (answer, answered) = std::sync::mpsc::sync_channel(1);
-    std::thread::spawn(move || {
-        let _ = answer.send(call());
-    });
-    answered.recv_timeout(wait).ok()
+struct PendingRead<T> {
+    pending: std::sync::Mutex<Option<std::sync::mpsc::Receiver<T>>>,
+}
+
+impl<T> Default for PendingRead<T> {
+    fn default() -> Self {
+        Self {
+            pending: std::sync::Mutex::new(None),
+        }
+    }
+}
+
+impl<T: Send + 'static> PendingRead<T> {
+    fn get(&self, wait: Duration, call: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+        let mut pending = self
+            .pending
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        let already_pending = pending.is_some();
+        let receiver = pending.get_or_insert_with(|| {
+            let (sender, receiver) = std::sync::mpsc::sync_channel(1);
+            std::thread::spawn(move || {
+                let _ = sender.send(call());
+            });
+            receiver
+        });
+        let answer = if already_pending {
+            receiver.try_recv().map_err(|error| match error {
+                std::sync::mpsc::TryRecvError::Empty => std::sync::mpsc::RecvTimeoutError::Timeout,
+                std::sync::mpsc::TryRecvError::Disconnected => {
+                    std::sync::mpsc::RecvTimeoutError::Disconnected
+                }
+            })
+        } else {
+            receiver.recv_timeout(wait)
+        };
+        match answer {
+            Ok(value) => {
+                *pending = None;
+                Some(value)
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                *pending = None;
+                None
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => None,
+        }
+    }
 }
 
 #[cfg(target_os = "linux")]
@@ -164,7 +202,26 @@ fn native_store() -> Option<Arc<CredentialStore>> {
     None
 }
 
-struct KeyringStore(Arc<Entry>);
+struct KeyringStore {
+    entry: Arc<Entry>,
+    read: PendingRead<keyring_core::Result<Vec<u8>>>,
+    first: std::sync::Mutex<Option<keyring_core::Result<Vec<u8>>>>,
+}
+
+impl KeyringStore {
+    fn new(entry: Arc<Entry>) -> Self {
+        Self {
+            entry,
+            read: PendingRead::default(),
+            first: std::sync::Mutex::new(None),
+        }
+    }
+
+    fn read(&self) -> Option<keyring_core::Result<Vec<u8>>> {
+        let entry = Arc::clone(&self.entry);
+        self.read.get(UNLOCK_WAIT, move || entry.get_secret())
+    }
+}
 
 fn keyring_error(error: &keyring_core::Error) -> SeatStoreError {
     match error {
@@ -175,8 +232,12 @@ fn keyring_error(error: &keyring_core::Error) -> SeatStoreError {
 
 impl SeatStore for KeyringStore {
     fn load(&self) -> Result<Option<Vec<u8>>, SeatStoreError> {
-        let entry = Arc::clone(&self.0);
-        match within(UNLOCK_WAIT, move || entry.get_secret()) {
+        let first = self
+            .first
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take();
+        match first.or_else(|| self.read()) {
             None => Err(SeatStoreError::Locked),
             Some(Ok(bytes)) => Ok(Some(bytes)),
             Some(Err(keyring_core::Error::NoEntry)) => Ok(None),
@@ -191,7 +252,7 @@ impl SeatStore for KeyringStore {
             let entry = store
                 .build(SERVICE, &account, None)
                 .map_err(|error| keyring_error(&error))?;
-            let copy = Self(Arc::new(entry));
+            let copy = Self::new(Arc::new(entry));
             match copy.load()? {
                 Some(saved) if saved == bytes => return Ok(()),
                 Some(_) => continue,
@@ -202,7 +263,7 @@ impl SeatStore for KeyringStore {
     }
 
     fn save(&self, bytes: &[u8]) -> Result<(), SeatStoreError> {
-        self.0
+        self.entry
             .set_secret(bytes)
             .map_err(|error| keyring_error(&error))
     }
@@ -388,8 +449,34 @@ mod tests {
     #[test]
     fn a_store_that_does_not_answer_is_not_waited_for() {
         let (_held, never) = std::sync::mpsc::channel::<()>();
-        assert_eq!(within(Duration::ZERO, move || never.recv().ok()), None);
-        assert_eq!(within(Duration::from_secs(60), || 7), Some(7));
+        assert_eq!(
+            PendingRead::default().get(Duration::ZERO, move || never.recv().ok()),
+            None
+        );
+        assert_eq!(
+            PendingRead::default().get(Duration::from_secs(60), || 7),
+            Some(7)
+        );
+    }
+
+    #[test]
+    fn an_unanswered_store_read_is_not_started_again() {
+        let read = PendingRead::default();
+        let (started, received) = std::sync::mpsc::channel();
+        let (release, blocked) = std::sync::mpsc::channel();
+        assert_eq!(
+            read.get(Duration::ZERO, move || {
+                started.send(()).unwrap();
+                blocked.recv().unwrap();
+                7
+            }),
+            None
+        );
+        received.recv_timeout(Duration::from_secs(5)).unwrap();
+        for _ in 0..3 {
+            assert_eq!(read.get(Duration::from_secs(5), || 8), None);
+        }
+        release.send(()).unwrap();
     }
 
     /// A process that did not opt in, as every test binary, keeps the seat in
@@ -419,13 +506,13 @@ mod tests {
                     .ok()
             })
             .expect("the session has a credential store");
-        let live = KeyringStore(Arc::new(entry));
+        let live = KeyringStore::new(Arc::new(entry));
 
         let state = br#"{"installation":"i","seats":[{"license":"l","generation":1,"secret":"s","lease":"tessera-lease.p.s","issued":1,"expires":2}],"floor":1}"#;
 
         live.save(state).unwrap();
         let loaded = live.load();
-        let _ = live.0.delete_credential();
+        let _ = live.entry.delete_credential();
 
         assert_eq!(loaded, Ok(Some(state.to_vec())));
         assert_eq!(live.load(), Ok(None));
