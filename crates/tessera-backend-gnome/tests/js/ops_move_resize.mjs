@@ -116,7 +116,7 @@ for (const [name, limits, size] of [
     ['a maximum below the place', { max: [true, 500, 400] }, { width: 500, height: 400 }],
     ['one axis limited', { max: [true, 500, 2147483647] }, { width: 500, height: 480 }],
     ['the place within the limits', { min: [true, 300, 200], max: [true, 900, 900] }, { width: 640, height: 480 }],
-    ['a minimum above the maximum', { min: [true, 700, 300], max: [true, 500, 900] }, { width: 500, height: 480 }],
+    ['a minimum above the maximum, which Mutter resolves to the minimum', { min: [true, 700, 300], max: [true, 500, 900] }, { width: 700, height: 480 }],
     ['no limits', { min: [false, 0, 0], max: [false, 0, 0] }, { width: 640, height: 480 }],
     ['a minimum with a shadow', { min: [true, 740, 340], shadow: 20 }, { width: 700, height: 480 }],
     ['a maximum with a shadow', { max: [true, 640, 440], shadow: 20 }, { width: 600, height: 400 }],

@@ -26,8 +26,8 @@ function withinLimits(win, size) {
     const [minWidth, minHeight] = sizeLimit(win, 'get_min_size', false) ?? [0, 0];
     const [maxWidth, maxHeight] = sizeLimit(win, 'get_max_size', true) ?? [0, 0];
     return {
-        width: Math.min(Math.max(size.width, minWidth), maxWidth || Infinity),
-        height: Math.min(Math.max(size.height, minHeight), maxHeight || Infinity),
+        width: Math.max(minWidth, Math.min(size.width, maxWidth || Infinity)),
+        height: Math.max(minHeight, Math.min(size.height, maxHeight || Infinity)),
     };
 }
 
