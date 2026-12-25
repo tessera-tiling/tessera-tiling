@@ -5,7 +5,6 @@
 //! `Meta.Display.grab_accelerator` parses. The pure translation lives here so the daemon decides
 //! what is unresolvable (a key with no keysym name) before anything crosses the socket.
 
-use std::collections::HashSet;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use serde::{Deserialize, Serialize};
@@ -230,33 +229,7 @@ pub fn judge_registration(
     plan: &Plan,
     answer: &GnomeHotkeysRegistered,
 ) -> Judged {
-    let sent: HashSet<u32> = plan.entries.iter().map(|entry| entry.id).collect();
-    let binding_of = |id: u32| bindings.get(usize::try_from(id.checked_sub(plan.base)?).ok()?);
-    let mut complete = true;
-    let mut registered = Vec::new();
-    let mut grabbed = HashSet::new();
-    for &id in &answer.registered {
-        match binding_of(id).filter(|_| sent.contains(&id)) {
-            Some(_) => {
-                if grabbed.insert(id) {
-                    registered.push(id);
-                }
-            }
-            None => complete = false,
-        }
-    }
-    let mut collisions = plan.refused.clone();
-    let mut refused = HashSet::new();
-    for collision in &answer.collisions {
-        let Some(binding) = binding_of(collision.id).filter(|_| sent.contains(&collision.id))
-        else {
-            complete = false;
-            continue;
-        };
-        if grabbed.contains(&collision.id) || !refused.insert(collision.id) {
-            complete = false;
-            continue;
-        }
+    let refused = answer.collisions.iter().map(|collision| {
         let owner = match (collision.reason, &collision.owner) {
             (GnomeHotkeyRefusal::Occupied, owner) => BindingOwner::Occupied {
                 owner: owner.clone(),
@@ -266,18 +239,16 @@ pub fn judge_registration(
                 reason: UnresolvedReason::UnmodifiedTextKey,
             },
         };
-        collisions.push((
-            collision.id,
-            BindingCollision {
-                binding: binding.clone(),
-                owner,
-            },
-        ));
-    }
-    complete &= sent
-        .iter()
-        .all(|id| grabbed.contains(id) || refused.contains(id));
-    collisions.sort_by_key(|(id, _)| *id);
+        (collision.id, owner)
+    });
+    let (registered, collisions, complete) = tessera_backend::facets::account_hotkey_reply(
+        bindings,
+        plan.base,
+        plan.entries.iter().map(|entry| entry.id),
+        &answer.registered,
+        plan.refused.clone(),
+        refused,
+    );
     Judged {
         registered,
         collisions,
@@ -386,17 +357,13 @@ impl GnomePlatform {
         };
         let judged = judge_registration(bindings, &plan, &answer);
         self.hotkeys.settle(base, bindings, &judged.registered);
-        if !judged.complete {
-            return Ok(OperationResult::unconfirmed());
-        }
-        Ok(OperationResult::applied(
-            HotkeyRegisterOutcome::Executed {
-                collisions: judged
-                    .collisions
-                    .into_iter()
-                    .map(|(_, collision)| collision)
-                    .collect(),
-            },
+        Ok(HotkeyRegisterOutcome::confirmed_reply(
+            judged.complete,
+            judged
+                .collisions
+                .into_iter()
+                .map(|(_, collision)| collision)
+                .collect(),
             &SystemClock,
         ))
     }
@@ -425,34 +392,29 @@ impl GnomePlatform {
             let epoch = client.epoch();
             client.submit_unregister_hotkeys(epoch, core.next_operation())
         };
-        // A refused or unanswered release can leave active grabs. Keep routing them.
+        use tessera_backend::facets::HotkeyReleaseEvidence as Evidence;
+        let evidence = match &reply {
+            Ok(HotkeyReply::Done(_)) => Evidence::Released,
+            Ok(HotkeyReply::Unsupported) => Evidence::Unsupported,
+            Err(error) if lost_connection(error) => Evidence::LinkLost,
+            _ => Evidence::Unconfirmed,
+        };
+        if evidence.clears_routes() {
+            self.hotkeys.clear();
+        }
         let released = match reply {
-            Ok(HotkeyReply::Done(answer)) => {
-                self.hotkeys.clear();
-                answer.released
-            }
+            Ok(HotkeyReply::Done(answer)) => answer.released,
             Ok(HotkeyReply::Unsupported) => {
-                self.hotkeys.clear();
                 return Ok(Unanswered::Unavailable.into_result());
             }
             Ok(HotkeyReply::Denied(reason)) => return Ok(Unanswered::Refused(reason).into_result()),
             Ok(HotkeyReply::TimedOut) => {
                 return Ok(Unanswered::TimedOut.into_result());
             }
-            Err(error) => {
-                // A lost connection takes its grabs with it; any other failure says nothing.
-                if lost_connection(&error) {
-                    self.hotkeys.clear();
-                }
-                return Err(hotkey_error(error));
-            }
+            Err(error) => return Err(hotkey_error(error)),
         };
         Ok(OperationResult::applied(
-            if released == 0 {
-                HotkeyUnregisterOutcome::NoOp
-            } else {
-                HotkeyUnregisterOutcome::Executed
-            },
+            HotkeyUnregisterOutcome::from_released(released != 0),
             &SystemClock,
         ))
     }

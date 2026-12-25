@@ -427,9 +427,9 @@ fn adapter_operations() -> OperationSet {
 /// True when an exchange ended without the peer's answer (the deadline passed, or too many events
 /// came first): the peer may still act on the command, so the outcome is unknown.
 fn is_unanswered(error: &GnomeIpcError) -> bool {
-    matches!(
-        error,
-        GnomeIpcError::Timeout | GnomeIpcError::InterleavedEventLimit { .. }
+    tessera_backend::facets::command_outcome_unknown(
+        matches!(error, GnomeIpcError::Timeout),
+        matches!(error, GnomeIpcError::InterleavedEventLimit { .. }),
     )
 }
 

@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Global hotkey registration: the register and unregister ports and their outcomes.
 
+use std::collections::HashSet;
 use std::hash::Hash;
 
 use super::{
     BindingCollision, BindingOwner, ConflictDetection, KeyBinding, ProtocolKeymap,
     plan_shortcut_registration,
 };
-use crate::operation::OperationResult;
+use crate::operation::{Clock, OperationResult};
 use crate::registry::BackendError;
 
 /// What registering global keyboard shortcuts achieved.
@@ -20,6 +21,25 @@ pub enum HotkeyRegisterOutcome {
 }
 
 impl HotkeyRegisterOutcome {
+    pub fn confirmed_reply(
+        complete: bool,
+        collisions: Vec<BindingCollision>,
+        clock: &dyn Clock,
+    ) -> OperationResult<Self> {
+        if complete {
+            OperationResult::applied(Self::Executed { collisions }, clock)
+        } else {
+            OperationResult::unconfirmed()
+        }
+    }
+
+    pub fn with_installed_count(self, installed: usize) -> Self {
+        match self {
+            Self::Executed { collisions } => hotkey_registration_outcome(collisions, installed),
+            outcome => outcome,
+        }
+    }
+
     #[must_use]
     pub fn collisions(&self) -> &[BindingCollision] {
         match self {
@@ -77,9 +97,27 @@ pub enum HotkeyUnregisterOutcome {
 }
 
 impl HotkeyUnregisterOutcome {
+    pub const fn from_released(released: bool) -> Self {
+        if released { Self::Executed } else { Self::NoOp }
+    }
+
     #[must_use]
     pub const fn is_executed(self) -> bool {
         matches!(self, Self::Executed)
+    }
+}
+
+/// Evidence affecting the adapter's locally held routes for a shortcut release.
+pub enum HotkeyReleaseEvidence {
+    Released,
+    Unsupported,
+    LinkLost,
+    Unconfirmed,
+}
+
+impl HotkeyReleaseEvidence {
+    pub const fn clears_routes(self) -> bool {
+        matches!(self, Self::Released | Self::Unsupported | Self::LinkLost)
     }
 }
 
@@ -223,6 +261,77 @@ pub const GNOME_SHORTCUT_SCRIPT: &str = include_str!("compositor_shortcuts.js")
 pub fn normalize_reserved_shortcuts<T, K: Ord>(reservations: &mut Vec<T>, slot: impl Fn(&T) -> K) {
     reservations.sort_unstable_by_key(&slot);
     reservations.dedup_by_key(|item| slot(item));
+}
+
+/// Account for a reply that can report both grabs and refused IDs. Confirmed grabs remain
+/// usable after an incomplete reply. Duplicate grab IDs represent one grab.
+pub fn account_hotkey_reply(
+    bindings: &[KeyBinding],
+    base: u32,
+    sent: impl IntoIterator<Item = u32>,
+    registered_by_peer: &[u32],
+    refused_locally: Vec<(u32, BindingCollision)>,
+    refused_by_peer: impl IntoIterator<Item = (u32, BindingOwner)>,
+) -> (Vec<u32>, Vec<(u32, BindingCollision)>, bool) {
+    let sent: HashSet<_> = sent.into_iter().collect();
+    let binding_of = |id: u32| bindings.get(usize::try_from(id.checked_sub(base)?).ok()?);
+    let mut complete = true;
+    let mut registered = Vec::new();
+    let mut grabbed = HashSet::new();
+    for &id in registered_by_peer {
+        match binding_of(id).filter(|_| sent.contains(&id)) {
+            Some(_) => {
+                if grabbed.insert(id) {
+                    registered.push(id);
+                }
+            }
+            None => complete = false,
+        }
+    }
+    let mut collisions = refused_locally;
+    let mut refused = HashSet::new();
+    for (id, owner) in refused_by_peer {
+        let Some(binding) = binding_of(id).filter(|_| sent.contains(&id)) else {
+            complete = false;
+            continue;
+        };
+        if grabbed.contains(&id) || !refused.insert(id) {
+            complete = false;
+            continue;
+        }
+        collisions.push((
+            id,
+            BindingCollision {
+                binding: binding.clone(),
+                owner,
+            },
+        ));
+    }
+    complete &= sent
+        .iter()
+        .all(|id| grabbed.contains(id) || refused.contains(id));
+    collisions.sort_by_key(|(id, _)| *id);
+    (registered, collisions, complete)
+}
+
+/// A registration reply listing grabs only must return each requested ID exactly once.
+pub fn account_grabbed_ids(
+    sent: impl IntoIterator<Item = u32>,
+    registered: &[u32],
+) -> (Vec<u32>, bool) {
+    let sent: HashSet<_> = sent.into_iter().collect();
+    let grabbed: HashSet<_> = registered
+        .iter()
+        .copied()
+        .filter(|id| sent.contains(id))
+        .collect();
+    let complete = grabbed.len() == sent.len() && registered.len() == grabbed.len();
+    (grabbed.into_iter().collect(), complete)
+}
+
+/// A transport with no answer cannot distinguish a lost request from a lost reply.
+pub const fn command_outcome_unknown(deadline_elapsed: bool, interleaved_limit: bool) -> bool {
+    deadline_elapsed || interleaved_limit
 }
 
 #[cfg(test)]
