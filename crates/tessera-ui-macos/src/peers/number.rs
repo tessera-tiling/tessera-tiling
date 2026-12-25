@@ -70,10 +70,13 @@ pub(super) fn apply_number(
         slider.setDoubleValue(f64::from(number.value.max(number.low).min(number.high)));
     }
     if let Some(stepper) = stepper {
-        stepper.setMinValue(f64::from(number.low));
-        stepper.setMaxValue(f64::from(number.high));
+        // One step past each limit: AppKit sends no action for a step it stops, and the box can
+        // hold a typed number to step from. The core ends the step at the limits.
+        stepper.setMinValue(f64::from(number.low) - f64::from(number.step));
+        stepper.setMaxValue(f64::from(number.high) + f64::from(number.step));
         stepper.setIncrement(f64::from(number.step));
-        stepper.setDoubleValue(f64::from(number.value.max(number.low).min(number.high)));
+        stepper.setTag(number.knob_value() as isize);
+        stepper.setIntegerValue(stepper.tag());
     }
     // SAFETY: an NSNumber is the type the AXMinValue and AXMaxValue attributes hold.
     unsafe {
@@ -239,9 +242,9 @@ impl AppKitFactory {
             knob.as_ref().map(|knob| {
                 ControlTarget::wire(&knob.slider, node, NodeKind::Number, &self.events, None)
             }),
-            stepper.as_ref().map(|stepper| {
-                ControlTarget::wire(stepper, node, NodeKind::Number, &self.events, None)
-            }),
+            stepper
+                .as_ref()
+                .map(|stepper| ControlTarget::wire_step(stepper, &field, node, &self.events)),
             ControlTarget::wire(
                 &field,
                 node,

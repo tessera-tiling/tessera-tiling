@@ -8,7 +8,7 @@ use objc2::runtime::{AnyObject, Bool, ProtocolObject, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
     NSButton, NSColorWell, NSControl, NSControlStateValueOn, NSControlTextEditingDelegate,
-    NSPopUpButton, NSSwitch, NSTextField, NSTextFieldDelegate,
+    NSPopUpButton, NSStepper, NSSwitch, NSTextField, NSTextFieldDelegate,
 };
 use objc2_foundation::{NSObject, NSObjectProtocol};
 use tessera_ui::preferences::edit::Edit;
@@ -25,6 +25,8 @@ pub(super) struct TargetIvars {
     pub(super) kind: NodeKind,
     pub(super) events: EventSink,
     pub(super) escape: Option<EscapeHook>,
+    /// The box beside the arrows this target reports for.
+    pub(super) stepped_box: Option<Retained<NSTextField>>,
 }
 
 define_class!(
@@ -44,9 +46,17 @@ define_class!(
         #[unsafe(method(act:))]
         fn act(&self, sender: &NSControl) {
             let TargetIvars {
-                node, kind, events, ..
+                node,
+                kind,
+                events,
+                stepped_box,
+                ..
             } = self.ivars();
-            if let Some(input) = input_of(*kind, sender) {
+            let input = match (stepped_box, sender.downcast_ref::<NSStepper>()) {
+                (Some(field), Some(arrows)) => Some(step_of(arrows, field)),
+                _ => input_of(*kind, sender),
+            };
+            if let Some(input) = input {
                 events(UiEvent::Control {
                     node: node.clone(),
                     input,
@@ -91,11 +101,34 @@ impl ControlTarget {
         events: &EventSink,
         escape: Option<&EscapeHook>,
     ) -> Retained<Self> {
+        Self::wire_over(control, node, kind, events, escape, None)
+    }
+
+    /// Makes `arrows` report each step to `events` as `node`, with what the `field` beside them
+    /// reads.
+    pub(super) fn wire_step(
+        arrows: &NSStepper,
+        field: &Retained<NSTextField>,
+        node: &ResolvedNode,
+        events: &EventSink,
+    ) -> Retained<Self> {
+        Self::wire_over(arrows, node, NodeKind::Number, events, None, Some(field))
+    }
+
+    fn wire_over(
+        control: &NSControl,
+        node: &ResolvedNode,
+        kind: NodeKind,
+        events: &EventSink,
+        escape: Option<&EscapeHook>,
+        stepped_box: Option<&Retained<NSTextField>>,
+    ) -> Retained<Self> {
         let this = Self::alloc(MainThreadMarker::from(control)).set_ivars(TargetIvars {
             node: node.id.clone(),
             kind,
             events: Rc::clone(events),
             escape: escape.cloned(),
+            stepped_box: stepped_box.cloned(),
         });
         // SAFETY: `NSObject`'s `init` is valid for a freshly allocated subclass instance.
         let this: Retained<Self> = unsafe { msg_send![super(this), init] };
@@ -112,6 +145,17 @@ impl ControlTarget {
             unsafe { field.setDelegate(Some(ProtocolObject::from_ref(&*this))) };
         }
         this
+    }
+}
+
+/// How many steps the reader took on `arrows`, with what the `field` beside them reads. The arrows go
+/// back to where they rest, their tag: the core says what the step comes to.
+fn step_of(arrows: &NSStepper, field: &NSTextField) -> Edit {
+    let way = arrows.integerValue() - arrows.tag();
+    arrows.setIntegerValue(arrows.tag());
+    Edit::Step {
+        by: (way / arrows.increment() as isize) as i32,
+        typed: field.stringValue().to_string(),
     }
 }
 
