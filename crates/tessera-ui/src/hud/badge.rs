@@ -140,7 +140,11 @@ mod tests {
     fn only_linux_names_an_input_region_in_the_window_of_its_card() {
         let of = |platform| {
             let room = BadgeRoom::of(platform);
-            (room.own_window, room.clear_needs_compositor, room.pointer_check_ms)
+            (
+                room.own_window,
+                room.clear_needs_compositor,
+                room.pointer_check_ms,
+            )
         };
         assert_eq!(of(Platform::Linux), (false, true, None));
         assert_eq!(of(Platform::MacOs), (true, false, Some(30)));
