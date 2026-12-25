@@ -28,7 +28,7 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     INPUT, INPUT_0, INPUT_MOUSE, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, MOUSEEVENTF_LEFTDOWN,
-    MOUSEEVENTF_LEFTUP, MOUSEINPUT, SendInput, VK_ESCAPE, keybd_event,
+    MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MOVE, MOUSEINPUT, SendInput, VK_ESCAPE, keybd_event,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, FindWindowW, GetForegroundWindow,
@@ -575,39 +575,45 @@ fn the_button_of_a_card_keeps_the_space_of_the_core_from_the_text() {
     let _live = crate::common::uia::live_window();
     let en = language(TextDirection::Ltr);
     let hud = cards(&en);
-    let tree = Hud::tree(&with_button(&en));
-    hud.show(&tree);
-    let title = HSTRING::from(spoken_text(&tree, &en));
-    let window = shown(PCWSTR(title.as_ptr()));
-    crate::common::uia::pump_for(Duration::from_secs(1));
-    let place = |name: &str| {
-        crate::common::uia::with_uia(window, |automation, root| {
-            // SAFETY: a plain query of the live element.
-            unsafe {
-                crate::common::uia::named_element(automation, root, name)?
-                    .CurrentBoundingRectangle()
-            }
-        })
-        .expect("the part is on the card")
-    };
-    let gap = HudParts::of(&tree)
-        .and_then(|parts| parts.gap)
-        .expect("the core's space");
-    let gap = crate::common::uia::px(window, Win32Translation.spacing(gap));
-    let drawn = place("Open").top - place("A card with a button").bottom;
-    assert!(
-        drawn.abs_diff(gap) <= 1,
-        "{drawn} pixels, the core says {gap}"
-    );
-    let mut at = RECT::default();
-    // SAFETY: a live window and a live out-pointer.
-    unsafe { GetWindowRect(window, &raw mut at) }.expect("the card's place");
-    let under = at.bottom - place("Open").bottom;
-    let padding = crate::common::uia::px(window, HUD_CARD.padding_bottom);
-    assert!(
-        under.abs_diff(padding) <= 1,
-        "{under} pixels under the button, the core says {padding}"
-    );
+    let detail = with_button(&en).with_line("A detail");
+    for (above, notice) in [
+        ("A card with a button", with_button(&en)),
+        ("A detail", detail),
+    ] {
+        let tree = Hud::tree(&notice);
+        hud.show(&tree);
+        let title = HSTRING::from(spoken_text(&tree, &en));
+        let window = shown(PCWSTR(title.as_ptr()));
+        crate::common::uia::pump_for(Duration::from_secs(1));
+        let place = |name: &str| {
+            crate::common::uia::with_uia(window, |automation, root| {
+                // SAFETY: a plain query of the live element.
+                unsafe {
+                    crate::common::uia::named_element(automation, root, name)?
+                        .CurrentBoundingRectangle()
+                }
+            })
+            .expect("the part is on the card")
+        };
+        let gap = HudParts::of(&tree)
+            .and_then(|parts| parts.gap)
+            .expect("the core's space");
+        let gap = crate::common::uia::px(window, Win32Translation.spacing(gap));
+        let drawn = place("Open").top - place(above).bottom;
+        assert!(
+            drawn.abs_diff(gap) <= 1,
+            "{drawn} pixels, the core says {gap}"
+        );
+        let mut at = RECT::default();
+        // SAFETY: a live window and a live out-pointer.
+        unsafe { GetWindowRect(window, &raw mut at) }.expect("the card's place");
+        let under = at.bottom - place("Open").bottom;
+        let padding = crate::common::uia::px(window, HUD_CARD.padding_bottom);
+        assert!(
+            under.abs_diff(padding) <= 1,
+            "{under} pixels under the button, the core says {padding}"
+        );
+    }
     hud.destroy();
 }
 
@@ -679,6 +685,22 @@ fn the_button_of_a_card_has_the_look_of_the_core() {
         // SAFETY: moves the pointer onto the button.
         unsafe { SetCursorPos(button.left + px(20), button.top + px(4)) }
             .expect("the pointer moves");
+        // WinUI hears of a pointer that a device moves, not of one that a program places.
+        let step = INPUT {
+            r#type: INPUT_MOUSE,
+            Anonymous: INPUT_0 {
+                mi: MOUSEINPUT {
+                    dx: 1,
+                    dwFlags: MOUSEEVENTF_MOVE,
+                    ..Default::default()
+                },
+            },
+        };
+        for _ in 0..8 {
+            // SAFETY: one initialized input of the size given.
+            unsafe { SendInput(&[step], size_of::<INPUT>() as i32) };
+            crate::common::uia::pump_for(Duration::from_millis(60));
+        }
         crate::common::uia::pump_for(Duration::from_secs(1));
         look(&format!("button-hover-{mode}"), HUD_BUTTON.hover);
         hud.destroy();
