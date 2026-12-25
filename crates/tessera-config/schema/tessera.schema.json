@@ -2694,7 +2694,7 @@
     },
     "window-max-count": {
       "default": 0,
-      "description": "Maximum number of windows to tile per workspace; 0 means unlimited.",
+      "description": "Maximum number of windows on each monitor of a workspace; 0 means unlimited.",
       "maximum": 4294967295,
       "minimum": 0,
       "type": "integer"

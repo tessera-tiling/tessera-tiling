@@ -328,7 +328,7 @@ pub(super) fn command_row(
             );
         TreeNode::new(id.child("conflict"), NodeKind::Note)
             .with_level(Level::Failure)
-            .with_symbol(Symbol::Warning)
+            .with_symbol(Symbol::Level(Level::Failure))
             .with_text(
                 TextRef::new(tessera_i18n::ids::UI_SHORTCUT_COLLISION_OCCUPIED)
                     .arg("owner", TextArg::Data(holder)),

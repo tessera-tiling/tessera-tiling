@@ -103,7 +103,7 @@ impl HudSurface for AppKitHudSurface {
 }
 
 #[cfg(target_os = "macos")]
-pub use imp::{HudWindow, NativeHud};
+pub use imp::{HudWindow, NativeHud, notice_title_for_test};
 
 #[cfg(target_os = "macos")]
 mod imp;

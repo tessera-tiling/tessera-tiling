@@ -9,9 +9,12 @@ use cxx_qt::CxxQtType;
 fn badge_look(
     drawn: &tessera_ui::toolkit::drawn::DrawnValues,
     level: Option<tessera_ui::toolkit::component::Level>,
+    spoken: &str,
 ) -> String {
     level.map_or_else(String::new, |level| {
-        crate::peers::json::nav_badge_json(drawn, level).to_string()
+        let mut look = crate::peers::json::nav_badge_json(drawn, level);
+        look["spoken"] = spoken.into();
+        look.to_string()
     })
 }
 
@@ -68,7 +71,7 @@ impl qobject::SectionsModel {
                         panel: crate::preferences::navigation::panel_role(page.section).to_owned(),
                         description: String::new(),
                         badge: page.badge,
-                        badge_look: badge_look(&drawn, page.badge_level),
+                        badge_look: badge_look(&drawn, page.badge_level, &page.badge_spoken),
                     })
                     .collect()
             })
@@ -97,7 +100,7 @@ impl qobject::SectionsModel {
             let mut model = self.as_mut().rust_mut();
             for (entry, page) in model.entries.iter_mut().zip(fresh.iter()) {
                 entry.badge.clone_from(&page.badge);
-                entry.badge_look = badge_look(&drawn, page.badge_level);
+                entry.badge_look = badge_look(&drawn, page.badge_level, &page.badge_spoken);
                 entry.choice.clone_from(&page.choice);
             }
         }
