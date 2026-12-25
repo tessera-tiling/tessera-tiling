@@ -7,7 +7,8 @@ use std::ptr::NonNull;
 use block2::{RcBlock, StackBlock};
 use objc2::rc::Retained;
 use objc2_app_kit::{
-    NSAppearance, NSColor, NSLayoutPriority, NSLayoutPriorityDefaultHigh, NSLayoutPriorityRequired,
+    NSAppearance, NSColor, NSLayoutConstraintOrientation, NSLayoutPriority,
+    NSLayoutPriorityDefaultHigh, NSLayoutPriorityRequired, NSView,
 };
 use tessera_ui::toolkit::component::NodeState;
 use tessera_ui::toolkit::factory::ResolvedNode;
@@ -37,6 +38,17 @@ pub(crate) fn give_way(rule: GiveWay) -> NSLayoutPriority {
         GiveWay::Late => NSLayoutPriorityDefaultHigh + 1.0,
         GiveWay::Early => NSLayoutPriorityDefaultHigh,
     }
+}
+
+/// Lets a whole container that gives way early yield its width as soon as the text of a row does.
+pub(super) fn yield_width(view: &NSView, rule: GiveWay) {
+    if rule != GiveWay::Early {
+        return;
+    }
+    view.setContentCompressionResistancePriority_forOrientation(
+        priority(&AppKitTable, Measure::RowTextCompressionResistance),
+        NSLayoutConstraintOrientation::Horizontal,
+    );
 }
 
 /// A layout priority the table names, in the unit AppKit takes.

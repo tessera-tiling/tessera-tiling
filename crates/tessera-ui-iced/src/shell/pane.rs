@@ -37,15 +37,12 @@ pub(super) fn apply_pane(
             a11y::adapter::expect(window, tree);
             let shared = Arc::clone(shared);
             task.then(move |window| {
-                let shared = Arc::clone(&shared);
-                window::run(window, move |handle| {
-                    a11y::adapter::attach(handle, window, shared);
-                })
-                .then(move |()| window::set_mode(window, window::Mode::Windowed))
-                // Where it landed, for a dialog that opens over it later.
-                .chain(window::position(window).map(move |origin| {
-                    origin.map_or(Message::Sink, |at| Message::Moved(window, at))
-                }))
+                a11y::adapter::attach(window, Arc::clone(&shared))
+                    .then(move |_| window::set_mode(window, window::Mode::Windowed))
+                    // Where it landed, for a dialog that opens over it later.
+                    .chain(window::position(window).map(move |origin| {
+                        origin.map_or(Message::Sink, |at| Message::Moved(window, at))
+                    }))
             })
         }
         PaneCommand::Focus(key, id) => {

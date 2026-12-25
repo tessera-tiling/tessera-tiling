@@ -60,6 +60,14 @@ use tessera_app_test_support::harness::shell_control;
 
 #[path = "support/integration_window.rs"]
 mod integration_window;
+#[path = "smoke_shared/tray_integration.rs"]
+mod tray_integration;
+
+#[test]
+#[ignore = "requires a private GNOME session without the integration"]
+fn tray_integration_install_live() {
+    tray_integration::run("gnome-wayland", "GNOME");
+}
 #[path = "smoke_shared/restore.rs"]
 mod restore;
 #[path = "smoke_shared/restore_linux.rs"]

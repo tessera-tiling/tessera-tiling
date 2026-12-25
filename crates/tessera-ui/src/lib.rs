@@ -157,6 +157,9 @@ pub const ASK_PERMISSION_ACTION: &str = "ask-permission";
 /// restore prompt open. The tray asks before it acts.
 pub const RESET_LAYOUTS_ACTION: &str = "preferences-reset-layouts";
 
+/// Present Preferences and ask for consent to install its missing integration.
+pub const ASK_INTEGRATION_INSTALL_ACTION: &str = "preferences-integration-install";
+
 /// Named action a UI provider registers to rebuild its open preferences window after
 /// the configuration was reloaded from disk (`SIGHUP`) or the connected monitors changed
 /// (what the window lists and offers to move to). The controller runs it once a reload was

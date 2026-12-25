@@ -126,14 +126,15 @@ pub(super) fn policy() -> tessera_backend_bridge::ExtensionPolicy {
             "limits",
             serde_json::json!({
                 "max_queued_bytes": tessera_backend_bridge::MAX_FRAME_BYTES,
-                "max_connections": MAX_CONNECTIONS,
-                "handshake_deadline_s": HANDSHAKE_DEADLINE_S,
-                "idle_deadline_s": IDLE_DEADLINE_S,
+                "max_connections": tessera_backend::limits::MAX_EXTENSION_CONNECTIONS,
+                "handshake_deadline_s": tessera_backend::limits::EXTENSION_HANDSHAKE_DEADLINE_S,
+                "idle_deadline_s": tessera_backend::limits::EXTENSION_IDLE_DEADLINE_S,
                 "primary_output_fallback_index": tessera_backend::facets::PRIMARY_OUTPUT_FALLBACK_INDEX,
                 "rate_burst": tessera_backend::RATE_BURST,
                 "rate_per_second": tessera_backend::RATE_PER_SECOND,
                 "bytes_burst": tessera_backend::BYTES_BURST,
                 "bytes_per_second": tessera_backend::BYTES_PER_SECOND,
+                "unlimited_window_extent": tessera_backend::limits::UNLIMITED_WINDOW_EXTENT,
             }),
         )
         .with("card_application_id", tessera_core::shell::CARD_APPLICATION_ID)
@@ -143,17 +144,24 @@ pub(super) fn policy() -> tessera_backend_bridge::ExtensionPolicy {
         .with(
             "indicator",
             serde_json::json!({
-                "max_items": crate::indicator::MAX_INDICATOR_ITEMS,
-                "max_depth": crate::indicator::MAX_INDICATOR_DEPTH,
-                "max_text": crate::indicator::MAX_INDICATOR_TEXT,
-                "image_width": crate::indicator::INDICATOR_IMAGE_WIDTH,
-                "dimmed_opacity": crate::indicator::INDICATOR_DIMMED_OPACITY,
-                "fallback_icon": crate::indicator::INDICATOR_FALLBACK_ICON,
-                "hint_opacity": crate::indicator::INDICATOR_HINT_OPACITY,
-                "hint_padding_px": crate::indicator::INDICATOR_HINT_PADDING_PX,
+                "attention_icon": {
+                    "false": tessera_backend::limits::INDICATOR_ATTENTION_ICON[0],
+                    "true": tessera_backend::limits::INDICATOR_ATTENTION_ICON[1],
+                },
+                "max_items": tessera_backend::limits::MAX_INDICATOR_ITEMS,
+                "max_depth": tessera_backend::limits::MAX_INDICATOR_DEPTH,
+                "max_text": tessera_backend::limits::MAX_INDICATOR_TEXT,
+                "image_width": tessera_backend::limits::INDICATOR_IMAGE_WIDTH,
+                "organizing_opacity": {
+                    "false": tessera_backend::limits::INDICATOR_ORGANIZING_OPACITY[0],
+                    "true": tessera_backend::limits::INDICATOR_ORGANIZING_OPACITY[1],
+                },
+                "fallback_icon": tessera_backend::limits::INDICATOR_FALLBACK_ICON,
+                "hint_opacity": tessera_backend::limits::INDICATOR_HINT_OPACITY,
+                "hint_padding_px": tessera_backend::limits::INDICATOR_HINT_PADDING_PX,
                 "kinds": crate::indicator::INDICATOR_KINDS,
-                "image_height": crate::indicator::INDICATOR_IMAGE_HEIGHT,
-                "image_bytes": crate::indicator::INDICATOR_IMAGE_BYTES,
+                "image_height": tessera_backend::limits::INDICATOR_IMAGE_HEIGHT,
+                "image_bytes": tessera_backend::limits::INDICATOR_IMAGE_BYTES,
             }),
         )
 }

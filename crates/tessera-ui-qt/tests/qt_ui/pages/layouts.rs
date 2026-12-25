@@ -348,6 +348,34 @@ crate::support::qt_tests! {
             .expect("the reorder hint has an accessible name");
         assert!(!hint.is_empty() && !hint.starts_with("ui-"), "{hint:?}");
     }
+    fn a_saved_main_pane_size_above_the_slider_range_is_kept_and_spoken() {
+        let mut model = gallery_model();
+        model.main_pane_ratio_percent = 80;
+        let window = open_gallery(model, 1400, 900, false);
+        let slider = "layout-knob-session.main-pane-ratio-slider";
+        let value = window.text("layout-knob-session.main-pane-ratio-unit", "text");
+        assert!(value.starts_with("80"), "{value}");
+        assert_eq!(window.held.borrow().main_pane_ratio_percent, 80);
+        assert!(window.sent().is_empty());
+        let spoken = window.root.accessible_description(slider).expect("the slider has a description");
+        assert!(spoken.contains("80"), "{spoken}");
+    }
+    fn main_pane_arrow_keys_follow_the_shared_cases() {
+        for case in tessera_ui_test_support::conformance::main_pane_arrow_cases() {
+            let mut model = gallery_model();
+            model.main_pane_ratio_percent = case.initial;
+            let window = open_gallery(model, 1400, 900, false);
+            let slider = "layout-knob-session.main-pane-ratio-slider";
+            assert_eq!(window.text(slider, "value"), case.initial.to_string());
+            assert!(window.root.emit(slider, "forceActiveFocus"));
+            let key = if case.increase { 0x0100_0014 } else { 0x0100_0012 };
+            assert!(window.root.press_key(slider, key, 0, ""));
+            support::settle();
+            assert_eq!(window.held.borrow().main_pane_ratio_percent, case.expected);
+            let shown = window.text("layout-knob-session.main-pane-ratio-unit", "text");
+            assert!(shown.starts_with(&case.expected.to_string()), "{shown}");
+        }
+    }
 
     /// Each control of the card, used through its item while the page shows monitor A: the
     /// change goes to the session for that monitor, and the item shows what the session holds.
@@ -419,6 +447,63 @@ crate::support::qt_tests! {
         window.click("layout-use", "use the layout shown");
         assert_eq!(window.held.borrow().selected_layout, LayoutId::Wide);
         assert_eq!(window.text(slider, "enabled"), "true");
+    }
+
+    /// A step button of the number of main windows counts a typed number that is not confirmed:
+    /// the core decides the number it steps from. A number out of range and an empty box are
+    /// refused with their reason, and the box shows the number in use again.
+    fn a_step_button_of_the_count_steps_from_a_typed_number() {
+        let card = tessera_app_test_support::control_walk::layout_card::LayoutCard::open(tessera_ui::Platform::Linux);
+        let session = card.clone();
+        let window = OpenWindow::builder()
+            .model(card.model())
+            .follow(move |model, change| *model = session.apply(change))
+            .open();
+        window.show(SectionId::Layouts);
+        let count = "layout-knob-session.main-pane-count";
+        let field = format!("{count}-field-text");
+        let held = || window.held.borrow().main_pane_count;
+        let press = |part: &str| {
+            assert!(window.root.click_item(&format!("{count}-{part}")), "{part}");
+            support::settle();
+        };
+        let refused = || window.text("layouts-gallery-error", "visible") == "true";
+        assert!(window.root.set_text(count, "value", "2"));
+        assert!(window.root.emit(count, "valueModified"));
+        support::settle();
+        assert_eq!(held(), 2);
+        assert!(!refused());
+
+        assert!(window.root.set_text(&field, "text", "3"));
+        assert!(window.root.press_key(count, 0x0100_0015, 0, ""), "Down");
+        support::settle();
+        assert_eq!(held(), 2, "the Down key steps from the typed 3");
+
+        assert!(window.root.set_text(&field, "text", "3"));
+        press("minus");
+        assert_eq!(held(), 2, "minus steps from the typed 3");
+        assert_eq!(window.text(count, "value"), "2");
+
+        assert!(window.root.set_text(&field, "text", "1"));
+        press("plus");
+        assert_eq!(held(), 2, "plus steps from the typed 1");
+        assert_eq!(window.text(count, "value"), "2");
+
+        assert!(window.root.set_text(&field, "text", "99"));
+        press("plus");
+        assert_eq!(held(), 2, "a number out of range is refused");
+        assert!(refused(), "the reason of the number out of range");
+        assert_eq!(window.text(&field, "text"), "2", "the box shows the number in use again");
+
+        assert!(window.root.set_text(&field, "text", "1"));
+        press("plus");
+        assert!(!refused(), "a step the core takes clears the reason");
+
+        assert!(window.root.set_text(&field, "text", ""));
+        press("minus");
+        assert_eq!(held(), 2, "an empty box is refused");
+        assert!(refused(), "the reason of the empty box");
+        assert_eq!(window.text(&field, "text"), "2", "the box shows the number in use again");
     }
 
     /// The card of the reader's own layouts draws the JS Studio row: its tabs, the command of

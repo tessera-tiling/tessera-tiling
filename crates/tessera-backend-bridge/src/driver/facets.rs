@@ -5,12 +5,12 @@
 use tessera_backend::facets::ApplicationName;
 use tessera_backend::facets::{
     ConflictDetection, DecorationFacet, DecorationOutcome, DecorationRefusal, Decorations,
-    FocusOutcome, GeometryOutcome, GeometryRequest, GeometryStatus, GlobalHotkeyRegister,
-    GlobalHotkeyUnregister, HotkeyRegisterOutcome, HotkeyUnregisterOutcome, KeyBinding,
-    OutputEnumeration, OutputGeometry, OutputId, OutputInfo, WindowFocusRead, WindowFocusRequest,
-    WindowFullscreen, WindowMaximize, WindowMinimize, WindowStateOutcome, WindowSticky,
-    WindowStickyOutcome, WindowWorkspaceMove, WindowWorkspaceMoveOutcome, WorkAreaSource,
-    WorkspaceActivation, WorkspaceActivationOutcome, WorkspaceEnumeration,
+    FocusOutcome, GeometryOutcome, GeometryRequest, GlobalHotkeyRegister, GlobalHotkeyUnregister,
+    HotkeyRegisterOutcome, HotkeyUnregisterOutcome, KeyBinding, OutputEnumeration, OutputGeometry,
+    OutputId, OutputInfo, WindowFocusRead, WindowFocusRequest, WindowFullscreen, WindowMaximize,
+    WindowMinimize, WindowStateOutcome, WindowSticky, WindowStickyOutcome, WindowWorkspaceMove,
+    WindowWorkspaceMoveOutcome, WorkAreaSource, WorkspaceActivation, WorkspaceActivationOutcome,
+    WorkspaceEnumeration,
 };
 use tessera_backend::operation::{DiagnosticCode, OperationResult};
 use tessera_backend::registry::{BackendError, SessionDriver};
@@ -171,38 +171,7 @@ impl<P: CompositorPlatform> GeometryRequest for BridgeSessionDriver<P> {
             let window_epoch = known.map_or(epoch, |(snapshot_epoch, _)| snapshot_epoch);
             crate::transport::submit_geometry(client, window_epoch, op, window, sent)
         })?;
-        Ok(against_request(result, target))
-    }
-}
-
-/// Judges a frame sent clamped against the frame the caller asked for: reaching the clamped
-/// frame is a clamp, never the requested change.
-fn against_request(
-    result: OperationResult<GeometryOutcome>,
-    requested: Rect,
-) -> OperationResult<GeometryOutcome> {
-    match result {
-        OperationResult::Applied { observed, .. } if observed.requested != requested => {
-            OperationResult::Partial {
-                observed: Some(GeometryOutcome {
-                    requested,
-                    status: GeometryStatus::Clamped,
-                    ..observed
-                }),
-                detail: DiagnosticCode::IncompleteObservation,
-            }
-        }
-        OperationResult::Partial {
-            observed: Some(observed),
-            detail,
-        } => OperationResult::Partial {
-            observed: Some(GeometryOutcome {
-                requested,
-                ..observed
-            }),
-            detail,
-        },
-        other => other,
+        Ok(GeometryOutcome::against_request(result, target))
     }
 }
 

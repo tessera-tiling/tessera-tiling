@@ -501,12 +501,29 @@ fn an_xwayland_window_is_listed_and_settles_a_move() {
     );
 }
 
-/// Dials `path` as UID+1 (the gnome container holds CAP_SETUID/CAP_SETGID and its uid map
-/// already holds 1001+) and returns what the
+/// Dials `path` as another UID and returns what the
 /// probe printed. `None` is UNRUN, reported on stderr, and only for the one failure that means
 /// "no second UID is possible" (`setresuid failed: Operation not permitted`); any other failing
 /// probe is a harness fault and panics with its stderr.
 fn dial_as_other_uid(test: &str, script: &str, path: &std::path::Path) -> Option<String> {
+    let launcher = std::path::PathBuf::from(std::env::var_os("HOME").expect("HOME"))
+        .join(".local/bin/tessera-cross-uid-probe");
+    if launcher.is_file() {
+        use std::io::Write;
+        use std::process::Stdio;
+        let mut child = Command::new(launcher)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("cross-UID probe");
+        writeln!(child.stdin.take().unwrap(), "{}", path.display()).unwrap();
+        let output = child.wait_with_output().expect("cross-UID probe result");
+        assert!(output.status.success(), "cross-UID probe failed");
+        let result = String::from_utf8(output.stdout).expect("probe output");
+        let (uid, outcome) = result.trim().split_once(' ').expect("probe UID and result");
+        assert_ne!(uid.parse::<u32>().expect("probe UID"), gnome_live::uid());
+        return Some(outcome.to_owned());
+    }
     let other = (gnome_live::uid() + 1).to_string();
     let output = Command::new("setpriv")
         .args([&format!("--reuid={other}"), &format!("--regid={other}")])
@@ -571,7 +588,7 @@ impl Drop for Relaxed {
 const DIAL_AND_WAIT: &str = "import socket,sys\ns=socket.socket(socket.AF_UNIX)\ns.connect(sys.argv[1])\ns.settimeout(3)\ntry:\n d=s.recv(1)\n print('eof' if d==b'' else 'open')\nexcept ConnectionResetError:\n print('reset')\nexcept socket.timeout:\n print('timeout')\n";
 
 /// The extension's own peer check (`_handleIncoming`: `get_unix_user()` against the Shell's uid).
-/// The owner temporarily opens the way for UID+1 (home and runtime directory `o+x`, socket `0666`;
+/// The owner temporarily opens the way for another UID (home and runtime directory traversal, socket `0666`;
 /// a guard restores the modes), so the kernel accepts the connection and only the extension can
 /// turn it down: it must close the connection without a handshake, while the owner's own
 /// connection keeps working.
@@ -589,8 +606,8 @@ fn the_extension_closes_a_connection_of_another_uid() {
     let runtime = path.parent().expect("the socket is in the runtime dir");
     let printed = {
         let mut relaxed = Relaxed::new();
-        relaxed.set(&home, |m| m | 0o001);
-        relaxed.set(runtime, |m| m | 0o001);
+        relaxed.set(&home, |m| m | 0o011);
+        relaxed.set(runtime, |m| m | 0o011);
         relaxed.set(&path, |_| 0o666);
         dial_as_other_uid(TEST, DIAL_AND_WAIT, &path)
     };
@@ -599,7 +616,7 @@ fn the_extension_closes_a_connection_of_another_uid() {
     };
     assert!(
         printed == "eof" || printed == "reset",
-        "the extension must close a UID+1 connection that the kernel accepted, probe saw: {printed}"
+        "the extension must close a different-UID connection that the kernel accepted, probe saw: {printed}"
     );
     assert!(
         client.is_connected(),

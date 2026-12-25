@@ -30,7 +30,7 @@ use super::super::daemon::{DaemonNotifier, SignalIntent};
 use super::super::hud_controller::{announce, report, show_feedback};
 use super::{
     apply_reload, confirm_reset_layouts, copy_report, follow_active_locale, follow_session_changes,
-    poll_outcome, show_page, stop_controller,
+    poll_outcome, show_integration_install, show_page, stop_controller,
 };
 
 /// Everything one tick reads or carries to the next.
@@ -266,6 +266,7 @@ impl TickState {
             | Reply::Reloaded(_)
             | Reply::Announce(_)
             | Reply::OpenPage(_)
+            | Reply::AskIntegrationInstall
             | Reply::AskPermission
             | Reply::ConfirmResetLayouts
             | Reply::CopyReport(_)
@@ -335,6 +336,9 @@ impl TickState {
                 }
                 Ok(Reply::OpenPage(section)) => {
                     show_page(&self.control, &self.application, section);
+                }
+                Ok(Reply::AskIntegrationInstall) => {
+                    show_integration_install(&self.control, &self.application);
                 }
                 Ok(Reply::AskPermission) => {
                     // A provider with no permission to ask for opens Preferences.

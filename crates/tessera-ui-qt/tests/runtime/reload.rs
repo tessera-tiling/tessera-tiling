@@ -54,6 +54,19 @@ pub fn with_runtime<T>(f: impl FnOnce(&QtRuntime) -> T) -> T {
     })
 }
 
+pub fn with_missing_integration() -> PreferencesModel {
+    HELD.with(|model| {
+        let mut model = model.borrow_mut();
+        let previous = model.clone();
+        tessera_ui::preferences::capture::missing_integration(&mut model);
+        previous
+    })
+}
+
+pub fn restore_integration(previous: PreferencesModel) {
+    HELD.with(|model| *model.borrow_mut() = previous);
+}
+
 /// How many times the runtime opened or rebuilt the window over a fresh snapshot
 /// (`bridge::open_window`); snapshots alone do not count: a look is not a rebuild.
 fn rebuilds() -> usize {

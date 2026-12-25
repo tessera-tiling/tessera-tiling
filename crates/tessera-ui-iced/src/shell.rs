@@ -118,6 +118,7 @@ enum Message {
     Held(iced::keyboard::Modifiers),
     ChangeKeys,
     Blur(window::Id),
+    Rescaled(window::Id, f32),
     Tick,
     Opened(window::Id),
     /// The accessibility adapter of a card's window is attached.
@@ -336,6 +337,10 @@ pub(crate) fn run(shared: Arc<Shared>) -> u8 {
 }
 
 fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Message> {
+    if let Message::Rescaled(id, scale) = message {
+        a11y::adapter::rescale(id, scale);
+        return Task::none();
+    }
     if let Message::Press(window, press, index) = message {
         if let Some(id) = state.windows.get(&window).copied()
             && press.activate_button(index)
@@ -486,11 +491,8 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
             .and_then(|id| state.slots.get(id))
         {
             a11y::adapter::expect(window, slot.view.accessibility(card_window::own_rect(slot)));
-            let shared = Arc::clone(shared);
-            return window::run(window, move |handle| {
-                a11y::adapter::attach(handle, window, shared)
-            })
-            .map(move |()| Message::Attached(window));
+            return a11y::adapter::attach(window, Arc::clone(shared))
+                .map(move |_| Message::Attached(window));
         }
         return Task::none();
     }

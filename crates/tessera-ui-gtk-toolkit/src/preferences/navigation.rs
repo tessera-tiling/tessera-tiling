@@ -332,8 +332,10 @@ impl NavigationShell {
                         pill.remove_css_class(class);
                     }
                     pill.add_css_class(crate::peers::factory::nav_badge_class(badge.level));
-                    // The count is read with the name of the row.
-                    row.update_property(&[gtk4::accessible::Property::Description(&text)]);
+                    // The core's words are read with the name of the row, not the pill.
+                    pill.update_state(&[gtk4::accessible::State::Hidden(true)]);
+                    let spoken = badge.spoken.resolve(localizer);
+                    row.update_property(&[gtk4::accessible::Property::Description(&spoken)]);
                     pill.set_visible(true);
                 }
                 None => {

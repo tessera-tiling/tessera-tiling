@@ -655,45 +655,58 @@ fn folders_on_different_volumes_are_linked_not_renamed() {
     );
 }
 
-/// Two processes starting together: neither loses a file and neither fails.
+/// Two starts racing for each folder: neither loses a file and neither fails.
 #[test]
 fn two_racing_migrations_lose_nothing_and_both_succeed() {
-    for round in 0..300 {
-        let root = tempdir();
-        let (former, current) = (
-            root.path().join("old/tessera"),
-            root.path().join("new/tessera"),
-        );
-        write(&former.join("tessera.yml"), "config");
-        write(&former.join("layouts/a.js"), "// a");
-        write(&current.join("layouts/stale.js"), "// stale");
+    const WORKERS: usize = 10;
+    const ROUNDS: usize = 300;
 
-        let barrier = std::sync::Barrier::new(2);
-        std::thread::scope(|scope| {
-            let runs: Vec<_> = (0..2)
-                .map(|_| {
-                    scope.spawn(|| {
-                        barrier.wait();
-                        migrate_config_dir(&former, &current)
-                    })
-                })
-                .collect();
-            for run in runs {
-                run.join()
-                    .unwrap()
-                    .unwrap_or_else(|e| panic!("round {round}: {e}"));
-            }
-        });
-        for (file, text) in [
-            ("tessera.yml", "config"),
-            ("layouts/a.js", "// a"),
-            ("layouts/stale.js", "// stale"),
-        ] {
-            assert_eq!(
-                std::fs::read_to_string(current.join(file)).unwrap_or_default(),
-                text,
-                "round {round}: {file}"
-            );
+    std::thread::scope(|scope| {
+        for worker in 0..WORKERS {
+            scope.spawn(move || {
+                for round in (worker..ROUNDS).step_by(WORKERS) {
+                    check_racing_migrations(round);
+                }
+            });
         }
+    });
+}
+
+fn check_racing_migrations(round: usize) {
+    let root = tempdir();
+    let (former, current) = (
+        root.path().join("old/tessera"),
+        root.path().join("new/tessera"),
+    );
+    write(&former.join("tessera.yml"), "config");
+    write(&former.join("layouts/a.js"), "// a");
+    write(&current.join("layouts/stale.js"), "// stale");
+
+    let barrier = std::sync::Barrier::new(2);
+    std::thread::scope(|scope| {
+        let runs: Vec<_> = (0..2)
+            .map(|_| {
+                scope.spawn(|| {
+                    barrier.wait();
+                    migrate_config_dir(&former, &current)
+                })
+            })
+            .collect();
+        for run in runs {
+            run.join()
+                .unwrap()
+                .unwrap_or_else(|e| panic!("round {round}: {e}"));
+        }
+    });
+    for (file, text) in [
+        ("tessera.yml", "config"),
+        ("layouts/a.js", "// a"),
+        ("layouts/stale.js", "// stale"),
+    ] {
+        assert_eq!(
+            std::fs::read_to_string(current.join(file)).unwrap_or_default(),
+            text,
+            "round {round}: {file}"
+        );
     }
 }

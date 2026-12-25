@@ -85,7 +85,16 @@ fn number_entry_and_button_rows_dispatch_in_every_look() {
                 .section;
             session.show(section.id());
             let widget = session.named(&tag, row.anchor);
-            let next = number_of(&widget) + 1.0;
+            let current = number_of(&widget);
+            let next = if row.anchor == "session.main-pane-ratio" {
+                tessera_ui::preferences::pages::layouts::MAIN_PANE_SIZES
+                    .into_iter()
+                    .map(f64::from)
+                    .find(|size| *size > current)
+                    .expect("a main-pane step follows the initial value")
+            } else {
+                current + 1.0
+            };
             session.reported.borrow_mut().clear();
 
             set_number(&widget, next);

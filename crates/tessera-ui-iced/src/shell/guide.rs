@@ -147,14 +147,11 @@ pub(super) fn apply_guide(
     state.guide = Some(GuideWindow::new(id, panel.title, canvas.clone()));
     let shared = Arc::clone(shared);
     task.then(move |window| {
-        let (shared, canvas) = (Arc::clone(&shared), canvas.clone());
-        window::run(window, move |handle| {
-            a11y::adapter::attach(handle, window, shared);
-        })
-        .then(move |()| window::scale_factor(window))
-        .then(move |scale| place(window, &canvas, area, scale))
-        .chain(window::set_mode(window, window::Mode::Windowed))
-        .chain(window::gain_focus(window))
+        let canvas = canvas.clone();
+        a11y::adapter::attach(window, Arc::clone(&shared))
+            .then(move |scale| place(window, &canvas, area, scale))
+            .chain(window::set_mode(window, window::Mode::Windowed))
+            .chain(window::gain_focus(window))
     })
 }
 

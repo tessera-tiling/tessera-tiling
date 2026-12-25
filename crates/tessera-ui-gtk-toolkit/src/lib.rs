@@ -134,6 +134,17 @@ pub fn configure_application_with_look(
     });
     app.add_action(&reset_action);
 
+    let integration_action =
+        gio::SimpleAction::new(tessera_ui::ASK_INTEGRATION_INSTALL_ACTION, None);
+    integration_action.connect_activate({
+        let launcher = launcher.clone();
+        move |_, _| {
+            launcher.open(Some(SectionId::Session));
+            launcher.ask_integration_install();
+        }
+    });
+    app.add_action(&integration_action);
+
     // Runtime language switch: the language is asked of the application's sink, as a choice
     // made in the window is. The sink records it, the snapshots it serves word the windows in
     // it, and only an accepted switch rebuilds a visible preferences window from a fresh

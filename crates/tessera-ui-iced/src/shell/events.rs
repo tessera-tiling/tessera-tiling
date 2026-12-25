@@ -11,6 +11,7 @@ pub(super) fn subscription() -> Subscription<Message> {
         window::close_events().map(Message::Closed),
         window::resize_events().map(|(id, size)| Message::Resized(id, size)),
         window::events().filter_map(|(id, event)| match event {
+            window::Event::Rescaled(scale) => Some(Message::Rescaled(id, scale)),
             window::Event::Focused => Some(Message::Focused(id)),
             window::Event::Unfocused => Some(Message::Blur(id)),
             window::Event::Moved(origin) => Some(Message::Moved(id, origin)),

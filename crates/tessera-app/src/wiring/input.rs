@@ -120,6 +120,8 @@ pub enum Reply {
     /// Present the preferences window on this page; a window already open
     /// comes forward on it.
     OpenPage(SectionId),
+    /// Ask for consent to install the missing integration.
+    AskIntegrationInstall,
     /// Ask the system for the permission it withholds.
     AskPermission,
     /// Ask before restoring the layouts: present the "Restore layouts?" prompt
@@ -344,6 +346,7 @@ impl App {
             TrayAction::OpenConfigFile => self.preferences(PreferencesChange::OpenConfigFile),
             TrayAction::OpenPreferences => Ok(Reply::OpenPage(preferences_model(self).active_tab)),
             TrayAction::OpenPage(section) => Ok(Reply::OpenPage(section)),
+            TrayAction::AskIntegrationInstall => Ok(Reply::AskIntegrationInstall),
             TrayAction::AskPermission => Ok(Reply::AskPermission),
             TrayAction::RestoreWindowPositions => {
                 self.action(tessera_core::actions::ids::RESTORE_WINDOW_POSITIONS)

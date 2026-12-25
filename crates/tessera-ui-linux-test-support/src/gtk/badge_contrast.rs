@@ -48,3 +48,66 @@ pub fn painted_pill_colors(window: &gtk4::Widget, badge: &impl IsA<gtk4::Widget>
         fill: [red, green, blue],
     }
 }
+
+/// The contrast of the outline of `badge` on a selected row: the pixel just outside the middle of
+/// its start edge against the row two pixels further out.
+pub fn painted_outline_contrast(window: &gtk4::Widget, badge: &impl IsA<gtk4::Widget>) -> f64 {
+    let bounds = badge
+        .compute_bounds(window)
+        .expect("the badge is inside the window");
+    let bytes = painted_pixels(window);
+    let stride = usize::try_from(window.width()).expect("positive width");
+    let y = (bounds.y() + bounds.height() / 2.0) as usize;
+    let at = |x: usize| {
+        let [blue, green, red, _] = bytes.as_chunks::<4>().0[y * stride + x];
+        [red, green, blue].map(f64::from)
+    };
+    let x = bounds.x() as usize;
+    tessera_ui::wcag::contrast_ratio(at(x - 1), at(x - 3))
+}
+
+/// What the sidebar draws for the badge of `row`, which must be selected, for the shared check.
+pub fn drawn_badge(
+    window: &gtk4::Widget,
+    row: &gtk4::ListBoxRow,
+    badge: &gtk4::Label,
+    values: &tessera_ui::toolkit::drawn::DrawnValues,
+) -> tessera_ui_test_support::conformance::BadgeDrawn {
+    let colors = painted_pill_colors(window, badge);
+    let bounds = badge
+        .compute_bounds(window)
+        .expect("the badge is inside the window");
+    let bytes = painted_pixels(window);
+    let stride = usize::try_from(window.width()).expect("positive width");
+    let y = (bounds.y() + bounds.height() / 2.0) as usize;
+    let at = |x: usize| {
+        let [blue, green, red, _] = bytes.as_chunks::<4>().0[y * stride + x];
+        [red, green, blue]
+    };
+    let x = bounds.x() as usize;
+    let text = tessera_ui_gtk_toolkit::platform::rgba_bytes(&row.color());
+    let near = |a: [u8; 3], b: [u8; 3]| a.iter().zip(b).all(|(a, b)| a.abs_diff(b) <= 2);
+    let outline = (!near(at(x - 1), at(x - 3))).then(|| {
+        // The theme may give the text an alpha, so the pixel is a blend: nearer the text than the row.
+        let apart = |a: [u8; 3], b: [u8; 3]| -> u32 {
+            a.iter().zip(b).map(|(a, b)| u32::from(a.abs_diff(b))).sum()
+        };
+        let role = if apart(at(x - 1), text) < apart(at(x - 1), at(x - 3)) {
+            values.badge_outline_ink(false)
+        } else {
+            tessera_ui::toolkit::names::Color::Danger
+        };
+        (1, role)
+    });
+    tessera_ui_test_support::conformance::BadgeDrawn {
+        fill: colors.fill,
+        ink: colors.ink,
+        outline,
+        spoken: super::accessible::accessible_property_text(
+            row,
+            gtk4::AccessibleProperty::Description,
+        )
+        .unwrap_or_default(),
+        emphasized: false,
+    }
+}

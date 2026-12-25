@@ -58,6 +58,10 @@ fn constants() -> String {
         .with("liveness_ms", LIVENESS_MS)
         .with("hello_backoff_min_ms", HELLO_BACKOFF_MIN_MS)
         .with("hello_backoff_max_ms", HELLO_BACKOFF_MAX_MS)
+        .with(
+            "unlimited_window_extent",
+            tessera_backend::limits::UNLIMITED_WINDOW_EXTENT,
+        )
         .with("decoration_restore_by_state", decoration_restore_by_state);
     format!(
         "// Generated from protocol constants and tessera-core decoration policy; logic follows from body.js.\n{}\n",

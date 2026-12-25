@@ -161,6 +161,38 @@ impl GeometryOutcome {
         }
     }
 
+    /// Judges the result of a frame sent clamped against the frame the caller asked for:
+    /// reaching the clamped frame is a clamp, never the requested change.
+    #[must_use]
+    pub fn against_request(
+        result: OperationResult<Self>,
+        requested: Rect,
+    ) -> OperationResult<Self> {
+        match result {
+            OperationResult::Applied { observed, .. } if observed.requested != requested => {
+                OperationResult::Partial {
+                    observed: Some(Self {
+                        requested,
+                        status: GeometryStatus::Clamped,
+                        ..observed
+                    }),
+                    detail: DiagnosticCode::IncompleteObservation,
+                }
+            }
+            OperationResult::Partial {
+                observed: Some(observed),
+                detail,
+            } => OperationResult::Partial {
+                observed: Some(Self {
+                    requested,
+                    ..observed
+                }),
+                detail,
+            },
+            other => other,
+        }
+    }
+
     pub const fn is_success(&self) -> bool {
         self.status.is_success()
     }

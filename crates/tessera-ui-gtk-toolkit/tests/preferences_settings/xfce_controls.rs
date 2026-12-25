@@ -346,11 +346,10 @@ fn the_xfce_spacing_preview_has_one_frame_and_fits_the_column() {
     });
 }
 
-/// Whether the top edge of `widget` is already drawn 5 px in from its corner: it is at the 3 px
-/// radius of a control, and not at the round end of a pill.
-fn drawn_near_the_corner(open: &OpenPreferences, widget: &gtk4::Widget) -> bool {
-    let (bytes, _, _) = paint_box(&open.window, widget);
-    bytes[5 * 4 + 3] > 0
+fn drawn_near_the_corner(open: &OpenPreferences, widget: &gtk4::Widget, radius: usize) -> bool {
+    let (bytes, width, _) = paint_box(&open.window, widget);
+    let x = radius + 2;
+    bytes[x * 4 + 3] > bytes[3] && bytes[(width - 1 - x) * 4 + 3] > bytes[(width - 1) * 4 + 3]
 }
 
 fn mapped_with_class(root: &gtk4::Widget, class: &str) -> Vec<gtk4::Widget> {
@@ -360,8 +359,7 @@ fn mapped_with_class(root: &gtk4::Widget, class: &str) -> Vec<gtk4::Widget> {
         .collect()
 }
 
-/// The ratio chips of the Layouts page are pills. A monitor of the map is a chip too and keeps the
-/// radius of a control.
+/// The shortcut filter and monitor chips keep the core's control radius.
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn the_xfce_chips_paint_pills_and_a_monitor_keeps_the_control_radius() {
@@ -372,31 +370,62 @@ fn the_xfce_chips_paint_pills_and_a_monitor_keeps_the_control_radius() {
         return;
     }
     gtk4::test_synced(|| {
-        let (_exclusive, open) = open_xfce("xfce.chips", SectionId::Layouts, 1120);
-        let page = open.page(SectionId::Layouts);
-        // The segments of a filter are chips too, with corners of their own.
-        let mut chips = mapped_with_class(&page, CHIP_CLASS);
-        chips.retain(|chip| {
-            chip.downcast_ref::<gtk4::Button>()
-                .and_then(ButtonExt::label)
-                .is_some_and(|label| label.ends_with('%'))
-        });
-        assert!(!chips.is_empty(), "the page shows its ratio chips");
-        for chip in &chips {
+        let (_exclusive, open) = open_xfce("xfce.chips", SectionId::Shortcuts, 1120);
+        let radius = tessera_ui::toolkit::drawn::DrawnValues::for_design(tessera_ui::Design::Xfce)
+            .control_radius as usize;
+        let page = open.page(SectionId::Shortcuts);
+        let segment = mapped_with_class(
+            &page,
+            tessera_ui::toolkit::names::AREA_SEGMENT_STYLE.trim_start_matches('.'),
+        )
+        .into_iter()
+        .next()
+        .expect("the shortcut filter is shown");
+        pump_frames(&open.window, 3);
+        assert!(mapped_with_class(&segment, CHIP_CLASS).len() >= 2);
+        assert!(
+            drawn_near_the_corner(&open, &segment, radius),
+            "the filter ends are rounded too far"
+        );
+
+        // A tag is a pill: on its top row both ends start where the arc of its core radius does.
+        let drawn = tessera_ui::toolkit::drawn::DrawnValues::for_design(tessera_ui::Design::Xfce);
+        let tag = mapped_with_class(&open.page(SectionId::About), "tessera-pill-muted")
+            .into_iter()
+            .next()
+            .expect("the About page shows a tag");
+        pump_frames(&open.window, 3);
+        let (bytes, tag_width, tag_height) = paint_box(&open.window, &tag);
+        let reach = (drawn.areas.tag.radius as usize).min(tag_height / 2);
+        // Where a corner of that radius crosses the middle of the top row of pixels.
+        let arc = (reach as f64 - (reach as f64 - 0.25).sqrt()) as usize;
+        let half = bytes[tag_width / 2 * 4 + 3] / 2;
+        let covered = |x: &usize| bytes[x * 4 + 3] > half;
+        let start = (0..tag_width).find(covered).expect("the tag is drawn");
+        let end = tag_width - 1 - (0..tag_width).rfind(covered).expect("the tag is drawn");
+        assert!(
+            start >= arc && end >= arc,
+            "a tag is not a pill: radius {reach}, ends at {start} and {end} px, arc at {arc}"
+        );
+
+        {
+            let mut model = open.session.borrow_mut();
+            model.monitor_move_targets = vec![(1, "Display 1".into()), (2, "Display 2".into())];
+        }
+        let page = open.page(SectionId::Session);
+        let map = mapped_with_class(&page, "tessera-mon-nodes")
+            .into_iter()
+            .next()
+            .expect("the monitor map is shown");
+        pump_frames(&open.window, 3);
+        let monitors = mapped_with_class(&map, CHIP_CLASS);
+        assert!(!monitors.is_empty(), "the monitor map shows chips");
+        for monitor in &monitors {
             assert!(
-                !drawn_near_the_corner(&open, chip),
-                "a chip is not a pill: {:?}",
-                chip.css_classes()
+                drawn_near_the_corner(&open, monitor, radius),
+                "a monitor is rounded too far"
             );
         }
-        // The same chip on the map of the monitors.
-        let map = chips[0].parent().expect("the chips stand in a row");
-        map.add_css_class("tessera-mon-nodes");
-        pump_frames(&open.window, 3);
-        assert!(
-            drawn_near_the_corner(&open, &chips[0]),
-            "a monitor is a pill"
-        );
     });
 }
 
@@ -449,10 +478,7 @@ fn the_xfce_primary_button_paints_the_prototype_fill_unless_disabled() {
             let (bytes, w, h) = paint_box(&open.window, &button);
             rgb(&bytes, w, 4, h / 2)
         };
-        for (theme, enabled, disabled) in [
-            ("light", [65, 147, 233], [62, 146, 234]),
-            ("dark", [20, 94, 171], [18, 82, 149]),
-        ] {
+        for (theme, disabled) in [("light", [62, 146, 234]), ("dark", [18, 82, 149])] {
             let settings = gtk4::Settings::default().expect("GTK settings");
             settings.set_gtk_application_prefer_dark_theme(theme == "dark");
             // The theme name reloads the theme in the variant of the scheme.
@@ -460,6 +486,15 @@ fn the_xfce_primary_button_paints_the_prototype_fill_unless_disabled() {
             settings.set_gtk_theme_name(Some("Greybird"));
             button.set_sensitive(true);
             pump_frames(&open.window, 30);
+            let dark = theme == "dark";
+            let accent = tessera_ui::accent::accent_in_force(dark).unwrap_or_else(|| {
+                tessera_ui::accent::painted_accent(
+                    theme_color(&open.window, "@accent_bg_color"),
+                    dark,
+                )
+            });
+            // The core's rule for the fill of an enabled action, from the accent of this window.
+            let enabled = tessera_ui::accent::accent_fill(accent).0;
             assert!(near(fill(), enabled, 6), "{theme}: {:?}", fill());
             button.set_sensitive(false);
             pump_frames(&open.window, 30);

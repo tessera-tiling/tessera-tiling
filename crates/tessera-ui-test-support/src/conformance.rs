@@ -14,6 +14,8 @@ mod problems;
 pub use problems::problem_trees;
 mod accent;
 mod announcements;
+mod badge;
+pub use badge::{BadgeDrawn, assert_badge_is_core};
 mod chord;
 mod cycle_rows;
 mod disabled_reason;
@@ -52,10 +54,10 @@ pub use peers::{
 };
 pub use reorder_hint::assert_reorder_hint_keycaps;
 pub use rows::{
-    BuiltAnchors, PreferenceRow, RowAction, RowInput, RowOutcome, anchors_match,
-    operate_through_state, page_conditions, preference_rows, preference_rows_cover_the_sections,
-    preference_rows_dispatch, provider_rows_conform, searchable_anchors, section_control_ids,
-    state_built_anchors,
+    BuiltAnchors, MainPaneArrowCase, PreferenceRow, RowAction, RowInput, RowOutcome, anchors_match,
+    main_pane_arrow_cases, operate_through_state, page_conditions, preference_rows,
+    preference_rows_cover_the_sections, preference_rows_dispatch, provider_rows_conform,
+    searchable_anchors, section_control_ids, state_built_anchors,
 };
 pub use sweep::{
     SWEPT_SCHEMES, SWEPT_WIDTHS, SessionState, SweptPage, Transition, assert_patched_equals_fresh,
@@ -64,7 +66,8 @@ pub use sweep::{
 };
 pub use undo::assert_undo_conforms;
 pub use window::{
-    ReferenceHost, WindowHarness, assert_tiling_search_hits_header, assert_window_conforms,
+    BackgroundProjection, ReferenceHost, WindowHarness, assert_pro_withdrawal_in_background,
+    assert_tiling_search_hits_header, assert_window_conforms,
 };
 
 use std::rc::Rc;
