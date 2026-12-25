@@ -58,6 +58,27 @@ pub const INDICATOR_FALLBACK_ICON: &str = "view-grid-symbolic";
 
 /// Concurrent peers a shell extension tracks; beyond it a newcomer needs a peer to make room.
 pub const MAX_EXTENSION_CONNECTIONS: usize = 8;
+/// What a shell extension does with a new peer.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PeerAdmission {
+    Accept,
+    /// Drop the tracked peer at this position, then accept.
+    Evict(usize),
+    Refuse,
+}
+
+/// Judges a new peer against the tracked ones, oldest first, each `true` once it has handshaken:
+/// at the cap the oldest peer that has not handshaken makes room, else the newcomer is refused.
+#[must_use]
+pub fn admit_peer(handshaken: &[bool]) -> PeerAdmission {
+    if handshaken.len() < MAX_EXTENSION_CONNECTIONS {
+        return PeerAdmission::Accept;
+    }
+    handshaken
+        .iter()
+        .position(|done| !done)
+        .map_or(PeerAdmission::Refuse, PeerAdmission::Evict)
+}
 /// Seconds from accept to a completed handshake before a shell extension drops the peer.
 pub const EXTENSION_HANDSHAKE_DEADLINE_S: u32 = 8;
 /// Seconds a handshaken peer may stay silent: the protocol has no keepalive, so a daemon that only
@@ -65,3 +86,18 @@ pub const EXTENSION_HANDSHAKE_DEADLINE_S: u32 = 8;
 pub const EXTENSION_IDLE_DEADLINE_S: u32 = 600;
 /// A declared maximum size at or above this, or not positive, limits nothing on that axis.
 pub const UNLIMITED_WINDOW_EXTENT: u32 = 16_384;
+
+#[cfg(test)]
+mod admission_tests {
+    use super::{MAX_EXTENSION_CONNECTIONS, PeerAdmission, admit_peer};
+
+    #[test]
+    fn at_the_cap_the_oldest_unhandshaken_peer_makes_room() {
+        let mut peers = vec![true; MAX_EXTENSION_CONNECTIONS];
+        assert_eq!(admit_peer(&peers[1..]), PeerAdmission::Accept);
+        assert_eq!(admit_peer(&peers), PeerAdmission::Refuse);
+        peers[3] = false;
+        peers[5] = false;
+        assert_eq!(admit_peer(&peers), PeerAdmission::Evict(3));
+    }
+}
