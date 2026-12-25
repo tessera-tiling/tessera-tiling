@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use std::time::Duration;
 
 use tessera_core::geometry::Rect;
-use tessera_ui::hud::{BADGE, POINTER_CHECK_MS};
+use tessera_ui::hud::{BADGE, BADGE_RAISE_MS};
 use windows_reactor::{
     Component, ComponentContext, ComponentTimer, Grid, StackPanel, View, ViewContext,
     WindowBackdrop, WindowVisuals,
@@ -147,7 +147,7 @@ impl Component for PanelBadge {
             // Windows passes the clicks through a layered window only.
             super::overlay::set_opacity(PANEL_TITLE, 1.0);
         }
-        let again = Duration::from_millis(POINTER_CHECK_MS.into());
+        let again = Duration::from_millis(BADGE_RAISE_MS.into());
         self.timer = context.set_timeout(again, ());
     }
 

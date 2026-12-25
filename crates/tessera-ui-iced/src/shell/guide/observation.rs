@@ -93,7 +93,7 @@ impl text::Renderer for Recorder {
     }
 }
 
-fn observe(g: &GuideWindow, theme: &Theme) -> Value {
+fn observe(g: &GuideWindow, whole: &GuideScene, theme: &Theme) -> Value {
     let mut view = render::<_, Recorder>(g, (), |_| iced::widget::text(DRAWING).into());
     let mut tree = Tree::new(&view);
     let mut recorder = Recorder::default();
@@ -134,8 +134,21 @@ fn observe(g: &GuideWindow, theme: &Theme) -> Value {
             cell[field] = json!(n as i32);
         }
     }
+    // The reference is the guide with the badge on its edge. A guide with the badge inside is
+    // higher by the room of the core, and every part on its ground stands lower by it.
+    let room = (g.look.padding_top - HUD_CARD.padding_top) as i32;
+    let moved = |value: &Value| json!(value.as_i64().expect("a length") as i32 - room);
+    if let Some((ground, parts)) = recorder.cells.split_first_mut() {
+        ground["height"] = moved(&ground["height"]);
+        // The core may also take the corners from a window without a clear part.
+        assert_eq!(ground["radius"], json!(g.canvas.cells[0].radius));
+        ground["radius"] = json!(whole.cells[0].radius);
+        for part in parts {
+            part["y"] = moved(&part["y"]);
+        }
+    }
     json!({"title":root.label(),"role":if root.role()==accesskit::Role::Dialog{"dialog"}else{"other"},
-        "width":stack.bounds().width as i32,"height":stack.bounds().height as i32,"cells":recorder.cells})
+        "width":stack.bounds().width as i32,"height":stack.bounds().height as i32 - room,"cells":recorder.cells})
 }
 
 #[test]
@@ -147,7 +160,7 @@ fn shortcuts_panel_reads_draw_calls() {
         let mut panel = fixture(mode);
         let show = |state: &mut State, p: &Panel| {
             let _ = apply_guide(state, Some((p.clone(), None)), &shared);
-            observe(state.guide.as_ref().unwrap(), &theme)
+            observe(state.guide.as_ref().unwrap(), &p.scene(&[]), &theme)
         };
         let event = |state: &mut State, message| {
             let _ = update(state, message, &shared);

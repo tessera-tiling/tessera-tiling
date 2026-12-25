@@ -3,11 +3,55 @@
 
 use std::time::Instant;
 
-use iced::{Task, window};
+use iced::{Element, Task, window};
 use tessera_core::geometry::Rect;
 
-use super::{HudCommand, Message, Slot, State, guide};
+use super::{HudCommand, HudView, Message, State, guide};
 use crate::{hud_draw, platform};
+
+/// One HUD card on screen.
+pub(super) struct Slot {
+    pub(super) view: HudView,
+    pub(super) area: Option<Rect>,
+    pub(super) window: Option<window::Id>,
+    /// The window of the badge, where it has one of its own.
+    pub(super) badge: Option<window::Id>,
+    /// The accessibility adapter is attached, so the window may show.
+    pub(super) attached: bool,
+    pub(super) shown: Instant,
+    pub(super) deadline: Option<Instant>,
+}
+
+impl State {
+    /// What `window` shows when it is the one of a badge.
+    pub(super) fn badge_view(&self, window: window::Id) -> Option<Element<'static, Message>> {
+        if let Some(g) = self.guide.as_ref().filter(|g| g.badge == Some(window)) {
+            return Some(guide::badge_view(g));
+        }
+        let mut slots = self.slots.values();
+        let slot = slots.find(|slot| slot.badge == Some(window))?;
+        let view = &slot.view;
+        let alpha = hud_draw::card_alpha(view, slot.shown.elapsed());
+        let room = hud_draw::room(&view.card);
+        Some(hud_draw::around(
+            view.card,
+            room,
+            view.direction,
+            true,
+            alpha,
+        ))
+    }
+
+    /// Whether the HUD window may be dressed: the platform finds it by its title, so every card
+    /// that has a window must be ready to show.
+    pub(super) fn may_dress(&self) -> bool {
+        !self.windows.is_empty()
+            && self
+                .slots
+                .values()
+                .all(|slot| slot.window.is_none() || slot.attached)
+    }
+}
 
 /// Carries out one duty of the HUD.
 pub(super) fn apply(state: &mut State, command: HudCommand) -> Option<Task<Message>> {
@@ -19,6 +63,7 @@ pub(super) fn apply(state: &mut State, command: HudCommand) -> Option<Task<Messa
                 view: (*view).clone(),
                 area: None,
                 window: None,
+                badge: None,
                 attached: false,
                 shown: now,
                 deadline: None,
@@ -32,7 +77,7 @@ pub(super) fn apply(state: &mut State, command: HudCommand) -> Option<Task<Messa
             let window = slot.window?;
             crate::a11y::adapter::detach(window);
             state.windows.remove(&window);
-            Some(window::close(window))
+            Some(close(window, slot.badge))
         }
         HudCommand::SetTimeout(id, timeout) => {
             let slot = state.slots.get_mut(&id)?;
@@ -47,10 +92,26 @@ pub(super) fn apply(state: &mut State, command: HudCommand) -> Option<Task<Messa
     }
 }
 
+/// Closes the window of a card or of the guide, its badge first.
+pub(super) fn close(window: window::Id, badge: Option<window::Id>) -> Task<Message> {
+    Task::batch(badge.into_iter().chain([window]).map(window::close))
+}
+
+/// Opens the hidden window of a badge where it has one of its own and the card a clear `room`.
+pub(super) fn open_badge(room: iced::Padding) -> (Option<window::Id>, Task<Message>) {
+    if !platform::OWN_BADGE || room == iced::Padding::ZERO {
+        return (None, Task::none());
+    }
+    // `hold` gives it its place and size.
+    let size = iced::Size::new(1.0, 1.0).expand(room);
+    let (id, task) = window::open(hud_window_settings(iced::Point::ORIGIN, size));
+    (Some(id), task.discard())
+}
+
 /// The card's rectangle in its own window, inside the clear room.
 pub(super) fn own_rect(slot: &Slot) -> Option<Rect> {
     let card = hud_draw::card_geometry(&slot.view, slot.area?)?;
-    let room = hud_draw::room(&slot.view.card);
+    let room = hud_draw::own_room(hud_draw::room(&slot.view.card));
     Rect::new(
         room.left as i32,
         room.top as i32,
@@ -63,7 +124,7 @@ pub(super) fn own_rect(slot: &Slot) -> Option<Rect> {
 /// the clear room lies outside it.
 pub(super) fn frame(slot: &Slot) -> Option<(iced::Point, iced::Size)> {
     let card = hud_draw::card_geometry(&slot.view, slot.area?)?;
-    let room = hud_draw::room(&slot.view.card);
+    let room = hud_draw::own_room(hud_draw::room(&slot.view.card));
     let origin = iced::Point::new(card.x() as f32 - room.left, card.y() as f32 - room.top);
     let size = iced::Size::new(card.width() as f32, card.height() as f32);
     Some((origin, size.expand(room)))
@@ -89,13 +150,15 @@ pub(super) fn place(state: &mut State, id: u64) -> Task<Message> {
             window::move_to(window, origin),
         ]),
         None => {
+            let (badge, badge_opens) = open_badge(hud_draw::room(&slot.view.card));
             let settings = hud_window_settings(origin, size);
             let (window, task) = window::open(settings);
             if let Some(slot) = state.slots.get_mut(&id) {
                 slot.window = Some(window);
+                slot.badge = badge;
                 state.windows.insert(window, id);
             }
-            task.map(|_| Message::Sink)
+            Task::batch([badge_opens, task.map(|_| Message::Sink)])
         }
     }
 }
@@ -147,24 +210,58 @@ pub(super) fn hud_window_settings(origin: iced::Point, size: iced::Size) -> wind
     }
 }
 
-/// Lets a click in the clear room around `only`, or around every window that takes a press, reach
-/// the window below.
-pub(super) fn pass_room(state: &State, only: Option<window::Id>) -> Task<Message> {
-    let cards = state
-        .slots
-        .values()
-        .filter(|slot| slot.attached && slot.view.press.enabled())
-        .filter_map(|slot| Some((slot.window?, hud_draw::room(&slot.view.card))));
-    let guide = state.guide.iter().map(|g| (g.id, guide::room(&g.look)));
-    Task::batch(
-        cards
-            .chain(guide)
-            .filter(|(id, _)| only.is_none_or(|only| only == *id))
-            .map(|(id, room)| {
-                window::scale_factor(id).then(move |scale| {
-                    window::run(id, move |handle| platform::pass_room(handle, room, scale))
-                        .discard()
-                })
-            }),
-    )
+/// Gives `window` the shape of its card: a click beside the card reaches the window below.
+#[cfg(target_os = "linux")]
+pub(super) fn shape(state: &State, window: window::Id) -> Task<Message> {
+    let cards = state.slots.values();
+    let cards = cards.filter(|slot| slot.attached && slot.view.press.enabled());
+    let cards = cards.filter_map(|slot| Some((slot.window?, hud_draw::room(&slot.view.card))));
+    let guide = state
+        .guide
+        .iter()
+        .map(|g| (g.id, super::guide::room(&g.look)));
+    let Some((id, room)) = cards.chain(guide).find(|(id, _)| *id == window) else {
+        return Task::none();
+    };
+    window::scale_factor(id).then(move |scale| {
+        window::run(id, move |handle| platform::pass_room(handle, room, scale)).discard()
+    })
+}
+
+/// Gives `window` the shape of its card: a click beside the card reaches the window below.
+#[cfg(target_os = "windows")]
+pub(super) fn shape(state: &State, window: window::Id) -> Task<Message> {
+    let mut cards = state.slots.values();
+    let card = cards.find(|slot| slot.window == Some(window));
+    let card = card.map(|slot| slot.view.card.radius);
+    let guide = state.guide.as_ref().filter(|g| g.id == window);
+    let ground = guide.and_then(|g| g.canvas.cells.first());
+    let Some(radius) = card.or(ground.map(|cell| cell.radius as u32)) else {
+        return Task::none();
+    };
+    window::scale_factor(window).then(move |scale| {
+        window::run(window, move |handle| {
+            platform::round_window(handle, radius, scale)
+        })
+        .discard()
+    })
+}
+
+/// Shows the badge of `window`, a card or the guide, over it, in a window that takes no click.
+#[cfg(target_os = "macos")]
+pub(super) fn shape(state: &State, window: window::Id) -> Task<Message> {
+    let cards = state.slots.values().filter(|slot| slot.attached);
+    let cards =
+        cards.filter_map(|slot| Some((slot.window?, slot.badge?, hud_draw::room(&slot.view.card))));
+    let guide = state.guide.iter();
+    let guide = guide.filter_map(|g| Some((g.id, g.badge?, super::guide::room(&g.look))));
+    let Some((_, badge, room)) = cards.chain(guide).find(|(id, ..)| *id == window) else {
+        return Task::none();
+    };
+    window::run(window, |handle| platform::window_number(handle)).then(move |number| {
+        window::run(badge, move |handle| {
+            platform::hold_badge(handle, number, room)
+        })
+        .discard()
+    })
 }

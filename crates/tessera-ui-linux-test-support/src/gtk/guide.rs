@@ -103,9 +103,11 @@ fn panel_under_badge(window: &gtk::Window, look: HudCard) -> gtk::ScrolledWindow
     let badge = over.last_child().and_downcast::<gtk::Image>().unwrap();
     assert_eq!(
         badge.icon_name().as_deref(),
-        Some(tessera_ui::WINDOW_ICON_NAME)
+        Some(tessera_ui::hud::BADGE_ICON_NAME)
     );
-    assert!(gtk::IconTheme::for_display(&badge.display()).has_icon(tessera_ui::WINDOW_ICON_NAME));
+    assert!(
+        gtk::IconTheme::for_display(&badge.display()).has_icon(tessera_ui::hud::BADGE_ICON_NAME)
+    );
     assert_eq!(badge.accessible_role(), gtk::AccessibleRole::Presentation);
     assert!(!badge.can_target(), "the badge takes no press");
     let window: &gtk::Widget = window.upcast_ref();

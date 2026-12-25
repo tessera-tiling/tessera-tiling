@@ -296,7 +296,16 @@ fn hud_of_the_shell(timeout: Duration) -> (crate::IcedRuntime, Box<dyn tessera_u
     use tessera_ui::HudHost;
     let runtime = crate::IcedRuntime::new(
         crate::runtime::IcedRenderer::Software,
-        tessera_ui::hud::HudPlacement::Unsupported,
+        // Of a system whose session says nothing.
+        crate::placement_for(&tessera_ui::UiSessionFacts::new(
+            if cfg!(target_os = "linux") {
+                tessera_ui::Platform::Linux
+            } else if cfg!(target_os = "macos") {
+                tessera_ui::Platform::MacOs
+            } else {
+                tessera_ui::Platform::Windows
+            },
+        )),
     );
     let hud = runtime.create_hud(
         timeout,

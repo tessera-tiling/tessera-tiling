@@ -42,8 +42,21 @@ pub const BADGE: Badge = Badge {
     },
 };
 
-/// How often a library that has to follow the pointer checks it, in milliseconds.
-pub const POINTER_CHECK_MS: u32 = 30;
+/// The name under which a library that loads icons by name carries the image of the badge. The
+/// image is [`ICON_SVG`](crate::ICON_SVG) on every system, never the mark for small sizes
+/// ([`WINDOW_ICON_NAME`](crate::WINDOW_ICON_NAME)); an icon theme has no icon of this name.
+pub const BADGE_ICON_NAME: &str = "tessera-badge";
+
+/// The image of the badge as straight alpha RGBA, [`BADGE_RGBA_SIDE`] pixels on each side, for a
+/// library that draws no SVG.
+pub const BADGE_RGBA: &[u8] = include_bytes!("../../assets/icons/tessera-badge-80.rgba");
+
+/// The side of [`BADGE_RGBA`]: sharp at a scale of 200%.
+pub const BADGE_RGBA_SIDE: u32 = 2 * BADGE.image;
+
+/// How often a library that has the badge of the shortcuts panel in a window of its own puts it
+/// above the panel again, in milliseconds.
+pub const BADGE_RAISE_MS: u32 = 30;
 
 /// How a system keeps the room around a card see-through and lets a click there go below.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -54,8 +67,6 @@ pub struct BadgeRoom {
     /// A window is clear only while a compositor blends it; without one the card is
     /// [`HudCard::without_clear_window`].
     pub clear_needs_compositor: bool,
-    /// How often the pointer is checked where a window cannot name its input region.
-    pub pointer_check_ms: Option<u32>,
 }
 
 impl BadgeRoom {
@@ -66,7 +77,6 @@ impl BadgeRoom {
         Self {
             own_window: whole,
             clear_needs_compositor: !whole,
-            pointer_check_ms: if whole { Some(POINTER_CHECK_MS) } else { None },
         }
     }
 }
@@ -77,6 +87,7 @@ impl HudCard {
     #[must_use]
     pub const fn without_clear_window(mut self) -> Self {
         self.badge_outside = 0;
+        self.background = self.background.alpha(100);
         self.padding_top = 2 * BADGE.space + BADGE.side;
         self
     }
@@ -140,15 +151,11 @@ mod tests {
     fn only_linux_names_an_input_region_in_the_window_of_its_card() {
         let of = |platform| {
             let room = BadgeRoom::of(platform);
-            (
-                room.own_window,
-                room.clear_needs_compositor,
-                room.pointer_check_ms,
-            )
+            (room.own_window, room.clear_needs_compositor)
         };
-        assert_eq!(of(Platform::Linux), (false, true, None));
-        assert_eq!(of(Platform::MacOs), (true, false, Some(30)));
-        assert_eq!(of(Platform::Windows), (true, false, Some(30)));
+        assert_eq!(of(Platform::Linux), (false, true));
+        assert_eq!(of(Platform::MacOs), (true, false));
+        assert_eq!(of(Platform::Windows), (true, false));
     }
 
     #[test]
@@ -164,6 +171,7 @@ mod tests {
         let image = look.badge(rect(0, 0, 300, 120), TextDirection::Ltr);
         assert_eq!(image, Some(rect(10, 4, 40, 40)));
         assert_eq!(look.padding_top, 48);
+        assert_eq!(look.background.alpha, 100, "nothing under it to blend with");
         assert_eq!(look.badge_room(), 0);
     }
 

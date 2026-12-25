@@ -28,7 +28,7 @@ use tessera_ui::toolkit::id::NodeId;
 pub(crate) const PANE_TITLE: &str = "Tessera";
 
 /// How often the loop wakes when nothing else pokes it.
-pub(crate) const TICK: Duration = Duration::from_millis(tessera_ui::hud::POINTER_CHECK_MS as u64);
+pub(crate) const TICK: Duration = Duration::from_millis(30);
 
 /// What a HUD card draws, owned so the poller thread can hand it over.
 #[derive(Clone, Debug)]
@@ -125,6 +125,8 @@ enum Message {
     Opened(window::Id),
     /// The accessibility adapter of a card's window is attached.
     Attached(window::Id),
+    /// The window of the guide is on the screen.
+    Hold(window::Id),
     Sink,
     Hover(NodeId, bool),
     Control(window::Id, Msg),
@@ -154,22 +156,11 @@ mod pane;
 mod shared;
 mod view;
 mod welcome;
-use card_window::{apply, pass_room};
+use card_window::{Slot, apply, shape};
 use events::{subscription, undo_target};
 use pane::apply_pane;
 pub(crate) use shared::{Shared, register_wake};
 use view::{view, window_theme};
-
-/// One HUD card on screen.
-struct Slot {
-    view: HudView,
-    area: Option<Rect>,
-    window: Option<window::Id>,
-    /// The accessibility adapter is attached, so the window may show.
-    attached: bool,
-    shown: Instant,
-    deadline: Option<Instant>,
-}
 
 #[derive(Default)]
 struct State {
@@ -180,18 +171,6 @@ struct State {
     /// The newest HUD window got its platform dress; a window the system had not named yet
     /// when it opened is dressed on a later tick.
     dressed: bool,
-}
-
-impl State {
-    /// Whether the HUD window may be dressed: the platform finds it by its title, so every card
-    /// that has a window must be ready to show.
-    fn may_dress(&self) -> bool {
-        !self.windows.is_empty()
-            && self
-                .slots
-                .values()
-                .all(|slot| slot.window.is_none() || slot.attached)
-    }
 }
 
 /// The painted windows: one per caller key, so a repaint never leaks a second window.
@@ -326,11 +305,19 @@ pub(crate) fn run(shared: Arc<Shared>) -> u8 {
             g.title.clone()
         } else if state.panes.windows.contains_key(&window) {
             PANE_TITLE.to_string()
+        } else if state.badge_view(window).is_some() {
+            // Not the title of a card, by which the dress finds those.
+            String::new()
         } else {
             "Tessera HUD".to_string()
         }
     })
     .theme(window_theme)
+    // A card shows the desktop around it; a pane paints its own ground.
+    .style(|_: &State, theme: &iced::Theme| iced::theme::Style {
+        background_color: iced::Color::TRANSPARENT,
+        ..iced::theme::Base::base(theme)
+    })
     .subscription(|_: &State| subscription());
     match program.run() {
         Ok(()) => 0,
@@ -448,7 +435,7 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
         } else {
             // A resize can drop what the dress set, so it is applied again.
             card_window::dress(state);
-            return pass_room(state, Some(window));
+            return shape(state, window);
         }
         return Task::none();
     }
@@ -482,7 +469,10 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
     }
     if let Message::Attached(window) = message {
         let shown = card_window::show_attached(state, window);
-        return shown.chain(pass_room(state, Some(window)));
+        return shown.chain(shape(state, window));
+    }
+    if let Message::Hold(window) = message {
+        return shape(state, window);
     }
     if let Message::Opened(window) = message {
         if let Some(slot) = state
@@ -503,9 +493,6 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
         card_window::dress(state);
     }
     let mut tasks = Vec::new();
-    if !platform::ROOM_HOLDS {
-        tasks.push(pass_room(state, None));
-    }
     let mut batch = shared.take_queue();
     if matches!(message, Message::Tick) {
         shared.tick();
