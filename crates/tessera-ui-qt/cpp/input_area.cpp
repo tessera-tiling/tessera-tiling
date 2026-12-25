@@ -46,7 +46,35 @@ void set_x11_input(QWindow *window, const QRect &area) {
 }
 #endif
 
+// Whether the display blends a clear part of a window: on X11 a compositing manager owns the
+// `_NET_WM_CM_S<screen>` selection; Wayland always blends.
+bool composited() {
+#if QT_CONFIG(xcb)
+    if (QGuiApplication::platformName() == QLatin1String("xcb")) {
+        const auto *x11 = qGuiApp->nativeInterface<QNativeInterface::QX11Application>();
+        using InternAtom = unsigned long (*)(void *, const char *, int);
+        using Owner = unsigned long (*)(void *, unsigned long);
+        using Screen = int (*)(void *);
+        const auto atom = reinterpret_cast<InternAtom>(
+            QLibrary::resolve(QStringLiteral("X11"), 6, "XInternAtom"));
+        const auto owner = reinterpret_cast<Owner>(
+            QLibrary::resolve(QStringLiteral("X11"), 6, "XGetSelectionOwner"));
+        const auto screen = reinterpret_cast<Screen>(
+            QLibrary::resolve(QStringLiteral("X11"), 6, "XDefaultScreen"));
+        if (x11 && atom && owner && screen) {
+            const QByteArray name = "_NET_WM_CM_S" + QByteArray::number(screen(x11->display()));
+            return owner(x11->display(), atom(x11->display(), name.constData(), 0)) != 0;
+        }
+    }
+#endif
+    return true;
+}
+
 } // namespace
+
+extern "C" int tessera_qt_composited() {
+    return composited() ? 1 : 0;
+}
 
 extern "C" void tessera_qt_set_input_area(void *object, int x, int y, int width, int height) {
     auto *window = qobject_cast<QWindow *>(static_cast<QObject *>(object));

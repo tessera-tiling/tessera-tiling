@@ -33,7 +33,12 @@ impl PanelSurface for Guide {
         let Some(root) = self.0 else { return };
         let asks = root.text_of("guide", "moreContrast").as_deref() == Some("true");
         let appearance = crate::platform::QtEnvironmentAppearance::new(None, None, false, asks);
-        let scene = panel.scene_in(&[], Contrast::asked_by(&appearance));
+        let mut scene = panel.scene_in(&[], Contrast::asked_by(&appearance));
+        let mut look = HUD_CARD;
+        if !crate::platform::shim::composited() {
+            scene = scene.without_clear_window();
+            look = look.without_clear_window();
+        }
         let frame = self
             .1
             .and_then(|area| scene.within(area))
@@ -44,7 +49,7 @@ impl PanelSurface for Guide {
  "ink":tessera_ui::accent::to_hex(c.ink),"fill":c.fill.map(tessera_ui::accent::to_hex),
  "line":c.line.map(|(width,color)|serde_json::json!({"w":width,"color":tessera_ui::accent::to_hex(color)}))
  })).collect();
-        let room = HUD_CARD.badge_room();
+        let room = look.badge_room();
         let data = serde_json::json!({"title":panel.title,"w":scene.width,"h":scene.height,"line":LINE,"frame":frame,"room":room,"cells":cells});
         root.set_text("guide", "payload", &data.to_string());
         root.invoke("present");
@@ -56,7 +61,7 @@ impl PanelSurface for Guide {
         };
         let start = i32::try_from(room).unwrap_or_default();
         if let Some(shown) = Rect::new(start, start, side("panelWidth"), side("panelHeight")) {
-            let badge = crate::hud::badge_json(&HUD_CARD, shown, self.2);
+            let badge = crate::hud::badge_json(&look, shown, self.2);
             root.set_text("guide-badge", "badge", &badge);
             root.set_input_area(shown);
         }
