@@ -21,6 +21,29 @@ fn assert_each(locale: &str, id: &str, cases: &[(&[(&str, u32)], &str)]) {
 }
 
 #[test]
+fn the_no_room_reason_agrees_in_number() {
+    assert_each(
+        "en",
+        "ui-layouts-count-no-room",
+        &[
+            (
+                &[("count", 1)],
+                "1 does not fit: the windows need more room.",
+            ),
+            (&[("count", 2)], "2 do not fit: the windows need more room."),
+            (&[("count", 0)], "0 do not fit: the windows need more room."),
+        ],
+    );
+    let mut args = FluentArgs::new();
+    args.set("count", 1u32);
+    args.set("output", "HDMI-1");
+    assert_eq!(
+        Localizer::with_locale("en").text_with("ui-layouts-count-no-room-on", &args),
+        "1 does not fit: the windows on HDMI-1 need more room."
+    );
+}
+
+#[test]
 fn the_tool_count_agrees_in_number() {
     let id = "ui-preferences-mcp-tools-count";
     assert_each(

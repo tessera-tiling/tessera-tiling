@@ -3,6 +3,17 @@
 
 use super::*;
 
+/// The sign before the words of `node`, where the core keeps room for one: only the reason of a
+/// refusal, a note with a level's symbol, carries its severity sign. A library draws no sign of
+/// its own, or the row measures narrower than it draws.
+pub(super) fn sign_of(node: &TreeNode, table: &impl TranslationTable) -> Option<&'static str> {
+    if tessera_ui::toolkit::layout::sign_room(node.kind, node.symbol, table) > 0 {
+        glyph(node.symbol)
+    } else {
+        None
+    }
+}
+
 pub(super) fn row_text(text: String) -> TextBlock {
     TextBlock::new()
         .text(text)
@@ -140,10 +151,14 @@ impl Painter<'_, '_> {
                 .into(),
             _ => text.is_text_selection_enabled(node.selectable).into(),
         };
-        // The severity sign the core gives a reason stands before its first word, in its ink.
-        let text: View = match glyph(node.symbol) {
+        // The severity sign the core gives a reason stands before its first word, in its ink, in
+        // the room the core keeps for it.
+        let text: View = match sign_of(node, &self.table) {
             Some(sign) => Grid::new()
-                .columns([GridLength::Auto, GridLength::Star(1.0)])
+                .columns([
+                    GridLength::Pixel(f64::from(self.table.metric(Measure::IconSide))),
+                    GridLength::Star(1.0),
+                ])
                 .column_spacing(spacing(&self.table, Some(Spacing::Tight)))
                 .keyed_children([
                     KeyedView::new(

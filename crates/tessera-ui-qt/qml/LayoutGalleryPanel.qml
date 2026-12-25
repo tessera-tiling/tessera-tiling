@@ -243,7 +243,6 @@ QQC2.ScrollView {
 
     // "- N +" box over the native spin box, which holds the number in use. What the reader types
     // and each step go to the core as they are; the box shows the number in use until it answers.
-    // "- N +" box over the native spin box: it keeps the value, the range and the keys.
     component Stepper: QQC2.SpinBox {
         id: step
 

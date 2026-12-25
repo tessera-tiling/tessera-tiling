@@ -114,6 +114,16 @@ mod native {
         common::spin();
     }
 
+    fn press_escape(window: &NSWindow) {
+        let key = NSString::from_str("\u{1b}");
+        let event = NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
+            NSEventType::KeyDown, NSPoint::ZERO, NSEventModifierFlags::empty(), 0.0, window.windowNumber(), None, &key, &key, false, 53,
+        )
+        .expect("a key event");
+        window.sendEvent(&event);
+        common::spin();
+    }
+
     fn press_return(window: &NSWindow) {
         let key = NSString::from_str("\r");
         let event = NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
@@ -174,6 +184,10 @@ mod native {
         type_in(&window, &names.count, "1");
         press_return(&window);
         count("typed, then Return", 1);
+        type_in(&window, &names.count, "9");
+        press_escape(&window);
+        count("typed, then Escape", 1);
+        assert!(window.isVisible(), "Escape closed the window");
         type_in(&window, &names.count, "2");
         window.makeFirstResponder(None);
         common::spin();
