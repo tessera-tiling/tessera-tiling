@@ -111,17 +111,6 @@ pub struct PlannedRegistration<S> {
     pub collisions: Vec<IndexedCollision>,
 }
 
-impl<S> PlannedRegistration<S> {
-    /// Extracts the [`BindingCollision`] values in their original order.
-    #[must_use]
-    pub fn into_collisions(self) -> Vec<BindingCollision> {
-        self.collisions
-            .into_iter()
-            .map(|entry| entry.collision)
-            .collect()
-    }
-}
-
 /// Plans shortcut registrations purely against `keymap`:
 ///
 /// 1. Refuses unmodified printable/text keys with [`UnresolvedReason::UnmodifiedTextKey`].

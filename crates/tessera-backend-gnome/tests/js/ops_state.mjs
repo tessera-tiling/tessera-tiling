@@ -7,7 +7,7 @@ import { tick, only, installShell } from './fake_gi.mjs';
 
 const gnome = installShell();
 await gnome.load(process.argv[2]);
-const { boot, timers, state, display, workspaces, Extension } = gnome;
+const { boot, timers, state, display } = gnome;
 
 // focus: read back from the display's focus window.
 {

@@ -157,12 +157,6 @@ impl<C: CompositorBridgeClient> BridgeSessionCore<C> {
         SessionEpoch::from_raw(raw).unwrap_or(SessionEpoch::initial())
     }
 
-    /// Resync tracker gating mutations after invalidation or sequence gaps.
-    #[must_use]
-    pub const fn resync(&self) -> &ResyncTracker {
-        &self.resync
-    }
-
     /// Event-invalidated snapshot cache.
     #[must_use]
     pub const fn snapshot_cache(&self) -> &SnapshotCache {
@@ -201,12 +195,6 @@ impl<C: CompositorBridgeClient> BridgeSessionCore<C> {
                 .collect(),
         };
         Ok(snapshot)
-    }
-
-    /// What the last snapshot read of `window`.
-    #[must_use]
-    pub fn window(&self, window: WindowId) -> Option<WindowInfo> {
-        self.window_with_epoch(window).map(|(_, info)| info)
     }
 
     pub(crate) fn window_with_epoch(&self, window: WindowId) -> Option<(u64, WindowInfo)> {

@@ -2,7 +2,7 @@
 // the snapshot pages, the monitor geometry and window outputs, the inspection and the window titles.
 // Usage: node ops_geometry.mjs <path/to/extension.js>; exits non-zero on the first failed assertion.
 import assert from 'node:assert/strict';
-import { tick, only, installShell, SHELL_MAJOR } from './fake_gi.mjs';
+import { tick, installShell, SHELL_MAJOR } from './fake_gi.mjs';
 
 const gnome = installShell();
 await gnome.load(process.argv[2]);

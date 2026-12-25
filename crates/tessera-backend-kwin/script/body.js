@@ -290,9 +290,7 @@ const STATE_ACTIONS = {
     unmaximize: function (w) { w.setMaximize(false, false); },
     minimize: function (w) { w.minimized = true; },
     pin_sticky: function (w) { w.desktops = []; },
-    unpin_sticky: function (w) { w.desktops = [workspace.currentDesktop]; },
-    enter_fullscreen: function (w) { w.fullScreen = true; },
-    exit_fullscreen: function (w) { w.fullScreen = false; }
+    unpin_sticky: function (w) { w.desktops = [workspace.currentDesktop]; }
 };
 
 // What KWin reports of a window's maximized (both axes: MaximizeMode full = 3) and minimized state.

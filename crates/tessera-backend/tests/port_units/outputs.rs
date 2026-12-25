@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #![allow(unused_imports)]
-use std::collections::*;
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
 use tessera_backend::*;
 use tessera_core::geometry::*;
 

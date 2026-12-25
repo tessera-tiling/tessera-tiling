@@ -142,7 +142,7 @@ impl<C: Win32Client + 'static> Mechanism for WindowsGeometryMutation<'_, C> {
 
 #[cfg(test)]
 mod tests {
-    use crate::hotkeys::{MOD_ALT, MOD_CONTROL};
+    use crate::hotkeys::MOD_ALT;
     use tessera_backend::facets::{
         BindingOwner, KeyBinding, KeyChord, Modifiers, ShortcutAction, UnresolvedReason,
         plan_shortcut_registration,
@@ -217,6 +217,5 @@ mod tests {
                 reason: UnresolvedReason::KeysymUnmapped
             }
         );
-        let _ = MOD_CONTROL;
     }
 }

@@ -78,4 +78,4 @@ function loadMain(globals) {
     return globals;
 }
 
-module.exports = { PROTOCOL_VERSION, LIVENESS_MS, BACKOFF_MIN_MS, BACKOFF_MAX_MS, signal, fakeTimers, fakeBus, loadMain };
+module.exports = { LIVENESS_MS, BACKOFF_MIN_MS, BACKOFF_MAX_MS, signal, fakeTimers, fakeBus, loadMain };
