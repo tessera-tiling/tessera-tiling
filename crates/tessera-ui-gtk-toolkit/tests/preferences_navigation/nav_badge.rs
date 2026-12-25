@@ -18,8 +18,9 @@ use tessera_ui::wcag::AA_NORMAL_TEXT_RATIO;
 use tessera_ui::{ShortcutAction, ShortcutCollisionRow};
 use tessera_ui_gtk_toolkit::preferences::{NavigationShell, PlainLook};
 use tessera_ui_linux_test_support::gtk::badge_contrast::{
-    painted_badge_contrast, painted_outline_contrast,
+    drawn_badge, painted_badge_contrast, painted_outline_contrast,
 };
+use tessera_ui_test_support::conformance::assert_badge_is_core;
 
 use crate::support::{self, OpenPreferences, sidebar, sidebar_rows};
 

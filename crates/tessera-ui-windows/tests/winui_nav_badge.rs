@@ -28,8 +28,9 @@ use tessera_ui_windows::Win32RuntimeAdapter;
 use tessera_ui_windows::platform;
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::UI::Accessibility::{
-    IUIAutomationElement, IUIAutomationExpandCollapsePattern, TreeScope_Descendants,
-    UIA_ExpandCollapsePatternId, UIA_TextControlTypeId,
+    IUIAutomationElement, IUIAutomationExpandCollapsePattern, IUIAutomationSelectionItemPattern,
+    TreeScope_Descendants, UIA_ExpandCollapsePatternId, UIA_SelectionItemPatternId,
+    UIA_TextControlTypeId,
 };
 use windows::core::Interface;
 
@@ -200,7 +201,17 @@ fn the_shortcuts_item_carries_the_conflict_count_of_the_core() {
     );
     // The shared check, on the selected row.
     let spoken = count.clone();
-    invoke_named(window, &format!("{shortcuts}, {count}")).expect("the Shortcuts item opens");
+    let item = format!("{shortcuts}, {count}");
+    with_uia(window, |automation, root| {
+        // SAFETY: the pattern acts on the live navigation item under test.
+        unsafe {
+            named_element(automation, root, &item)?
+                .GetCurrentPattern(UIA_SelectionItemPatternId)?
+                .cast::<IUIAutomationSelectionItemPattern>()?
+                .Select()
+        }
+    })
+    .expect("the Shortcuts item opens");
     let outlined = wait_until(APPEAR, || {
         shot = Printed::of(window);
         let beside = shot.at(left - 1, mid);

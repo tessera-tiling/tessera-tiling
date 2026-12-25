@@ -88,7 +88,11 @@ pub fn drawn_badge(
     let text = tessera_ui_gtk_toolkit::platform::rgba_bytes(&row.color());
     let near = |a: [u8; 3], b: [u8; 3]| a.iter().zip(b).all(|(a, b)| a.abs_diff(b) <= 2);
     let outline = (!near(at(x - 1), at(x - 3))).then(|| {
-        let role = if near(at(x - 1), text) {
+        // The theme may give the text an alpha, so the pixel is a blend: nearer the text than the row.
+        let apart = |a: [u8; 3], b: [u8; 3]| -> u32 {
+            a.iter().zip(b).map(|(a, b)| u32::from(a.abs_diff(b))).sum()
+        };
+        let role = if apart(at(x - 1), text) < apart(at(x - 1), at(x - 3)) {
             values.badge_outline_ink(false)
         } else {
             tessera_ui::toolkit::names::Color::Danger
