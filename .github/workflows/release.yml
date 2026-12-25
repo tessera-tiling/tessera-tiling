@@ -225,7 +225,7 @@ jobs:
           set -euo pipefail
           npm install --prefix "${RUNNER_TEMP}/semantic-release" --no-save --no-audit --no-fund \
             semantic-release@25.0.9 conventional-changelog-conventionalcommits@9.3.1 \
-            @semantic-release/changelog@7.0.0 @semantic-release/git@11.0.1
+            @semantic-release/changelog@7.0.0 @semantic-release/exec@7.1.0 @semantic-release/git@11.0.1
           "${RUNNER_TEMP}/semantic-release/node_modules/.bin/semantic-release" --dry-run --no-ci | tee "${RUNNER_TEMP}/dry-run.log"
           version=$(sed -n 's/.*[Tt]he next release version is \([^ ]*\).*/\1/p' "${RUNNER_TEMP}/dry-run.log")
           echo "version=${version}" | tee -a "$GITHUB_OUTPUT"
@@ -742,7 +742,7 @@ jobs:
         shell: bash
         run: bash .github/workflows/packages/release/core-source.sh
 
-      # Relicenses tracked recipes in place; @semantic-release/git commits only CHANGELOG.md.
+      # Relicenses tracked recipes in place; the release commit excludes them.
       - name: Prepare official licences and build output
         shell: bash
         run: bash .github/workflows/packages/release/prepare-official-tree.sh
@@ -829,7 +829,7 @@ jobs:
           cp "${RUNNER_TEMP}"/SHA256SUMS* release-assets/
           npm install --prefix "${RUNNER_TEMP}/semantic-release" --no-save --no-audit --no-fund \
             semantic-release@25.0.9 conventional-changelog-conventionalcommits@9.3.1 \
-            @semantic-release/changelog@7.0.0 @semantic-release/git@11.0.1
+            @semantic-release/changelog@7.0.0 @semantic-release/exec@7.1.0 @semantic-release/git@11.0.1
           "${RUNNER_TEMP}/semantic-release/node_modules/.bin/semantic-release"
           gh release view "${RELEASE_VERSION}" > /dev/null
 
