@@ -124,8 +124,8 @@ pub use wake::pipe::{DrainOutcome, WakePipe, WakeSender};
 /// layout module directly.
 pub use tessera_core::layout::WindowId;
 
-pub use limits::INDICATOR_ORGANIZING_OPACITY;
 pub use limits::{BYTES_BURST, BYTES_PER_SECOND, RATE_BURST, RATE_PER_SECOND};
+pub use limits::{INDICATOR_ATTENTION_ICON, INDICATOR_ORGANIZING_OPACITY};
 pub use limits::{MAX_SNAPSHOT_PAGES, MAX_WINDOWS_PER_PAGE};
 
 /// A peer's request and byte token buckets.

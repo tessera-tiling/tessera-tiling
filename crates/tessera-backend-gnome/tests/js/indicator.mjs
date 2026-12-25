@@ -174,6 +174,17 @@ const hint = it => it.children.find(c => c.style_class === 'tessera-indicator-hi
     assert.equal(button().children[0].opacity, 81);
     Object.assign(globalThis.__indicatorPolicy.indicator.organizing_opacity, saved);
 }
+{
+    assert.deepEqual(POLICY.indicator.attention_icon, { false: null, true: 'dialog-warning-symbolic' });
+    const values = globalThis.__indicatorPolicy.indicator.attention_icon;
+    const saved = values.true;
+    values.true = 'test-attention-symbolic';
+    const h = await boot();
+    await h.first.command('indicator_publish', { indicator: publication() });
+    assert.ok(button().menu.items[4].children.some(c => c.icon_name === 'test-attention-symbolic'));
+    values.true = saved;
+}
+
 // publish: one button in the status area, the model rendered as given.
 {
     const h = await boot();

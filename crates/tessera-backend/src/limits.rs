@@ -29,12 +29,23 @@ pub const WAKE_DRAIN_BUFFER_BYTES: usize = 64;
 /// Indicator opacity when organization is off and on, respectively.
 pub const INDICATOR_ORGANIZING_OPACITY: [u8; 2] = [110, 255];
 
+/// Indicator menu icon when attention is absent and present, respectively.
+pub const INDICATOR_ATTENTION_ICON: [Option<&str>; 2] = [None, Some("dialog-warning-symbolic")];
+
 #[cfg(test)]
 mod tests {
-    use super::INDICATOR_ORGANIZING_OPACITY;
+    use super::{INDICATOR_ATTENTION_ICON, INDICATOR_ORGANIZING_OPACITY};
 
     #[test]
     fn indicator_opacity_matches_organizing_state() {
         assert_eq!(INDICATOR_ORGANIZING_OPACITY, [110, 255]);
+    }
+
+    #[test]
+    fn indicator_attention_selects_a_warning_icon() {
+        assert_eq!(
+            INDICATOR_ATTENTION_ICON,
+            [None, Some("dialog-warning-symbolic")]
+        );
     }
 }

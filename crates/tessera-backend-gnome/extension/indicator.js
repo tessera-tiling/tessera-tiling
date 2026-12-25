@@ -207,8 +207,9 @@ export class PanelIndicator {
                 y_align: Clutter.ActorAlign.CENTER,
             }));
         }
-        if (item.attention) {
-            entry.add_child(new St.Icon({ icon_name: 'dialog-warning-symbolic', style_class: 'popup-menu-icon' }));
+        const attentionIcon = POLICY.indicator.attention_icon[Boolean(item.attention)];
+        if (attentionIcon) {
+            entry.add_child(new St.Icon({ icon_name: attentionIcon, style_class: 'popup-menu-icon' }));
             if (item.accessible_name) entry.accessible_name = item.accessible_name;
         }
         menu.addMenuItem(entry);

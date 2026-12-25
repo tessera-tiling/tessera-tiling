@@ -143,6 +143,10 @@ pub(super) fn policy() -> tessera_backend_bridge::ExtensionPolicy {
         .with(
             "indicator",
             serde_json::json!({
+                "attention_icon": {
+                    "false": tessera_backend::limits::INDICATOR_ATTENTION_ICON[0],
+                    "true": tessera_backend::limits::INDICATOR_ATTENTION_ICON[1],
+                },
                 "max_items": crate::indicator::MAX_INDICATOR_ITEMS,
                 "max_depth": crate::indicator::MAX_INDICATOR_DEPTH,
                 "max_text": crate::indicator::MAX_INDICATOR_TEXT,
