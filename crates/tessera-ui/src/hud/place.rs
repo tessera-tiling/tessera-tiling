@@ -63,10 +63,7 @@ pub fn fit_card(
     content: Option<(u32, u32)>,
 ) -> HudFit {
     let (beside, beside_height) = if thumbnail {
-        (
-            card.thumbnail_width + card.spacing,
-            card.thumbnail_height(),
-        )
+        (card.thumbnail_width + card.spacing, card.thumbnail_height())
     } else {
         (0, 0)
     };
