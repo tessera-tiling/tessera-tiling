@@ -7,6 +7,9 @@
 #[path = "session_launcher/agent_live.rs"]
 mod agent_live;
 #[cfg(target_os = "macos")]
+#[path = "session_launcher/desk_live.rs"]
+mod desk_live;
+#[cfg(target_os = "macos")]
 #[path = "session_launcher/desktop_parts.rs"]
 mod desktop_parts;
 #[cfg(target_os = "macos")]
@@ -19,6 +22,9 @@ mod working_set;
 
 #[cfg(target_os = "macos")]
 fn main() {
+    if let Ok(case) = std::env::var("TESSERA_DESK_LIVE") {
+        return desk_live::run(&case);
+    }
     if std::env::var_os("TESSERA_AGENT_LIVE").is_some() {
         agent_live::run();
         println!("test agent_live ... ok\ntest result: ok. 1 passed; 0 failed");
