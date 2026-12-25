@@ -346,7 +346,7 @@ mod session {
         };
         let card_style = tessera_ui::toolkit::drawn::DrawnValues::DEFAULT.hud;
         let inset = card_style.padding_bottom + card_style.title_font_size + 6;
-        // The button reaches the right padding, with or without a picture at the left of the card.
+        // The label of the button is longer than the title, so the button reaches the right padding.
         let aside = card_style.padding_right + card_style.title_font_size;
         // A window right under the card, which counts the clicks that reach it.
         let ground = conn.generate_id().unwrap();

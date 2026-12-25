@@ -11,7 +11,9 @@ use std::time::{Duration, Instant};
 use tessera_core::geometry::Rect;
 use tessera_core::layout::LayoutId;
 use tessera_i18n::Localizer;
-use tessera_ui::hud::{BADGE, HUD_CARD, HudNotice, HudPlacement, NativeWindow, NoticeAction};
+use tessera_ui::hud::{
+    BADGE, HUD_BUTTON, HUD_CARD, HudNotice, HudPlacement, NativeWindow, NoticeAction,
+};
 use tessera_ui::toolkit::component::TextRef;
 use tessera_ui::toolkit::hud::hud;
 use tessera_ui::tray::TrayAction;
@@ -291,7 +293,7 @@ fn look(notice: &str, ground_name: &str, color: u32, checks: &mut Vec<(String, b
         }
         if presses {
             let button = POINT {
-                x: middle,
+                x: at.left + px(HUD_CARD.padding_left + HUD_BUTTON.padding),
                 y: at.bottom - px(HUD_CARD.padding_bottom + HUD_CARD.title_font_size),
             };
             check("the button keeps its click", !click(button));

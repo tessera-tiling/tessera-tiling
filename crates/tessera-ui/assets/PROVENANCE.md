@@ -7,7 +7,6 @@ fonts are not compiled in, `ui-iced` stays off in every package recipe).
 | Path | What | Origin |
 |---|---|---|
 | `icons/app.tesseratiling.Tessera.svg`, `icons/tessera-window.svg`, `icons/tessera.ico` | Application icon ("Vitral") | Drawn for Tessera |
-| `icons/tessera-icon-80.rgba` | Application icon as straight alpha RGBA | `rsvg-convert -w 80 -h 80` of `icons/app.tesseratiling.Tessera.svg` |
 | `icons/tessera-tray*.svg`, `tray/`, `tray-rgba/`, `menubar/` | Tray and menu-bar images | Rendered from the Tessera icon |
 | `icons/tessera-badge-80.rgba` | Badge of the cards, for a library without an SVG renderer | `rsvg-convert -w 80 -h 80 -f png icons/app.tesseratiling.Tessera.svg`, then `magick png:- -depth 8 rgba:icons/tessera-badge-80.rgba` |
 | `layouts/*.svg` | Layout thumbnails | Drawn for Tessera |

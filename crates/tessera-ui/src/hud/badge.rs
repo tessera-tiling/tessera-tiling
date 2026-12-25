@@ -83,6 +83,7 @@ impl HudCard {
     #[must_use]
     pub const fn without_clear_window(mut self) -> Self {
         self.badge_outside = 0;
+        self.background = self.background.alpha(100);
         self.padding_top = 2 * BADGE.space + BADGE.side;
         self
     }
@@ -166,6 +167,7 @@ mod tests {
         let image = look.badge(rect(0, 0, 300, 120), TextDirection::Ltr);
         assert_eq!(image, Some(rect(10, 4, 40, 40)));
         assert_eq!(look.padding_top, 48);
+        assert_eq!(look.background.alpha, 100, "nothing under it to blend with");
         assert_eq!(look.badge_room(), 0);
     }
 
