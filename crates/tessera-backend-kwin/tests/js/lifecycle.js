@@ -51,8 +51,8 @@ function boot(initial, refusePush = () => false, absent = () => false, epochs = 
         ws, calls, context: ctx,
         advance: (ms) => { clock += ms; },
         fire: timers.fire,
-        // The interval of the retry or watch timer armed last.
-        delay: () => timers.timers.filter((t) => t.running).at(-1).interval,
+        // The interval of the one running retry or watch timer.
+        delay: () => { const r = timers.timers.filter((t) => t.running); assert.equal(r.length, 1); return r[0].interval; },
         hellos: () => of('Hello').length,
         polls: () => of('Poll'),
         // Hands the script a command as the answer to the Poll it is parked in.
