@@ -77,56 +77,92 @@ pub(super) fn holds_list(widget: &gtk4::Widget) -> bool {
     }
 }
 
-/// Whether Tab can land on a control inside `widget`: a focusable widget that takes input (a
-/// card is a box that is focusable itself and holds no control of its own).
-pub(super) fn takes_tab(widget: &gtk4::Widget) -> bool {
+/// Whether Tab can land on something in `widget`: a focusable widget that is shown and takes
+/// input, such as a control or a card the user presses.
+fn takes_tab(widget: &gtk4::Widget) -> bool {
     // An owner sheet temporarily disables the whole page. Only sensitivity
     // inside this cell determines its Tab stop when the sheet goes away.
-    if !widget.get_sensitive() {
-        return false;
-    }
-    if widget.is_focusable() && !widget.is::<gtk4::Box>() {
-        return true;
-    }
-    let mut child = widget.first_child();
-    while let Some(inner) = child {
-        if takes_tab(&inner) {
-            return true;
-        }
-        child = inner.next_sibling();
-    }
-    false
+    widget.get_visible()
+        && widget.get_sensitive()
+        && widget.can_focus()
+        // A focusable box is a card: GTK gives a box no focus, so its cell carries Tab.
+        && ((widget.is_focusable() && !widget.is::<gtk4::Box>())
+            || children(widget).any(|child| takes_tab(&child)))
 }
 
-/// Whether `widget` holds a control, whether or not it takes input now.
+fn children(widget: &gtk4::Widget) -> impl Iterator<Item = gtk4::Widget> {
+    std::iter::successors(widget.first_child(), gtk4::Widget::next_sibling)
+}
+
+/// Whether `widget` holds a control that is shown, whether or not it takes input now. A list, a
+/// wrapping box and their items are no controls, whatever GTK or a look says of their focus.
 fn holds_control(widget: &gtk4::Widget) -> bool {
-    (widget.is_focusable() && !widget.is::<gtk4::Box>() && !widget.is::<gtk4::ListBoxRow>())
-        || std::iter::successors(widget.first_child(), gtk4::Widget::next_sibling)
-            .any(|child| holds_control(&child))
+    widget.get_visible()
+        && ((widget.is_focusable()
+            && !widget.is::<gtk4::Box>()
+            && !widget.is::<gtk4::ListBox>()
+            && !widget.is::<gtk4::ListBoxRow>()
+            && !widget.is::<gtk4::FlowBox>()
+            && !widget.is::<gtk4::FlowBoxChild>())
+            || children(widget).any(|child| holds_control(&child)))
 }
 
-/// Makes the row of `control` a Tab stop when nothing in it takes Tab. A list box moves Tab
-/// into the row it enters with and on to the next one only when that row takes the focus: a
-/// row of disabled controls would keep Tab out of every row after it.
-pub(super) fn mind_row_stop(control: &gtk4::Widget) {
-    // A wrapping box answers Tab the same way a list box does: a child of disabled controls
-    // would keep Tab out of every control after it.
-    let Some(row) = control
-        .ancestor(gtk4::ListBoxRow::static_type())
-        .into_iter()
-        .chain(control.ancestor(gtk4::FlowBoxChild::static_type()))
-        .min_by_key(|ancestor| ancestor_depth(control, ancestor))
-    else {
-        return;
-    };
-    mind_stop(&row);
+/// The class of a Tab stop that only carries Tab onwards ([`mind_stop`]).
+const FALLBACK: &str = "tessera-fallback-stop";
+
+/// The class of a widget whose changes already re-judge the stops around it.
+const WATCHED: &str = "tessera-watched-stop";
+
+/// Whether anything shown inside `widget` is a Tab stop of its own: a control or a card the
+/// user presses, on or off.
+fn holds_stop(widget: &gtk4::Widget) -> bool {
+    children(widget)
+        .filter(gtk4::prelude::WidgetExt::get_visible)
+        .any(|child| {
+            (child.is_focusable()
+                && !child.has_css_class(FALLBACK)
+                && !child.is::<gtk4::ListBox>()
+                && !child.is::<gtk4::FlowBox>())
+                || holds_stop(&child)
+        })
 }
 
-/// The one owner of whether `row` is a Tab stop: a flow child is a stop while nothing in it
-/// takes Tab, and a list row is a stop when its list holds a control that takes none.
-pub(super) fn mind_stop(row: &gtk4::Widget) {
-    const FALLBACK: &str = "tessera-fallback-stop";
+/// Judges the Tab stops around `widget` now, and again whenever it or a part of it is shown,
+/// hidden, turned on or off.
+pub(super) fn watch_stops(widget: &gtk4::Widget) {
+    watch(widget);
+    mind_stops(widget);
+}
 
+fn watch(widget: &gtk4::Widget) {
+    if !widget.has_css_class(WATCHED) {
+        widget.add_css_class(WATCHED);
+        widget.connect_visible_notify(mind_stops);
+        widget.connect_sensitive_notify(mind_stops);
+    }
+    children(widget).for_each(|child| watch(&child));
+}
+
+/// The one re-evaluation of the Tab stops around `widget`, from the inside out: each flow child
+/// and list row ([`mind_stop`]), and each wrapping box. Tab enters a wrapping box only while the
+/// box holds a stop of its own. A box of text alone is passed as a whole: a `GtkFlowBox` keeps
+/// the focus when the child Tab reaches takes none, so each line would have to be a stop for
+/// Tab to leave it.
+pub(super) fn mind_stops(widget: &gtk4::Widget) {
+    for widget in std::iter::successors(Some(widget.clone()), gtk4::Widget::parent) {
+        if let Some(flow) = widget.downcast_ref::<gtk4::FlowBox>() {
+            flow.set_can_focus(holds_stop(&widget));
+        } else if widget.is::<gtk4::FlowBoxChild>() || widget.is::<gtk4::ListBoxRow>() {
+            mind_stop(&widget);
+        }
+    }
+}
+
+/// Whether `row` is a fallback stop: a flow child is one while nothing in it takes Tab, and a
+/// list row is one when nothing in it does and its list holds a control. A row that is
+/// focusable on its own keeps that; the text rows of a list are set by
+/// [`Slots::sync_text_stops`].
+fn mind_stop(row: &gtk4::Widget) {
     // Only reconsider a stop we added. Text and actionable rows keep their own.
     if row.is_focusable() && !row.has_css_class(FALLBACK) {
         return;
@@ -151,13 +187,6 @@ pub(super) fn mind_stop(row: &gtk4::Widget) {
         row.remove_css_class(FALLBACK);
     }
     row.set_focusable(fallback);
-}
-
-/// How many parents up `ancestor` sits from `widget`.
-pub(super) fn ancestor_depth(widget: &gtk4::Widget, ancestor: &gtk4::Widget) -> usize {
-    std::iter::successors(widget.parent(), gtk4::Widget::parent)
-        .take_while(|parent| parent != ancestor)
-        .count()
 }
 
 impl TextSink {
@@ -320,54 +349,194 @@ impl TextSink {
 
 #[cfg(test)]
 mod tests {
+    use tessera_ui_linux_test_support::gtk::audit::stop_labels;
+
     use super::*;
 
-    fn flow_child(content: &gtk4::Widget) -> gtk4::FlowBoxChild {
-        let flow = gtk4::FlowBox::new();
-        let item = gtk4::FlowBoxChild::builder()
-            .focusable(false)
-            .child(content)
-            .build();
-        flow.insert(&item, -1);
-        item
+    fn wrap() -> (gtk4::FlowBox, Slots) {
+        let flow = gtk4::FlowBox::builder().focusable(false).build();
+        (flow.clone(), Slots::Wrap(flow))
     }
 
-    /// A wrapping box owns its Tab stops: its child is a stop only while nothing in it takes
-    /// Tab, whether the control is there when the child is placed or arrives later.
+    fn column() -> (gtk4::Box, Slots) {
+        let column = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
+        (column.clone(), Slots::Flow(column))
+    }
+
+    /// Places `widget` after the others, as a realized child is placed.
+    fn put(slots: &Slots, widget: &impl IsA<gtk4::Widget>) -> gtk4::Widget {
+        let after = match slots {
+            Slots::Flow(flow) => flow.last_child(),
+            _ => None,
+        };
+        slots.put(
+            Slot::Content,
+            widget.upcast_ref(),
+            after.as_ref(),
+            usize::MAX,
+            false,
+        )
+    }
+
+    /// `"before"`, `middle` and `"after"` in a window.
+    fn window_around(middle: &impl IsA<gtk4::Widget>) -> gtk4::Window {
+        let column = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+        column.append(&gtk4::Button::with_label("before"));
+        column.append(middle);
+        column.append(&gtk4::Button::with_label("after"));
+        let window = gtk4::Window::builder().child(&column).build();
+        window.present();
+        window
+    }
+
+    /// Tab meets `expected` all the way through, and Shift+Tab the same the other way round.
+    fn assert_stops(window: &gtk4::Window, expected: &[&str], when: &str) {
+        while gtk4::glib::MainContext::default().iteration(false) {}
+        let mut expected = expected.to_vec();
+        assert_eq!(
+            stop_labels(window, gtk4::DirectionType::TabForward),
+            expected,
+            "Tab, {when}"
+        );
+        expected.reverse();
+        assert_eq!(
+            stop_labels(window, gtk4::DirectionType::TabBackward),
+            expected,
+            "Shift+Tab, {when}"
+        );
+    }
+
+    /// For a cell of text that is a stop: Tab meets `expected`, and Shift+Tab gets all the way
+    /// back. It may pass over a later cell, because a `GtkFlowBox` is entered backwards at the
+    /// last cell that had the focus.
+    fn assert_no_trap(window: &gtk4::Window, expected: &[&str], when: &str) {
+        while gtk4::glib::MainContext::default().iteration(false) {}
+        assert_eq!(
+            stop_labels(window, gtk4::DirectionType::TabForward),
+            expected,
+            "Tab, {when}"
+        );
+        let back = stop_labels(window, gtk4::DirectionType::TabBackward);
+        assert_eq!(
+            (back.first(), back.last()),
+            (Some(&"after".to_owned()), Some(&"before".to_owned())),
+            "Shift+Tab, {when}: {back:?}"
+        );
+    }
+
+    fn live(test: &str, body: impl FnOnce() + Send + std::panic::UnwindSafe + 'static) {
+        if crate::preferences::display_available(test) {
+            gtk4::test_synced(body);
+        }
+    }
+
+    /// A wrapping box is passed while it holds text alone, and its stops follow each control
+    /// that arrives, goes, is hidden or is off.
     #[test]
     #[ignore = "live session: run with --ignored under the live-session harness"]
-    fn a_flow_child_is_a_tab_stop_only_until_it_holds_a_control() {
-        if !crate::preferences::display_available(
-            "a_flow_child_is_a_tab_stop_only_until_it_holds_a_control",
-        ) {
-            return;
-        }
-        gtk4::test_synced(|| {
-            let late = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
-            late.append(&gtk4::Label::new(Some("text")));
-            let late_item = flow_child(late.upcast_ref());
-            mind_stop(late_item.upcast_ref::<gtk4::Widget>());
-            assert!(
-                late_item.is_focusable(),
-                "a line of text is the stop of its child"
-            );
-            let control = gtk4::Button::with_label("control");
-            late.append(&control);
-            mind_row_stop(control.upcast_ref::<gtk4::Widget>());
-            assert!(
-                !late_item.is_focusable(),
-                "a control that arrives later is the stop"
-            );
+    fn a_wrapping_box_keeps_its_stops_as_its_controls_change() {
+        live(
+            "a_wrapping_box_keeps_its_stops_as_its_controls_change",
+            || {
+                let (flow, items) = wrap();
+                let (line, parts) = column();
+                put(&parts, &gtk4::Label::new(Some("Alt")));
+                put(&items, &line);
+                let window = window_around(&flow);
+                assert_stops(&window, &["before", "after"], "text alone");
 
-            let early = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
-            let control = gtk4::Button::with_label("control");
-            early.append(&control);
-            let early_item = flow_child(early.upcast_ref());
-            mind_stop(early_item.upcast_ref::<gtk4::Widget>());
-            assert!(
-                !early_item.is_focusable(),
-                "a control that is there first is the stop"
+                let keep = gtk4::Button::with_label("keep");
+                put(&items, &keep);
+                let copy = gtk4::Button::with_label("copy");
+                put(&parts, &copy);
+                let both = ["before", "copy", "keep", "after"];
+                let one = ["before", "Alt", "keep", "after"];
+                assert_stops(&window, &both, "a control arrives");
+                parts.take(Slot::Content, copy.upcast_ref());
+                assert_no_trap(&window, &one, "the control goes");
+                put(&parts, &copy);
+                assert_no_trap(&window, &both, "it comes back");
+                copy.set_visible(false);
+                assert_no_trap(&window, &one, "it is hidden");
+                copy.set_visible(true);
+                assert_no_trap(&window, &both, "it is shown");
+                copy.set_sensitive(false);
+                assert_no_trap(&window, &one, "it is off");
+                copy.set_sensitive(true);
+                assert_no_trap(&window, &both, "it is on");
+                keep.set_visible(false);
+                assert_stops(
+                    &window,
+                    &["before", "copy", "after"],
+                    "a whole child is hidden",
+                );
+                copy.set_visible(false);
+                assert_stops(&window, &["before", "after"], "no control is shown");
+                window.destroy();
+            },
+        );
+    }
+
+    /// The segments of a filter: a wrapping box in a child of another, filled after it is placed.
+    #[test]
+    #[ignore = "live session: run with --ignored under the live-session harness"]
+    fn a_nested_wrapping_box_adds_no_stop() {
+        live("a_nested_wrapping_box_adds_no_stop", || {
+            let (flow, items) = wrap();
+            let (segments, inner) = wrap();
+            put(&items, &segments);
+            put(&inner, &gtk4::Button::with_label("All"));
+            let window = window_around(&flow);
+            assert_stops(&window, &["before", "All", "after"], "a nested box");
+            window.destroy();
+        });
+    }
+
+    /// A card the user presses is a focusable box: one stop, and Tab leaves it.
+    #[test]
+    #[ignore = "live session: run with --ignored under the live-session harness"]
+    fn a_card_in_a_wrapping_box_is_one_stop() {
+        live("a_card_in_a_wrapping_box_is_one_stop", || {
+            let (flow, items) = wrap();
+            let card = gtk4::Box::builder().focusable(true).build();
+            card.append(&gtk4::Label::new(Some("card")));
+            put(&items, &card);
+            let window = window_around(&flow);
+            assert_stops(&window, &["before", "card", "after"], "a card");
+            window.destroy();
+        });
+    }
+
+    /// A list row moves Tab on only when it takes the focus or a control in it does.
+    #[test]
+    #[ignore = "live session: run with --ignored under the live-session harness"]
+    fn a_list_keeps_its_stops_as_a_control_is_hidden() {
+        live("a_list_keeps_its_stops_as_a_control_is_hidden", || {
+            let list = gtk4::ListBox::builder()
+                .selection_mode(gtk4::SelectionMode::None)
+                .focusable(false)
+                .build();
+            let rows = Slots::Rows(list.clone());
+            let (line, parts) = column();
+            put(&parts, &gtk4::Label::new(Some("Alt")));
+            let copy = gtk4::Button::with_label("copy");
+            put(&parts, &copy);
+            put(&rows, &line);
+            put(&rows, &gtk4::Button::with_label("keep"));
+            let window = window_around(&list);
+            let both = ["before", "copy", "keep", "after"];
+            assert_stops(&window, &both, "two controls");
+            copy.set_visible(false);
+            assert_stops(
+                &window,
+                &["before", "Alt", "keep", "after"],
+                "one is hidden",
             );
+            copy.set_visible(true);
+            assert_stops(&window, &both, "it is shown");
+            line.set_visible(false);
+            assert_stops(&window, &["before", "keep", "after"], "its row is hidden");
+            window.destroy();
         });
     }
 }

@@ -605,3 +605,219 @@ fn the_shortcut_lines_of_the_first_window_are_no_tab_stops() {
         }
     });
 }
+
+/// Shows `widgets` one under another and lets GTK lay them out.
+fn shown_window(widgets: &[gtk4::Widget]) -> gtk4::Window {
+    let column = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+    for widget in widgets {
+        column.append(widget);
+    }
+    let window = gtk4::Window::builder().child(&column).build();
+    window.present();
+    let context = gtk4::glib::MainContext::default();
+    while context.iteration(false) {}
+    window
+}
+
+/// A button, a wrapping line of text with `copy` in it, and a button.
+fn line_between_buttons(copy: Option<(bool, bool)>) -> Tree {
+    let root = NodeId::root(TreeSurface::Preferences);
+    let line = root.child("line");
+    let button = |id: NodeId, text: &str, enabled: bool| {
+        TreeNode::new(id, NodeKind::Button)
+            .with_text(TextRef::verbatim(text))
+            .with_enabled(enabled)
+    };
+    let mut parts: Vec<_> = ["Alt", "+"]
+        .into_iter()
+        .map(|text| {
+            TreeNode::new(line.child(text), NodeKind::Info).with_text(TextRef::verbatim(text))
+        })
+        .collect();
+    if let Some((first, enabled)) = copy {
+        let at = if first { 0 } else { parts.len() };
+        parts.insert(at, button(line.child("copy"), "copy", enabled));
+    }
+    let wrap = TreeNode::new(line.clone(), NodeKind::Group)
+        .with_layout(LayoutSpec {
+            axis: Axis::Horizontal,
+            wrap: true,
+            ..LayoutSpec::of(NodeKind::Group)
+        })
+        .with_children(parts);
+    Tree::of(TreeNode::new(root.clone(), NodeKind::Group).with_children([
+        button(root.child("before"), "before", true),
+        wrap,
+        button(root.child("after"), "after", true),
+    ]))
+}
+
+/// Tab and Shift+Tab pass a wrapping line of text, and stop in it once it holds a control: one
+/// that arrives later, one that was there first, one that is off.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn a_wrapping_line_of_text_is_passed_until_it_holds_a_control() {
+    use tessera_ui_linux_test_support::gtk::audit::stop_labels;
+
+    if !crate::preferences::display_available(
+        "a_wrapping_line_of_text_is_passed_until_it_holds_a_control",
+    ) {
+        return;
+    }
+    gtk4::test_synced(|| {
+        let localizer = Rc::new(Localizer::with_locale("en"));
+        // Each order of arrival, on a window of its own.
+        for (copies, stops) in [
+            (
+                vec![None, Some((false, true)), Some((false, false))],
+                [
+                    vec!["before", "after"],
+                    vec!["before", "Alt", "+", "copy", "after"],
+                    vec!["before", "Alt", "+", "copy", "after"],
+                ],
+            ),
+            (
+                vec![Some((true, false)), Some((true, true)), None],
+                [
+                    vec!["before", "copy", "Alt", "+", "after"],
+                    vec!["before", "copy", "Alt", "+", "after"],
+                    vec!["before", "after"],
+                ],
+            ),
+        ] {
+            let mut realizer = Realizer::new(GtkFactory::new(
+                &test_app(),
+                Rc::clone(&localizer),
+                Rc::new(|_| {}),
+            ));
+            let mut window = None;
+            for (copy, mut expected) in copies.into_iter().zip(stops) {
+                let tree = line_between_buttons(copy);
+                realizer
+                    .realize(
+                        &tree,
+                        &DrawnValues::DEFAULT,
+                        &localizer,
+                        Placement::Containers,
+                    )
+                    .expect("realize succeeds");
+                let window = window.get_or_insert_with(|| {
+                    let root = realizer.factory().native(&tree.root().id).expect("root");
+                    shown_window(&[root])
+                });
+                while gtk4::glib::MainContext::default().iteration(false) {}
+                assert_eq!(
+                    stop_labels(window, gtk4::DirectionType::TabForward),
+                    expected,
+                    "Tab with {copy:?}"
+                );
+                expected.reverse();
+                assert_eq!(
+                    stop_labels(window, gtk4::DirectionType::TabBackward),
+                    expected,
+                    "Shift+Tab with {copy:?}"
+                );
+            }
+            if let Some(window) = window {
+                window.destroy();
+            }
+        }
+    });
+}
+
+/// The keyboard meets only the controls of the first window.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn tab_stops_only_on_the_controls_of_the_first_window() {
+    use tessera_ui::preferences::{PreferencesModel, Welcome, welcome};
+    use tessera_ui_linux_test_support::gtk::audit::stop_labels;
+
+    if !crate::preferences::display_available("tab_stops_only_on_the_controls_of_the_first_window")
+    {
+        return;
+    }
+    gtk4::test_synced(|| {
+        let localizer = Rc::new(Localizer::with_locale("en"));
+        let mut model =
+            PreferencesModel::from_config(tessera_settings::Settings::default(), &localizer);
+        model.welcome = Some(Welcome {
+            can_arrange: true,
+            start_at_login: Some(true),
+            needs_permission: false,
+        });
+        let (body, answers, _) =
+            welcome::split(welcome::tree(&model).expect("the first window")).expect("its answers");
+        let app = test_app();
+        let (realizers, parts): (Vec<_>, Vec<_>) = [Tree::of(body), Tree::of(answers)]
+            .into_iter()
+            .map(|tree| {
+                let mut realizer = Realizer::new(GtkFactory::new(
+                    &app,
+                    Rc::clone(&localizer),
+                    Rc::new(|_| {}),
+                ));
+                realizer
+                    .realize(
+                        &tree,
+                        &DrawnValues::DEFAULT,
+                        &localizer,
+                        Placement::Containers,
+                    )
+                    .expect("realize succeeds");
+                let root = realizer.factory().native(&tree.root().id).expect("root");
+                (realizer, root)
+            })
+            .unzip();
+        let window = shown_window(&parts);
+        assert_eq!(
+            stop_labels(&window, gtk4::DirectionType::TabForward),
+            [
+                "Open Tessera when I log in",
+                "Not now",
+                "Arrange my windows"
+            ]
+        );
+        window.destroy();
+        drop(realizers);
+    });
+}
+
+/// Tab and Shift+Tab pass a line of text that wraps inside a row of a list.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn a_wrapping_line_of_text_in_a_list_row_takes_no_focus() {
+    use tessera_ui_linux_test_support::gtk::audit::{stop_labels, text_flow_in_a_row};
+
+    if !crate::preferences::display_available(
+        "a_wrapping_line_of_text_in_a_list_row_takes_no_focus",
+    ) {
+        return;
+    }
+    gtk4::test_synced(|| {
+        let localizer = Rc::new(Localizer::with_locale("en"));
+        let tree = text_flow_in_a_row();
+        let mut realizer = Realizer::new(GtkFactory::new(
+            &test_app(),
+            Rc::clone(&localizer),
+            Rc::new(|_| {}),
+        ));
+        realizer
+            .realize(
+                &tree,
+                &DrawnValues::DEFAULT,
+                &localizer,
+                Placement::Containers,
+            )
+            .expect("realize succeeds");
+        let window = shown_window(&[realizer.factory().native(&tree.root().id).expect("root")]);
+        assert_eq!(
+            stop_labels(&window, gtk4::DirectionType::TabForward),
+            ["before", "link", "after"]
+        );
+        assert_eq!(
+            stop_labels(&window, gtk4::DirectionType::TabBackward),
+            ["after", "link", "before"]
+        );
+        window.destroy();
+    });
+}

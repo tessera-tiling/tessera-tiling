@@ -420,3 +420,112 @@ fn icon_tile_centres_an_ignored_glyph() {
 }
 
 mod segments;
+
+/// The keyboard meets only the controls of the first window: libadwaita leaves the list of a
+/// group focusable, which is no control of the group.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn tab_stops_only_on_the_controls_of_the_first_window() {
+    use tessera_ui::preferences::{PreferencesModel, Welcome, welcome};
+    use tessera_ui_linux_test_support::gtk::audit::stop_labels;
+
+    let test = "tab_stops_only_on_the_controls_of_the_first_window";
+    if !crate::test_env::require_profile(test, crate::DISPLAY_PROFILES) {
+        return;
+    }
+    gtk4::test_synced(|| {
+        let Some(adw) = initialized() else {
+            return;
+        };
+        let localizer = Rc::new(Localizer::with_locale("en"));
+        let mut model =
+            PreferencesModel::from_config(tessera_settings::Settings::default(), &localizer);
+        model.welcome = Some(Welcome {
+            can_arrange: true,
+            start_at_login: Some(true),
+            needs_permission: false,
+        });
+        let (body, answers, _) =
+            welcome::split(welcome::tree(&model).expect("the first window")).expect("its answers");
+        let app = test_app("FirstWindowStops");
+        let column = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+        let realizers: Vec<_> = [Tree::of(body), Tree::of(answers)]
+            .into_iter()
+            .map(|tree| {
+                let mut realizer = Realizer::new(
+                    AdwFactory::new(adw.clone(), &app, Rc::clone(&localizer), Rc::new(|_| {}))
+                        .expect("libadwaita initializes"),
+                );
+                realizer
+                    .realize(
+                        &tree,
+                        &DrawnValues::for_design(Design::Gnome),
+                        &localizer,
+                        Placement::Containers,
+                    )
+                    .expect("realize succeeds");
+                column.append(&realizer.factory().native(&tree.root().id).expect("root"));
+                realizer
+            })
+            .collect();
+        let window = gtk4::Window::builder().child(&column).build();
+        window.present();
+        while gtk4::glib::MainContext::default().iteration(false) {}
+        assert_eq!(
+            stop_labels(&window, gtk4::DirectionType::TabForward),
+            [
+                "Open Tessera when I log in",
+                "Not now",
+                "Arrange my windows"
+            ]
+        );
+        window.destroy();
+        drop(realizers);
+    });
+}
+
+/// Tab and Shift+Tab pass a line of text that wraps inside a row of a list.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn a_wrapping_line_of_text_in_a_list_row_takes_no_focus() {
+    use tessera_ui_linux_test_support::gtk::audit::{stop_labels, text_flow_in_a_row};
+
+    let test = "a_wrapping_line_of_text_in_a_list_row_takes_no_focus";
+    if !crate::test_env::require_profile(test, crate::DISPLAY_PROFILES) {
+        return;
+    }
+    gtk4::test_synced(|| {
+        let Some(adw) = initialized() else {
+            return;
+        };
+        let localizer = Rc::new(Localizer::with_locale("en"));
+        let tree = text_flow_in_a_row();
+        let app = test_app("TextFlowStops");
+        let mut realizer = Realizer::new(
+            AdwFactory::new(adw, &app, Rc::clone(&localizer), Rc::new(|_| {}))
+                .expect("libadwaita initializes"),
+        );
+        realizer
+            .realize(
+                &tree,
+                &DrawnValues::for_design(Design::Gnome),
+                &localizer,
+                Placement::Containers,
+            )
+            .expect("realize succeeds");
+        let window = gtk4::Window::builder()
+            .child(&realizer.factory().native(&tree.root().id).expect("root"))
+            .build();
+        window.present();
+        while gtk4::glib::MainContext::default().iteration(false) {}
+        assert_eq!(
+            stop_labels(&window, gtk4::DirectionType::TabForward),
+            ["before", "link", "after"]
+        );
+        assert_eq!(
+            stop_labels(&window, gtk4::DirectionType::TabBackward),
+            ["after", "link", "before"]
+        );
+        window.destroy();
+    });
+}
