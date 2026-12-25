@@ -369,11 +369,14 @@ fn system_accent_paints_add_row_in_theme_accent_and_cycle_row_without_ring() {
             // The window's stylesheet sits where `scheme::install` puts it, under the legible
             // accent (APPLICATION + 2): at that priority, a guard added after the display's one
             // legible provider (made by an earlier test of the process) would shadow it.
+            // The theme animates a row's own focus outline in from outside the row; without the
+            // transition it stands at its resting place, inside, when the row is painted.
             let _guard = StyleProviderGuard::install_at(
                 &stylesheet(&custom_drawn()),
                 Some(
                     "@define-color accent_bg_color #00ff00;\n\
-                     @define-color accent_color #00ff00;\n",
+                     @define-color accent_color #00ff00;\n\
+                     row.tessera-cycle-row { transition: none; }\n",
                 ),
                 gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION + 1,
             );
