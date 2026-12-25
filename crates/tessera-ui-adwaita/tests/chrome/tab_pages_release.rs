@@ -112,6 +112,11 @@ fn describe(page: &str, widget: &gtk4::Widget) -> String {
 fn destroying_the_window_releases_every_tab_page_and_the_theme_listeners() {
     crate::support::synced(|| {
         gtk4::init().expect("GTK display is available");
+        // The input method of ibus keeps every text field that had the focus, also in a window
+        // without Tessera; the method of GTK itself keeps none.
+        gtk4::Settings::default()
+            .expect("the settings of the display")
+            .set_gtk_im_module(Some("gtk-im-context-simple"));
         let app = support::application("app.tesseratiling.test.preferences_tab_pages_release");
         let looks = looks();
         // The leak this test guards only shows in the Adwaita look: never a silent skip.
