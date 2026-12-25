@@ -25,7 +25,7 @@ Integration is strictly opt-in. The user explicitly installs and enables the ext
 |`src/session.rs`, `src/session/`|`GnomePlatform` and `GnomeSessionDriver`: the `CompositorPlatform` (`platform.rs`), resync, atomic confirmations.|
 |`src/reads.rs`, `src/inspection.rs`|Workspace, inspection and pointer reads.|
 |`src/hotkeys.rs`|Global hotkey registration and collision reporting.|
-|`src/indicator.rs`|Byte-level channel to the extension's panel indicator (`GnomeIndicatorChannel`), its error type and the limits the shipped extension enforces. The indicator's menu model belongs to `tessera-ui-platform-freedesktop`.|
+|`src/indicator.rs`|Byte-level channel to the extension's panel indicator (`GnomeIndicatorChannel`) and its error type; the indicator limits belong to `tessera-backend`. The indicator's menu model belongs to `tessera-ui-platform-freedesktop`.|
 |`src/integrity.rs`|Read-only drift check of the installed extension files.|
 |`src/doubles/` (declared inline in `src/lib.rs`)|Fake shell, scripted peers, wire-DTO builders, the bridge-transport helper `doubles::transport::submitted` and the nested-shell live helper, compiled only with the non-default `test-doubles` feature; no shipped target enables it. The module allows `clippy::disallowed_methods` because the live helper reads the environment the test harness sets.|
 |`extension/`|Shipped GNOME Shell extension (`extension.js`, `mutations.js`, `inspection.js`, `hotkeys.js`, `indicator.js`, `transport.js`, `policy.js`, `metadata.json`).|

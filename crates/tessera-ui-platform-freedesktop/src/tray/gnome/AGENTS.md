@@ -9,13 +9,13 @@ The data of the GNOME panel indicator: what the extension draws and the wire ite
 ## Key Files
 | File | Description |
 |---|---|
-| `model.rs` | `IndicatorKind`, `IndicatorItem`, `IndicatorPublish` and the limits; neutral strings and numbers that serialize to the extension JSON payload. |
+| `model.rs` | `IndicatorKind`, `IndicatorItem`, `IndicatorPublish` and the check of the channel's limits; neutral strings and numbers that serialize to the extension JSON payload. |
 | `wire.rs` | The neutral menu tree flattened into the wire items the extension draws. |
 
 ## For AI Agents
 
 ### Working In This Directory
-- Limits equal the shipped extension policy (`tessera-backend-gnome/extension/policy.js`); change both together and keep the composition root test passing.
+- The limits come from the channel (`ShellIndicatorChannel::limits`), which the composition root builds from `tessera-backend`; this crate holds none of its own.
 - Entries arrive already localized; do not pick Fluent ids here.
 
 ### Testing Requirements

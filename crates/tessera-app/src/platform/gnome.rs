@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 use tessera_backend::integration::{IntegrationInstaller, IntegrationState as Installed};
 use tessera_backend_gnome::GnomeIpcClient;
 use tessera_backend_gnome::indicator::{GnomeIndicatorChannel, IndicatorChannelError};
-use tessera_ui::tray::{ActivationSink, ShellChannelError, ShellIndicatorChannel};
+use tessera_ui::tray::{ActivationSink, IndicatorLimits, ShellChannelError, ShellIndicatorChannel};
 use tessera_ui::{
     Confirmed, IntegrationAction, IntegrationError, IntegrationFault, IntegrationKind,
     IntegrationOutcome, IntegrationProvider, IntegrationState, IntegrationStatus,
@@ -43,6 +43,15 @@ fn shell_error(error: IndicatorChannelError) -> ShellChannelError {
 impl ShellIndicatorChannel for GnomeShellIndicator {
     fn available(&self) -> bool {
         self.0.available()
+    }
+    fn limits(&self) -> IndicatorLimits {
+        IndicatorLimits {
+            max_items: tessera_backend::limits::MAX_INDICATOR_ITEMS,
+            max_depth: tessera_backend::limits::MAX_INDICATOR_DEPTH,
+            max_text: tessera_backend::limits::MAX_INDICATOR_TEXT,
+            image_width: tessera_backend::limits::INDICATOR_IMAGE_WIDTH,
+            image_height: tessera_backend::limits::INDICATOR_IMAGE_HEIGHT,
+        }
     }
     fn set_sink(&self, sink: ActivationSink) {
         self.0.set_sink(sink);

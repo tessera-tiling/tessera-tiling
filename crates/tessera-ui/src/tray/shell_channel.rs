@@ -27,10 +27,22 @@ pub enum ShellChannelError {
     Connection(String),
 }
 
+/// Bounds supplied by the connected indicator channel.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct IndicatorLimits {
+    pub max_items: usize,
+    pub max_depth: usize,
+    pub max_text: usize,
+    pub image_width: usize,
+    pub image_height: usize,
+}
+
 /// The channel to the indicator of the shell extension a session is connected to.
 pub trait ShellIndicatorChannel: Send + Sync {
     /// Whether the connected extension announced that it draws the indicator.
     fn available(&self) -> bool;
+    /// The limits enforced by the extension.
+    fn limits(&self) -> IndicatorLimits;
     /// Where picked entries go. Replaces the previous sink.
     fn set_sink(&self, sink: ActivationSink);
     /// Stops reporting picked entries.

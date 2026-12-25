@@ -39,6 +39,25 @@ pub const MAX_HOTKEY_GRABS: usize = 256;
 /// Shell modes in which registered accelerators are active.
 pub const HOTKEY_MODES: u32 = 3;
 
+/// Maximum indicator menu entries, including submenu entries.
+pub const MAX_INDICATOR_ITEMS: usize = 64;
+/// Maximum indicator submenu depth.
+pub const MAX_INDICATOR_DEPTH: usize = 2;
+/// Maximum indicator label, tooltip or hint length in characters.
+pub const MAX_INDICATOR_TEXT: usize = 256;
+/// Indicator image width in pixels.
+pub const INDICATOR_IMAGE_WIDTH: usize = 30;
+/// Indicator image height in pixels.
+pub const INDICATOR_IMAGE_HEIGHT: usize = 19;
+/// Indicator image size in straight-alpha RGBA bytes.
+pub const INDICATOR_IMAGE_BYTES: usize = INDICATOR_IMAGE_WIDTH * INDICATOR_IMAGE_HEIGHT * 4;
+/// Indicator shortcut hint opacity.
+pub const INDICATOR_HINT_OPACITY: u8 = 178;
+/// Indicator shortcut hint left padding in pixels.
+pub const INDICATOR_HINT_PADDING_PX: u32 = 24;
+/// Fallback indicator icon when image pixels are absent.
+pub const INDICATOR_FALLBACK_ICON: &str = "view-grid-symbolic";
+
 #[cfg(test)]
 mod tests {
     use super::{INDICATOR_ATTENTION_ICON, INDICATOR_ORGANIZING_OPACITY};
@@ -61,5 +80,33 @@ mod tests {
         assert_eq!(super::MAX_HOTKEYS_PER_REQUEST, 256);
         assert_eq!(super::MAX_HOTKEY_GRABS, 256);
         assert_eq!(super::HOTKEY_MODES, 3);
+    }
+
+    #[test]
+    fn indicator_limits_match_the_extension_contract() {
+        assert_eq!(
+            (
+                super::MAX_INDICATOR_ITEMS,
+                super::MAX_INDICATOR_DEPTH,
+                super::MAX_INDICATOR_TEXT
+            ),
+            (64, 2, 256)
+        );
+        assert_eq!(
+            (
+                super::INDICATOR_IMAGE_WIDTH,
+                super::INDICATOR_IMAGE_HEIGHT,
+                super::INDICATOR_IMAGE_BYTES
+            ),
+            (30, 19, 2280)
+        );
+        assert_eq!(
+            (
+                super::INDICATOR_HINT_OPACITY,
+                super::INDICATOR_HINT_PADDING_PX
+            ),
+            (178, 24)
+        );
+        assert_eq!(super::INDICATOR_FALLBACK_ICON, "view-grid-symbolic");
     }
 }
