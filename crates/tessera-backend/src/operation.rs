@@ -269,7 +269,7 @@ impl<T> OperationResult<T> {
     }
 }
 
-/// Why a command got no reply from the peer's script.
+/// Why a command got no answer from the peer's script that proves it.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Unanswered {
     /// No peer is connected, or it did not announce the command.
@@ -278,6 +278,8 @@ pub enum Unanswered {
     Refused(DiagnosticCode),
     /// No reply arrived within the command budget.
     TimedOut,
+    /// The reply carried an observation of another kind than the operation's.
+    OtherObservation,
 }
 
 impl Unanswered {
@@ -290,6 +292,7 @@ impl Unanswered {
             },
             Self::Refused(reason) => OperationResult::Denied { reason },
             Self::TimedOut => OperationResult::timed_out(),
+            Self::OtherObservation => OperationResult::unconfirmed(),
         }
     }
 }

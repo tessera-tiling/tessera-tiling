@@ -376,3 +376,13 @@ fn preapply_sends_a_window_the_snapshot_did_not_carry_as_asked() {
         }
     );
 }
+
+#[test]
+fn a_reply_that_observes_something_else_confirms_nothing() {
+    let (driver, peer) = open(&[]);
+    script(&peer, [applied_frame(Some(rect(0, 0, 100, 100)))]);
+    assert_eq!(
+        driver.set_window_sticky(WINDOW, true).unwrap(),
+        OperationResult::unconfirmed()
+    );
+}

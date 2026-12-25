@@ -5,12 +5,13 @@
 use tessera_backend::capabilities::BackendOperation;
 use tessera_backend::operation::{DiagnosticCode, OperationId, OperationResult};
 use tessera_backend_bridge::IpcFault;
+use tessera_backend_bridge::not_applied;
 
 use super::KWinIpcClient;
 use crate::error::KWinIpcError;
 use crate::protocol::{
     DENIED_CLIENT_SIDE, DENIED_FULLSCREEN, DENIED_UNKNOWN_WINDOW, DENIED_UNKNOWN_WORKSPACE,
-    DENIED_WINDOW_FIXED, KWinCommand, KWinResponse, OperationReply, WireHotkey,
+    DENIED_WINDOW_FIXED, KWinCommand, KWinResponse, WireHotkey,
 };
 
 impl KWinIpcClient {
@@ -82,7 +83,7 @@ impl KWinIpcClient {
             Err(unanswered) => return Ok(unanswered.into_result()),
         };
         if let KWinResponse::OperationOutcome(outcome) = response {
-            return not_applied(outcome);
+            return not_applied(outcome, denial_code).map_err(KWinIpcError::Fault);
         }
         let Some((answered, payload)) = answer(response) else {
             return Err(KWinIpcError::Fault(IpcFault::Serialization(
@@ -111,23 +112,5 @@ pub(crate) fn denial_code(reason: &str) -> DiagnosticCode {
         DENIED_WINDOW_FIXED => DiagnosticCode::WindowFixed,
         DENIED_UNKNOWN_WORKSPACE => DiagnosticCode::WorkspaceNotFound,
         _ => DiagnosticCode::RequestFailed,
-    }
-}
-
-/// The result of a shortcut command the script answered with an operation outcome.
-fn not_applied<T>(outcome: OperationReply) -> Result<OperationResult<T>, KWinIpcError> {
-    match outcome {
-        OperationReply::Applied { .. } | OperationReply::AppliedState { .. } => {
-            Ok(OperationResult::unconfirmed())
-        }
-        OperationReply::Denied { reason, .. } => Ok(OperationResult::Denied {
-            reason: denial_code(&reason),
-        }),
-        OperationReply::Unsupported { .. } => Ok(OperationResult::Unsupported {
-            reason: DiagnosticCode::CapabilityUnavailable,
-        }),
-        OperationReply::Error { message, .. } => {
-            Err(KWinIpcError::Fault(IpcFault::Serialization(message)))
-        }
     }
 }

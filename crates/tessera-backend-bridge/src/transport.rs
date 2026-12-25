@@ -116,23 +116,21 @@ pub trait BridgeMutationTransport: CompositorBridgeClient {
     fn record_frame(&mut self, window: WindowId, frame: Rect);
 }
 
-fn not_applied<C: BridgeMutationTransport, T>(
-    client: &C,
+/// Judges a reply that is not the observation the command needs: [`Unanswered`] decides the
+/// result, and a peer error is a serialization fault.
+pub fn not_applied<T>(
     reply: OperationReply,
+    denial_code: impl FnOnce(&str) -> DiagnosticCode,
 ) -> Result<OperationResult<T>, IpcFault> {
-    match reply {
-        // An observation of another kind than the operation's confirms nothing.
+    let verdict = match reply {
         OperationReply::Applied { .. } | OperationReply::AppliedState { .. } => {
-            Ok(OperationResult::unconfirmed())
+            Unanswered::OtherObservation
         }
-        OperationReply::Denied { reason, .. } => Ok(OperationResult::Denied {
-            reason: client.denial_code(&reason),
-        }),
-        OperationReply::Unsupported { .. } => Ok(OperationResult::Unsupported {
-            reason: DiagnosticCode::CapabilityUnavailable,
-        }),
-        OperationReply::Error { message, .. } => Err(IpcFault::Serialization(message)),
-    }
+        OperationReply::Denied { reason, .. } => Unanswered::Refused(denial_code(&reason)),
+        OperationReply::Unsupported { .. } => Unanswered::Unavailable,
+        OperationReply::Error { message, .. } => return Err(IpcFault::Serialization(message)),
+    };
+    Ok(verdict.into_result())
 }
 
 /// Moves and resizes `window` to `target` and judges the frame the peer shows.
@@ -193,7 +191,9 @@ pub fn submit_geometry<C: BridgeMutationTransport>(
                 }
             }
         }
-        Ok(Ok(other)) => not_applied(client, other).map_err(C::Error::from),
+        Ok(Ok(other)) => {
+            not_applied(other, |reason| client.denial_code(reason)).map_err(C::Error::from)
+        }
     };
     client.end_watch();
     result
@@ -236,7 +236,9 @@ fn submit_state<C: BridgeMutationTransport, T>(
                 }),
             )
         }
-        Ok(Ok(other)) => not_applied(client, other).map_err(C::Error::from),
+        Ok(Ok(other)) => {
+            not_applied(other, |reason| client.denial_code(reason)).map_err(C::Error::from)
+        }
     };
     client.end_watch();
     result

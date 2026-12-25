@@ -203,4 +203,8 @@ fn a_command_without_a_reply_says_whether_it_could_have_been_served() {
         Unanswered::TimedOut.into_result::<()>(),
         OperationResult::timed_out()
     );
+    assert_eq!(
+        Unanswered::OtherObservation.into_result::<()>(),
+        OperationResult::unconfirmed()
+    );
 }
