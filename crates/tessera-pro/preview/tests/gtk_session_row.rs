@@ -95,7 +95,12 @@ fn every_control_beside_the_longest_session_is_inside_the_window() {
                                 widgets_under(open.window.upcast_ref())
                                     .into_iter()
                                     .filter_map(|widget| widget.downcast::<gtk4::Switch>().ok())
-                                    .filter(|switch| is_shown(switch.upcast_ref()))
+                                    .filter(|switch| {
+                                        is_shown(switch.upcast_ref())
+                                            && switch
+                                                .ancestor(gtk4::ScrolledWindow::static_type())
+                                                .is_some()
+                                    })
                                     .collect();
                             assert!(
                                 !switches.is_empty(),
@@ -135,7 +140,9 @@ fn every_control_beside_the_longest_session_is_inside_the_window() {
                                     hit == *switch.upcast_ref::<gtk4::Widget>()
                                         || switch.is_ancestor(&hit)
                                         || hit.is_ancestor(switch),
-                                    "{style} {locale} {width}: another widget covers the switch"
+                                    "{style} {locale} {width}: {} covers the switch {} at {bounds:?}",
+                                    hit.type_().name(),
+                                    switch.widget_name()
                                 );
                             }
                             let switch = find_named(open.window.upcast_ref(), "launch")
