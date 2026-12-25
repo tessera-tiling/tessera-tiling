@@ -144,8 +144,12 @@ fn the_health_strip_wraps_into_the_columns_the_core_declares() {
             ) as usize;
             let line = first_line(&strip, &cards);
             assert_eq!(
-                line, want,
-                "{width}px dark={dark}: the first line holds the core's columns"
+                line,
+                want,
+                "{width}px dark={dark}: the first line holds the core's columns; strip={} natural_track={least} spacing={} max_columns={}",
+                strip.width(),
+                flow.column_spacing(),
+                flow.max_children_per_line(),
             );
             for card in &cards {
                 let right = card.compute_bounds(&strip).expect("bounds").x() + card.width() as f32;
