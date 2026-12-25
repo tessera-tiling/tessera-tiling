@@ -10,7 +10,6 @@
 //! layouts of its compositor, so it needs a private one (nextest gives each test its own).
 
 use std::fs;
-use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::thread;
@@ -273,22 +272,21 @@ fn shortcuts_with_shift_and_a_sign_fire_in_us_and_abnt2() {
     assert!(missed.is_empty(), "{missed:#?}\n{}", shortcut_list());
 }
 
-/// Gives the private KWin the layouts `us` and `br(abnt2)`, with `us` in use.
+/// Gives the private KWin the layouts `us` and `br(abnt2)`, with `us` in use. KWin reads
+/// `kxkbrc` again when `KConfig` announces a change, as `kwriteconfig6 --notify` does.
 fn use_layouts_us_and_abnt2() {
-    let config = std::env::var("XDG_CONFIG_HOME").expect("the profile sets XDG_CONFIG_HOME");
-    fs::write(
-        Path::new(&config).join("kxkbrc"),
-        "[Layout]\nUse=true\nLayoutList=us,br\nVariantList=,abnt2\n",
-    )
-    .expect("the config home of the profile is private");
-    gdbus(&[
-        "emit",
-        "--session",
-        "--object-path",
-        "/Layouts",
-        "--signal",
-        "org.kde.keyboard.reloadConfig",
-    ]);
+    for (key, value) in [
+        ("Use", "true"),
+        ("VariantList", ",abnt2"),
+        ("LayoutList", "us,br"),
+    ] {
+        let status = Command::new("kwriteconfig6")
+            .args(["--notify", "--file", "kxkbrc", "--group", "Layout"])
+            .args(["--key", key, value])
+            .status()
+            .expect("kwriteconfig6 is part of a Plasma system");
+        assert!(status.success());
+    }
     // KWin serves the object only once it has a second layout.
     wait_for("the two layouts of KWin", || {
         let listed = Command::new("gdbus")
