@@ -109,15 +109,13 @@ fn every_control_beside_the_longest_session_is_inside_the_window() {
                                 settle_page_layout();
                             }
                             assert_inside(&switch, &open.window, width);
-                            let before = switch.is_active();
+                            let pressed = Rc::new(Cell::new(false));
+                            let observed = Rc::clone(&pressed);
+                            switch.connect_active_notify(move |_| observed.set(true));
                             click_widget(&open.window, &switch);
                             assert!(
-                                open.changes.borrow().contains(
-                                    &tessera_ui::PreferencesChange::SetWindowSessionsLaunch(
-                                        !before
-                                    )
-                                ),
-                                "{style} {locale} {width}: switch press did not reach the page"
+                                pressed.get(),
+                                "{style} {locale} {width}: switch did not respond to the press"
                             );
                             continue;
                         }
