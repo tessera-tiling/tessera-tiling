@@ -5,6 +5,7 @@
 use std::path::PathBuf;
 
 use tessera_core::actions::chord::ChordError;
+use tessera_core::text::REDACTED_TITLE;
 use tessera_i18n::Localizer;
 
 use crate::{LayoutProblem, RawValue};
@@ -12,6 +13,13 @@ use crate::{LayoutProblem, RawValue};
 /// The catalog id reported for a key, or a nested field, Tessera does not
 /// read. The value is kept and written back on save.
 pub(crate) const UNSUPPORTED_KEY_ID: &str = "error-config-unsupported-key";
+
+/// The catalog ids whose detail is a title pattern of a rule.
+pub(crate) const GLOB_TITLE_ID: &str = "error-config-legacy-glob-window-title";
+pub(crate) const INVALID_TITLE_ID: &str = "error-config-invalid-regex";
+
+/// The catalog id whose detail is a layout name; a custom layout has the name of its file.
+pub(crate) const UNKNOWN_LAYOUT_ID: &str = "error-config-unknown-layout";
 
 /// Something the loaded document said that Tessera could not honor.
 ///
@@ -54,6 +62,28 @@ impl ConfigDiagnostic {
     /// Whether the key itself is not known, and not only its value.
     pub fn is_unsupported_key(&self) -> bool {
         self.code == UNSUPPORTED_KEY_ID
+    }
+
+    /// The diagnostic for a log line. A title pattern, the name of a file and a value of the file
+    /// can hold the name of a person or a bank: they stay out, and [`field`](Self::field) names
+    /// the place.
+    #[must_use]
+    pub fn for_log(&self) -> Self {
+        let mut shown = self.clone();
+        if matches!(
+            self.code.as_str(),
+            GLOB_TITLE_ID | INVALID_TITLE_ID | UNKNOWN_LAYOUT_ID
+        ) {
+            shown.detail = REDACTED_TITLE.to_owned();
+        } else if let Some((expected, _)) = self.detail.split_once(", got ") {
+            shown.detail = format!("{expected}, got {REDACTED_TITLE}");
+        }
+        for (name, value) in &mut shown.args {
+            if matches!(*name, "layout" | "got") {
+                *value = REDACTED_TITLE.to_owned();
+            }
+        }
+        shown
     }
 
     /// Renders the diagnostic code, with its arguments, in `localizer`'s locale.

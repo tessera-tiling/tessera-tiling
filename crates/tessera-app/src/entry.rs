@@ -5,7 +5,7 @@
 //! ever initializing GTK; only [`crate::CliMode::Gui`] selects a UI provider and reaches its
 //! application. A failure is one localized line on standard error and a non-zero exit status.
 
-use std::io::Write;
+use std::io::{IsTerminal, Write};
 use std::process::ExitCode;
 
 use crate::{AppError, CliMode, Extensions, ProcessLanguage, message_ids};
@@ -14,12 +14,10 @@ use crate::{AppError, CliMode, Extensions, ProcessLanguage, message_ids};
 pub fn run(extensions: Extensions) -> ExitCode {
     crate::platform::use_session_folders();
     let language = ProcessLanguage::default();
-    match execute(&language, extensions) {
+    let mut opens = false;
+    match execute(&language, extensions, &mut opens) {
         Ok(()) => ExitCode::SUCCESS,
-        Err(error) => {
-            eprintln!("{}", crate::fatal_line(&error, &language));
-            ExitCode::from(error.exit_code())
-        }
+        Err(error) => fail(&error, &language, opens),
     }
 }
 
@@ -30,10 +28,24 @@ pub fn run_gui_exe(extensions: Extensions) -> ExitCode {
     let language = ProcessLanguage::default();
     match execute_gui(&language, extensions) {
         Ok(()) => ExitCode::SUCCESS,
-        Err(error) => {
-            eprintln!("{}", crate::fatal_line(&error, &language));
-            ExitCode::from(error.exit_code())
-        }
+        Err(error) => fail(&error, &language, true),
+    }
+}
+
+/// Prints why the run ended. `opens` says that it was to open Tessera: without a terminal the
+/// line then goes to a log of the session, and a command answers the person in full.
+fn fail(error: &AppError, language: &ProcessLanguage, opens: bool) -> ExitCode {
+    let line = crate::fatal_line(error, language);
+    let kept = opens && !std::io::stderr().is_terminal();
+    eprintln!("{}", last_line(line, kept));
+    ExitCode::from(error.exit_code())
+}
+
+fn last_line(line: String, kept: bool) -> String {
+    if kept {
+        tessera_ui::redact::log_line(&line)
+    } else {
+        line
     }
 }
 
@@ -54,7 +66,11 @@ fn print_line(text: &str) -> Result<(), AppError> {
         .map_err(|error| AppError::with_detail(message_ids::COMMAND, error.to_string()))
 }
 
-fn execute(language: &ProcessLanguage, extensions: Extensions) -> Result<(), AppError> {
+fn execute(
+    language: &ProcessLanguage,
+    extensions: Extensions,
+    opens: &mut bool,
+) -> Result<(), AppError> {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     // A contributed subcommand takes the global flags before and after it, as a core one
     // does; a help request anywhere goes to the core help. `--json` belongs to the
@@ -88,7 +104,10 @@ fn execute(language: &ProcessLanguage, extensions: Extensions) -> Result<(), App
     match cli.mode {
         CliMode::Help => print_line(&crate::help_message(&extensions)),
         CliMode::Version => print_line(crate::VERSION),
-        CliMode::Gui(mode) => crate::run_gui(mode, &cli.overrides, language, extensions),
+        CliMode::Gui(mode) => {
+            *opens = true;
+            crate::run_gui(mode, &cli.overrides, language, extensions)
+        }
         // systemd user units and XDG autostart exist only on Linux; elsewhere the
         // subcommand reports the localized "unsupported" error, never success.
         CliMode::Service(command) => {
@@ -119,5 +138,20 @@ fn execute(language: &ProcessLanguage, extensions: Extensions) -> Result<(), App
         headless @ (CliMode::DebugInfo { .. }
         | CliMode::DebugWindows { .. }
         | CliMode::DebugApps { .. }) => crate::cli::debug_cli::run(headless, json, platform),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::last_line;
+
+    #[test]
+    fn the_last_line_of_a_session_hides_the_path_and_a_command_shows_it() {
+        let line = "tessera: cannot read /home/ana/My Bank/a.yaml: disk full";
+        assert_eq!(
+            last_line(line.to_owned(), true),
+            "tessera: cannot read <redacted>: disk full"
+        );
+        assert_eq!(last_line(line.to_owned(), false), line);
     }
 }
