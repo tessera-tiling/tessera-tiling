@@ -13,6 +13,8 @@ use std::time::{Duration, Instant};
 
 use tessera_app::wiring::{App, Input, preferences_model};
 use tessera_core::geometry::Rect;
+use tessera_core::layout::LayoutId;
+use tessera_core::model::WorkspaceId;
 use tessera_ui::preferences::PreferencesChange;
 use tessera_ui::preferences::navigation::SectionId;
 use tessera_ui::{ActionBus, AppLifecycle, PreferencesHost, Timers};
@@ -95,6 +97,8 @@ struct Scenario<P, F> {
     step: Step,
     since: Instant,
     last: Vec<Rect>,
+    /// The workspace and the layout in force before the first action; every action keeps them.
+    arranged: Option<(WorkspaceId, LayoutId)>,
     equal: u32,
     before: Vec<Rect>,
     /// The number of [`Act::TypeThenMinus`] stands in the box.
@@ -130,6 +134,19 @@ impl<P: CountPage, F: Fn() -> Option<Vec<Rect>>> Scenario<P, F> {
 
     fn still(&self) -> bool {
         self.last.len() == 2 && self.equal >= STILL && apart(&self.last)
+    }
+
+    /// The workspace and the layout in force on the monitor in use.
+    fn in_force(&self) -> Option<(WorkspaceId, LayoutId)> {
+        let session = self.session.borrow();
+        let output = preferences_model(&session)
+            .layout_output
+            .map(tessera_core::model::OutputId::new)?;
+        let state = session.state();
+        Some((
+            state.live_workspace(Some(output)),
+            state.effective(Some(output)).layout(),
+        ))
     }
 
     /// Whether the active layout places two windows one under the other for `count` main windows.
@@ -240,7 +257,12 @@ impl<P: CountPage, F: Fn() -> Option<Vec<Rect>>> Scenario<P, F> {
         let (place, saved) = self.saved();
         let moved =
             self.last != self.before && self.expects_stacked(wanted) == Some(self.stacked());
-        let good = shown == Some(wanted) && saved == Some(wanted) && moved && self.still();
+        let in_force = self.in_force();
+        let good = shown == Some(wanted)
+            && saved == Some(wanted)
+            && moved
+            && in_force == self.arranged
+            && self.still();
         if !good && self.since.elapsed() <= ACTION {
             return false;
         }
@@ -248,7 +270,7 @@ impl<P: CountPage, F: Fn() -> Option<Vec<Rect>>> Scenario<P, F> {
         self.line(
             name,
             &format!(
-                "{} | wanted {wanted}, shown {shown:?} | saved {saved:?} at {} | windows moved: {moved}, {:?}",
+                "{} | wanted {wanted}, shown {shown:?} | saved {saved:?} at {} | windows moved: {moved}, {:?} | in force {in_force:?}",
                 if good { "PASS" } else { "FAIL" },
                 place.as_deref().unwrap_or("no place"),
                 self.last
@@ -284,6 +306,8 @@ impl<P: CountPage, F: Fn() -> Option<Vec<Rect>>> Look for Scenario<P, F> {
             }
             Step::Sized => {
                 if self.still() && self.last != self.before && self.saved().0.is_some() {
+                    self.arranged = self.in_force();
+                    self.line("start", &format!("in force {:?}", self.arranged));
                     self.enter(Step::Do(0));
                 }
                 false
@@ -341,6 +365,7 @@ where
             step: Step::Tiled,
             since: Instant::now(),
             last: Vec::new(),
+            arranged: None,
             equal: 0,
             before: Vec::new(),
             typed: false,

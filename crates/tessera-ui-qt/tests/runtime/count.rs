@@ -56,8 +56,10 @@ impl CountPage for QtCount {
         self.click(&format!("{COUNT}-{part}"), origin)
     }
 
+    /// KDE has a box to type in: one that takes no text fails the typing rows, it does not skip
+    /// them.
     fn has_box(&self) -> bool {
-        self.page.text(COUNT, "editable").as_deref() == Some("true")
+        true
     }
 
     fn type_in(&mut self, count: u32, end: End, origin: Option<(i32, i32)>) -> bool {
