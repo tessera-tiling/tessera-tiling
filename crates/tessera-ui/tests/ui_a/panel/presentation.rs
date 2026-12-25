@@ -247,7 +247,7 @@ fn a_window_without_a_clear_part_gives_the_badge_its_room_inside_the_panel() {
     let more = look.without_clear_window().padding_top - look.padding_top;
     assert_eq!(room, more as i32);
     assert_eq!(inside.cells[0].height, inside.height);
-    assert_eq!(inside.cells[0].y, 0);
+    assert_eq!((inside.cells[0].y, inside.cells[0].radius), (0, 0));
     for (new, old) in inside.cells.iter().zip(&plain.cells).skip(1) {
         assert_eq!((new.y, new.height), (old.y + room, old.height));
     }

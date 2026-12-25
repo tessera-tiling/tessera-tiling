@@ -73,11 +73,15 @@ impl BadgeRoom {
 
 impl HudCard {
     /// The card in a window that cannot have a see-through part (X11 without a compositor):
-    /// the badge stands inside the card, with the free space above and under it.
+    /// the badge stands inside the card, with the free space above and under it. The card has no
+    /// shadow and square corners: what they leave clear would be black.
     #[must_use]
     pub const fn without_clear_window(mut self) -> Self {
         self.badge_outside = 0;
         self.padding_top = 2 * BADGE.space + BADGE.side;
+        self.radius = 0;
+        self.shadow_blur = 0;
+        self.shadow_offset_y = 0;
         self
     }
 
@@ -140,7 +144,11 @@ mod tests {
     fn only_linux_names_an_input_region_in_the_window_of_its_card() {
         let of = |platform| {
             let room = BadgeRoom::of(platform);
-            (room.own_window, room.clear_needs_compositor, room.pointer_check_ms)
+            (
+                room.own_window,
+                room.clear_needs_compositor,
+                room.pointer_check_ms,
+            )
         };
         assert_eq!(of(Platform::Linux), (false, true, None));
         assert_eq!(of(Platform::MacOs), (true, false, Some(30)));
@@ -161,6 +169,10 @@ mod tests {
         assert_eq!(image, Some(rect(10, 4, 40, 40)));
         assert_eq!(look.padding_top, 48);
         assert_eq!(look.badge_room(), 0);
+        assert_eq!(
+            (look.radius, look.shadow_blur, look.shadow_offset_y),
+            (0, 0, 0)
+        );
     }
 
     #[test]

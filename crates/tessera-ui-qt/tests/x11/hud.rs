@@ -173,12 +173,16 @@ crate::support::qt_tests! {
     }
 
     /// The card with a button takes the mouse; the clear room around it and the half of the badge
-    /// over it do not. The X server names the window a click there reaches.
+    /// over it do not, in both reading directions and with the badge on the edge of the monitor. The
+    /// X server names the window a click there reaches, and a real click runs the button.
     fn only_the_card_takes_the_mouse() {
         use crate::support::badge;
+        use crate::support::fixtures::Probe;
+        use tessera_i18n::TextDirection;
         use tessera_ui::hud::{Hud, HudNotice, HudSurface, NoticeAction};
         use tessera_ui::toolkit::component::TextRef;
         use tessera_ui::tray::TrayAction;
+        use tessera_ui_qt::hud::{QtHud, card_content, show_card};
 
         let en = tessera_i18n::Localizer::with_locale("en");
         let notice = Hud::tree(&HudNotice::from("Problem".to_owned()).with_actions(
@@ -189,24 +193,35 @@ crate::support::qt_tests! {
             None,
             &en,
         ));
-        let hud = tessera_ui_qt::hud::QtHud::detached(
-            std::time::Duration::from_secs(8),
+        let mut drawn = DrawnValues::DEFAULT;
+        if !shim::composited() {
+            drawn.hud = drawn.hud.without_clear_window();
+        }
+        println!("composited: {}", shim::composited());
+        let content = card_content(&notice, &en, &drawn);
+        let area = tessera_core::geometry::Rect::new(0, 0, 800, 600).expect("a work area");
+        let hud = QtHud::detached(
+            std::time::Duration::from_secs(60),
             std::sync::Arc::new(en),
             DrawnValues::DEFAULT,
         );
-        hud.place_within(tessera_core::geometry::Rect::new(0, 0, 800, 600).expect("a work area"));
+        // A card nobody listens to takes no click at all, as a card without a button.
+        let (pressed, actions) = std::sync::mpsc::channel();
+        hud.input().expect("the card hears a press").bind(std::sync::Arc::new(move |action| {
+            let _ = pressed.send(action);
+        }));
+        hud.place_within(area);
         hud.show(&notice);
         let root = support::track(shim::top_window("hud")).expect("the HUD window is loaded");
         assert!(root.set_text("hud", "lessMotion", "true"));
         hud.show(&notice);
         support::settle();
-        let shown = badge::drawn(root);
         let id = root.window_id() as u32;
-        let scale = f64::from(x11::geometry(root.window_id()).0) / f64::from(shown.window.width());
         let (conn, screen) = RustConnection::connect(None).expect("the X display");
         let desktop = conn.setup().roots[screen].root;
+        let scale = f64::from(x11::geometry(root.window_id()).0) / root.number("hud", "width");
+        let pixel = |at: i32| (f64::from(at) * scale).round() as i16;
         let takes = |x: i32, y: i32| {
-            let pixel = |at: i32| (f64::from(at) * scale).round() as i16;
             conn.warp_pointer(x11rb::NONE, id, 0, 0, 0, 0, pixel(x), pixel(y)).expect("a pointer");
             // The windows that hold the pointer, from the desktop down.
             let under = |window: u32| {
@@ -215,13 +230,101 @@ crate::support::qt_tests! {
             };
             std::iter::successors(under(desktop), |window| under(*window)).any(|window| window == id)
         };
-        let (card, mark) = (shown.card, shown.badge);
-        let middle = card.x() + card.width() as i32 / 2;
-        assert!(takes(middle, card.y() + 4), "the card");
-        assert!(takes(mark.x() + 20, card.y() + 4), "the badge inside the card");
-        assert!(!takes(mark.x() + 20, card.y() - 4), "the badge over the card");
-        assert!(!takes(middle, card.y() - 4), "the room over the card");
-        assert!(!takes(card.x() - 4, card.y() + 20), "the room beside the card");
+        for direction in [TextDirection::Ltr, TextDirection::Rtl] {
+            show_card(root, &content, &drawn, direction, Some(area), 60_000);
+            support::settle();
+            let shown = badge::drawn(root);
+            let (card, mark) = (shown.card, shown.badge);
+            assert_eq!(Some(mark), drawn.hud.badge(card, direction), "{direction:?}: the badge");
+            if !shim::composited() {
+                assert_eq!(shown.window, card, "a black frame around the card");
+            }
+            let middle = card.x() + card.width() as i32 / 2;
+            // The highest place the core gives a card: its badge on the edge of the monitor.
+            let highest = drawn.hud.badge_outside as i32 - card.y();
+            for top in [200, highest] {
+                let place = x11rb::protocol::xproto::ConfigureWindowAux::new()
+                    .x(200)
+                    .y(i32::from(pixel(top)));
+                conn.configure_window(id, &place).expect("a window").check().expect("a move");
+                support::settle();
+                let at = conn
+                    .translate_coordinates(id, desktop, 0, 0)
+                    .expect("a window")
+                    .reply()
+                    .expect("a place");
+                assert_eq!((at.dst_x, at.dst_y), (200, pixel(top)), "{direction:?}: the window");
+                let place = format!("{direction:?}, window at {top}");
+                assert!(takes(middle, card.y() + 4), "{place}: the card");
+                assert!(takes(mark.x() + 20, card.y() + 4), "{place}: the badge inside the card");
+                // A card without a clear window touches the edge itself: nothing is over it there.
+                if top + card.y() > 0 {
+                    assert!(!takes(mark.x() + 20, card.y() - 4), "{place}: the badge over the card");
+                    assert!(!takes(middle, card.y() - 4), "{place}: the room over the card");
+                }
+                assert!(!takes(card.x() - 4, card.y() + 20), "{place}: the room beside the card");
+            }
+        }
+        let button = badge::place(root, "hudButton0");
+        assert!(
+            takes(button.x() + button.width() as i32 / 2, button.y() + button.height() as i32 / 2),
+            "the button"
+        );
+        let click = std::process::Command::new("xdotool").args(["click", "1"]).status();
+        assert!(click.expect("xdotool runs").success());
+        assert!(
+            support::until(|| actions.try_recv() == Ok(TrayAction::OpenPreferences)),
+            "the button does not hear the click"
+        );
+        hud.destroy();
+    }
+
+    /// A compositor that starts or stops between two cards changes the next one. It is known by the
+    /// selection it owns, so the test owns it where no compositor runs.
+    fn each_card_asks_whether_a_compositor_runs() {
+        use tessera_ui::hud::{Hud, HudNotice, HudSurface};
+
+        if shim::composited() {
+            println!("a compositor owns the selection; the cards of a server without one are not tested");
+            return;
+        }
+        let en = tessera_i18n::Localizer::with_locale("en");
+        let notice = Hud::tree(&HudNotice::from("Problem".to_owned()));
+        let hud = tessera_ui_qt::hud::QtHud::detached(
+            std::time::Duration::from_secs(8),
+            std::sync::Arc::new(en),
+            DrawnValues::DEFAULT,
+        );
+        hud.place_within(tessera_core::geometry::Rect::new(0, 0, 800, 600).expect("a work area"));
+        let (conn, screen) = RustConnection::connect(None).expect("the X display");
+        let desktop = conn.setup().roots[screen].root;
+        let owner = conn.generate_id().expect("an id");
+        conn.create_window(
+            0, owner, desktop, 0, 0, 1, 1, 0,
+            x11rb::protocol::xproto::WindowClass::INPUT_ONLY, x11rb::COPY_FROM_PARENT,
+            &Default::default(),
+        )
+        .expect("a window");
+        let name = format!("_NET_WM_CM_S{screen}");
+        let atom = conn.intern_atom(false, name.as_bytes()).expect("an atom").reply().expect("a reply").atom;
+        let clear = DrawnValues::DEFAULT.hud;
+        for (running, look) in [
+            (false, clear.without_clear_window()),
+            (true, clear),
+            (false, clear.without_clear_window()),
+        ] {
+            let holder = if running { owner } else { x11rb::NONE };
+            conn.set_selection_owner(holder, atom, x11rb::CURRENT_TIME).expect("a selection").check().expect("owned");
+            hud.show(&notice);
+            support::settle();
+            let root = support::track(shim::top_window("hud")).expect("the HUD window is loaded");
+            let card = |property: &str| root.text_of("card", property).and_then(|text| text.parse::<f64>().ok());
+            assert_eq!(
+                (card("cardRadius"), card("room")),
+                (Some(f64::from(look.radius)), Some(f64::from(tessera_ui_qt::hud::card_room(&look)))),
+                "compositor running: {running}"
+            );
+        }
         hud.destroy();
     }
 

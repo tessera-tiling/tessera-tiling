@@ -96,12 +96,8 @@ impl QtHud {
         timeout: Duration,
         failures: Failures,
         localizer: Arc<Localizer>,
-        mut drawn: DrawnValues,
+        drawn: DrawnValues,
     ) -> Self {
-        // shortcut: asked once; a compositor started or stopped later needs a new HUD.
-        if !crate::platform::shim::composited() {
-            drawn.hud = drawn.hud.without_clear_window();
-        }
         Self {
             input: Default::default(),
             root: Cell::new(None),
@@ -185,7 +181,11 @@ impl HudSurface for QtHud {
             asks("lessMotion"),
             asks("moreContrast"),
         );
-        let drawn = self.drawn.for_notice(&appearance);
+        let mut drawn = self.drawn.for_notice(&appearance);
+        // Asked for each card: xfwm4 starts and stops compositing between two of them.
+        if !shim::composited() {
+            drawn.hud = drawn.hud.without_clear_window();
+        }
         dress(root, &drawn);
         let Some(content) = self.content(tree, &drawn) else {
             return;
