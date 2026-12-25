@@ -4,6 +4,7 @@ use crate::preferences::GtkEnvironmentAppearance;
 use gtk4::gdk::{Key, ModifierType as Mask};
 use gtk4::{self as gtk, prelude::*};
 use std::{cell::Cell, rc::Rc};
+use tessera_ui::hud::HudPlacement;
 use tessera_ui::panel::{Contrast, Panel, PanelEvent, PanelSurface, Scene};
 
 pub struct Guide {
@@ -204,6 +205,12 @@ impl PanelSurface for Guide {
         self.window.set_default_size(scene.width, scene.height);
         self.window.present();
         self.shown = Some((scene, styles));
+    }
+    fn placement(&self) -> HudPlacement {
+        crate::hud::placement(&self.window, self.window.default_size())
+    }
+    fn after_map(&self, place: Box<dyn FnOnce()>) {
+        crate::hud::after_map(&self.window, place);
     }
     fn close(&mut self) {
         self.window.destroy();
