@@ -3,6 +3,8 @@ use super::*;
 use serde_json::{Value, json};
 use tessera_ui::preferences::{WelcomePress, edit::Edit, welcome};
 use tessera_ui::toolkit::component::{NodeKind, TreeNode};
+use tessera_ui::toolkit::drawn::DrawnValues;
+use tessera_ui::toolkit::layout::container_form;
 use tessera_ui::toolkit::names::Spacing;
 
 #[test]
@@ -40,6 +42,9 @@ fn payload(model: &PreferencesModel, install: &welcome::Install) -> Option<Value
     let label = |n: &TreeNode| n.text.as_ref().map(|t| t.resolve(&l)).unwrap_or_default();
     let (content, answers, margin) = welcome::split(root.clone())?;
     let space = |name: Option<Spacing>| name.map(|name| format!("{name:?}").to_lowercase());
+    let gap = |node: &TreeNode| {
+        space(container_form(&node.layout, node.look, false, &DrawnValues::DEFAULT).gap)
+    };
     let children = &root.children;
     let rows: Vec<_> = children[2].children.iter().map(label).collect();
     let notes: Vec<_> = children
@@ -62,7 +67,7 @@ fn payload(model: &PreferencesModel, install: &welcome::Install) -> Option<Value
         })
         .collect();
     Some(
-        json!({"margin":space(margin),"gap":space(content.layout.gap),"rowGap":space(content.children[2].layout.gap),"buttonGap":space(answers.layout.gap),"defaultAction":default_action,"title":label(&root),"intro":label(&children[0]),"pictures":pictures,"five":label(&children[2]),"rows":rows,
+        json!({"margin":space(margin),"gap":gap(&content),"rowGap":gap(&content.children[2]),"buttonGap":gap(&answers),"defaultAction":default_action,"title":label(&root),"intro":label(&children[0]),"pictures":pictures,"five":label(&children[2]),"rows":rows,
     "notes":notes,"login":label(login),"checked":model.welcome?.start_at_login.unwrap_or(false),"available":login.enabled,
     "reason":login.disabled_reason.as_ref().map(|t|t.resolve(&l)), "later":label(&footer[0]),"main":label(&footer[1]),"enabled":footer[1].enabled,"waiting":footer[1].disabled_reason.as_ref().map(|t|t.resolve(&l))}),
     )
