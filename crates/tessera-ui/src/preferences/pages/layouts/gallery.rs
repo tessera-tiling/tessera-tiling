@@ -4,8 +4,50 @@
 use super::super::rows::limit_line;
 use super::*;
 
-/// Quick main-pane ratio percentage presets shown under the ratio slider.
-pub const RATIO_PRESETS: [u32; 4] = [33, 50, 60, 67];
+/// The sizes of the main pane, in percent, that its slider stops at. A size between or outside
+/// them (a shortcut, a dragged window edge, the file) stays until the user moves the slider.
+pub const MAIN_PANE_SIZES: [u32; 5] = [30, 40, 50, 60, 70];
+
+/// The numbers under the slider, each under its step: the slider says its value, so they are
+/// for the eye alone.
+fn step_labels(id: &NodeId, percent: u32) -> TreeNode {
+    let last = MAIN_PANE_SIZES[MAIN_PANE_SIZES.len() - 1];
+    let label = |size: u32| {
+        let on = size == percent;
+        TreeNode::new(id.keyed("step", size.to_string()), NodeKind::Info)
+            .with_text(TextRef::verbatim(size.to_string()))
+            .with_decorative(true)
+            .with_layout(LayoutSpec {
+                // The numbers are equally wide, so equal parts before the last one put each number
+                // under its step, from one end of the track to the other.
+                size: if size == last {
+                    SizeRule::Intrinsic
+                } else {
+                    SizeRule::Fill
+                },
+                text: Some(Text::Caption),
+                weight: if on {
+                    Weight::Semibold
+                } else {
+                    Weight::Regular
+                },
+                ink: Some(if on {
+                    Color::Text
+                } else {
+                    Color::SecondaryText
+                }),
+                ..LayoutSpec::of(NodeKind::Info)
+            })
+    };
+    TreeNode::new(id.clone(), NodeKind::Group)
+        .with_layout(LayoutSpec {
+            axis: Axis::Horizontal,
+            gap: None,
+            compact: Compact::Keep,
+            ..LayoutSpec::of(NodeKind::Group)
+        })
+        .with_children(MAIN_PANE_SIZES.into_iter().map(label))
+}
 
 /// The main pane the card of `shown` draws and its controls show: the one in force for the
 /// layout in use, and for another layout the one it starts with, which keeps the count.
@@ -58,16 +100,13 @@ pub(super) fn main_pane(
     });
     let described: Vec<NodeId> = reason.iter().map(|line| line.id.clone()).collect();
     // Keyed like the row of any page, so the one rule that reads a number reads these.
-    let bounded = |control: ControlId, value: u32| {
-        slider_bounds(control.id()).map(|(low, high)| NumberState {
-            value,
-            low,
-            high,
-            step: 1,
-            draft: None,
-        })
-    };
-    let count = bounded(ControlId::MainPaneCount, main.main_pane_count);
+    let count = slider_bounds(ControlId::MainPaneCount.id()).map(|(low, high)| NumberState {
+        value: main.main_pane_count,
+        low,
+        high,
+        step: 1,
+        draft: None,
+    });
     let limit = count
         .as_ref()
         .filter(|_| in_use)
@@ -98,7 +137,17 @@ pub(super) fn main_pane(
         parts.push(
             number(
                 ControlId::MainPaneRatio,
-                bounded(ControlId::MainPaneRatio, percent),
+                Some(NumberState {
+                    value: percent,
+                    low: MAIN_PANE_SIZES[0],
+                    high: MAIN_PANE_SIZES[MAIN_PANE_SIZES.len() - 1],
+                    step: MAIN_PANE_SIZES[1] - MAIN_PANE_SIZES[0],
+                    draft: None,
+                }),
+            )
+            .with_value_text(
+                TextRef::new(tessera_i18n::ids::UI_LAYOUTS_MAIN_PANE_SIZE_VALUE)
+                    .arg("value", TextArg::Count(percent.into())),
             )
             .with_unit(TextRef::new(tessera_i18n::ids::UI_UNIT_PERCENT))
             .with_look(Look::KnobLine)
@@ -107,29 +156,7 @@ pub(super) fn main_pane(
                 ..LayoutSpec::of(NodeKind::Number)
             }),
         );
-        parts.push(
-            TreeNode::new(knobs.child("ratio-presets"), NodeKind::Group)
-                .with_layout(LayoutSpec {
-                    axis: Axis::Horizontal,
-                    gap: Some(Spacing::Tight),
-                    wrap: true,
-                    ..LayoutSpec::of(NodeKind::Group)
-                })
-                .with_children(RATIO_PRESETS.into_iter().map(|preset| {
-                    bindings
-                        .control(
-                            knobs
-                                .child("ratio-presets")
-                                .keyed("chip", preset.to_string()),
-                            NodeKind::Chip,
-                            Message::Preset(preset),
-                        )
-                        .with_text(TextRef::verbatim(format!("{preset}%")))
-                        .with_state(NodeState::Checked(percent == preset))
-                        .with_enabled(in_use)
-                        .with_described_by(described.clone())
-                })),
-        );
+        parts.push(step_labels(&knobs.child("main-pane-steps"), percent));
     }
     parts.extend(reason);
     parts
