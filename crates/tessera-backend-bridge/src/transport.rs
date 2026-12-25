@@ -9,7 +9,7 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use tessera_backend::confirm::{confirm_replied_frame, settle_signalled};
+use tessera_backend::confirm::{confirm_replied_frame, confirm_replied_state};
 use tessera_backend::facets::{
     DecorationOutcome, Decorations, FocusOutcome, GeometryOutcome, RequestStatus,
     WindowStateOutcome, WindowStickyOutcome, WindowWorkspaceMoveOutcome,
@@ -205,24 +205,18 @@ fn submit_state<C: BridgeMutationTransport, T>(
         })) => {
             let clock = client.clock();
             let budget = client.timings().settle;
-            let first = confirm(&observed, unchanged);
-            let settled = settle_signalled(
+            Ok(confirm_replied_state(
                 &*clock,
                 budget,
-                first,
+                &observed,
+                unchanged,
                 |until| loop {
                     if let BridgeSignal::State(observation) = client.next_signal(until)? {
                         return Some(observation);
                     }
                 },
-                // A state the peer signalled changed after the request.
-                |observation| confirm(&observation, false),
-            );
-            Ok(
-                settled.map_or_else(OperationResult::unconfirmed, |outcome| {
-                    OperationResult::applied(outcome, &*clock)
-                }),
-            )
+                confirm,
+            ))
         }
         Ok(Ok(other)) => {
             not_applied(other, |reason| client.denial_code(reason)).map_err(C::Error::from)

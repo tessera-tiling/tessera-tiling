@@ -325,6 +325,26 @@ pub fn confirm_replied_frame(
     )
 }
 
+/// Judges a state command its peer answered with the state it read back: `first` confirms it, or
+/// a later signal does within `budget` (a signalled state changed after the request, so it is
+/// never "unchanged"). Applied only on a matching observation; otherwise unconfirmed.
+pub fn confirm_replied_state<O, T>(
+    clock: &dyn Clock,
+    budget: Duration,
+    first: &O,
+    unchanged: bool,
+    next: impl FnMut(Instant) -> Option<O>,
+    mut confirm: impl FnMut(&O, bool) -> Option<T>,
+) -> OperationResult<T> {
+    let seen = confirm(first, unchanged);
+    settle_signalled(clock, budget, seen, next, |observed| {
+        confirm(&observed, false)
+    })
+    .map_or_else(OperationResult::unconfirmed, |outcome| {
+        OperationResult::applied(outcome, clock)
+    })
+}
+
 /// Settles a state request (focus, workspace, window state) whose peer answers with one read
 /// and then reports changes as signals: `first` is what that read confirmed, `next(until)` waits
 /// for the next signal and `confirm` judges one. `None` is the `budget` spent unconfirmed.

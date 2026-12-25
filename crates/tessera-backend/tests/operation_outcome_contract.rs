@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 
-use tessera_backend::confirm::confirm_replied_frame;
+use tessera_backend::confirm::{confirm_replied_frame, confirm_replied_state};
 use tessera_backend::facets::{GeometryOutcome, GeometryStatus};
 use tessera_backend::operation::{Clock, OperationId};
 use tessera_backend::timing::BackendTimings;
@@ -257,4 +257,25 @@ fn a_matching_first_frame_is_provisional_and_a_later_signal_overrides_it() {
         result.observed().map(|o| (o.effective, o.status)),
         Some((corrected, GeometryStatus::Clamped))
     );
+}
+
+#[test]
+fn a_replied_state_is_applied_only_on_a_matching_observation() {
+    let clock = FakeClock::new();
+    let confirm = |seen: &u32, unchanged: bool| (*seen == 2).then_some(unchanged);
+    let judge = |first: u32, unchanged, signals: &[u32]| {
+        let mut signals = signals.iter().copied();
+        confirm_replied_state(
+            &clock,
+            BackendTimings::DEFAULT.settle,
+            &first,
+            unchanged,
+            |_| signals.next(),
+            confirm,
+        )
+    };
+    assert_eq!(judge(2, true, &[]).observed(), Some(&true));
+    // A signalled state changed after the request, whatever the reply said.
+    assert_eq!(judge(1, true, &[1, 2]).observed(), Some(&false));
+    assert_eq!(judge(1, false, &[1]), OperationResult::unconfirmed());
 }
