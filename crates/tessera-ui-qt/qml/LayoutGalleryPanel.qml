@@ -50,6 +50,8 @@ QQC2.ScrollView {
     // The tree the controller declares, the values the cards are drawn with, what the last input
     // said and where it sent the focus, and the question the page asked.
     property var model: ({ tree: null, drawn: null, heard: ({ seq: 0, text: "", focus: "" }), dialog: null })
+    // Whether the desktop asks for more contrast; the rings of the cycle are then wider.
+    property bool moreContrast: Translation.moreContrast
     // The rows of the model that belong to this page (the minimum size, the start, the limits),
     // which the panel draws after its parts; null when the panel is loaded without a window.
     property var rowsModel: null
@@ -60,6 +62,8 @@ QQC2.ScrollView {
     readonly property var host: QQC2.ApplicationWindow.window
     // Whether the window draws a dark theme: the pictures are drawn in the colors of this scheme.
     readonly property bool dark: (host && host.dark) || (Kirigami.Theme.backgroundColor.hslLightness < 0.5)
+    readonly property var picturePalette: drawn?.palette?.[dark ? "dark" : "light"] ?? null
+    readonly property color pictureStroke: picturePalette?.windowStroke ?? Ui.accentColor
 
     readonly property var page: model.tree
     readonly property string nodeId: page ? page.id.substring(0, page.id.lastIndexOf("/")) : ""
@@ -200,6 +204,7 @@ QQC2.ScrollView {
         required property QQC2.ItemDelegate owner
         required property Flickable list
         required property real boxRadius
+        required property bool moreContrast
         objectName: owner.objectName + "-ground"
         readonly property real above: owner.y - list.contentY
         readonly property real below: list.height - above - owner.height
@@ -215,8 +220,8 @@ QQC2.ScrollView {
             visible: ground.owner.visualFocus
             color: "transparent"
             radius: StyleCatalog.rowRingCorner(height, ground.boxRadius, Math.min(Math.abs(ground.above), Math.abs(ground.below)))
-            border.width: StyleCatalog.ringWidth()
-            border.color: Kirigami.Theme.highlightColor
+            border.width: StyleCatalog.ringWidth(ground.moreContrast)
+            border.color: Translation.colorFocus
         }
     }
 
@@ -354,7 +359,7 @@ QQC2.ScrollView {
         id: bar
 
         // The accent in force: the theme highlight keeps the platform accent under a custom one.
-        property color fill: Kirigami.Theme.highlightColor
+        required property color fill
 
         implicitHeight: Translation.iconSmall
         // QQuickSlider handles arrow keys only; Home and End jump to the first and last steps.
@@ -571,7 +576,7 @@ QQC2.ScrollView {
 
         Rectangle {
             readonly property var metrics: root.drawn?.notice
-            readonly property color tone: Kirigami.Theme.highlightColor
+            readonly property color tone: root.pictureStroke
             anchors.fill: parent
             visible: !bandItem.failed
             radius: metrics?.radius ?? 0
@@ -828,6 +833,7 @@ QQC2.ScrollView {
                                 background: CycleRowGround {
                                     owner: row
                                     list: cycleScroll
+                                    moreContrast: root.moreContrast
                                     boxRadius: galleryFrame.background.radius
                                     color: row.checked ? Ui.selectionColor : (row.hovered ? Qt.alpha(Kirigami.Theme.textColor, Translation.opacityHover) : "transparent")
 
@@ -918,7 +924,7 @@ QQC2.ScrollView {
 
                                             HiddenBadge {
                                                 badge: thumb.badge
-                                                palette: root.drawn ? root.drawn.palette[root.dark ? "dark" : "light"] : null
+                                                palette: root.picturePalette
                                                 unit: thumb.unit
                                                 x: thumb.badge ? thumb.plan.fit.left * thumb.ratio + thumb.badge.corner[0] * thumb.unit - width : 0
                                                 y: thumb.badge ? thumb.plan.fit.top * thumb.ratio + thumb.badge.corner[1] * thumb.unit - height : 0
@@ -957,7 +963,7 @@ QQC2.ScrollView {
                                             wrapMode: Text.Wrap
                                             elide: Text.ElideRight
                                             font: Kirigami.Theme.smallFont
-                                            color: root.drawn ? root.drawn.palette[root.dark ? "dark" : "light"].windowStroke : Ui.accentColor
+                                            color: root.pictureStroke
                                             text: Ui.text(Ui.part(row.copy, "in-use"))
                                             Accessible.ignored: true
                                         }
@@ -990,6 +996,7 @@ QQC2.ScrollView {
                             background: CycleRowGround {
                                 owner: addButton
                                 list: cycleScroll
+                                moreContrast: root.moreContrast
                                 boxRadius: galleryFrame.background.radius
                                 color: addButton.hovered ? Qt.alpha(Kirigami.Theme.textColor, Translation.opacityHover) : "transparent"
                             }
@@ -1223,7 +1230,7 @@ QQC2.ScrollView {
                                     readonly property var badge: Ui.part(Ui.part(detail.head, "heading"), "badge")
                                     visible: badge !== null
                                     text: Ui.text(badge)
-                                    tone: root.drawn ? root.drawn.palette[root.dark ? "dark" : "light"].windowStroke : Ui.accentColor
+                                    tone: root.pictureStroke
                                 }
 
                             }
@@ -1420,7 +1427,7 @@ QQC2.ScrollView {
 
                                     RatioSlider {
                                         objectName: "layout-knob-session.main-pane-ratio-slider"
-                                        fill: root.drawn ? root.drawn.palette[root.dark ? "dark" : "light"].accent : Kirigami.Theme.highlightColor
+                                        fill: root.pictureStroke
                                         Layout.fillWidth: true
                                         Layout.minimumWidth: 0
                                         enabled: modelData.enabled
@@ -1760,7 +1767,7 @@ QQC2.ScrollView {
                                 text: Ui.text(modelData)
                                 body: Ui.text(Ui.part(modelData, "error")) || Ui.text(statusNode)
                                 // The valid status draws the core's tag pill; an error keeps the muted label.
-                                tagPill: statusNode && statusNode.tag ? statusNode.tag : null
+                                tagPill: statusNode?.tag?.brand ? statusNode.tag : null
                                 Accessible.name: text
                                 Accessible.description: body
                             }

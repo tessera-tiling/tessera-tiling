@@ -15,7 +15,7 @@ use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::window_controller::WindowInput;
 use tessera_ui::toolkit::component::NodeState;
 
-use crate::peers::json::{drawn_of, node_json};
+use crate::peers::json::{drawn_json, node_json};
 use crate::platform::bridge;
 use crate::preferences::pages::layouts::*;
 use crate::preferences::pages::settings::find;
@@ -132,7 +132,7 @@ impl qobject::LayoutsController {
         let data = json!({
             "tree": node_json(&factory, tree.root()),
             "dialog": app.question_json(),
-            "drawn": drawn_of(&factory),
+            "drawn": drawn_json(&factory.picture_values()),
             "heard": { "seq": heard.seq, "text": heard.text, "focus": heard.focus },
         });
         self.set_data(QString::from(data.to_string()));

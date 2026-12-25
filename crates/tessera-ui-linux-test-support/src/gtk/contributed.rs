@@ -120,6 +120,8 @@ fn chooser() -> Option<gtk4::FileChooserDialog> {
 
 /// The contributed page's anchors are mounted under their names, each its own button.
 pub fn anchors_mount(look: Rc<dyn GtkLook>, id: &str) {
+    let original_accent = tessera_ui::accent::user_accent();
+    tessera_ui::plugin::notify_accent(Some([230, 97, 0]));
     let open = open(look, id, None);
     let settings = gtk4::Settings::default().unwrap();
     let original = settings.is_gtk_application_prefer_dark_theme();
@@ -145,19 +147,21 @@ pub fn anchors_mount(look: Rc<dyn GtkLook>, id: &str) {
                 (left - text_left).abs() < 0.5,
                 "button {left}, label {text_left}"
             );
-            let selected = find_widget(&root(&open), &|w| {
-                w.is_mapped()
-                    && w.has_css_class("permission-level")
-                    && w.state_flags().contains(gtk4::StateFlags::CHECKED)
-            })
-            .expect("selected level");
-            let (_, fill, ink) = tessera_ui::toolkit::drawn::DrawnValues::DEFAULT.levels();
-            let table = tessera_ui_tables::gtk::GnomeHig;
-            let accent = super::theme_color(&selected, &table.color(fill));
-            assert!(
-                super::behavior::paints(&selected, accent),
-                "selected fill, dark={dark}"
-            );
+            use tessera_ui::toolkit::names::{Color, ColorScheme, ThemePalette};
+            let scheme = if dark {
+                ColorScheme::Dark
+            } else {
+                ColorScheme::Light
+            };
+            let rgb = |role| {
+                let c =
+                    tessera_ui_gtk_toolkit::preferences::style::GtkThemePalette.color(role, scheme);
+                [c.red, c.green, c.blue]
+            };
+            let accent = tessera_ui::accent::accent_in_force(dark)
+                .unwrap_or_else(|| tessera_ui::accent::painted_accent(rgb(Color::Accent), dark));
+            let paint = tessera_ui::accent::AccentPaint::new(accent, dark, rgb(Color::Card));
+            let mut seen = [false; 2];
             for level in super::descendants(&root(&open)) {
                 if !level.is_mapped() || !level.has_css_class("permission-level") {
                     continue;
@@ -178,32 +182,35 @@ pub fn anchors_mount(look: Rc<dyn GtkLook>, id: &str) {
                     label.height(),
                     level.height()
                 );
-                // The accent pair belongs to the desktop, whose stock blue holds 3.8:1.
                 let chosen = level.state_flags().contains(gtk4::StateFlags::CHECKED);
-                if chosen {
-                    let expected = super::theme_color(&label, &table.color(ink));
-                    let actual = label.color();
-                    for (channel, byte) in [actual.red(), actual.green(), actual.blue()]
-                        .into_iter()
-                        .zip(expected)
-                    {
-                        assert!(
-                            (channel * 255.0 - f32::from(byte)).abs() <= 1.0,
-                            "selected ink, dark={dark}"
-                        );
-                    }
+                seen[usize::from(chosen)] = true;
+                let (fill, ink) = paint.permission(chosen, rgb(Color::Text));
+                assert!(
+                    super::behavior::paints(&level, fill),
+                    "level fill {chosen} {dark}"
+                );
+                let actual = label.color();
+                for (channel, byte) in [actual.red(), actual.green(), actual.blue()]
+                    .into_iter()
+                    .zip(ink)
+                {
+                    assert!(
+                        (channel * 255.0 - f32::from(byte)).abs() <= 1.0,
+                        "level ink {chosen} {dark}"
+                    );
                 }
-                let least = if chosen { 3.0 } else { 4.5 };
                 let ratio =
                     super::badge_contrast::painted_badge_contrast(open.window.upcast_ref(), &label);
                 assert!(
-                    ratio >= least,
+                    ratio >= 4.5,
                     "level {:?} reads {ratio:.2}:1, chosen={chosen}, dark={dark}",
                     label.text()
                 );
             }
+            assert_eq!(seen, [true, true]);
         }
     }
+    tessera_ui::plugin::notify_accent(original_accent);
     settings.set_gtk_application_prefer_dark_theme(original);
     settings.set_gtk_theme_name(theme.as_deref());
     open.window.set_default_size(1280, 900);

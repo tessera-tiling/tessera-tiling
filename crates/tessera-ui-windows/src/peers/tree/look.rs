@@ -125,9 +125,25 @@ pub(super) fn role(role: Role) -> Color {
 /// The colour of a text, a glyph or a line drawn with `spec`: that of the contrast theme when one
 /// is on, else of the light or the dark table.
 pub(crate) fn ink(spec: ColorSpec, dark: bool) -> Color {
-    rgb(theme::contrast().map_or_else(
+    let contrast = theme::contrast();
+    let bytes = |value: u32| {
+        let [r, g, b, _] = value.to_le_bytes();
+        [r, g, b]
+    };
+    let value = contrast.map_or_else(
         || Win32Translation::color(spec, dark),
-        |contrast| contrast.ink(spec.role),
+        |theme| theme.ink(spec.role),
+    );
+    native_color(tessera_ui::wcag::PreferencesPalette::Windows.ink(
+        spec.role,
+        bytes(value),
+        contrast.is_some(),
+        |role| {
+            bytes(contrast.map_or_else(
+                || Win32Translation::role(role, dark),
+                |theme| theme.fill(ColorSpec::role(role)),
+            ))
+        },
     ))
 }
 

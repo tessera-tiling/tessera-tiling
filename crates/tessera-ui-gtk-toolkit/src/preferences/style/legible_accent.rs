@@ -7,7 +7,9 @@
 use std::cell::RefCell;
 
 use gtk4::prelude::*;
+use tessera_ui::EnvironmentAppearance;
 use tessera_ui::accent::{AccentPaint, accent_in_force, painted_accent, to_hex};
+use tessera_ui::toolkit::names::{Color, ColorScheme, ThemePalette};
 use tessera_ui_tables::gtk::DARK_CLASS;
 use tessera_ui_tables::gtk::chrome::{OUTLINE_WIDTH, RING_OUTLINE};
 
@@ -21,13 +23,16 @@ thread_local! {
 }
 
 pub(super) fn card(dark: bool) -> [u8; 3] {
-    use tessera_ui::toolkit::names::{Color, ColorScheme, ThemePalette};
+    theme(Color::Card, dark)
+}
+
+fn theme(role: Color, dark: bool) -> [u8; 3] {
     let scheme = if dark {
         ColorScheme::Dark
     } else {
         ColorScheme::Light
     };
-    let c = super::GtkThemePalette.color(Color::Card, scheme);
+    let c = super::GtkThemePalette.color(role, scheme);
     [c.red, c.green, c.blue]
 }
 
@@ -49,13 +54,39 @@ pub(super) fn label_rules(w: &str, accent: [u8; 3], paint: AccentPaint) -> Strin
     )
 }
 
+fn preference_rules(
+    w: &str,
+    paint: AccentPaint,
+    text: [u8; 3],
+    muted: [u8; 3],
+    high: bool,
+) -> String {
+    let (track, plain) = paint.permission(false, text);
+    let (fill, ink) = paint.permission(true, text);
+    let [track, plain, fill, ink, secondary] =
+        [track, plain, fill, ink, paint.secondary(muted, high)].map(to_hex);
+    format!(
+        "{w} button.permission-level:not(:checked) {{ background-image: none; background-color: {track}; color: {plain}; opacity: 1; }}
+{w} button.permission-level:not(:checked) label {{ color: {plain}; opacity: 1; }}
+{w} button.permission-level:checked {{ background-image: none; background-color: {fill}; color: {ink}; opacity: 1; }}
+{w} button.permission-level:checked label {{ color: {ink}; opacity: 1; }}
+{w} label.tessera-secondary, {w} label.dim-label {{ color: {secondary}; opacity: 1; }}
+"
+    )
+}
+
 fn scheme_rules(scope: &str, accent: [u8; 3], dark: bool) -> String {
     let a = to_hex(accent);
-    let labels = label_rules(
-        &format!("window.{WINDOW_CLASS}{scope}"),
-        accent,
-        AccentPaint::new(accent, dark, card(dark)),
-    );
+    let scope_window = format!("window.{WINDOW_CLASS}{scope}");
+    let paint = AccentPaint::new(accent, dark, card(dark));
+    let labels = label_rules(&scope_window, accent, paint)
+        + &preference_rules(
+            &scope_window,
+            paint,
+            theme(Color::Text, dark),
+            theme(Color::SecondaryText, dark),
+            super::GtkEnvironmentAppearance.prefers_high_contrast(),
+        );
     let w = format!("window.{WINDOW_CLASS}.{SYSTEM_ACCENT_CLASS}{scope}");
     format!(
         "\
@@ -87,7 +118,12 @@ fn rules_in_force(widget: Option<&gtk4::Widget>) -> Option<String> {
     if let (Some(light), Some(dark)) = (accent_in_force(false), accent_in_force(true)) {
         return Some(rules_of(light, dark));
     }
-    widget.and_then(theme_accent).map(rules)
+    widget.map(|widget| {
+        rules(
+            theme_accent(widget)
+                .unwrap_or_else(|| theme(Color::Accent, super::scheme::is_dark(widget))),
+        )
+    })
 }
 
 /// The accent the widget resolves from Adwaita or a plain GTK theme.
@@ -198,5 +234,54 @@ mod tests {
             &label_rules("window", accent, AccentPaint::new(accent, false, ground)),
             AccentPaint::new(accent, false, ground),
         );
+    }
+
+    #[test]
+    fn permission_and_secondary_paint() {
+        for dark in [false, true] {
+            let accent = [230, 97, 0];
+            let ground = Color::Card.srgb(dark);
+            let paint = AccentPaint::new(accent, dark, ground);
+            let text = Color::Text.srgb(dark);
+            let muted = Color::SecondaryText.srgb(dark);
+            for high in [false, true] {
+                let css = preference_rules("window", paint, text, muted, high);
+                let read = |selector: &str, property: &str| {
+                    let rule = css
+                        .split_once(selector)
+                        .unwrap()
+                        .1
+                        .split_once('}')
+                        .unwrap()
+                        .0;
+                    let value = rule
+                        .split_once(property)
+                        .unwrap()
+                        .1
+                        .split_once(';')
+                        .unwrap()
+                        .0;
+                    tessera_ui::accent::parse_hex_rgb(value.trim()).unwrap()
+                };
+                tessera_ui_test_support::conformance::assert_permission_paint(
+                    paint,
+                    text,
+                    muted,
+                    high,
+                    read("label.tessera-secondary", "color:"),
+                    |chosen| {
+                        let selector = if chosen {
+                            "button.permission-level:checked {"
+                        } else {
+                            "button.permission-level:not(:checked) {"
+                        };
+                        (
+                            read(selector, "background-color:"),
+                            read(selector, "; color:"),
+                        )
+                    },
+                );
+            }
+        }
     }
 }

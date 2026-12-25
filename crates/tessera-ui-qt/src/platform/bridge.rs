@@ -400,10 +400,17 @@ pub mod qobject {
         #[cxx_name = "keyHintInk"]
         fn key_hint_ink(self: &StyleCatalog, dark: bool) -> QString;
         /// The least share of the text colour `ink` that an outline on `ground` keeps (both as
-        /// `#rrggbb`), where the frames of the desktop have the share `frame`.
+        /// `#rrggbb`), where the frames of the desktop have the share `frame` and the desktop
+        /// asks for more contrast or not.
         #[qinvokable]
         #[cxx_name = "outlineFloor"]
-        fn outline_floor(self: &StyleCatalog, ink: &QString, ground: &QString, frame: f64) -> f64;
+        fn outline_floor(
+            self: &StyleCatalog,
+            ink: &QString,
+            ground: &QString,
+            frame: f64,
+            asked: bool,
+        ) -> f64;
         /// The least share of the text colour `ink` that secondary text keeps on the window
         /// ground `window` and on the ground `tinted` with the accent (all as `#rrggbb`).
         #[qinvokable]
@@ -413,6 +420,7 @@ pub mod qobject {
             ink: &QString,
             window: &QString,
             tinted: &QString,
+            asked: bool,
         ) -> f64;
         /// The corner of the fill of a row in a box with corners of `box_radius`, `to_end` away
         /// from the upper or the lower end of the box.
@@ -423,10 +431,10 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "rowRingCorner"]
         fn row_ring_corner(self: &StyleCatalog, height: f64, box_radius: f64, to_end: f64) -> f64;
-        /// The width of the focus ring.
+        /// The width of the focus ring, wider when the desktop asks for more contrast.
         #[qinvokable]
         #[cxx_name = "ringWidth"]
-        fn ring_width(self: &StyleCatalog) -> f64;
+        fn ring_width(self: &StyleCatalog, increased_contrast: bool) -> f64;
         /// What the toast draws as a JSON object `Toast.qml` reads: the fill and the ink of
         /// each scheme, the measures and the time it stays, all from the core
         /// (`preferences/toast.rs`).

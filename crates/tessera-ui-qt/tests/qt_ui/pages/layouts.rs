@@ -15,6 +15,7 @@ use tessera_ui::preferences::{
     CustomLayoutRow, CustomLayoutStatus, LayoutSuggestionRow, LayoutsGallery, PreferencesChange,
     PreferencesModel,
 };
+use tessera_ui::toolkit::focus_ring;
 use tessera_ui::view_model::UiModel;
 use tessera_ui::{ChangeFailure, SectionId};
 use tessera_ui_qt::platform::bridge;
@@ -270,6 +271,45 @@ crate::support::qt_tests! {
         assert!(window.root.emit("layouts-failure-action", "click"));
         support::settle();
         assert_eq!(window.sent(), [PreferencesChange::OpenCustomLayoutsFolder]);
+    }
+
+    /// A failing custom layout script shows its error in the wrapping label without a tag pill,
+    /// while a valid script draws the brand tag pill.
+    fn a_failing_custom_layout_shows_its_error_without_a_tag_pill_and_valid_shows_the_pill() {
+        let error = "SyntaxError: unexpected token near layout export";
+        let window = OpenWindow::builder()
+            .edit(|model| {
+                model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+                    .into_iter()
+                    .collect();
+                model.layouts.custom_layouts = vec![
+                    CustomLayoutRow {
+                        id: "broken".to_owned(),
+                        name: "broken.js".to_owned(),
+                        status: CustomLayoutStatus::Fails(error.to_owned()),
+                    },
+                    CustomLayoutRow {
+                        id: "valid".to_owned(),
+                        name: "valid.js".to_owned(),
+                        status: CustomLayoutStatus::Loads,
+                    },
+                ];
+            })
+            .open();
+        window.show(SectionId::Layouts);
+
+        assert_eq!(window.text("layouts-custom-script-broken-text", "visible"), "true");
+        assert_eq!(window.text("layouts-custom-script-broken-text", "text"), error);
+        assert_eq!(
+            window.text("layouts-custom-script-broken-text", "wrapMode"),
+            "WrapAtWordBoundaryOrAnywhere"
+        );
+        assert_eq!(window.text("layouts-custom-script-broken-tag", "visible"), "false");
+
+        let valid = window.state.text("ui-layouts-custom-status-valid");
+        assert_eq!(window.text("layouts-custom-script-valid-text", "visible"), "false");
+        assert_eq!(window.text("layouts-custom-script-valid-tag", "visible"), "true");
+        assert_eq!(window.text("layouts-custom-script-valid-tag", "text"), valid);
     }
 
     /// The footer of the card draws its Move menu and its remove button apart, the button with
@@ -804,6 +844,15 @@ crate::support::qt_tests! {
             !window.text("wrapper", "focusedName").is_empty(),
             "the row says no name for a screen reader"
         );
+        for increased_contrast in [false, true] {
+            assert!(window.root.set_text(
+                "layouts-panel", "moreContrast", &increased_contrast.to_string()
+            ));
+            assert!(support::until(|| {
+                window.number("wrapper", "cycleRingWidth") == focus_ring::width(increased_contrast)
+            }), "cycle row ring width with increased contrast = {increased_contrast}");
+        }
+        assert_eq!(window.text("wrapper", "cycleRingHasFocusColor"), "true");
         assert!(window.root.invoke("keySpace"));
         let focused_after_space = window.text("wrapper", "focused");
         assert!(

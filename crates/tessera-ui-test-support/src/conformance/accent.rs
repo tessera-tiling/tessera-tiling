@@ -47,14 +47,18 @@ pub fn assert_accent_refresh_conforms<P: Profile>(
     follow_system_appearance(source);
     surface.open();
     surface.settle();
-    let before = accent_in_force(surface.dark()).expect("the platform names an accent");
+    let tile = |dark| {
+        let accent = accent_in_force(dark).expect("the platform names an accent");
+        crate::accent::accent_fill(accent).0
+    };
+    let before = tile(surface.dark());
     assert!(
         surface.preview_paints(before),
         "accent conformance: the open previews do not paint the accent in force {before:?}"
     );
     change();
     surface.settle();
-    let after = accent_in_force(surface.dark()).expect("the platform names an accent");
+    let after = tile(surface.dark());
     assert_ne!(
         before, after,
         "accent conformance: the change must move the accent"
@@ -70,8 +74,26 @@ pub fn assert_accent_refresh_conforms<P: Profile>(
     crate::plugin::notify_accent(Some(SYNTHETIC_ACCENT));
     surface.settle();
     let custom = accent_in_force(surface.dark()).expect("the user accent is in force");
+    let chosen = tile(surface.dark());
+    assert!(
+        surface.preview_paints(chosen),
+        "missing custom tile {chosen:?}"
+    );
+    assert!(
+        !surface.preview_paints(after),
+        "stale system tile {after:?}"
+    );
     assert_tinted_parts_paint::<P>(surface, custom);
     crate::plugin::notify_accent(None);
+    surface.settle();
+    assert!(
+        surface.preview_paints(after),
+        "missing restored tile {after:?}"
+    );
+    assert!(
+        !surface.preview_paints(chosen),
+        "stale custom tile {chosen:?}"
+    );
     surface.close();
 }
 
@@ -118,4 +140,23 @@ pub fn assert_accent_paint(
         );
     }
     crate::plugin::notify_accent(previous);
+}
+
+/// Compare the provider's exposed fill, label and secondary ink with the core output.
+pub fn assert_permission_paint(
+    paint: crate::accent::AccentPaint,
+    text: [u8; 3],
+    muted: [u8; 3],
+    high: bool,
+    secondary: [u8; 3],
+    level: impl Fn(bool) -> ([u8; 3], [u8; 3]),
+) {
+    assert_eq!(secondary, paint.secondary(muted, high), "secondary text");
+    for chosen in [false, true] {
+        assert_eq!(
+            level(chosen),
+            paint.permission(chosen, text),
+            "AI Agents chosen={chosen}"
+        );
+    }
 }

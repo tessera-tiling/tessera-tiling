@@ -216,6 +216,7 @@ Rectangle {
             Pill {
                 objectName: "areas-state-" + line.modelData.key
                 tone: line.mode && line.mode.brand && line.scheme ? line.scheme.accent.fill : Ui.mutedText
+                maximumRadius: line.drawn.tagRadius
                 text: Ui.text(line.mode)
             }
             Repeater {
@@ -224,6 +225,7 @@ Rectangle {
                     required property var modelData
                     objectName: "areas-mark-" + modelData.name + "-" + line.modelData.key
                     tone: modelData.brand && line.scheme ? line.scheme.accent.fill : Ui.mutedText
+                    maximumRadius: line.drawn.tagRadius
                     text: Ui.text(modelData)
                 }
             }
