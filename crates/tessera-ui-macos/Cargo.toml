@@ -31,7 +31,6 @@ name = "rule_editor_save"
 path = "tests/rules/rule_editor_save.rs"
 
 [dependencies]
-tessera-settings = { workspace = true }
 tessera-core = { workspace = true }
 tessera-i18n = { workspace = true }
 tessera-ui = { workspace = true }
@@ -186,6 +185,7 @@ objc2-foundation = { workspace = true, features = [
 ] }
 
 [dev-dependencies]
+tessera-settings.workspace = true
 # The provider conformance checks (`tessera_ui_test_support::conformance`).
 tessera-app-test-support.workspace = true
 tessera-ui-test-support.workspace = true

@@ -22,7 +22,6 @@ serde_json.workspace = true
 sha2.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true
-tracing.workspace = true
 wayland-client = "0.31.15"
 xkbcommon = { version = "0.8.0", default-features = false }
 zbus.workspace = true
@@ -35,6 +34,7 @@ tessera-core = { workspace = true }
 test-doubles = []
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
+tracing.workspace = true
 zbus = { workspace = true, features = ["p2p"] }
 tessera-backend-kwin = { workspace = true, features = ["test-doubles"] }
 # The guard of the live tests (Tier 4).

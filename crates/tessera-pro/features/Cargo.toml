@@ -72,8 +72,6 @@ base64 = "0.23.1"
 tracing-subscriber.workspace = true
 fluent-syntax = "0.12.0"
 
-# The test support drives `MockAxClient` on every host, as in `tessera-app`.
-tessera-backend-macos = { workspace = true, features = ["test-doubles"] }
 
 # The test support uses the GNOME Shell extension doubles on Linux.
 [target.'cfg(target_os = "linux")'.dev-dependencies]
