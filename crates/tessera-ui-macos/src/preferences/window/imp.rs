@@ -246,7 +246,6 @@ impl App {
         .with_click_picker(host.click_picker.clone())
         .with_opener(Rc::clone(&host.opener))
         .with_sections(host.sections.clone());
-        ctx.offer_layout_suggestion();
         let terms = (host.snapshot)().general.terms;
         let app = Rc::new_cyclic(|me: &Weak<App>| {
             let pages = PageSet::<crate::profile::AppKitProfile>::new(

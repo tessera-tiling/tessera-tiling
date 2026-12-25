@@ -6,8 +6,8 @@ use super::*;
 impl WindowController {
     pub(super) fn open(&mut self, page: Option<&str>, host: &mut dyn WindowHost) {
         let fresh = !self.open;
+        self.follow_session();
         if fresh {
-            self.seen = self.snapshot();
             // A window the reader closed opens fresh: on the opening page, search emptied.
             if self.phase.take_stale() {
                 self.shell.reopen();
@@ -83,9 +83,14 @@ impl WindowController {
     /// Tells the band what the session holds now, so it offers no change that no longer fits.
     pub(super) fn follow_session(&mut self) {
         let Some(now) = self.snapshot() else { return };
-        if let Some(before) = self.seen.replace(now.clone()) {
-            self.notices.borrow_mut().follow(&before, &now);
+        let mut notices = self.notices.borrow_mut();
+        if let Some(before) = &self.seen {
+            notices.follow(before, &now);
+        } else {
+            notices.follow_configuration(&now);
         }
+        notices.offer_layout_suggestion(&now.layout_suggestions);
+        self.seen = Some(now);
     }
 
     pub(super) fn navigate(&mut self, section: SectionId, host: &mut dyn WindowHost) {

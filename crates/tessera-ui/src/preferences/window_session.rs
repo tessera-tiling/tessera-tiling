@@ -168,14 +168,4 @@ impl WindowSession {
             .announcement()
             .map(|text| text.resolve(&self.spoken()))
     }
-
-    /// Reads the pending layout suggestion the session holds into the band. A window calls this
-    /// when it opens and each time it reads the session again; a repeat changes nothing.
-    pub fn offer_layout_suggestion(&self) {
-        let model = (self.snapshot_provider)();
-        self.notices.borrow_mut().follow_configuration(&model);
-        self.notices
-            .borrow_mut()
-            .offer_layout_suggestion(&model.layout_suggestions);
-    }
 }

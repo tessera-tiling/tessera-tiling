@@ -260,7 +260,6 @@ impl WinUiApp {
         self.port.refresh(model, open_windows, channel);
         self.rebuild_search_index();
         self.follow_language();
-        self.offer_layout_suggestion();
         self.post(WindowInput::Open {
             page: Some(page.id().to_owned()),
         });
@@ -276,7 +275,6 @@ impl WinUiApp {
         self.port.refresh(model, open_windows, channel);
         self.rebuild_search_index();
         self.follow_language();
-        self.offer_layout_suggestion();
         self.post(WindowInput::ModelChanged);
     }
 
@@ -317,14 +315,6 @@ impl WinUiApp {
         if changed || model.welcome != shown.welcome {
             self.reload(model, open_windows, channel);
         }
-    }
-
-    /// Reads the pending layout suggestion the session holds into the band.
-    pub fn offer_layout_suggestion(&self) {
-        let model = self.model();
-        self.notices
-            .borrow_mut()
-            .offer_layout_suggestion(&model.layout_suggestions);
     }
 
     fn rebuild_search_index(&self) {

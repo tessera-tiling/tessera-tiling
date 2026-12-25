@@ -38,7 +38,6 @@ pub fn open_window(
             app
         }
     };
-    app.offer_layout_suggestion();
     OPENS.with(|opens| opens.set(opens.get() + 1));
     let position = crate::preferences::shell::initial(model);
     let open = app.controller().is_open();
