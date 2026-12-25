@@ -115,6 +115,10 @@ QQC2.ScrollView {
         layouts.number(id, value);
     }
 
+    function step(id, by, typed) {
+        layouts.step(id, by, typed);
+    }
+
     // The control of the page that stands for the node `id`: the one that names it in `nodeId`.
     function nodeItem(item, id) {
         if (item.nodeId === id && item.visible)
@@ -234,11 +238,15 @@ QQC2.ScrollView {
 
     // "- N +" box over the native spin box, which holds the number in use. What the reader types
     // and each step go to the core as they are; the box shows the number in use until it answers.
+    // "- N +" box over the native spin box: it keeps the value, the range and the keys.
     component Stepper: QQC2.SpinBox {
         id: step
 
         // The node of the number.
         property string target: ""
+        // The reader pressed plus (`by` 1) or minus (`by` -1) while the box reads `typed`: the
+        // core decides the number it steps from.
+        signal stepped(by: int, typed: string)
 
         function restore() {
             contentItem.text = Qt.binding(() => step.textFromValue(step.value, step.locale));
@@ -248,10 +256,11 @@ QQC2.ScrollView {
             restore();
             layouts.edit(target, typed);
         }
-        function move(by) {
+        // Sends the step to the core with what the box reads, and shows the core's number again.
+        function takeStep(by) {
             const typed = contentItem.text;
             restore();
-            layouts.step(target, by, typed);
+            step.stepped(by, typed);
         }
 
         // Does what the core says `key` does in the box; whether it was the box's to take.
@@ -262,7 +271,7 @@ QQC2.ScrollView {
             else if (act === "drop")
                 restore();
             else if (act !== "")
-                move(act === "up" ? 1 : -1);
+                takeStep(act === "up" ? 1 : -1);
             return act !== "";
         }
 
@@ -310,7 +319,7 @@ QQC2.ScrollView {
             enabled: step.enabled && layouts.canStep(step.target, 1, step.contentItem.text)
             opacity: enabled ? 1 : Translation.opacityHint
             Accessible.ignored: true
-            onClicked: step.move(1)
+            onClicked: step.takeStep(1)
 
             QQC2.Label {
                 textFormat: Text.PlainText
@@ -331,7 +340,7 @@ QQC2.ScrollView {
             enabled: step.enabled && layouts.canStep(step.target, -1, step.contentItem.text)
             opacity: enabled ? 1 : Translation.opacityHint
             Accessible.ignored: true
-            onClicked: step.move(-1)
+            onClicked: step.takeStep(-1)
 
             QQC2.Label {
                 textFormat: Text.PlainText
@@ -1163,6 +1172,7 @@ QQC2.ScrollView {
                                     Accessible.name: detail.sample ? detail.sample.text : ""
                                     Accessible.description: Ui.spoken(detail.sample)
                                     onValueModified: root.number(detail.sample.id, value)
+                                    onStepped: (by, typed) => root.step(detail.sample.id, by, typed)
                                     Binding on value {
                                         value: detail.sample && detail.sample.number ? detail.sample.number.value : 0
                                         when: detail.sample !== null && detail.sample.number !== null
@@ -1365,6 +1375,7 @@ QQC2.ScrollView {
                                         Accessible.name: box.text
                                         Accessible.description: Ui.spoken(box)
                                         onValueModified: root.number(box.id, value)
+                                        onStepped: (by, typed) => root.step(box.id, by, typed)
                                         Binding on value {
                                             value: box.number ? box.number.value : 0
                                             when: box.number !== null
