@@ -65,6 +65,7 @@ mod native {
         println!("test preferences_closed_is_accessory ... ok");
 
         the_first_window_comes_to_the_front(&app);
+        one_press_asks_for_the_permission(mtm);
     }
 
     /// The window of the first start is brought to the front as Preferences is, not only
@@ -109,6 +110,78 @@ mod native {
         );
         tessera_ui_macos::set_front_tap(None);
         println!("test the_first_window_comes_to_the_front ... ok");
+    }
+
+    /// Counts what the window asks the system to open.
+    #[derive(Default)]
+    struct Panes(std::sync::atomic::AtomicU32);
+
+    impl tessera_ui::Opener for Panes {
+        fn open(&self, _: tessera_ui::OpenRequest) -> Result<(), tessera_ui::OpenError> {
+            self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Ok(())
+        }
+    }
+
+    /// "Give permission…" asks the system in one press: no Preferences window opens, the card
+    /// says what to do, and the grant alone turns the button into "Arrange my windows".
+    fn one_press_asks_for_the_permission(mtm: MainThreadMarker) {
+        let given = Rc::new(crate::common::Given(Cell::new(false)));
+        let read = Rc::clone(&given);
+        let asking = move || {
+            let mut model = model();
+            model.welcome = Some(Welcome {
+                start_at_login: Some(false),
+                needs_permission: !read.0.get(),
+                can_arrange: read.0.get(),
+            });
+            model
+        };
+        let adapter = AppKitRuntimeAdapter::new();
+        let panes = Rc::new(Panes::default());
+        adapter.set_opener(panes.clone());
+        adapter.set_accessibility_probe_for_test(given.clone());
+        adapter.configure_preferences(
+            asking(),
+            Rc::new(asking),
+            Rc::new(|| OpenWindows::Unsupported),
+            None,
+            Rc::new(|_: PreferencesChange| Ok(())),
+        );
+        adapter.activate_action(tessera_ui::PREFERENCES_ACTION);
+        let shown = crate::common::shown_windows(mtm);
+        let [window] = shown.as_slice() else {
+            panic!("only the first window is open: {}", shown.len());
+        };
+        crate::common::make_invisible(window);
+        spin();
+        let content = window.contentView().expect("the window has content");
+        let words = Localizer::with_locale("en");
+        let button = |id: &str| crate::common::titled(&content, &words.text(id));
+        let ask = button("ui-welcome-permission").expect("the button that asks");
+        // SAFETY: the run loop owns the main thread; performClick takes no sender.
+        unsafe { ask.performClick(None) };
+        crate::common::spin_for(0.3);
+        assert_eq!(
+            panes.0.load(std::sync::atomic::Ordering::SeqCst),
+            1,
+            "the press opens the settings pane"
+        );
+        assert_eq!(
+            crate::common::shown_windows(mtm).len(),
+            1,
+            "Preferences stays closed"
+        );
+        let hint = words.text("ui-welcome-missing-asked");
+        assert!(crate::common::find_text(&content, &hint).is_some());
+
+        given.0.set(true);
+        adapter.activate_action(tessera_ui::SESSION_CHANGED_ACTION);
+        spin();
+        assert!(crate::common::find_text(&content, &hint).is_none());
+        assert!(button("ui-welcome-arrange").is_some_and(|main| main.isEnabled()));
+        crate::common::close_all(mtm);
+        println!("test one_press_asks_for_the_permission ... ok");
     }
 }
 
