@@ -2,6 +2,9 @@
 //! Observe changes to the identity of a window system.
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
+use std::time::Instant;
+
+use tessera_core::backoff::{Backoff, BackoffPolicy, MAX_COOLDOWN};
 
 use crate::events::SessionInvalidation;
 
@@ -30,6 +33,30 @@ impl<T: PartialEq> IdentityWatch<T> {
 impl<T: PartialEq> Default for IdentityWatch<T> {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+/// Why a dial of a compositor peer failed, as far as the pace of the next one is concerned.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum DialFailure {
+    SocketAbsent,
+    Disconnected,
+    Io,
+    Timeout,
+    /// The peer's one controller slot is taken: a daemon that died frees it.
+    Contended,
+    /// Any other refusal, which waiting will not change.
+    Refused,
+}
+
+impl DialFailure {
+    /// Counts the failure in `backoff`: an absent, dropped, silent or taken peer is retried at a
+    /// growing pace, and a refusal cools down for the longest time at once.
+    pub fn record(self, backoff: &mut Backoff, now: Instant) {
+        if self == Self::Refused {
+            *backoff = Backoff::with_policy(BackoffPolicy::fixed(MAX_COOLDOWN));
+        }
+        backoff.record_failure(now);
     }
 }
 
@@ -103,5 +130,25 @@ mod tests {
             Some(SessionInvalidation::SessionRestarted)
         );
         assert_eq!(watch.lose(), Some(SessionInvalidation::IntegrationLost));
+    }
+
+    #[test]
+    fn only_a_refusal_cools_down_at_once() {
+        let now = Instant::now();
+        let after = |failure: DialFailure| {
+            let mut backoff = Backoff::default();
+            failure.record(&mut backoff, now);
+            backoff.next_at()
+        };
+        assert_eq!(after(DialFailure::Refused), Some(now + MAX_COOLDOWN));
+        for transient in [
+            DialFailure::SocketAbsent,
+            DialFailure::Disconnected,
+            DialFailure::Io,
+            DialFailure::Timeout,
+            DialFailure::Contended,
+        ] {
+            assert!(after(transient).is_none_or(|at| at < now + MAX_COOLDOWN));
+        }
     }
 }
