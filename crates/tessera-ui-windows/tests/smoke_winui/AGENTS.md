@@ -9,6 +9,7 @@ Live Windows tests of WinUI, UI Automation, HUD and tray. `../smoke_winui.rs` bu
 ## Key Files
 | File | Description |
 |---|---|
+| `count_live.rs` | The number of main windows under the real pointer and keyboard moves two windows of the test and is saved for the monitor in use |
 | `hud_area.rs` | Helper, no tests: finds the HUD card windows of this process |
 | `hud_card_core.rs` | The HUD card sits and wraps as the core says |
 | `narrow_winui.rs` | Compact navigation on the real window |

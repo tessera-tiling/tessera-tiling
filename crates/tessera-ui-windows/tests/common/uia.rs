@@ -867,21 +867,32 @@ pub fn named_toggle(
     }
 }
 
+/// The number control named `name`: the one that offers a range value, not the label or the inner
+/// text box of the same name.
+pub fn number_element(
+    automation: &IUIAutomation,
+    root: &IUIAutomationElement,
+    name: &str,
+) -> windows::core::Result<IUIAutomationElement> {
+    let available = true_variant();
+    // SAFETY: plain query over the live UI Automation tree.
+    unsafe {
+        let condition = automation.CreateAndCondition(
+            &named_condition(automation, name)?,
+            &automation
+                .CreatePropertyCondition(UIA_IsRangeValuePatternAvailablePropertyId, &available)?,
+        )?;
+        root.FindFirst(TreeScope_Descendants, &condition)
+    }
+}
+
 /// The value of the number control named `name`, read through its range-value pattern (a
 /// number box offers it; its inner text box does not), and focus on it when `focus`.
 pub fn named_number(window: HWND, name: &str, focus: bool) -> Option<f64> {
     with_uia(window, |automation, root| {
-        let available = true_variant();
+        let element = number_element(automation, root, name)?;
         // SAFETY: plain reads and one focus call on elements of the live UIA tree.
         unsafe {
-            let condition = automation.CreateAndCondition(
-                &named_condition(automation, name)?,
-                &automation.CreatePropertyCondition(
-                    UIA_IsRangeValuePatternAvailablePropertyId,
-                    &available,
-                )?,
-            )?;
-            let element = root.FindFirst(TreeScope_Descendants, &condition)?;
             if focus {
                 element.SetFocus()?;
             }
@@ -897,17 +908,9 @@ pub fn named_number(window: HWND, name: &str, focus: bool) -> Option<f64> {
 /// does; `false` when it is missing or disabled.
 pub fn set_named_number(window: HWND, name: &str, value: f64) -> bool {
     with_uia(window, |automation, root| {
-        let available = true_variant();
+        let element = number_element(automation, root, name)?;
         // SAFETY: plain reads and one value set on a live element of the UIA tree.
         unsafe {
-            let condition = automation.CreateAndCondition(
-                &named_condition(automation, name)?,
-                &automation.CreatePropertyCondition(
-                    UIA_IsRangeValuePatternAvailablePropertyId,
-                    &available,
-                )?,
-            )?;
-            let element = root.FindFirst(TreeScope_Descendants, &condition)?;
             if !element.CurrentIsEnabled()?.as_bool() {
                 return Ok(false);
             }

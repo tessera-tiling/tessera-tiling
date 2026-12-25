@@ -3,6 +3,7 @@
 
 pub mod context_profiles;
 pub mod control_walk;
+pub mod count_live;
 pub mod custom_layouts;
 pub mod extension;
 pub mod harness;
