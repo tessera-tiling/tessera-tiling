@@ -3,6 +3,7 @@ source: crates/tessera-ui/tests/ui_d/surfaces_hud.rs
 expression: framed(&compact)
 ---
 hud/hud
+hud/hud/mark
 hud/hud/preview:layout-grid
 hud/hud/lines
 hud/hud/lines/title

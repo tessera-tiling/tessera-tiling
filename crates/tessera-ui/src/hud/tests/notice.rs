@@ -71,6 +71,7 @@ fn the_core_builds_the_card_tree_from_the_notice() {
         shown,
         [
             ("hud/hud".to_owned(), NodeKind::Hud),
+            ("hud/hud/mark".to_owned(), NodeKind::Diagram),
             ("hud/hud/preview:layout-grid".to_owned(), NodeKind::Preview),
             ("hud/hud/lines".to_owned(), NodeKind::Group),
             ("hud/hud/lines/title".to_owned(), NodeKind::Info),

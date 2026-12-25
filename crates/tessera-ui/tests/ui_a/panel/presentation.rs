@@ -105,18 +105,11 @@ fn the_pictures_follow_the_accent_and_dim_with_their_band() {
 }
 
 #[test]
-fn the_tessera_icon_stands_before_the_title_without_a_name() {
+fn the_title_starts_under_the_badge_on_the_panels_edge() {
     let guide = panel("en");
     let scene = guide.scene(&[]);
-    let icons: Vec<_> = scene.cells.iter().filter(|c| c.icon).collect();
-    let [icon] = icons[..] else {
-        panic!("one icon, found {}", icons.len());
-    };
     let title = scene.cells.iter().find(|c| c.text == guide.title).unwrap();
-    assert_eq!((icon.width, icon.height), (28, 28));
-    assert_eq!(icon.x + icon.width + 10, title.x);
-    assert_eq!(2 * icon.y + icon.height, 2 * title.y + title.height);
-    assert_eq!((icon.name.as_str(), icon.text.as_str()), ("", ""));
+    assert_eq!((title.x, title.y), (24, 30));
 }
 
 /// WCAG 2: 3:1 for a fill against what it is drawn on, 4.5:1 for each text.

@@ -32,8 +32,6 @@ pub struct Cell {
     pub text: String,
     pub name: String,
     pub edit: bool,
-    /// The Tessera icon fills the cell, which has no text. It is decoration for a screen reader.
-    pub icon: bool,
     /// The picture of a layout fills the cell, which has no text. It is decoration too.
     pub picture: Option<Box<Picture>>,
 }
@@ -165,8 +163,10 @@ const LEFT: i32 = 174;
 const SUBJECT: i32 = 310;
 /// The space at the right side.
 const RIGHT: i32 = 24;
-/// The side of the Tessera icon before the title.
-const ICON: i32 = 28;
+/// Where the title starts, under the badge on the panel's top edge, and the space under the
+/// last part.
+const TOP: i32 = 30;
+const BOTTOM: i32 = 18;
 /// The height of the picture on a layout card.
 const PICTURE: i32 = 52;
 /// The space at each side of the text of the link.
@@ -260,7 +260,6 @@ impl Canvas {
             text: text.into(),
             name: text.into(),
             edit: false,
-            icon: false,
             picture: None,
         });
         self.scene.cells.last_mut().expect("just inserted")
@@ -304,8 +303,7 @@ impl Panel {
             },
             colors,
         };
-        s.label(24, 16, ICON, "").icon = true;
-        let title = 24 + ICON + 10;
+        let title = 24;
         let caps: i32 = self.toggle.iter().map(|k| cap_width(k) + 5).sum();
         let mut x = if self.toggle.is_empty() {
             right
@@ -313,12 +311,12 @@ impl Panel {
             (right - text_width(&self.toggle_hint, 13) - caps)
                 .max(title + text_width(&self.title, 20) + 16)
         };
-        s.label(title, 16, x - 16 - title, &self.title).size = 20;
+        s.label(title, TOP, x - 16 - title, &self.title).size = 20;
         if !self.toggle.is_empty() {
             for k in &self.toggle {
-                x += s.cap(x, 16, k, colors.key, colors.text);
+                x += s.cap(x, TOP, k, colors.key, colors.text);
             }
-            s.label(x, 16, right - x, &self.toggle_hint).ink = colors.soft;
+            s.label(x, TOP, right - x, &self.toggle_hint).ink = colors.soft;
         }
         // Keep each description column aligned across bands, including paired keys.
         let key_widths = [0_usize, 1, 2].map(|column| {
@@ -329,7 +327,7 @@ impl Panel {
                 .max()
                 .unwrap_or_default()
         });
-        let mut y = 62;
+        let mut y = TOP + 46;
         let mut heads = true;
         let selected = self.bands.iter().position(|band| {
             if held.is_empty() {
@@ -494,10 +492,10 @@ impl Panel {
         edit.edit = true;
         let bg = s.label(0, 0, width, "");
         bg.radius = 22;
-        bg.height = y + 46;
+        bg.height = y + 32 + BOTTOM;
         bg.fill = Some(colors.ground);
         let mut scene = s.scene;
-        scene.height = y + 46;
+        scene.height = y + 32 + BOTTOM;
         scene.cells.rotate_right(1);
         for cell in &mut scene.cells {
             cell.line = cell.fill.and(colors.line);

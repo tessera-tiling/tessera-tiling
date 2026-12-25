@@ -120,10 +120,14 @@ fn no_origin_without_an_output_under_the_focus_or_when_the_card_overflows() {
         centered_origin(&outputs, Point { x: 5, y: 5 }, 100, 201),
         None
     );
-    // A card as tall as the output stays inside it instead of rising past its top.
+    // The tallest card stays under the top by what its badge stands out.
     assert_eq!(
-        centered_origin(&outputs, Point { x: 5, y: 5 }, 300, 200),
-        Some(Point { x: 0, y: 0 })
+        centered_origin(&outputs, Point { x: 5, y: 5 }, 300, 184),
+        Some(Point { x: 0, y: 16 })
+    );
+    assert_eq!(
+        centered_origin(&outputs, Point { x: 5, y: 5 }, 300, 185),
+        None
     );
 }
 

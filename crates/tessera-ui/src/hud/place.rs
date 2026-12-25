@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use tessera_core::geometry::{Point, Rect};
 
+use super::badge::BADGE;
 use super::card::{HUD_CARD, HudCard};
 
 /// The top-left corner that puts a `width` × `height` card in the output
@@ -13,20 +14,23 @@ pub fn centered_origin(outputs: &[Rect], focus: Point, width: u32, height: u32) 
         .iter()
         .copied()
         .find(|output| output.contains_point(focus))?;
-    origin_in(output, width, height, HUD_CARD.vertical_center_percent)
+    origin_in(output, width, height, &HUD_CARD)
 }
 
 /// The top-left corner of a `width` × `height` card in `output`: centred across, its centre at
-/// `vertical_center_percent` of the output's height and never past its top or bottom. `None`
-/// when the card does not fit in the output.
-fn origin_in(output: Rect, width: u32, height: u32, vertical_center_percent: u32) -> Option<Point> {
-    if width > output.width() || height > output.height() {
+/// `vertical_center_percent` of the output's height, never past its bottom and never so high
+/// that the badge leaves it. `None` when the card does not fit in the output.
+fn origin_in(output: Rect, width: u32, height: u32, card: &HudCard) -> Option<Point> {
+    let above = card.badge_outside;
+    if width > output.width() || height.saturating_add(above) > output.height() {
         return None;
     }
     let x = i64::from(output.x()) + (i64::from(output.width()) - i64::from(width)) / 2;
-    let centre = i64::from(output.height()) * i64::from(vertical_center_percent) / 100;
-    let top =
-        (centre - i64::from(height) / 2).clamp(0, i64::from(output.height()) - i64::from(height));
+    let centre = i64::from(output.height()) * i64::from(card.vertical_center_percent) / 100;
+    let top = (centre - i64::from(height) / 2).clamp(
+        i64::from(above),
+        i64::from(output.height()) - i64::from(height),
+    );
     let y = i64::from(output.y()) + top;
     Some(Point::new(i32::try_from(x).ok()?, i32::try_from(y).ok()?))
 }
@@ -49,28 +53,32 @@ pub struct HudFit {
 /// with `content` `None` to learn the [`HudFit::text_room`] to measure the text against, then
 /// with `content` the measured `(width, height)` of the text block (the widest line; the title
 /// and detail stacked) for the card's rectangle. The card is as wide as the text plus its
-/// padding, spacing and what stands at its left: the thumbnail, or the mark of Tessera when it has
-/// none. It is as high as the taller of the text and that picture plus
-/// its padding.
+/// padding and, when it has a thumbnail, that picture and its spacing; never narrower than the
+/// badge with the same inset on both sides. It is as high as the taller of the text and the
+/// picture plus its padding.
 pub fn fit_card(
     card: &HudCard,
     work: Rect,
     thumbnail: bool,
     content: Option<(u32, u32)>,
 ) -> HudFit {
-    let (beside_width, beside_height) = if thumbnail {
-        (card.thumbnail_width, card.thumbnail_height())
+    let (beside, beside_height) = if thumbnail {
+        (
+            card.thumbnail_width + card.spacing,
+            card.thumbnail_height(),
+        )
     } else {
-        (card.mark, card.mark)
+        (0, 0)
     };
-    let beside = beside_width + card.spacing;
     let width_aside = card.padding_left + card.padding_right + beside;
     let fitted = content.and_then(|(text_width, text_height)| {
-        let width = text_width.saturating_add(width_aside);
+        let width = text_width
+            .saturating_add(width_aside)
+            .max(2 * BADGE.start + BADGE.side);
         let height = text_height
             .max(beside_height)
             .saturating_add(card.padding_top + card.padding_bottom);
-        let origin = origin_in(work, width, height, card.vertical_center_percent)?;
+        let origin = origin_in(work, width, height, card)?;
         Rect::new(origin.x, origin.y, width, height)
     });
     HudFit {

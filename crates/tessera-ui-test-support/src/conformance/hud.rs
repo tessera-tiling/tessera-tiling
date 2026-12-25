@@ -10,11 +10,11 @@ use std::time::Duration;
 
 use tessera_core::geometry::Rect;
 use tessera_core::layout::LayoutId;
-use tessera_i18n::Localizer;
+use tessera_i18n::{Localizer, TextDirection};
 
 use crate::application::{Timers, UiRuntimeError};
 use crate::hud::{
-    Hud, HudCard, HudColor, HudDriver, HudMessage, HudNotice, HudTimeline, HudWindowLayer,
+    BADGE, Hud, HudCard, HudColor, HudDriver, HudMessage, HudNotice, HudTimeline, HudWindowLayer,
 };
 use crate::hud::{hud_text, spoken_text, texts};
 use crate::toolkit::appearance::EnvironmentAppearance;
@@ -34,6 +34,44 @@ pub trait RealizedHud {
     /// The mark of Tessera and the sign of a level that the realized card draws, each with its side
     /// in logical pixels, read back from its widgets; the picture of a layout is not one of them.
     fn drawn_symbols(&self) -> Vec<(Symbol, u32)>;
+    /// Where the realized window, card and badge stand, in logical pixels of one space whose y
+    /// grows downwards, read back from the widgets.
+    fn drawn_badge(&self) -> DrawnBadge;
+}
+
+/// What a provider reads back about the badge of its realized card.
+#[derive(Clone, Copy, Debug)]
+pub struct DrawnBadge {
+    pub window: Rect,
+    pub card: Rect,
+    /// The image of the mark, its margins included.
+    pub badge: Rect,
+    /// The top of the highest thing the card draws inside it: text, sign, thumbnail or button.
+    pub content_top: i32,
+}
+
+/// The badge stands where the core says, the window does not cut it, and the content starts
+/// under the free space the core declares.
+fn assert_badge(hud: &impl RealizedHud, look: HudCard) {
+    let drawn = hud.drawn_badge();
+    assert_eq!(
+        Some(drawn.badge),
+        look.badge(drawn.card, TextDirection::Ltr),
+        "HUD conformance: the badge is not at the core's place on {:?}",
+        drawn.card
+    );
+    assert_eq!(
+        drawn.window.intersection(drawn.badge),
+        Some(drawn.badge),
+        "HUD conformance: the window {:?} cuts the badge",
+        drawn.window
+    );
+    assert!(
+        drawn.content_top - drawn.card.y() >= look.padding_top as i32,
+        "HUD conformance: the content at {} is too near the badge of {:?}",
+        drawn.content_top,
+        drawn.card
+    );
 }
 
 /// The place the HUD notices name.
@@ -86,8 +124,9 @@ pub fn assert_hud_conforms(hud: &mut impl RealizedHud, localizer: &Localizer) {
         "HUD conformance: the accessible text exposes a window count the model hides"
     );
     let card = crate::toolkit::drawn::DrawnValues::DEFAULT.hud;
-    let layout = [(Symbol::BrandMark, card.thumbnail_mark)];
+    let layout = [(Symbol::BrandMark, BADGE.image)];
     assert_symbols(hud, &layout, "a layout card");
+    assert_badge(hud, card);
     for (message, level) in [
         (HudMessage::TilingSwitched(false), None),
         (HudMessage::IgnoredSettings(1), Some(Level::Warning)),
@@ -95,10 +134,11 @@ pub fn assert_hud_conforms(hud: &mut impl RealizedHud, localizer: &Localizer) {
     ] {
         shows(hud, &HudNotice::new(message, localizer), localizer);
         let sign = level.map(|level| (Symbol::Level(level), card.sign));
-        let declared: Vec<_> = std::iter::once((Symbol::BrandMark, card.mark))
+        let declared: Vec<_> = std::iter::once((Symbol::BrandMark, BADGE.image))
             .chain(sign)
             .collect();
         assert_symbols(hud, &declared, "a notice");
+        assert_badge(hud, card);
     }
 }
 
