@@ -23,7 +23,7 @@ function fakeWindow(frame, onWrite) {
 
 // Boots main.js against a fake workspace; returns the Push frames the script sent.
 function boot(win) {
-    const { timers, QTimer, fire } = fakeTimers();
+    const { timers, QTimer } = fakeTimers();
     const bus = fakeBus();
     loadMain({
         console, Date, JSON, Math, Map, Object, QTimer,
@@ -45,7 +45,6 @@ function boot(win) {
         },
         // The command responses (not events) the script pushed.
         responses: () => pushed.filter((f) => f.kind === 'response').map((f) => f.frame.response),
-        fire,
     };
     // A snapshot first: it is what gives the window its wire id.
     session.command('request_snapshot_page', { epoch: 7, page_index: 0 });
