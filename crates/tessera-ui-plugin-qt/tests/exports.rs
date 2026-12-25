@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #![cfg(all(target_os = "linux", tessera_qt_available))]
 //! The shipped plugin carries no test driver: `tessera-ui-qt`'s `probe` feature (the QML probe of
-//! the C++ shim) is on only for that crate's own tests, so the library this crate builds exports
-//! none of its symbols.
+//! the C++ shim) is on only for that crate's own tests. Inspect the library built separately
+//! from the tests with the shipped features.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 const PROBE_SYMBOLS: [&str; 4] = [
@@ -14,9 +14,10 @@ const PROBE_SYMBOLS: [&str; 4] = [
     "tessera_qt_accessible",
 ];
 
-/// Builds the plugin without the probe feature and returns the shared library cargo
-/// reports, wherever the target and build directories are split.
-fn plugin_without_probe() -> std::path::PathBuf {
+fn plugin_without_probe() -> PathBuf {
+    if let Some(directory) = std::env::var_os("TESSERA_UI_PLUGIN_PREBUILT") {
+        return PathBuf::from(directory).join("libtessera_ui_plugin_qt.so");
+    }
     let target_dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
         .parent()
         .expect("target profile dir");
@@ -24,6 +25,7 @@ fn plugin_without_probe() -> std::path::PathBuf {
     let output = Command::new(cargo)
         .args([
             "build",
+            "--locked",
             "-p",
             "tessera-ui-plugin-qt",
             "--lib",
@@ -43,7 +45,7 @@ fn plugin_without_probe() -> std::path::PathBuf {
                 && message["target"]["name"] == "tessera_ui_plugin_qt"
         })
         .flat_map(|message| message["filenames"].as_array().cloned().unwrap_or_default())
-        .filter_map(|file| file.as_str().map(std::path::PathBuf::from))
+        .filter_map(|file| file.as_str().map(PathBuf::from))
         .find(|file| file.extension().is_some_and(|extension| extension == "so"))
         .expect("cargo reported no shared library for tessera-ui-plugin-qt")
 }
@@ -63,6 +65,12 @@ fn shipped_plugin_exports_no_probe_symbols() {
         String::from_utf8_lossy(&output.stderr)
     );
     let text = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        text.lines()
+            .any(|line| line.split_whitespace().last() == Some("tessera_ui_plugin")),
+        "{} does not export the Qt plugin entry point",
+        plugin.display()
+    );
     let leaked: Vec<&str> = PROBE_SYMBOLS
         .into_iter()
         .filter(|symbol| text.contains(*symbol))

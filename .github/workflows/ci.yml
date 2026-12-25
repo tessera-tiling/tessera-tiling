@@ -91,10 +91,22 @@ jobs:
           useradd --uid 1001 --home-dir "$HOME" --no-create-home tester
           chown -R tester: "$HOME" "$GITHUB_WORKSPACE" "$RUNNER_TEMP"
 
+      - name: Build shipped UI plugins
+        if: ${{ !cancelled() && matrix.part == 'tests' }}
+        shell: setpriv --reuid=tester --regid=tester --init-groups bash --noprofile --norc -eo pipefail {0}
+        run: |
+          cargo build --locked --target-dir target -p tessera-ui-plugin-gtk -p tessera-ui-plugin-iced -p tessera-ui-plugin-qt
+          plugins="$RUNNER_TEMP/ui-plugins"
+          install -d "$plugins"
+          for plugin in gtk iced qt; do
+            install -m 755 "target/debug/libtessera_ui_plugin_$plugin.so" "$plugins/"
+          done
+          echo "TESSERA_UI_PLUGIN_PREBUILT=$plugins" >> "$GITHUB_ENV"
+
       # The first slice also runs what is not cut: the test that must exist by name (nextest fails when
       # it finds none) and the doctests (nextest runs none). The first red run gives the exit status.
       - name: Test (Tier 3 and doctests; Xvfb and a private D-Bus session)
-        if: ${{ !cancelled() && matrix.part == 'tests' }}
+        if: ${{ success() && matrix.part == 'tests' }}
         shell: setpriv --reuid=tester --regid=tester --init-groups bash --noprofile --norc -eo pipefail {0}
         run: |
           status=
