@@ -7,7 +7,7 @@
 
 use std::collections::BTreeSet;
 
-use tessera_i18n::manifest::{catalog_ids, catalog_ids_with_prefix, validate_ids};
+use tessera_i18n::manifest::{catalog_ids, catalog_ids_with_prefix};
 use tessera_ui::preferences::{COMMAND_IDS, PARAMETERIZED_COMMAND_IDS};
 use tessera_ui::{LAYOUT_ENTRIES, NumericField, ShortcutAction, ShortcutActionExt, message_ids};
 
@@ -95,10 +95,11 @@ fn every_static_id_list_is_inside_the_derived_manifest() {
 #[test]
 fn command_ids_exist_in_the_catalog() {
     for ids in [COMMAND_IDS, PARAMETERIZED_COMMAND_IDS] {
-        assert_eq!(
-            validate_ids(&ids.iter().map(|m| m.as_str()).collect::<Vec<_>>()),
-            Ok(()),
-            "every command id must exist in the catalog"
-        );
+        let missing: Vec<_> = ids
+            .iter()
+            .map(|id| id.as_str())
+            .filter(|id| !catalog_ids().contains(*id))
+            .collect();
+        assert!(missing.is_empty(), "missing command ids: {missing:?}");
     }
 }
