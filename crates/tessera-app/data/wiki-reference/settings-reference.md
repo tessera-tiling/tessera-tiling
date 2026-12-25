@@ -6,7 +6,7 @@ This page lists each setting of `tessera.yml`, except the shortcuts. For the pla
 
 | Setting | Values | Default | Description |
 | --- | --- | --- | --- |
-| `window-max-count` | whole number, 0 to 4294967295 | `0` | Maximum number of windows to tile per workspace; 0 means unlimited. |
+| `window-max-count` | whole number, 0 to 4294967295 | `0` | Maximum number of windows on each monitor of a workspace; 0 means unlimited. |
 | `tiling-enabled` | `true`, `false` | `true` | Whether automatic window tiling management is active. |
 | `layouts` | list | `["tall", "wide", "maximized", "column"]` | Ordered list of layout algorithm keys cycled through by the user. |
 | `window-margins` | `true`, `false` | `false` | Whether tiled windows maintain outer margin spacing between them. |
