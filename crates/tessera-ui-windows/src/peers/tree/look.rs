@@ -4,6 +4,7 @@
 use super::*;
 use crate::platform::theme;
 use tessera_ui::color_scheme::SchemeChoice;
+use tessera_ui::toolkit::drawn::NavBadgeValues;
 use tessera_ui::toolkit::names::ColorSpec;
 
 /// The Segoe Fluent Icons glyph of a button's symbol; a symbol with no glyph of its own has none.
@@ -280,15 +281,17 @@ pub(super) fn tag_paint(look: Look, dark: bool) -> TagPaint {
         // fill over whatever the item paints, and no border.
         Look::NavBadge(level) => {
             let ([r, g, b], [ir, ig, ib]) = drawn.nav_badge.colors(level, dark);
-            // A contrast theme gives the pill its window and window text colours.
-            let (ground, text) = if theme::contrast().is_some() {
-                (
-                    self::fill(ColorSpec::role(Role::Card), dark),
-                    self::ink(ColorSpec::role(Role::Text), dark),
-                )
-            } else {
-                (Color::argb(255, r, g, b), Color::argb(255, ir, ig, ib))
-            };
+            // The core names the roles of a contrast theme.
+            let (ground, text) = NavBadgeValues::theme_roles(theme::contrast().is_some())
+                .map_or_else(
+                    || (Color::argb(255, r, g, b), Color::argb(255, ir, ig, ib)),
+                    |(ground, text)| {
+                        (
+                            self::fill(ColorSpec::role(ground), dark),
+                            self::ink(ColorSpec::role(text), dark),
+                        )
+                    },
+                );
             (drawn.nav_badge.pill, text, text, Some(ground))
         }
         Look::Effect => {

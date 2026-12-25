@@ -172,7 +172,7 @@ pub(super) fn pill_rules(drawn: &DrawnValues) -> String {
             // Outside the pill, so the row keeps its layout.
             css += &format!(
                 "row:selected .{class} {{ box-shadow: 0 0 0 {width}px {}; }}\n",
-                GnomeHig::spec_theme_css(ColorSpec::role(drawn.sidebar_selection.text))
+                GnomeHig::spec_theme_css(ColorSpec::role(drawn.badge_outline_ink(false)))
             );
         }
         for (prefix, dark) in [("", false), ("tessera-dark .", true)] {

@@ -805,3 +805,58 @@ fn the_error_pill_takes_the_red_of_its_system() {
         assert_eq!(hex(badge.colors(Level::Failure, true).1), "#1c1c1f");
     }
 }
+
+/// The state of the row and of the system picks the role; an adapter only resolves it.
+#[test]
+fn the_core_names_the_badge_roles_for_each_native_state() {
+    use tessera_ui::toolkit::drawn::NavBadgeValues;
+    use tessera_ui::toolkit::names::Color;
+    for &design in Design::ALL {
+        let drawn = DrawnValues::for_design(design);
+        assert_eq!(drawn.badge_outline_ink(false), drawn.sidebar_selection.text);
+        assert_eq!(drawn.badge_outline_ink(true), Color::OnSelection);
+    }
+    assert_eq!(NavBadgeValues::theme_roles(false), None);
+    assert_eq!(
+        NavBadgeValues::theme_roles(true),
+        Some((Color::Card, Color::Text))
+    );
+}
+
+/// One severity: the card in About and the note on the Shortcuts row are errors, as the count is.
+#[test]
+fn a_conflict_is_an_error_in_about_and_on_the_shortcuts_row() {
+    use tessera_ui::preferences::pages::about;
+    use tessera_ui::preferences::{AboutState, ShortcutRegistration};
+    use tessera_ui::toolkit::component::{Level, Symbol};
+    use tessera_ui::{ShortcutAction, ShortcutCollisionRow};
+    let localizer = Rc::new(Localizer::with_locale("en"));
+    let mut model = PreferencesModel::new(&localizer);
+    model.shortcuts.registration = ShortcutRegistration::Registered;
+    model.shortcuts.collisions.push(ShortcutCollisionRow {
+        command: ShortcutAction::CycleLayoutForward.action_id().into(),
+        accelerator: "<Super>space".to_owned(),
+        owner: "org.example.Owner".to_owned(),
+    });
+    let content = NodeId::root(Surface::Preferences).child("content");
+    let state = AboutState::new(model.clone(), Rc::clone(&localizer));
+    let page = about::page(&content, &state, &model);
+    let card = find_node(&page, &|n| n.id.to_string().ends_with("card:shortcuts"))
+        .expect("the card of the global shortcuts");
+    assert_eq!(card.level, Level::Failure);
+    assert_eq!(card.symbol, Some(Symbol::StatusDenied));
+
+    let rows = vec![CommandShortcutRow {
+        command: "cycle-layout".to_string(),
+        label: "Cycle Layout".to_string(),
+        accelerator: "<Super>space".to_string(),
+        primary: true,
+        subject: ShortcutSubject::Layouts,
+        conflict: Some("org.example.Owner".to_string()),
+    }];
+    let tree = shortcuts::page(&content, &model, &rows, &ShortcutsState::default());
+    let note = find_node(&tree, &|n| n.id.to_string().ends_with("/conflict"))
+        .expect("the note of the conflict");
+    assert_eq!(note.level, Level::Failure);
+    assert_eq!(note.symbol, Some(Symbol::Level(Level::Failure)));
+}

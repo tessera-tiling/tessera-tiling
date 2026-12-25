@@ -500,6 +500,16 @@ impl NavBadgeValues {
         }
     }
 
+    /// The roles that paint a pill, fill then ink, in place of [`Self::colors`] while the system
+    /// runs a contrast theme: the window and window text of the theme. `None` without one.
+    pub const fn theme_roles(contrast_theme: bool) -> Option<(Color, Color)> {
+        if contrast_theme {
+            Some((Color::Card, Color::Text))
+        } else {
+            None
+        }
+    }
+
     /// The tint behind the text of a badge below a failure; a failure is solid
     /// ([`Self::colors`]).
     pub const fn fill(&self, level: Level) -> ColorSpec {

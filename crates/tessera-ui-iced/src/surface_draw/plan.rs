@@ -419,7 +419,7 @@ pub(crate) fn plan(store: &MirrorStore, surface: Surface) -> Vec<Item> {
                     w + 2 * width,
                     h + 2 * width,
                 );
-                item.style.outline = Some((width, node.drawn.sidebar_selection.text));
+                item.style.outline = Some((width, node.drawn.badge_outline_ink(false)));
             }
             // The row is read with the core's words for its badge.
             if node.kind == NodeKind::NavItem {

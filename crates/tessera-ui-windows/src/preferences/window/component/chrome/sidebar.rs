@@ -38,7 +38,7 @@ pub(super) fn outlined(badge: &TreeNode, selected: bool) -> Border {
     Border::new()
         .border_thickness(Thickness::uniform(width))
         .border_brush(crate::peers::tree::ink(
-            ColorSpec::role(drawn.sidebar_selection.text),
+            ColorSpec::role(drawn.badge_outline_ink(false)),
             dark,
         ))
         .corner_radius(f64::from(drawn.nav_badge.pill.radius))

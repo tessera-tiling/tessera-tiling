@@ -5,7 +5,6 @@ use super::*;
 use objc2_app_kit::{
     NSAccessibility, NSTableRowView, NSUserInterfaceItemIdentification, NSWindowOrderingMode,
 };
-use tessera_ui::toolkit::names::Color;
 
 /// Keeps a decorative image out of the accessibility tree. `NSImageView` serves its image
 /// through its cell, so hiding the view alone leaves VoiceOver reading the symbol's English
@@ -68,7 +67,7 @@ fn badge_outline(mtm: MainThreadMarker, level: Level) -> Option<(Retained<NSBox>
         None,
         Some((
             width,
-            &*crate::peers::system_color(drawn.sidebar_selection.text),
+            &*crate::peers::system_color(drawn.badge_outline_ink(false)),
         )),
         Some(f64::from(drawn.nav_badge.pill.radius)),
     );
@@ -87,11 +86,7 @@ fn badge_outline(mtm: MainThreadMarker, level: Level) -> Option<(Retained<NSBox>
 /// the light one of the system over an emphasized selection.
 pub(super) fn outline_selected(row: &NSTableRowView) {
     let drawn = DrawnValues::for_design(Design::MacOs);
-    let role = if row.isEmphasized() {
-        Color::OnSelection
-    } else {
-        drawn.sidebar_selection.text
-    };
+    let role = drawn.badge_outline_ink(row.isEmphasized());
     for cell in row.subviews().iter() {
         for view in cell.subviews().iter() {
             let ours = view
