@@ -471,6 +471,14 @@ impl<L: Link + Send> RemoteIntegration<L> {
         let reply = link.call(id, &line).map_err(|error| error.to_string())?;
         wire::decode::<ServerMessage>(&reply).map_err(|error| error.to_string())
     }
+
+    fn remember(&self, status: IntegrationStatus) -> IntegrationStatus {
+        *self
+            .last
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(status.clone());
+        status
+    }
 }
 
 impl<L: Link + Send> IntegrationProvider for RemoteIntegration<L> {
@@ -487,6 +495,13 @@ impl<L: Link + Send> IntegrationProvider for RemoteIntegration<L> {
             *last = Some(status);
         }
         last.clone().unwrap_or_else(IntegrationStatus::unreachable)
+    }
+
+    fn fresh_status(&self) -> Option<IntegrationStatus> {
+        match self.call(&ClientMessage::IntegrationStatus) {
+            Ok(ServerMessage::Integration(Some(status))) => Some(self.remember(status)),
+            _ => None,
+        }
     }
 
     fn apply(&self, confirmed: Confirmed) -> Result<IntegrationOutcome, IntegrationError> {

@@ -70,16 +70,31 @@ impl WindowController {
                     && model.welcome.is_none()
                     && let Some(handle) = model.debug.integration
                 {
-                    let status = handle.refresh();
-                    if status.state == crate::IntegrationState::Absent {
-                        self.ask(
-                            DialogRequest::Consent {
-                                action: crate::IntegrationAction::Install,
-                                status,
-                            },
-                            None,
-                            host,
-                        );
+                    match handle.fresh_status() {
+                        Some(status) if status.state == crate::IntegrationState::Absent => {
+                            self.ask(
+                                DialogRequest::Consent {
+                                    action: crate::IntegrationAction::Install,
+                                    status,
+                                },
+                                None,
+                                host,
+                            );
+                        }
+                        Some(_) => {}
+                        // A state that could not be read now may name an install that is done:
+                        // the page that offers the change shows its own failure.
+                        None => {
+                            self.navigate(SectionId::Session, host);
+                            self.pending_integration = Some(crate::IntegrationAction::Install);
+                            self.dispatch(
+                                WindowInput::IntegrationEnded(Err(crate::IntegrationError {
+                                    fault: crate::IntegrationFault::Interrupted,
+                                    detail: String::new(),
+                                })),
+                                host,
+                            );
+                        }
                     }
                 }
             }

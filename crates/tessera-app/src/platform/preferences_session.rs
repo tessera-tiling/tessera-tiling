@@ -216,27 +216,26 @@ impl PreferencesHub {
     /// Asks every subscribed window to come forward, on `page` when it names one; `false` when
     /// none is subscribed. The page then waits for the window that is starting.
     pub(crate) fn activate(&self, page: Option<SectionId>) -> bool {
-        self.activate_line(
-            PreferencesService::activate_line(page),
-            page.map(ActivationTarget::Page),
-        )
-    }
-
-    pub(crate) fn activate_integration_install(&self, await_window: bool) -> bool {
-        self.activate_line(
-            ActivationTarget::IntegrationInstall.line(),
-            await_window.then_some(ActivationTarget::IntegrationInstall),
-        )
-    }
-
-    fn activate_line(&self, line: String, pending: Option<ActivationTarget>) -> bool {
         let Ok(mut windows) = self.subscribers.lock() else {
             return false;
         };
-        windows.push(&line, &self.closers);
+        windows.push(&PreferencesService::activate_line(page), &self.closers);
         let heard = !windows.subscribed.is_empty();
-        if !heard && let Some(target) = pending {
-            windows.awaited = Some((Instant::now(), target));
+        if !heard && let Some(page) = page {
+            windows.awaited = Some((Instant::now(), ActivationTarget::Page(page)));
+        }
+        heard
+    }
+
+    /// Asks one subscribed window for the integration consent: the newest one that still takes
+    /// lines, so one click opens one question. `false` when none does.
+    pub(crate) fn activate_integration_install(&self, await_window: bool) -> bool {
+        let Ok(mut windows) = self.subscribers.lock() else {
+            return false;
+        };
+        let heard = windows.send_one(&ActivationTarget::IntegrationInstall.line(), &self.closers);
+        if !heard && await_window {
+            windows.awaited = Some((Instant::now(), ActivationTarget::IntegrationInstall));
         }
         heard
     }
@@ -265,6 +264,20 @@ impl Windows {
             }
             heard
         });
+    }
+
+    /// Sends `line` to the newest subscribed window that still takes it: one consent, one
+    /// window. A window whose lines no longer go out has left and is ended; `false` when none
+    /// is left.
+    fn send_one(&mut self, line: &str, closers: &Closers) -> bool {
+        while let Some((id, subscriber)) = self.subscribed.pop() {
+            if subscriber.try_send(line.to_owned()).is_ok() {
+                self.subscribed.push((id, subscriber));
+                return true;
+            }
+            end(closers, id);
+        }
+        false
     }
 }
 
@@ -658,6 +671,71 @@ mod tests {
         let controller = controller();
         assert!(!controller.hub.activate_integration_install(false));
         assert!(controller.hub.awaited_line().is_none());
+    }
+
+    #[test]
+    fn tray_integration_target_reaches_only_the_newest_of_two_windows() {
+        let controller = controller();
+        let (first_ready, first_asked) = channel();
+        let (second_ready, second_asked) = channel();
+        let (go_first, wait_first) = channel::<()>();
+        let (go_second, wait_second) = channel::<()>();
+        let (first_told, first_heard) = channel();
+        let (second_told, second_heard) = channel();
+        let first = window(&controller, move |mut session| {
+            session.subscribe().expect("subscribes");
+            first_ready.send(()).expect("the test listens");
+            wait_first.recv().expect("the request was sent");
+            session.subscribe().expect("reads what was pushed");
+            first_told
+                .send(session.poll().expect("the link holds"))
+                .expect("the test listens");
+        });
+        loop {
+            controller.hub.run(&controller.service);
+            match first_asked.recv_timeout(Duration::from_millis(2)) {
+                Ok(()) => break,
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+                Err(error) => panic!("the first window ended: {error}"),
+            }
+        }
+        let second = window(&controller, move |mut session| {
+            session.subscribe().expect("subscribes");
+            second_ready.send(()).expect("the test listens");
+            wait_second.recv().expect("the request was sent");
+            session.subscribe().expect("reads what was pushed");
+            second_told
+                .send(session.poll().expect("the link holds"))
+                .expect("the test listens");
+        });
+        loop {
+            controller.hub.run(&controller.service);
+            match second_asked.recv_timeout(Duration::from_millis(2)) {
+                Ok(()) => break,
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+                Err(error) => panic!("the second window ended: {error}"),
+            }
+        }
+        assert!(controller.hub.activate_integration_install(true));
+        go_first.send(()).expect("the first window waits");
+        go_second.send(()).expect("the second window waits");
+        while !first.is_finished() || !second.is_finished() {
+            controller.hub.run(&controller.service);
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        assert!(
+            first_heard
+                .recv()
+                .expect("the first window answered")
+                .is_empty(),
+            "the older window received a second question"
+        );
+        assert_eq!(
+            second_heard.recv().expect("the second window answered"),
+            [Push::ActivateIntegrationInstall]
+        );
+        first.join().expect("the first window thread");
+        second.join().expect("the second window thread");
     }
 
     /// The pages a window hears about once it subscribes, after the controller was asked for

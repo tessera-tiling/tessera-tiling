@@ -1346,6 +1346,61 @@ pub(super) mod with_pages {
         );
     }
 
+    /// A provider that still shows the state of the model but cannot answer a fresh read.
+    struct UnreadableNow;
+
+    impl crate::IntegrationProvider for UnreadableNow {
+        fn status(&self) -> crate::IntegrationStatus {
+            FakeIntegration::new(crate::IntegrationState::Absent).status()
+        }
+
+        fn fresh_status(&self) -> Option<crate::IntegrationStatus> {
+            None
+        }
+
+        fn apply(
+            &self,
+            _confirmed: crate::Confirmed,
+        ) -> Result<crate::IntegrationOutcome, crate::IntegrationError> {
+            unreachable!("no consent was given")
+        }
+    }
+
+    #[test]
+    fn tray_integration_install_without_a_fresh_answer_shows_the_page_error() {
+        let mut window = controller_with_integration(Some(crate::IntegrationHandle::new(
+            std::sync::Arc::new(UnreadableNow),
+        )));
+        let mut host = Vec::new();
+        window.handle(
+            WindowInput::Open {
+                page: Some(SectionId::Rules.id().into()),
+            },
+            &mut host,
+        );
+        window.handle(WindowInput::AskIntegrationInstall, &mut host);
+        assert!(
+            window.question().is_none(),
+            "a state that could not be read must not ask"
+        );
+        assert_eq!(
+            window.shown(),
+            SectionId::Session,
+            "the page that offers the change is shown"
+        );
+        let failed = TextRef::new(tessera_i18n::ids::UI_INTEGRATION_INSTALL_FAILED);
+        let tree = window.finished_page().expect("the page is built");
+        assert!(
+            tree.nodes().any(|node| node.text.as_ref() == Some(&failed)),
+            "the page shows its own failure"
+        );
+        assert!(
+            !host
+                .iter()
+                .any(|c| matches!(c, WindowCommand::RunIntegration(_)))
+        );
+    }
+
     #[test]
     fn integration_band_requires_consent_on_the_first_page() {
         use crate::preferences::pages::{dialogs::confirm_button_id, integration};

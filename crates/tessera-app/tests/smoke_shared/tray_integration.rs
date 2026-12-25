@@ -131,6 +131,54 @@ raise SystemExit('consent did not open and close after Cancel')
     assert!(status.success(), "the consent did not open and close");
 }
 
+/// Removes the integration of the test instance on every exit, a panic included.
+struct IntegrationGuard {
+    home: std::path::PathBuf,
+    config: std::path::PathBuf,
+    data: std::path::PathBuf,
+    desktop: String,
+}
+
+impl Drop for IntegrationGuard {
+    fn drop(&mut self) {
+        let action: [&str; 3] = if self.desktop == "GNOME" {
+            ["gnome-extension", "remove", "--yes"]
+        } else {
+            ["kwin-script", "remove", "--yes"]
+        };
+        let _ = Command::new(env!("CARGO_BIN_EXE_tessera"))
+            .args(action)
+            .env("HOME", &self.home)
+            .env("XDG_CONFIG_HOME", &self.config)
+            .env("XDG_DATA_HOME", &self.data)
+            .env("XDG_STATE_HOME", self.home.join("state"))
+            .env("XDG_CACHE_HOME", self.home.join("cache"))
+            .env("XDG_CURRENT_DESKTOP", &self.desktop)
+            .env("XDG_SESSION_TYPE", "wayland")
+            .env("TESSERA_LANG", "en")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+        if self.desktop == "KDE" {
+            let _ = Command::new("gdbus")
+                .args([
+                    "call",
+                    "--session",
+                    "--dest",
+                    "org.kde.KWin",
+                    "--object-path",
+                    "/Scripting",
+                    "--method",
+                    "org.kde.kwin.Scripting.unloadScript",
+                    "tessera-kwin-wayland",
+                ])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status();
+        }
+    }
+}
+
 pub fn run(profile: &str, desktop: &str) {
     let test = "tray_integration_install_live";
     if !crate::common::test_env::require_profile(test, &[profile]) {
@@ -146,14 +194,8 @@ pub fn run(profile: &str, desktop: &str) {
         );
         return;
     }
-    if !tessera_backend_test_support::live_session::throwaway_shell(test) {
-        crate::common::test_env::unrun(
-            test,
-            "private compositor",
-            "the live test requires a disposable compositor namespace",
-        );
-        return;
-    }
+    // The session guard is the one of the first-start consent tests: a profile prepared without
+    // the integration, in a throwaway container or a dedicated VM.
     let bus = block_on(Connection::session()).expect("private session bus");
     if !owner(&bus, WATCHER) {
         crate::common::test_env::unrun(
@@ -212,6 +254,12 @@ pub fn run(profile: &str, desktop: &str) {
         .env("QT_LINUX_ACCESSIBILITY_ALWAYS_ON", "1")
         .stdout(Stdio::null())
         .stderr(Stdio::null());
+    let _integration = IntegrationGuard {
+        home: home.path().to_path_buf(),
+        config: config.clone(),
+        data: data.clone(),
+        desktop: desktop.to_owned(),
+    };
     let mut process = crate::live_harness::Controller(cmd.spawn().expect("start test controller"));
     let installed = if desktop == "GNOME" {
         data.join("gnome-shell/extensions/tessera-integration@tesseratiling.app")

@@ -190,6 +190,23 @@ fn an_application_icon_is_measured_as_the_icon_side() {
     }
 }
 
+/// The tray's neutral consent input opens the core question over the page that offers the change.
+#[test]
+fn the_integration_consent_input_opens_the_core_question() {
+    let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
+    tessera_ui::preferences::capture::missing_integration(&mut model);
+    let sink = Rc::new(RefCell::new(Vec::new()));
+    let mut host = host_of(model, Rc::clone(&sink));
+    host.handle_input(WindowInput::Open {
+        page: Some(SectionId::Session.id().to_owned()),
+    });
+    host.handle_input(WindowInput::AskIntegrationInstall);
+    assert!(
+        host.controller.question().is_some(),
+        "the tray's input opened no consent"
+    );
+}
+
 /// The page keeps the page margin the core names from the sidebar and from the window's right
 /// edge, so a trailing control never sits flush with the frame.
 #[test]
