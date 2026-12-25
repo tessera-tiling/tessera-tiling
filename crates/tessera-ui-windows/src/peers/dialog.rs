@@ -45,10 +45,6 @@ impl WinUiSheetPeer {
     pub const fn enabled(&self) -> bool {
         self.enabled
     }
-
-    pub const fn is_sheet(&self) -> bool {
-        true
-    }
 }
 
 impl Peer for WinUiSheetPeer {
