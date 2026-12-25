@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Linux live checks of pointer hold and keyboard history. Each run owns a fresh session.
+//! Live checks of pointer hold (Linux) and keyboard history (Linux and macOS). Each run owns a
+//! fresh session.
 
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
@@ -38,7 +39,8 @@ pub trait InputPage: GapPage {
     type Pointer: 'static;
     fn move_to_undo(&self, pointer: &mut Self::Pointer, origin: Option<(i32, i32)>) -> bool;
     fn hovering_without_focus(&self) -> bool;
-    fn ctrl_z(&self);
+    /// Gives the undo key of the platform to the window.
+    fn undo_key(&self);
 }
 
 /// Wayland clients lack global coordinates. Ask the compositor for the client origin of
@@ -106,7 +108,7 @@ impl<P: InputPage, F: Fn() -> Option<Vec<Rect>>> Scenario<P, F> {
             .result
             .map_err(|e| e.to_string())?;
         let frames = (self.frames)().unwrap_or_default();
-        self.equal = if frames.len() == 2 && frames == self.last {
+        self.equal = if frames.len() >= 2 && frames == self.last {
             self.equal + 1
         } else {
             0
@@ -168,11 +170,11 @@ impl<P: InputPage, F: Fn() -> Option<Vec<Rect>>> Scenario<P, F> {
             Step::Second
                 if settled(WIDER) && self.last != self.middle && self.last != self.before =>
             {
-                self.page.ctrl_z();
+                self.page.undo_key();
                 self.enter(Step::Once);
             }
             Step::Once if settled(MIDDLE) && self.last == self.middle => {
-                self.page.ctrl_z();
+                self.page.undo_key();
                 self.enter(Step::Twice);
             }
             Step::Twice if settled(GAP) && self.last == self.before => return Ok(true),

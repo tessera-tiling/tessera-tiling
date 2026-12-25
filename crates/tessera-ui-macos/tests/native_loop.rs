@@ -61,6 +61,7 @@ fn main() -> std::process::ExitCode {
                 native_status_item_backends::run,
             ),
             ("undo_live", undo_live::run),
+            ("macos_two_undo_keys", undo_live::two_undo_keys),
             ("wake_trigger", wake_trigger::run),
         ],
     )
