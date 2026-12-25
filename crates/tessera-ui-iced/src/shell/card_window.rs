@@ -3,11 +3,55 @@
 
 use std::time::Instant;
 
-use iced::{Task, window};
+use iced::{Element, Task, window};
 use tessera_core::geometry::Rect;
 
-use super::{HudCommand, Message, Slot, State};
+use super::{HudCommand, HudView, Message, State, guide};
 use crate::{hud_draw, platform};
+
+/// One HUD card on screen.
+pub(super) struct Slot {
+    pub(super) view: HudView,
+    pub(super) area: Option<Rect>,
+    pub(super) window: Option<window::Id>,
+    /// The window of the badge, where it has one of its own.
+    pub(super) badge: Option<window::Id>,
+    /// The accessibility adapter is attached, so the window may show.
+    pub(super) attached: bool,
+    pub(super) shown: Instant,
+    pub(super) deadline: Option<Instant>,
+}
+
+impl State {
+    /// What `window` shows when it is the one of a badge.
+    pub(super) fn badge_view(&self, window: window::Id) -> Option<Element<'static, Message>> {
+        if let Some(g) = self.guide.as_ref().filter(|g| g.badge == Some(window)) {
+            return Some(guide::badge_view(g));
+        }
+        let mut slots = self.slots.values();
+        let slot = slots.find(|slot| slot.badge == Some(window))?;
+        let view = &slot.view;
+        let alpha = hud_draw::card_alpha(view, slot.shown.elapsed());
+        let room = hud_draw::room(&view.card);
+        Some(hud_draw::around(
+            view.card,
+            room,
+            view.direction,
+            true,
+            alpha,
+        ))
+    }
+
+    /// Whether the HUD window may be dressed: the platform finds it by its title, so every card
+    /// that has a window must be ready to show.
+    pub(super) fn may_dress(&self) -> bool {
+        !self.windows.is_empty()
+            && self
+                .slots
+                .values()
+                .all(|slot| slot.window.is_none() || slot.attached)
+    }
+}
 
 /// Carries out one duty of the HUD.
 pub(super) fn apply(state: &mut State, command: HudCommand) -> Option<Task<Message>> {

@@ -83,10 +83,10 @@ fn text_size(view: &HudView, room: u32) -> TextMeasure {
     }
 }
 
-/// How wide the button with `label` is in lines `room` wide: as wide as its label.
+/// How wide the button with `label` is in lines `room` wide.
 fn button_width(label: &str, room: u32) -> u32 {
     let label = measure(label, HUD_BUTTON.font_size, HUD_BUTTON.font_weight, room);
-    (label.width + 2 * HUD_BUTTON.padding).min(room)
+    HUD_BUTTON.width(label.width, room)
 }
 
 /// Where the sign starts in the first line of the title.
