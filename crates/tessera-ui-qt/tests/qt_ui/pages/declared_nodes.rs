@@ -243,14 +243,15 @@ fn unreached(open: &OpenWindow, dump: &str) -> Vec<String> {
         .into_iter()
         .chain(of_head)
         .flat_map(named);
-    for button in levels.into_iter().chain(others) {
+    let buttons: Vec<String> = levels.into_iter().chain(others).collect();
+    for button in &buttons {
         // The offscreen platform has no theme to turn hover on.
-        assert!(open.root.set_text(&button, "hoverEnabled", "true"));
-        assert!(open.root.point_at(&button, false));
+        assert!(open.root.set_text(button, "hoverEnabled", "true"));
+        assert!(open.root.point_at(button, false));
         // A button that is off takes no pointer.
         let reached = || {
-            open.root.text_of(&button, "hovered").as_deref() == Some("true")
-                || open.root.text_of(&button, "enabled").as_deref() == Some("false")
+            open.root.text_of(button, "hovered").as_deref() == Some("true")
+                || open.root.text_of(button, "enabled").as_deref() == Some("false")
         };
         if !(0..5).any(|_| {
             reached() || {
@@ -260,6 +261,16 @@ fn unreached(open: &OpenWindow, dump: &str) -> Vec<String> {
         }) {
             faults.push(format!("the pointer does not reach {button}"));
         }
+    }
+    if !buttons.is_empty() {
+        // Leave the hovered control so a tooltip cannot linger into the next width or page check.
+        assert!(open.root.leave_pointer());
+        assert!(support::until(|| {
+            buttons
+                .iter()
+                .all(|button| open.root.text_of(button, "hovered").as_deref() != Some("true"))
+        }));
+        support::settle();
     }
     faults
 }

@@ -105,6 +105,7 @@ unsafe extern "C" {
     ) -> c_int;
     fn tessera_qt_activate(root: *mut c_void, name: *const c_char, index: c_int) -> c_int;
     fn tessera_qt_point_at(root: *mut c_void, object_name: *const c_char, down: c_int) -> c_int;
+    fn tessera_qt_leave_pointer(root: *mut c_void) -> c_int;
     fn tessera_qt_tab_focus(root: *mut c_void, start: c_int, region: *mut c_int) -> usize;
     fn tessera_qt_key_release(root: *mut c_void, key: c_int, modifiers: c_int);
     fn tessera_qt_key(
@@ -399,6 +400,12 @@ impl Root {
         let name = c_string(object_name);
         // SAFETY: as `emit`.
         unsafe { tessera_qt_point_at(self.0, name.as_ptr(), c_int::from(down)) != 0 }
+    }
+
+    /// Moves the pointer outside this window and sends a leave event so hover and tooltips end.
+    pub fn leave_pointer(self) -> bool {
+        // SAFETY: as `emit`.
+        unsafe { tessera_qt_leave_pointer(self.0) != 0 }
     }
 
     /// How many buttons below `object_name` (the window itself for an empty name) are
