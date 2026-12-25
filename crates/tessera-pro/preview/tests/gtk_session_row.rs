@@ -181,7 +181,7 @@ fn every_control_beside_the_longest_session_is_inside_the_window() {
                             .locale(locale)
                             .sections(preview.sections)
                             .model(reference)
-                            .model(|model| {
+                            .model(move |model| {
                                 let state = WindowSessionsPaneModel {
                                     sessions: vec![WindowSessionRow {
                                         name: NAME.to_owned(),
@@ -282,7 +282,7 @@ fn the_buttons_leave_the_name_in_a_narrowed_window_and_come_back_in_a_wide_one()
             .id("session-row.resize")
             .sections(preview.sections)
             .model(reference)
-            .model(|model| {
+            .model(move |model| {
                 let state = WindowSessionsPaneModel {
                     sessions: vec![WindowSessionRow {
                         name: NAME.to_owned(),
