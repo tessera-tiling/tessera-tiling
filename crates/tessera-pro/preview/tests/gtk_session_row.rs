@@ -8,58 +8,154 @@ use std::rc::Rc;
 use gtk4::prelude::*;
 use tessera_pro::preferences::window_sessions;
 use tessera_pro::preferences::window_sessions_pane::{WindowSessionRow, WindowSessionsPaneModel};
+use tessera_ui::PreferencesChange;
 use tessera_ui::extension::set_page_state;
 use tessera_ui::toolkit::layout::WindowSpec;
 use tessera_ui_gtk_toolkit::preferences::{GtkLook, PlainLook, show_section};
 use tessera_ui_linux_test_support::adwaita::{adwaita_look, libadwaita_or_unrun};
 use tessera_ui_linux_test_support::gtk::{
-    OpenPreferences, ancestors, button_label, click_widget, find_named, find_widget, is_shown,
-    settle, settle_page_layout, synced, wait_until, widgets_under,
+    OpenPreferences, button_label, click_widget, find_named, is_shown, settle_page_layout, synced,
+    wait_until, widgets_under,
 };
 
 const NAME: &str = "Quarterly planning with the finance team";
 
-fn assert_inside(control: &impl IsA<gtk4::Widget>, window: &gtk4::ApplicationWindow, width: i32) {
-    let widget = control.upcast_ref::<gtk4::Widget>();
-    let bounds = widget.compute_bounds(window).expect("control in window");
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Press {
+    Restore,
+    Change,
+    Remove,
+    Rename,
+    Delete,
+    Choose,
+    Launch,
+    Cancel,
+}
+
+const PRESSES: [Press; 8] = [
+    Press::Restore,
+    Press::Change,
+    Press::Remove,
+    Press::Rename,
+    Press::Delete,
+    Press::Choose,
+    Press::Launch,
+    Press::Cancel,
+];
+
+/// The shown buttons with the label `label`.
+fn buttons(open: &OpenPreferences, label: &str) -> Vec<gtk4::Button> {
+    widgets_under(open.window.upcast_ref())
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<gtk4::Button>().ok())
+        .filter(|button| {
+            is_shown(button.upcast_ref()) && button_label(button).as_deref() == Some(label)
+        })
+        .collect()
+}
+
+fn label(open: &OpenPreferences, text: &str) -> gtk4::Widget {
+    widgets_under(open.window.upcast_ref())
+        .into_iter()
+        .find(|widget| {
+            is_shown(widget)
+                && widget
+                    .downcast_ref::<gtk4::Label>()
+                    .is_some_and(|label| label.text() == text)
+        })
+        .unwrap_or_else(|| panic!("missing the text {text}"))
+}
+
+/// The column that holds the session's name: the outermost ancestor of the name that does not
+/// hold the row's Restore button.
+fn name_column(name: &gtk4::Widget, restore: &gtk4::Button) -> gtk4::Widget {
+    let mut column = name.clone();
+    while let Some(parent) = column.parent() {
+        if restore.is_ancestor(&parent) {
+            return column;
+        }
+        column = parent;
+    }
+    panic!("the name and Restore share no row");
+}
+
+/// The window keeps the width asked of it, and every text and control of the page is whole
+/// inside it.
+fn assert_page_fits(open: &OpenPreferences, width: i32, context: &str) {
+    settle_page_layout();
     assert!(
-        bounds.x() >= 0.0
-            && bounds.y() >= 0.0
-            && bounds.x() + bounds.width() <= width as f32
-            && bounds.y() + bounds.height() <= window.height() as f32,
-        "{} outside window: {bounds:?}",
-        widget.widget_name()
+        open.window.width() <= width,
+        "{context}: the window grew to {}",
+        open.window.width()
     );
-    for ancestor in ancestors(widget).filter(|ancestor| {
-        ancestor.overflow() == gtk4::Overflow::Hidden || ancestor.is::<gtk4::Viewport>()
-    }) {
-        let clip = ancestor.compute_bounds(window).expect("ancestor in window");
+    let page = find_named(open.window.upcast_ref(), "launch")
+        .and_then(|launch| launch.ancestor(gtk4::ScrolledWindow::static_type()))
+        .expect("the page's scroller");
+    for widget in widgets_under(&page) {
+        let text = widget.downcast_ref::<gtk4::Label>();
+        if !is_shown(&widget)
+            || !(text.is_some()
+                || widget.is::<gtk4::Button>()
+                || widget.is::<gtk4::Switch>()
+                || widget.is::<gtk4::Entry>())
+        {
+            continue;
+        }
+        let what = text.map_or_else(|| widget.widget_name(), gtk4::Label::text);
+        let bounds = widget
+            .compute_bounds(&open.window)
+            .expect("widget in window");
         assert!(
-            bounds.x() >= clip.x()
-                && bounds.y() >= clip.y()
-                && bounds.x() + bounds.width() <= clip.x() + clip.width()
-                && bounds.y() + bounds.height() <= clip.y() + clip.height(),
-            "{} clipped: {bounds:?}",
-            widget.widget_name()
+            bounds.x() >= 0.0 && bounds.x() + bounds.width() <= width as f32,
+            "{context}: {what} outside the window: {bounds:?}"
+        );
+        assert!(
+            !text.is_some_and(|label| label.layout().is_ellipsized()),
+            "{context}: {what} is cut"
         );
     }
 }
 
-/// Scrolls the page until `control` is in its middle.
-fn scroll_to(control: &impl IsA<gtk4::Widget>) {
-    if let Some(scroller) = control
+/// Whether the row's buttons stand under its name column.
+fn buttons_under_name(open: &OpenPreferences, restore: &str) -> bool {
+    let restore = buttons(open, restore).remove(0);
+    let column = name_column(&label(open, NAME), &restore);
+    let button = restore.compute_bounds(&open.window).expect("button");
+    let column = column.compute_bounds(&open.window).expect("name column");
+    button.y() >= column.y() + column.height()
+}
+
+/// Scrolls the page until `control` is in its middle, and presses it with the pointer.
+fn press(open: &OpenPreferences, control: &impl IsA<gtk4::Widget>) {
+    let scroller = control
         .ancestor(gtk4::ScrolledWindow::static_type())
         .and_downcast::<gtk4::ScrolledWindow>()
-    {
-        let rect = control
-            .compute_bounds(&scroller)
-            .expect("control in scroller");
-        let adjustment = scroller.vadjustment();
-        adjustment.set_value(
-            adjustment.value() + f64::from(rect.y()) - f64::from(scroller.height()) / 2.0,
-        );
-        settle_page_layout();
-    }
+        .expect("the page's scroller");
+    let rect = control
+        .compute_bounds(&scroller)
+        .expect("control in scroller");
+    let adjustment = scroller.vadjustment();
+    adjustment
+        .set_value(adjustment.value() + f64::from(rect.y()) - f64::from(scroller.height()) / 2.0);
+    settle_page_layout();
+    assert!(
+        control.is_sensitive(),
+        "{} is off",
+        control.as_ref().widget_name()
+    );
+    click_widget(&open.window, control);
+}
+
+/// A press on a button reaches it.
+fn press_button(open: &OpenPreferences, button: &gtk4::Button, context: &str) {
+    let pressed = Rc::new(Cell::new(false));
+    let observed = Rc::clone(&pressed);
+    button.connect_clicked(move |_| observed.set(true));
+    press(open, button);
+    assert!(
+        pressed.get(),
+        "{context}: the press did not reach the button"
+    );
 }
 
 #[test]
@@ -76,7 +172,8 @@ fn every_control_beside_the_longest_session_is_inside_the_window() {
         for (style, look) in looks {
             for locale in ["en", "de", "ru"] {
                 for width in [1120, 430, narrow] {
-                    for selected in 0..7 {
+                    for pressed in PRESSES {
+                        let context = format!("{style} {locale} {width} {pressed:?}");
                         let preview = tessera_pro_preview::for_capture_page("window-sessions");
                         let reference = preview.reference;
                         let open = OpenPreferences::builder(Rc::clone(&look))
@@ -98,6 +195,7 @@ fn every_control_beside_the_longest_session_is_inside_the_window() {
                                     .into(),
                                     refused: vec![NAME.to_owned()],
                                     windows: vec![(1, "Editor".to_owned())],
+                                    restoring: pressed == Press::Cancel,
                                     ..WindowSessionsPaneModel::default()
                                 };
                                 set_page_state(model, window_sessions::SECTION, &state);
@@ -107,81 +205,64 @@ fn every_control_beside_the_longest_session_is_inside_the_window() {
                         assert!(show_section(&open.window, window_sessions::SECTION));
                         settle_page_layout();
                         let localizer = tessera_i18n::Localizer::with_locale(locale);
-                        if selected == 6 {
+                        let core = |id: tessera_i18n::Message| localizer.text(id.as_str());
+                        let restore = core(tessera_pro::i18n::ids::UI_WORKING_OPEN);
+                        assert_page_fits(&open, width, &context);
+                        label(&open, &core(tessera_pro::i18n::ids::UI_WORKING_REFUSED));
+                        if width <= 430 {
+                            assert!(
+                                buttons_under_name(&open, &restore),
+                                "{context}: the buttons stand beside the name"
+                            );
+                        }
+
+                        if pressed == Press::Launch {
                             let launch = find_named(open.window.upcast_ref(), "launch")
                                 .and_downcast::<gtk4::Switch>()
                                 .expect("the launch missing applications switch");
-                            scroll_to(&launch);
-                            assert!(
-                                launch.is_sensitive(),
-                                "{style} {locale} {width}: launch is off"
-                            );
-                            assert_inside(&launch, &open.window, width);
                             let before = launch.is_active();
-                            click_widget(&open.window, &launch);
+                            press(&open, &launch);
                             // A switch reports its new state when its animation ends.
                             assert!(
                                 wait_until(|| open.changes.borrow().contains(
-                                    &tessera_ui::PreferencesChange::SetWindowSessionsLaunch(
-                                        !before
-                                    )
+                                    &PreferencesChange::SetWindowSessionsLaunch(!before)
                                 )),
-                                "{style} {locale} {width}: the press on the switch did not reach the page"
+                                "{context}: the press did not reach the page"
                             );
                             continue;
                         }
-                        let messages = [
-                            tessera_pro::i18n::ids::UI_WORKING_OPEN,
-                            tessera_pro::i18n::ids::UI_WORKING_CHANGE,
-                            tessera_pro::i18n::ids::UI_WORKING_REMOVE,
-                            tessera_i18n::ids::UI_WINDOW_SESSIONS_RENAME,
-                            tessera_i18n::ids::UI_WINDOW_SESSIONS_DELETE,
-                            tessera_pro::i18n::ids::UI_WORKING_CHOOSE,
-                        ];
-                        let buttons: Vec<gtk4::Button> = messages
+                        let message = match pressed {
+                            Press::Restore => tessera_pro::i18n::ids::UI_WORKING_OPEN,
+                            Press::Change => tessera_pro::i18n::ids::UI_WORKING_CHANGE,
+                            Press::Remove => tessera_pro::i18n::ids::UI_WORKING_REMOVE,
+                            Press::Rename => tessera_i18n::ids::UI_WINDOW_SESSIONS_RENAME,
+                            Press::Delete => tessera_i18n::ids::UI_WINDOW_SESSIONS_DELETE,
+                            Press::Choose => tessera_pro::i18n::ids::UI_WORKING_CHOOSE,
+                            Press::Cancel | Press::Launch => tessera_i18n::ids::UI_WORKING_CANCEL,
+                        };
+                        // "Remove" and "Delete" read the same in Russian: the shortcut's
+                        // button is in the name column, the session's is not.
+                        let shortcut = matches!(pressed, Press::Change | Press::Remove);
+                        let column = name_column(&label(&open, NAME), &buttons(&open, &restore)[0]);
+                        let button = buttons(&open, &core(message))
                             .into_iter()
-                            .map(|message| {
-                                let label = localizer.text(message.as_str());
-                                widgets_under(open.window.upcast_ref())
-                                    .into_iter()
-                                    .find_map(|widget| {
-                                        widget.downcast::<gtk4::Button>().ok().filter(|button| {
-                                            is_shown(button.upcast_ref())
-                                                && button_label(button).as_deref()
-                                                    == Some(label.as_str())
-                                        })
-                                    })
-                                    .unwrap_or_else(|| {
-                                        panic!("{style} {locale} {width}: missing {label}")
-                                    })
-                            })
-                            .collect();
-                        let button = &buttons[selected];
-                        scroll_to(button);
-                        assert_inside(button, &open.window, width);
-                        let pressed = Rc::new(Cell::new(false));
-                        let observed = Rc::clone(&pressed);
-                        button.connect_clicked(move |_| observed.set(true));
-                        click_widget(&open.window, button);
-                        assert!(
-                            pressed.get(),
-                            "{style} {locale} {width}: press did not reach the button"
-                        );
-                        // "Choose" opens one switch for each open window.
-                        if selected == 5 {
-                            settle_page_layout();
+                            .find(|button| button.is_ancestor(&column) == shortcut)
+                            .unwrap_or_else(|| panic!("{context}: missing the button"));
+                        press_button(&open, &button, &context);
+
+                        // What the press opens is whole too.
+                        assert_page_fits(&open, width, &context);
+                        if pressed == Press::Choose {
                             let pick = find_named(open.window.upcast_ref(), "window-1")
                                 .and_downcast::<gtk4::Switch>()
                                 .expect("the switch of the open window");
-                            scroll_to(&pick);
-                            assert!(pick.is_sensitive(), "{style} {locale} {width}: pick is off");
-                            assert_inside(&pick, &open.window, width);
                             let before = pick.is_active();
-                            click_widget(&open.window, &pick);
+                            press(&open, &pick);
                             assert!(
                                 wait_until(|| pick.is_active() != before),
-                                "{style} {locale} {width}: the press did not flip the pick"
+                                "{context}: the press did not flip the pick"
                             );
+                            assert_page_fits(&open, width, &context);
                         }
                     }
                 }
@@ -192,43 +273,46 @@ fn every_control_beside_the_longest_session_is_inside_the_window() {
 
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
-fn slider_row_wraps_below_its_title_in_a_narrow_wide_window() {
+fn the_buttons_leave_the_name_in_a_narrowed_window_and_come_back_in_a_wide_one() {
     synced(|| {
         gtk4::init().expect("GTK display is available");
-        if !libadwaita_or_unrun("slider_row_wraps_below_its_title_in_a_narrow_wide_window") {
-            return;
-        }
-        let looks: [(&str, Rc<dyn GtkLook>); 2] =
-            [("gtk", Rc::new(PlainLook)), ("adwaita", adwaita_look())];
-        for (style, look) in looks {
-            let open = OpenPreferences::builder(look)
-                .id(&format!("slider-wrap.{style}"))
-                .model(|model| {
-                    model.general.notification_style = tessera_settings::NotificationStyle::Hud;
-                })
-                .size(700, 900)
-                .open();
-            assert!(show_section(
-                &open.window,
-                tessera_ui::preferences::navigation::SectionId::Application
-            ));
-            settle();
-            let root = open.window.upcast_ref::<gtk4::Widget>();
-            let slider =
-                find_named(root, "application.hud-duration-slider").expect("duration slider");
-            let title = find_widget(root, &|widget| {
-                widget
-                    .downcast_ref::<gtk4::Label>()
-                    .is_some_and(|label| label.text() == "Display duration")
+        let preview = tessera_pro_preview::for_capture_page("window-sessions");
+        let reference = preview.reference;
+        let open = OpenPreferences::builder(Rc::new(PlainLook))
+            .id("session-row.resize")
+            .sections(preview.sections)
+            .model(reference)
+            .model(|model| {
+                let state = WindowSessionsPaneModel {
+                    sessions: vec![WindowSessionRow {
+                        name: NAME.to_owned(),
+                        entries: 12,
+                        saved_at: "12/12 09:14".to_owned(),
+                    }],
+                    ..WindowSessionsPaneModel::default()
+                };
+                set_page_state(model, window_sessions::SECTION, &state);
             })
-            .expect("duration title");
-            let slider = slider
-                .compute_bounds(&open.window)
-                .expect("slider position");
-            let title = title.compute_bounds(&open.window).expect("title position");
+            .size(1120, 900)
+            .open();
+        assert!(show_section(&open.window, window_sessions::SECTION));
+        settle_page_layout();
+        let restore = tessera_i18n::Localizer::with_locale("en")
+            .text(tessera_pro::i18n::ids::UI_WORKING_OPEN.as_str());
+        let narrow = i32::try_from(WindowSpec::PREFERENCES.narrow_width()).expect("narrow width");
+        for (width, under) in [(1120, false), (narrow, true), (1120, false)] {
+            open.window.set_default_size(width, 900);
             assert!(
-                slider.y() >= title.y() + title.height(),
-                "{style}: slider must wrap below its title at 700 px"
+                wait_until(|| open.window.width() == width),
+                "the window is {} px wide, not {width}",
+                open.window.width()
+            );
+            settle_page_layout();
+            assert_page_fits(&open, width, &format!("resized to {width}"));
+            assert_eq!(
+                buttons_under_name(&open, &restore),
+                under,
+                "resized to {width}"
             );
         }
     });
