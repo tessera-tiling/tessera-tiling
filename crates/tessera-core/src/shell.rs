@@ -19,6 +19,9 @@ pub fn home_executables(home: &Path) -> impl Iterator<Item = PathBuf> + '_ {
 /// a shell that decides what gets the keyboard focus knows the card by it.
 pub const CARD_APPLICATION_ID: &str = "app.tesseratiling.Tessera.Card";
 
+/// The application id of the shortcuts panel: a shell that lists windows leaves the panel out by it.
+pub const PANEL_APPLICATION_ID: &str = "app.tesseratiling.Tessera.Shortcuts";
+
 /// Whether a window belongs to an XFCE panel plugin, not a user application.
 pub fn is_panel_plugin_window(class: Option<&str>) -> bool {
     matches!(class, Some("Xfce4-panel"))
