@@ -694,3 +694,119 @@ fn accent_primary_preserves_system_contrast() {
     );
     theme::set_contrast(None);
 }
+
+#[test]
+fn every_searchable_control_kind_binds_the_focus_reference() {
+    use crate::preferences::window::{OwnerChannel, WinUiInit};
+    use tessera_ui::preferences::{OpenWindows, PreferencesModel, navigation::SectionId};
+    use tessera_ui::toolkit::component::{NodeState, NumberState, Tree};
+    use windows_reactor::{
+        component,
+        test::{ComponentHost, RecordingAdapter},
+    };
+
+    let root = NodeId::root(Surface::Preferences);
+    let id = |name: &str| root.child(name);
+    let number = || {
+        NodeState::Number(NumberState {
+            value: 4,
+            low: 0,
+            high: 16,
+            step: 1,
+            draft: None,
+        })
+    };
+    let cases: Vec<(&str, TreeNode)> = vec![
+        ("switch", TreeNode::new(id("switch"), NodeKind::Switch)),
+        (
+            "checkbox",
+            TreeNode::new(id("checkbox"), NodeKind::Switch).with_look(Look::Checkbox),
+        ),
+        ("choice", TreeNode::new(id("choice"), NodeKind::Choice)),
+        ("color", TreeNode::new(id("color"), NodeKind::Color)),
+        (
+            "number-pair",
+            TreeNode::new(id("number-pair"), NodeKind::Number).with_state(number()),
+        ),
+        (
+            "number-knob-line",
+            TreeNode::new(id("number-knob-line"), NodeKind::Number)
+                .with_state(number())
+                .with_look(Look::KnobLine),
+        ),
+        (
+            "number-stepper",
+            TreeNode::new(id("number-stepper"), NodeKind::Number)
+                .with_state(number())
+                .with_stepper(),
+        ),
+        (
+            "number-box-only",
+            TreeNode::new(id("number-box-only"), NodeKind::Number)
+                .with_state(number())
+                .with_box_only(),
+        ),
+        ("entry", TreeNode::new(id("entry"), NodeKind::Entry)),
+        (
+            "text-field",
+            TreeNode::new(id("text-field"), NodeKind::TextField),
+        ),
+        ("button", TreeNode::new(id("button"), NodeKind::Button)),
+        ("chip", TreeNode::new(id("chip"), NodeKind::Chip)),
+        (
+            "field-button",
+            TreeNode::new(id("field-button"), NodeKind::FieldButton),
+        ),
+        (
+            "menu-button",
+            TreeNode::new(id("menu-button"), NodeKind::MenuButton),
+        ),
+        (
+            "recorder",
+            TreeNode::new(id("recorder"), NodeKind::ShortcutRecorder),
+        ),
+        ("radio", TreeNode::new(id("radio"), NodeKind::Radio)),
+        ("fold", TreeNode::new(id("fold"), NodeKind::Fold)),
+        ("link", TreeNode::new(id("link"), NodeKind::Link)),
+        ("note", TreeNode::new(id("note"), NodeKind::Note)),
+        ("info", TreeNode::new(id("info"), NodeKind::Info)),
+        (
+            "group-container",
+            TreeNode::new(id("group"), NodeKind::Group)
+                .with_child(TreeNode::new(id("group-btn"), NodeKind::Button)),
+        ),
+        (
+            "list-container",
+            TreeNode::new(id("list"), NodeKind::List)
+                .with_child(TreeNode::new(id("list-btn"), NodeKind::Button)),
+        ),
+        (
+            "table-container",
+            TreeNode::new(id("table"), NodeKind::Table)
+                .with_child(TreeNode::new(id("table-btn"), NodeKind::Button)),
+        ),
+        (
+            "card-container",
+            TreeNode::new(id("card"), NodeKind::Card)
+                .with_child(TreeNode::new(id("card-btn"), NodeKind::Button)),
+        ),
+    ];
+    let localizer = Localizer::with_locale("en");
+    for (name, tree) in cases {
+        let target = tree.id.clone();
+        let reference = ElementRef::new();
+        let model = PreferencesModel::new(&localizer);
+        let (channel, _owner) = OwnerChannel::detached();
+        let input = WinUiInit::new(model, OpenWindows::Unsupported, channel, SectionId::Spacing)
+            .with_trees(vec![Tree::new(tree).expect("valid tree")])
+            .with_focus_probe(target, reference.clone());
+        let _host = ComponentHost::mount(
+            RecordingAdapter::new(),
+            [component::<PreferencesWindow>("window", input)],
+        );
+        assert!(
+            reference.request_focus(),
+            "{name}: render_with_focus never bound ElementRef"
+        );
+    }
+}

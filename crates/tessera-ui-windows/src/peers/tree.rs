@@ -120,6 +120,16 @@ pub(crate) fn focus_in_tree(root: &TreeNode, requested: Option<&NodeId>) -> Opti
             })
             .map(|edit| edit.id.clone());
     }
+    if !node.kind.takes_focus()
+        && !matches!(node.kind, NodeKind::Note | NodeKind::Info)
+        && !(node.kind == NodeKind::Card && matches!(node.look, Look::CatalogCard))
+        && let Some(control) = node
+            .nodes()
+            .skip(1)
+            .find(|child| child.enabled && child.kind.takes_focus())
+    {
+        return Some(control.id.clone());
+    }
     Some(node.id.clone())
 }
 

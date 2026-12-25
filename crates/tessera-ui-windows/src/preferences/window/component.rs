@@ -66,6 +66,8 @@ pub(crate) struct WinUiInit {
     first_page: SectionId,
     custom_trees: Option<Vec<Tree>>,
     sections: Vec<std::sync::Arc<dyn tessera_ui::extension::SectionContribution>>,
+    #[cfg(test)]
+    focus_probe: Option<(NodeId, ElementRef)>,
 }
 
 impl WinUiInit {
@@ -81,6 +83,8 @@ impl WinUiInit {
             channel,
             first_page,
             custom_trees: None,
+            #[cfg(test)]
+            focus_probe: None,
             sections: Vec::new(),
         }
     }
@@ -95,6 +99,11 @@ impl WinUiInit {
 
     pub(crate) fn with_trees(mut self, trees: Vec<Tree>) -> Self {
         self.custom_trees = Some(trees);
+        self
+    }
+    #[cfg(test)]
+    pub(crate) fn with_focus_probe(mut self, target: NodeId, reference: ElementRef) -> Self {
+        self.focus_probe = Some((target, reference));
         self
     }
 }
@@ -160,6 +169,8 @@ pub(crate) struct PreferencesWindow {
     /// The result the reader marked with an arrow in the search list: the field shows it.
     marked: Option<String>,
     /// The width of the window in logical pixels, as it last reported it.
+    #[cfg(test)]
+    focus_probe: Option<(NodeId, ElementRef)>,
     width: u32,
 }
 
@@ -356,6 +367,8 @@ impl Component for PreferencesWindow {
             custom_trees: input.custom_trees.clone(),
             marked: None,
             width: WindowSpec::PREFERENCES.width(),
+            #[cfg(test)]
+            focus_probe: input.focus_probe.clone(),
         };
         for (question, reply) in queued_asks {
             window.handle_external_ask(question, reply);

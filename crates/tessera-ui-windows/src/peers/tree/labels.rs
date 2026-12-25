@@ -81,7 +81,7 @@ impl Painter<'_, '_> {
         if let Some(glyph) = glyph(node.symbol) {
             parts.push(KeyedView::new("glyph", FontIcon::new().glyph(glyph)));
         }
-        HyperlinkButton::new()
+        let link = HyperlinkButton::new()
             .is_enabled(node.enabled)
             .on_click(self.unit(&node.id, Edit::Press))
             .automation_name(self.spoken(node))
@@ -91,8 +91,11 @@ impl Painter<'_, '_> {
                     .orientation(Orientation::Horizontal)
                     .spacing(6.0)
                     .keyed_children(parts),
-            )
-            .into()
+            );
+        match &self.focus_button {
+            Some((target, reference)) if *target == node.id => link.element_ref(*reference).into(),
+            _ => link.into(),
+        }
     }
 
     pub(super) fn note(&self, node: &TreeNode) -> View {

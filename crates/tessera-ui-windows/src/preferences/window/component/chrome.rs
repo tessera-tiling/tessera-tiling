@@ -60,6 +60,21 @@ impl PreferencesWindow {
                 .iter()
                 .enumerate()
                 .map(|(index, tree)| {
+                    #[cfg(test)]
+                    if let Some((target, reference)) = &self.focus_probe {
+                        let resolved = crate::peers::tree::focus_in_tree(tree.root(), Some(target));
+                        return KeyedView::new(
+                            format!("test-{index}"),
+                            crate::peers::tree::render_with_focus(
+                                tree.root(),
+                                &localizer,
+                                context,
+                                (compact, 600),
+                                None,
+                                resolved.map(|id| (id, reference)),
+                            ),
+                        );
+                    }
                     KeyedView::new(
                         format!("test-{index}"),
                         crate::peers::tree::render_inspectable(
