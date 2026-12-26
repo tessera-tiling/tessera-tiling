@@ -338,3 +338,68 @@ fn press_enter(window: windows::Win32::Foundation::HWND) {
     let sent = unsafe { SendInput(&keys, size_of::<INPUT>() as i32) };
     assert_eq!(sent, 2);
 }
+
+#[test]
+fn rule_editor_keeps_window_choice_and_pick_action_on_separate_lines() {
+    use windows::Win32::UI::Accessibility::UIA_ComboBoxControlTypeId;
+    let _live = common::uia::live_window();
+    let localizer = Localizer::with_locale("en");
+    let new_rule = localizer.text("ui-rules-new");
+    let pick = localizer.text("ui-button-pick-by-click");
+    let choice = localizer.text("ui-rules-dialog-pick");
+    let picker = Rc::new(FakePicker::default());
+    let adapter = Win32RuntimeAdapter::new();
+    let mut model = PreferencesModel::new(&localizer);
+    model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
+    let snapshot = model.clone();
+    let mut long_window = common::window(7, "example-application", 1);
+    long_window.title = Some("A long window title that must remain readable in the picker".into());
+    adapter.configure_preferences(
+        model,
+        Rc::new(move || snapshot.clone()),
+        Rc::new(move || OpenWindows::Listed(vec![long_window.clone()])),
+        Some(picker as Rc<dyn WindowPicker>),
+        Rc::new(|_| Ok(())),
+    );
+    adapter.activate_action(&preferences_page_action(SectionId::Rules));
+    let timeout = Duration::from_secs(30);
+    let window = wait_until(timeout, process_window).expect("Rules window appears");
+    wait_until(timeout, || {
+        has_named_element(window, &new_rule).then_some(())
+    })
+    .expect("New rule appears");
+    assert!(invoke_named(window, &new_rule));
+    let (choice_bounds, pick_bounds) = wait_until(timeout, || {
+        with_uia(window, |automation, root| {
+            // SAFETY: UI Automation reads the test window's live controls.
+            unsafe {
+                let all =
+                    root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
+                let mut combo = None;
+                let mut button = None;
+                for i in 0..all.Length()? {
+                    let element = all.GetElement(i)?;
+                    let name = String::from_utf16_lossy(&element.CurrentName()?);
+                    if name == choice && element.CurrentControlType()? == UIA_ComboBoxControlTypeId
+                    {
+                        combo = Some(element.CurrentBoundingRectangle()?);
+                    }
+                    if name == pick {
+                        button = Some(element.CurrentBoundingRectangle()?);
+                    }
+                }
+                Ok(combo.zip(button))
+            }
+        })
+        .flatten()
+    })
+    .expect("choice and picker appear");
+    assert!(
+        pick_bounds.top >= choice_bounds.bottom,
+        "picker overlaps choice: {choice_bounds:?} {pick_bounds:?}"
+    );
+    assert!(
+        choice_bounds.right > choice_bounds.left,
+        "choice has no width"
+    );
+}
