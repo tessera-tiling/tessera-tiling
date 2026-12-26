@@ -222,6 +222,8 @@ fn shared_column_frames(delay: Duration) -> BTreeMap<u64, tessera_core::geometry
             window.output().raw(),
             state.is_window_tiled(window),
             window.float_cause(),
+            state.minimum_floor(window.id()),
+            state.maximum_ceiling(window.id()),
         )
     };
     fx.handle(Input::Tick).unwrap();
@@ -322,5 +324,11 @@ fn a_shared_column_includes_all_windows_after_the_frame_hold_limit() {
         (4, rect(1500, 0, 250, 800)),
         (5, rect(1750, 0, 250, 800)),
     ]);
-    assert_eq!(shared_column_frames(Duration::from_secs(3)), expected);
+    for delay in [
+        Duration::from_millis(500),
+        Duration::from_secs(2),
+        Duration::from_secs(3),
+    ] {
+        assert_eq!(shared_column_frames(delay), expected, "delay={delay:?}");
+    }
 }
