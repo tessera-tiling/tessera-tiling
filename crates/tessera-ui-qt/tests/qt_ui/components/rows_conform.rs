@@ -125,20 +125,31 @@ fn header(prefs: &tessera_ui::preferences::PreferencesModel) -> Tree {
 
 crate::support::qt_tests! {
     fn application_switch_cell_matches_the_drawn_row() {
-        let open = OpenWindow::builder().locale("en").open();
+        use crate::support::fixtures::Probe;
+        let open = OpenWindow::builder().locale("en").edit(|model| {
+            model.general.notification_style = tessera_settings::NotificationStyle::Hud;
+        }).open();
         open.show(SectionId::Application);
-        let anchor = "application.autostart";
-        let cell = format!("settings-item-{anchor}");
-        let row = format!("settings-row-{anchor}");
-        let switch = format!("{row}-switch");
-        let cell_height = open.root.item_rect(&cell).expect("switch cell")[3];
-        let row_height = open.root.item_rect(&row).expect("switch row")[3];
-        let switch_height = open.root.item_rect(&switch).expect("switch target")[3];
-        assert!(switch_height >= 24.0, "switch target is {switch_height}");
-        assert!(
-            (cell_height - row_height).abs() <= 1.0,
-            "cell {cell_height}, row {row_height}, switch {switch_height}"
-        );
+        crate::support::settle();
+        let dump = open.root.tree_dump().expect("application tree");
+        let switches: Vec<String> = dump.lines().filter_map(|line| {
+            let name = line.split('\t').nth(2)?;
+            name.strip_prefix("settings-row-")?.strip_suffix("-switch").map(str::to_owned)
+        }).collect();
+        assert!(!switches.is_empty(), "application has switch rows");
+        for anchor in switches {
+            let cell = format!("settings-item-{anchor}");
+            let row = format!("settings-row-{anchor}");
+            let switch = format!("{row}-switch");
+            let cell_height = open.root.item_rect(&cell).expect("switch cell")[3];
+            let row_height = open.root.item_rect(&row).expect("switch row")[3];
+            let switch_height = open.root.item_rect(&switch).expect("switch target")[3];
+            let cell_implicit = open.number(&cell, "implicitHeight");
+            let row_implicit = open.number(&row, "implicitHeight");
+            assert!(switch_height >= 24.0, "{anchor}: target {switch_height}");
+            assert!((cell_height - row_height).abs() <= 1.0,
+                "{anchor}: cell {cell_height} (implicit {cell_implicit}), row {row_height} (implicit {row_implicit}), switch {switch_height}");
+        }
     }
 
     /// The window realizes the rows `tessera_ui` declares for a page (`rows()`) through its Qt
