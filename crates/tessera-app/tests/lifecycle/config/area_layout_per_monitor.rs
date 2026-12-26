@@ -5,7 +5,7 @@ use crate::config::common;
 use common::*;
 
 use std::collections::BTreeMap;
-
+use std::time::Duration;
 use tessera_app::wiring::App;
 use tessera_core::layout::LayoutId;
 use tessera_core::model::OutputLayout;
@@ -200,4 +200,62 @@ fn every_layout_of_an_area_arranges_the_windows_of_both_monitors() {
         assert_eq!(frames(true, layout), frames(false, layout), "{layout:?}");
     }
     assert_ne!(frames(true, LayoutId::Wide), frames(true, LayoutId::Tall));
+}
+fn shared_column_frames(delay: Duration) -> BTreeMap<u64, tessera_core::geometry::Rect> {
+    let mut desk = snapshot();
+    for id in [4, 5] {
+        desk.windows
+            .push(window(id, SCREEN_B, rect(1100, 100, 600, 600)));
+    }
+    let mut fx = fixture_with(
+        "independent-layouts-per-output: false\nlayouts: [tall]\n",
+        Some(desk),
+    );
+    let clock = fx.manual_clock();
+    *fx.shared.apply_frames.lock().unwrap() = true;
+    fx.handle(Input::Tick).unwrap();
+    clock.advance(delay);
+    apply_change(
+        &mut fx.session,
+        PreferencesChange::SetWorkspaceLayout {
+            workspace: 0,
+            layout: LayoutId::Column,
+        },
+    )
+    .unwrap();
+    fx.handle(Input::Tick).unwrap();
+    fx.shared
+        .inventory
+        .lock()
+        .unwrap()
+        .as_ref()
+        .unwrap()
+        .windows
+        .iter()
+        .map(|window| (window.window.raw(), window.frame))
+        .collect()
+}
+
+#[test]
+fn a_shared_column_includes_all_windows_without_a_settle_delay() {
+    let expected = BTreeMap::from([
+        (1, rect(0, 0, 500, 800)),
+        (2, rect(500, 0, 500, 800)),
+        (3, rect(1000, 0, 500, 800)),
+        (4, rect(1500, 0, 250, 800)),
+        (5, rect(1750, 0, 250, 800)),
+    ]);
+    assert_eq!(shared_column_frames(Duration::ZERO), expected);
+}
+
+#[test]
+fn a_shared_column_includes_all_windows_after_the_frame_hold_limit() {
+    let expected = BTreeMap::from([
+        (1, rect(0, 0, 500, 800)),
+        (2, rect(500, 0, 500, 800)),
+        (3, rect(1000, 0, 500, 800)),
+        (4, rect(1500, 0, 250, 800)),
+        (5, rect(1750, 0, 250, 800)),
+    ]);
+    assert_eq!(shared_column_frames(Duration::from_secs(3)), expected);
 }
