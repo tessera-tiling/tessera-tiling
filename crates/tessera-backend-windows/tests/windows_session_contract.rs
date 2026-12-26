@@ -1938,6 +1938,22 @@ mod picking {
     }
 
     #[test]
+    fn an_expired_pick_then_explicit_cancel_still_reports_one_terminal_event() {
+        let (client, clock, session) = setup_test_session();
+        picker(&session).begin_pick().expect("begin");
+        assert!(client.pick_running.load(Ordering::SeqCst));
+
+        clock.advance(PICK_TIMEOUT + Duration::from_secs(1));
+        assert_eq!(picks(&session), [BackendEvent::PickCancelled]);
+        assert!(!client.pick_running.load(Ordering::SeqCst));
+
+        picker(&session)
+            .cancel_pick()
+            .expect("cancel after timeout");
+        assert!(picks(&session).is_empty());
+    }
+
+    #[test]
     fn a_click_before_the_deadline_wins_over_the_deadline() {
         let (client, clock, session) = setup_test_session();
         client.insert_window(window(9, None));
@@ -1970,33 +1986,30 @@ mod picking {
     }
 
     #[test]
-    fn a_dead_event_thread_ends_the_pick_that_waits_with_one_cancel() {
-        let (client, _clock, session) = setup_test_session();
-        picker(&session).begin_pick().expect("begin");
-        client.pick_cancel_fails.store(true, Ordering::SeqCst);
-        client.push_event(WinEvent::Lost);
-
-        assert_eq!(picks(&session), [BackendEvent::PickCancelled]);
-        assert!(picks(&session).is_empty());
-        // The pick is over for the session too: a new one can begin.
-        client.pick_cancel_fails.store(false, Ordering::SeqCst);
-        picker(&session).begin_pick().expect("begin again");
-    }
-
-    #[test]
-    fn an_expired_pick_whose_client_cannot_cancel_ends_with_one_cancel_and_no_lost() {
+    fn a_failed_cancel_does_not_report_a_terminal_event_while_capture_may_remain() {
         let (client, clock, session) = setup_test_session();
         picker(&session).begin_pick().expect("begin");
         client.pick_cancel_fails.store(true, Ordering::SeqCst);
+        clock.advance(PICK_TIMEOUT + Duration::from_secs(1));
 
-        clock.advance(PICK_TIMEOUT - Duration::from_secs(1));
-        assert!(picks(&session).is_empty(), "still waiting");
-        clock.advance(Duration::from_secs(2));
-        assert_eq!(picks(&session), [BackendEvent::PickCancelled]);
-        assert!(picks(&session).is_empty(), "one event per pick");
-        // The pick is over for the session too: a new one can begin.
+        assert!(session.events().is_err());
+        assert!(client.pick_running.load(Ordering::SeqCst));
+
         client.pick_cancel_fails.store(false, Ordering::SeqCst);
-        picker(&session).begin_pick().expect("begin again");
+        assert_eq!(picks(&session), [BackendEvent::PickCancelled]);
+        assert!(!client.pick_running.load(Ordering::SeqCst));
+        assert!(picks(&session).is_empty());
+    }
+
+    #[test]
+    fn a_lost_event_reports_cancellation_after_the_client_releases_capture() {
+        let (client, _clock, session) = setup_test_session();
+        picker(&session).begin_pick().expect("begin");
+        client.push_event(WinEvent::Lost);
+
+        assert_eq!(picks(&session), [BackendEvent::PickCancelled]);
+        assert!(!client.pick_running.load(Ordering::SeqCst));
+        assert!(picks(&session).is_empty());
     }
 
     #[test]
