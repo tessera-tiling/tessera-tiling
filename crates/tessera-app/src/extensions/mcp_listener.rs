@@ -65,7 +65,7 @@ impl McpListenerPort for NoMcpListener {
         if !presentation_mode {
             feedback.extend(
                 unsupported_feedback(self.unsupported, state, localizer).map(|text| {
-                    HudNotice::from(text).with_level(tessera_ui::toolkit::component::Level::Warning)
+                    HudNotice::told(tessera_ui::toolkit::component::Level::Warning, text)
                 }),
             );
         }

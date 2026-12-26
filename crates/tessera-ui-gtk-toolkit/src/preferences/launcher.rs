@@ -86,4 +86,8 @@ impl PreferencesLauncher {
             focus_return: None,
         });
     }
+
+    pub(crate) fn ask_integration_install(&self) {
+        self.window.post(WindowInput::AskIntegrationInstall);
+    }
 }

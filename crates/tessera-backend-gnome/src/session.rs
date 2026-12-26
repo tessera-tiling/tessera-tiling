@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Session driver and BackendFactory adapter implementation for GNOME Shell Wayland.
-#[cfg(unix)]
 use std::collections::HashSet;
 use std::os::fd::BorrowedFd;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Instant;
+#[cfg(unix)]
+use tessera_backend::link::suspend_for_loss;
 
 use crate::connector::{Redial, Redialer};
 
@@ -133,17 +134,12 @@ impl GnomePlatform {
             return Link::Live;
         }
         let gone = session_epoch(client.epoch());
-        let first_loss = !self.suspended.swap(true, Ordering::AcqRel);
-        if first_loss {
-            // The drag-ended that would release a held window cannot come now.
-            self.held().clear();
-        }
+        let first_loss = suspend_for_loss(&self.suspended, &mut self.held(), core.snapshot_cache());
         // The event drain usually announced this loss already; the core announces it once.
         events.extend(core.announce_link_loss(gone));
         match redial.redial(&mut client, self.clock.now()) {
             Redial::Connected { epoch } => {
                 core.link_restored();
-                core.snapshot_cache().clear();
                 self.outputs_fresh.store(false, Ordering::Release);
                 self.suspended.store(false, Ordering::Release);
                 tessera_backend::trace::log_integration_restored(
@@ -157,7 +153,6 @@ impl GnomePlatform {
             }
             Redial::Down { detail, .. } => {
                 drop(client);
-                core.snapshot_cache().clear();
                 self.outputs_fresh.store(false, Ordering::Release);
                 if first_loss {
                     tessera_backend::trace::log_lost_integration(

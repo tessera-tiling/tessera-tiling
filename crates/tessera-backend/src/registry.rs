@@ -14,6 +14,7 @@ use std::fmt;
 use crate::capabilities::{AvailabilityReason, BackendOperation, CapabilityReport, OperationSet};
 use crate::session::Facet;
 
+mod availability;
 mod backend_registry;
 
 pub use crate::error::{
@@ -23,6 +24,10 @@ pub use crate::error::{
 pub use crate::events::{BackendEvent, DropTarget};
 pub use crate::session::{
     BackendSession, BackendTick, ObservationFailure, ObservationStage, SessionDriver,
+};
+pub use availability::{
+    MACOS_PRIMARY_IDENTITY, MacOsFeatures, kwin_script_operations, macos_probe,
+    macos_supported_operations, remote_inventory_probe, x11_capability_probe,
 };
 pub use backend_registry::BackendRegistry;
 
@@ -68,6 +73,19 @@ impl Probe {
             unavailable: Vec::new(),
             degraded: Vec::new(),
             conditions: Vec::new(),
+        }
+    }
+
+    /// Available through a connected component; `whole` is a reason that holds for the component
+    /// as a whole, such as an installed copy that drifted, and degrades every operation it serves.
+    #[must_use]
+    pub fn available_with(operations: OperationSet, whole: Option<DegradedReason>) -> Self {
+        match whole {
+            Some(reason) => Self::available_degraded(
+                operations,
+                operations.iter().map(|op| (op, reason.clone())),
+            ),
+            None => Self::available(operations),
         }
     }
 
@@ -212,6 +230,16 @@ impl<'a> SessionFacts<'a> {
         self.session_type.is_some_and(|kind| {
             kind.eq_ignore_ascii_case("macos") || kind.eq_ignore_ascii_case("darwin")
         }) || self.names_desktop("macos")
+    }
+
+    /// A macOS build with no desktop identity is an Aqua session.
+    pub fn serves_aqua(&self, macos_build: bool) -> bool {
+        self.is_macos() || (self.desktop.is_none() && macos_build)
+    }
+
+    /// An X11 session with absent, empty or Xfce desktop identity can use Xfwm4.
+    pub fn serves_xfwm(&self) -> bool {
+        (self.desktop.is_none_or(str::is_empty) || self.names_desktop("xfce")) && self.is_x11()
     }
 
     /// Whether the detected desktop environment names include `name`, ignoring ASCII case.
@@ -407,5 +435,26 @@ mod session_facts_tests {
         assert!(!facts.with_display(Some(":0")).is_macos());
         assert!(!facts.with_session_type(Some("x11")).is_macos());
         assert!(!facts.is_macos());
+    }
+}
+
+#[cfg(test)]
+mod drift_tests {
+    use super::*;
+
+    #[test]
+    fn a_drifted_component_degrades_the_operations_it_serves() {
+        let operations = OperationSet::default().with(BackendOperation::WindowMove);
+        let drifted = DegradedReason::IntegrationDrifted {
+            kind: crate::IntegrationKind::ShellExtension,
+        };
+        assert_eq!(
+            Probe::available_with(operations, Some(drifted.clone())),
+            Probe::available_degraded(operations, [(BackendOperation::WindowMove, drifted)])
+        );
+        assert_eq!(
+            Probe::available_with(operations, None),
+            Probe::available(operations)
+        );
     }
 }

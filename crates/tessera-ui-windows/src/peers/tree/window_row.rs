@@ -86,9 +86,8 @@ impl Painter<'_, '_> {
             .enumerate()
             .map(|(column, child)| {
                 let view = match child.kind {
-                    NodeKind::Switch => self.named(
-                        child,
-                        CheckBox::new()
+                    NodeKind::Switch => {
+                        let check = CheckBox::new()
                             .min_width(0.0)
                             .is_checked(matches!(child.state, NodeState::Checked(true)))
                             .is_enabled(child.enabled)
@@ -102,9 +101,15 @@ impl Painter<'_, '_> {
                                         Edit::Toggle(on.unwrap_or_default()),
                                     )
                                 })
-                            })
-                            .into(),
-                    ),
+                            });
+                        let check = match &self.focus_button {
+                            Some((target, reference)) if *target == child.id => {
+                                check.element_ref(*reference)
+                            }
+                            _ => check,
+                        };
+                        self.named(child, check.into())
+                    }
                     _ => self.member(child, &says.children),
                 };
                 KeyedView::new(

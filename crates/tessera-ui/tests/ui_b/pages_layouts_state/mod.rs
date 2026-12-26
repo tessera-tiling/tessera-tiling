@@ -16,7 +16,9 @@ use tessera_ui::preferences::{
     ArrangementChoice, CycleState, LAYOUT_ENTRIES, PreferencesChange, PreferencesModel,
     WorkspaceLayoutRow,
 };
-use tessera_ui::toolkit::component::{Level, NodeKind, NodeState, TextArg, TextRef, TreeNode};
+use tessera_ui::toolkit::component::{
+    Level, NodeKind, NodeState, Symbol, TextArg, TextRef, TreeNode,
+};
 use tessera_ui::toolkit::id::{NodeId, Surface};
 use tessera_ui::toolkit::profile::Profile;
 use tessera_ui::view_model::PreferencesDraft;

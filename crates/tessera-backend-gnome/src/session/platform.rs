@@ -39,6 +39,10 @@ impl CompositorPlatform for GnomePlatform {
         lock_client(&self.client).reports_mouse_resize()
     }
 
+    fn carries_surface_presses(&self) -> bool {
+        lock_client(&self.client).indicator_was_announced()
+    }
+
     fn held_windows(&self) -> HashSet<WindowId> {
         self.held().windows()
     }

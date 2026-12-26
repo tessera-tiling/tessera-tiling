@@ -4,7 +4,7 @@
 use super::*;
 use crate::ChangeResponse;
 use crate::peers::tree::{
-    render, render_focused, render_with_focus, take_toasts, title_bar_mark_icon,
+    Typing, render, render_focused, render_with_focus, take_toasts, title_bar_mark_icon,
 };
 use crate::platform::theme;
 use crate::platform::window::{apply_preferences_size, preferences_window};
@@ -66,6 +66,8 @@ pub(crate) struct WinUiInit {
     first_page: SectionId,
     custom_trees: Option<Vec<Tree>>,
     sections: Vec<std::sync::Arc<dyn tessera_ui::extension::SectionContribution>>,
+    #[cfg(test)]
+    focus_probe: Option<NodeId>,
 }
 
 impl WinUiInit {
@@ -81,6 +83,8 @@ impl WinUiInit {
             channel,
             first_page,
             custom_trees: None,
+            #[cfg(test)]
+            focus_probe: None,
             sections: Vec::new(),
         }
     }
@@ -95,6 +99,11 @@ impl WinUiInit {
 
     pub(crate) fn with_trees(mut self, trees: Vec<Tree>) -> Self {
         self.custom_trees = Some(trees);
+        self
+    }
+    #[cfg(test)]
+    pub(crate) fn with_focus_probe(mut self, target: NodeId) -> Self {
+        self.focus_probe = Some(target);
         self
     }
 }
@@ -125,12 +134,15 @@ pub(crate) struct PendingEffects {
     nav_armed: Cell<u64>,
     /// The focus generation whose row was focused again after its page was selected.
     nav_placed: Cell<u64>,
+    page_armed: Cell<u64>,
 }
 
 /// The WinUI preferences window component: thin shell over [`WinUiApp`].
 pub(crate) struct PreferencesWindow {
     held_notice: Option<(NodeId, bool, bool)>,
     field_focus: bool,
+    /// The stepper whose box holds a text that does not count yet, and that text.
+    typed: Option<(NodeId, String)>,
     secondary: bool,
     welcome: bool,
     app: Rc<WinUiApp>,
@@ -159,6 +171,8 @@ pub(crate) struct PreferencesWindow {
     /// The result the reader marked with an arrow in the search list: the field shows it.
     marked: Option<String>,
     /// The width of the window in logical pixels, as it last reported it.
+    #[cfg(test)]
+    focus_probe: Option<NodeId>,
     width: u32,
 }
 
@@ -191,11 +205,6 @@ pub(crate) fn page_has_recorder(node: &TreeNode) -> bool {
     node.kind == NodeKind::ShortcutRecorder || node.children.iter().any(page_has_recorder)
 }
 
-/// Find the requested control within this surface.
-pub(crate) fn find_node<'a>(node: &'a TreeNode, target: &NodeId) -> Option<&'a TreeNode> {
-    node.nodes().find(|child| child.id == *target)
-}
-
 /// The native title of a page dialog or sheet: the title text declared on its surface root.
 pub(crate) fn dialog_title(dialog: &Tree, localizer: &Localizer) -> String {
     dialog
@@ -209,6 +218,8 @@ pub(crate) fn dialog_title(dialog: &Tree, localizer: &Localizer) -> String {
 pub(crate) enum Message {
     #[cfg(test)]
     ReadPage(Sender<Option<TreeNode>>),
+    #[cfg(test)]
+    ReadFocusProbe(Sender<bool>),
     Undo,
     FieldFocus(bool),
     Hold(NodeId, bool, bool),
@@ -220,11 +231,14 @@ pub(crate) enum Message {
     /// The keys of the search were pressed.
     FocusSearch,
     Control(NodeId, Edit),
+    /// What the reader does in the box of the stepper `0`.
+    Typing(NodeId, Typing),
     RecorderStep(NodeId, Option<Report>),
     /// A Win chord the shell hook swallowed, stepped here on the UI thread.
     ShellChord(tessera_ui_platform_windows::Win32KeyEvent),
     /// The opening row asks for focus again, after the row is realized.
     FocusNav,
+    FocusPage(u64),
     /// The page content took the focus the core still names as a sidebar row.
     ReclaimNav,
     /// The reader dragged the row `0` of a reorderable list onto the place of the row `1`.
@@ -339,6 +353,7 @@ impl Component for PreferencesWindow {
             held_notice: None,
             speech: RefCell::default(),
             field_focus: false,
+            typed: None,
             pending,
             timers: Vec::new(),
             scheme: theme::current(),
@@ -354,6 +369,8 @@ impl Component for PreferencesWindow {
             custom_trees: input.custom_trees.clone(),
             marked: None,
             width: WindowSpec::PREFERENCES.width(),
+            #[cfg(test)]
+            focus_probe: input.focus_probe.clone(),
         };
         for (question, reply) in queued_asks {
             window.handle_external_ask(question, reply);

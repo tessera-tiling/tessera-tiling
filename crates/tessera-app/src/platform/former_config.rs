@@ -102,10 +102,10 @@ pub fn present_fatal(text: &str, language: &ProcessLanguage) {
     }
 }
 
-static DUPLICATE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+static DUPLICATE: std::sync::OnceLock<tessera_ui::hud::HudNotice> = std::sync::OnceLock::new();
 
 /// The warning of [`move_former_config`] about two configurations, for a start notice.
-pub fn duplicate_config_notice() -> Option<String> {
+pub fn duplicate_config_notice() -> Option<tessera_ui::hud::HudNotice> {
     DUPLICATE.get().cloned()
 }
 
@@ -149,23 +149,19 @@ fn move_former(dirs: &super::PlatformDirs) -> Result<(), AppError> {
             format!("{} -> {}: {error}", former.display(), dirs.config.display()),
         )
     })?;
-    let say = |id, from, to| {
-        crate::resolve_locale_from_env()
-            .localizer()
-            .text_with_pairs(
-                id,
-                &[
-                    (from, crate::paths::path_for_log(former)),
-                    (to, crate::paths::path_for_log(&dirs.config)),
-                ],
-            )
-    };
+    let localizer = crate::resolve_locale_from_env().localizer();
+    let from = crate::paths::path_for_log(former);
+    let to = crate::paths::path_for_log(&dirs.config);
     if let ConfigMigration::Moved(_) = moved {
-        tracing::info!("{}", say(message_ids::CONFIG_MIGRATED, "from", "to"));
+        let pairs = [("from", from.clone()), ("to", to.clone())];
+        tracing::info!(
+            "{}",
+            localizer.text_with_pairs(message_ids::CONFIG_MIGRATED, &pairs)
+        );
     }
     if moved == ConfigMigration::KeptCurrent || layout_kept_in_both(former, &dirs.config) {
-        let warning = say(message_ids::CONFIG_DUPLICATE, "former", "current");
-        tracing::warn!("{warning}");
+        let warning = tessera_ui::hud::HudNotice::two_configurations(from, to, &localizer);
+        tracing::warn!("{}", warning.text);
         // Set once a start; a second set has nothing to add.
         let _ = DUPLICATE.set(warning);
     }

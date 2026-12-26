@@ -6,16 +6,112 @@ use std::collections::BTreeSet;
 use tessera_app_test_support::assert_eq;
 use tessera_app_test_support::control_walk::{
     Desk, layouts_per_monitor_after_a_restore, restore_layouts_and_undo,
-    undo_a_change_that_failed_once_saved, undo_a_layout, undo_from_another_workspace, walk,
+    undo_a_change_that_failed_once_saved, undo_a_layout, undo_from_another_workspace,
+    walk_approval, walk_header, walk_part,
 };
 use tessera_core::layout::LayoutId;
 use tessera_ui::preferences::edit::ControlId;
+use tessera_ui::preferences::navigation::SectionId;
 use tessera_ui::{ArrangementChoice, Platform, PreferencesChange};
 
 const DESK: &str = include_str!("every_control/desk.yml");
 
-/// The settings the walk finds no row for. The rules page draws its settings outside of rows, and
-/// the walk drives them there; the desk of the walk does not offer the others.
+/// The system of this machine. The gate has a machine for each system, so none walks for another.
+const HERE: Platform = if cfg!(target_os = "macos") {
+    Platform::MacOs
+} else if cfg!(windows) {
+    Platform::Windows
+} else {
+    Platform::Linux
+};
+
+/// The settings that have a row on each page. The pages of the rules and of the shortcuts draw
+/// theirs outside of such rows; the walk drives them there.
+const PAGES: &[(SectionId, &[ControlId])] = &[
+    (
+        SectionId::Application,
+        &[
+            ControlId::AccentColor,
+            ControlId::AccentFollow,
+            ControlId::Autostart,
+            ControlId::CheckNewVersion,
+            ControlId::HudDuration,
+            ControlId::Language,
+            ControlId::LayoutHud,
+            ControlId::LayoutHudSpace,
+            ControlId::NotificationStyle,
+            ControlId::NotifyNewVersion,
+            ControlId::OpenNotificationSettings,
+            ControlId::ShowTrayIcon,
+            ControlId::TestNotification,
+            ControlId::Theme,
+            ControlId::UiStyle,
+            ControlId::UiStyleRelaunch,
+            ControlId::WindowCountHud,
+        ],
+    ),
+    (
+        SectionId::Session,
+        &[
+            ControlId::ReturnMonitor,
+            ControlId::WorkspaceAutoBackAndForth,
+            ControlId::FollowThrown,
+        ],
+    ),
+    (
+        SectionId::Layouts,
+        &[
+            ControlId::RestoreLayouts,
+            ControlId::AdaptiveMinColumn,
+            ControlId::CenteredMaxWidth,
+            ControlId::MaxCount,
+            ControlId::MinHeight,
+            ControlId::MinWidth,
+            ControlId::NewWindowsToMain,
+            ControlId::OverflowHudWarning,
+            ControlId::OverflowPolicy,
+            ControlId::ResizeInterval,
+            ControlId::LayoutSuggestions,
+            ControlId::Arrangement,
+            ControlId::MainPaneCount,
+            ControlId::MainPaneRatio,
+            ControlId::TilingLayout,
+            ControlId::PerWorkspaceLayouts,
+        ],
+    ),
+    (SectionId::Rules, &[]),
+    (
+        SectionId::Spacing,
+        &[
+            ControlId::DisablePadding,
+            ControlId::IgnoreMenuBar,
+            ControlId::Look,
+            ControlId::PaddingBottom,
+            ControlId::PaddingLeft,
+            ControlId::PaddingRight,
+            ControlId::PaddingTop,
+            ControlId::SmartGaps,
+            ControlId::SmartMargins,
+            ControlId::TilingGap,
+            ControlId::OuterMargins,
+            ControlId::TilingPadding,
+        ],
+    ),
+    (SectionId::Shortcuts, &[]),
+    (
+        SectionId::Mouse,
+        &[
+            ControlId::FocusFollowsMouse,
+            ControlId::PointerWarp,
+            ControlId::MouseResizesWindows,
+            ControlId::MouseSwapsWindows,
+        ],
+    ),
+    (SectionId::About, &[ControlId::DebugShowInfo]),
+];
+
+/// The settings without a row on a page. The rules page draws its settings outside of rows, the
+/// switch of the tiling is in the header of the window, and the desk does not offer the others.
 const WITHOUT_A_ROW: &[ControlId] = &[
     ControlId::McpEnabled,
     ControlId::McpMode,
@@ -23,40 +119,93 @@ const WITHOUT_A_ROW: &[ControlId] = &[
     ControlId::RuleBlacklist,
     ControlId::RuleSmallThreshold,
     ControlId::RuleSmallWindows,
+    ControlId::Tiling,
 ];
+
+/// The settings with a row only while the system waits for a permission to start at login.
+const WAITING_FOR_A_PERMISSION: &[ControlId] = &[ControlId::OpenAutostartSettings];
 
 /// Every named row on the public desk should accept input in some state.
 /// Each exception must name the setting and explain why it stays disabled.
 const ALWAYS_DISABLED: &[(ControlId, &str)] = &[];
 
-#[rstest::rstest]
-#[case::macos(Platform::MacOs)]
-#[case::linux(Platform::Linux)]
-#[case::windows(Platform::Windows)]
-fn every_control_has_the_effect_it_shows(#[case] platform: Platform) {
-    let found = walk(Desk::public(DESK, platform));
+fn ids(settings: impl IntoIterator<Item = ControlId>) -> BTreeSet<&'static str> {
+    settings.into_iter().map(|setting| setting.id()).collect()
+}
+
+/// Declares one test for each page or part of a page, and the list of what they walk.
+macro_rules! walks {
+    ($($name:ident: $page:ident $part:literal of $parts:literal,)*) => {
+        const WALKS: &[(SectionId, usize, usize)] = &[$((SectionId::$page, $part, $parts)),*];
+        mod every_control_has_the_effect_it_shows {
+            use super::*;
+            $(#[test]
+            fn $name() {
+                check_page(SectionId::$page, ($part, $parts));
+            })*
+        }
+    };
+}
+walks! {
+    application: Application 0 of 1,
+    session: Session 0 of 1,
+    layouts: Layouts 0 of 1,
+    rules: Rules 0 of 1,
+    spacing: Spacing 0 of 1,
+    shortcuts_1: Shortcuts 0 of 4,
+    shortcuts_2: Shortcuts 1 of 4,
+    shortcuts_3: Shortcuts 2 of 4,
+    shortcuts_4: Shortcuts 3 of 4,
+    mouse: Mouse 0 of 1,
+    about: About 0 of 1,
+}
+
+fn check_page(page: SectionId, part: (usize, usize)) {
+    let found = walk_part(Desk::public(DESK, HERE), page, part);
 
     assert_eq!(found.faults, BTreeSet::new());
-
+    let rows = PAGES.iter().find(|(section, _)| *section == page);
+    let rows = rows.expect("the page has a list").1;
+    assert_eq!(found.settings, ids(rows.iter().copied()));
+    let disabled = ALWAYS_DISABLED.iter().map(|(setting, _)| *setting);
+    let disabled = disabled.filter(|setting| rows.contains(setting));
     let unexercised: BTreeSet<_> = found
         .settings
         .difference(&found.exercised)
         .copied()
         .collect();
-    let expected = ALWAYS_DISABLED.iter().map(|(id, _)| id.id()).collect();
-    assert_eq!(unexercised, expected);
+    assert_eq!(unexercised, ids(disabled));
+}
 
-    for control in [ControlId::NotifyNewVersion, ControlId::CheckNewVersion] {
-        assert!(found.settings.contains(control.id()), "{control:?}");
-    }
+#[test]
+fn every_page_and_every_setting_has_a_walk() {
+    let walked: BTreeSet<_> = WALKS.iter().copied().collect();
+    let all = SectionId::all().iter().flat_map(|page| {
+        let parts = WALKS
+            .iter()
+            .find(|walk| walk.0 == *page)
+            .map_or(1, |walk| walk.2);
+        (0..parts).map(move |part| (*page, part, parts))
+    });
+    assert_eq!(walked, all.collect());
 
-    let missing: BTreeSet<&str> = ControlId::ALL
-        .iter()
-        .map(|setting| setting.id())
-        .filter(|setting| !found.settings.contains(setting))
-        .collect();
-    let expected = WITHOUT_A_ROW.iter();
-    assert_eq!(missing, expected.map(|setting| setting.id()).collect());
+    let rows = PAGES.iter().flat_map(|(_, rows)| rows.iter());
+    let rows = rows.chain(WITHOUT_A_ROW).chain(WAITING_FOR_A_PERMISSION);
+    let listed = ids(rows.copied());
+    assert_eq!(listed, ids(ControlId::ALL.iter().copied()));
+}
+
+#[test]
+fn the_start_at_login_that_waits_for_a_permission_has_the_effect_it_shows() {
+    let found = walk_approval(Desk::public(DESK, HERE));
+    assert_eq!(found.faults, BTreeSet::new());
+    let shown = ids(WAITING_FOR_A_PERMISSION.iter().copied());
+    assert!(found.exercised.is_superset(&shown), "{:?}", found.exercised);
+}
+
+#[test]
+fn the_tiling_switch_in_the_header_is_kept() {
+    assert_eq!(walk_header(Desk::public(DESK, HERE)), BTreeSet::new());
 }
 
 #[test]

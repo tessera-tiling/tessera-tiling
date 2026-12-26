@@ -8,6 +8,7 @@
 //! inside the private bus of the `all` live session (or `dbus`).
 
 use std::time::Duration;
+use tessera_backend::IpcFault;
 use tessera_backend_bridge::{
     submit_activate_workspace, submit_focus, submit_maximize, submit_minimize,
     submit_move_to_workspace, submit_sticky,
@@ -15,7 +16,6 @@ use tessera_backend_bridge::{
 use tessera_backend_kwin::fake_script::transport;
 
 use tessera_backend::operation::{DiagnosticCode, OperationId, OperationResult};
-use tessera_backend_bridge::IpcFault;
 use tessera_core::WorkspaceId;
 use tessera_core::layout::WindowId;
 

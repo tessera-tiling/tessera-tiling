@@ -342,9 +342,16 @@ fn wire_search(
     let shortcut = gtk4::EventControllerKey::new();
     shortcut.connect_key_pressed({
         let split = split.downgrade();
-        move |_, key, _, modifier| {
-            if modifier.contains(gtk4::gdk::ModifierType::CONTROL_MASK)
-                && matches!(key, gtk4::gdk::Key::k | gtk4::gdk::Key::K)
+        let window = window.downgrade();
+        move |_, key, code, state| {
+            if let Some(window) = window.upgrade()
+                && tessera_ui_gtk_toolkit::preferences::starts_search(
+                    window.upcast_ref(),
+                    tessera_ui::Design::Gnome,
+                    key,
+                    code,
+                    state,
+                )
                 && let Some(split) = split.upgrade()
                 && split.property::<bool>("collapsed")
             {

@@ -12,6 +12,7 @@
 use super::session_component::{SessionComponent, SessionContext, shut_down_reversed};
 use super::*;
 use crate::runtime::hud_controller::report;
+use tessera_ui::hud::HudNotice;
 
 /// One step of [`TICK`].
 type TickStep = fn(&mut App) -> Result<(), AppError>;
@@ -120,6 +121,8 @@ pub enum Reply {
     /// Present the preferences window on this page; a window already open
     /// comes forward on it.
     OpenPage(SectionId),
+    /// Ask for consent to install the missing integration.
+    AskIntegrationInstall,
     /// Ask the system for the permission it withholds.
     AskPermission,
     /// Ask before restoring the layouts: present the "Restore layouts?" prompt
@@ -230,7 +233,7 @@ impl App {
             && let Err(error) = &result
             && let Some(notice) = error.permission_notice(&self.localizer)
         {
-            self.push_feedback(notice);
+            self.push_feedback(HudNotice::permission_missing(notice));
         }
         if !self.state.policy.return_windows_with_monitor {
             self.monitors.disable();
@@ -344,6 +347,7 @@ impl App {
             TrayAction::OpenConfigFile => self.preferences(PreferencesChange::OpenConfigFile),
             TrayAction::OpenPreferences => Ok(Reply::OpenPage(preferences_model(self).active_tab)),
             TrayAction::OpenPage(section) => Ok(Reply::OpenPage(section)),
+            TrayAction::AskIntegrationInstall => Ok(Reply::AskIntegrationInstall),
             TrayAction::AskPermission => Ok(Reply::AskPermission),
             TrayAction::RestoreWindowPositions => {
                 self.action(tessera_core::actions::ids::RESTORE_WINDOW_POSITIONS)

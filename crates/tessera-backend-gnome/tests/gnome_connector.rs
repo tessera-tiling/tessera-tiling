@@ -5,6 +5,7 @@
 //! unix socket in a private temporary directory.
 
 use crate::support;
+use tessera_backend::IpcFault;
 
 use std::os::unix::net::UnixListener;
 use std::sync::mpsc;
@@ -13,7 +14,6 @@ use std::time::Duration;
 
 use support::MockPeerVerifier;
 use tessera_backend::registry::BackendFactory;
-use tessera_backend_bridge::IpcFault;
 use tessera_backend_gnome::adapter::GnomeWaylandAdapter;
 use tessera_backend_gnome::client::GnomeIpcClient;
 use tessera_backend_gnome::connector::{ConnectorState, GnomeConnector};

@@ -17,14 +17,15 @@ pub use bridge::KwinBridgeClient;
 
 use std::os::fd::BorrowedFd;
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::Duration;
+use tessera_backend::IpcFault;
+use tessera_backend::timing::SCRIPT_FAREWELL;
 
 use futures_lite::future;
 use tessera_backend::Slot;
+use tessera_backend::Unanswered;
 use tessera_backend::capabilities::{BackendOperation, OperationSet};
 use tessera_backend::facets::{OutputId, Snapshot, WindowMetadata};
 use tessera_backend::operation::{Clock, DiagnosticCode, OperationId, SystemClock};
-use tessera_backend_bridge::{IpcFault, Unanswered};
 use tessera_core::geometry::{RationalScale, Rect};
 use tessera_core::layout::WindowId;
 
@@ -35,9 +36,6 @@ use crate::protocol::{
     BUS_NAME, KWinCommand, KWinEvent, KWinResponse, OBJECT_PATH, OperationReply,
 };
 use crate::service::{KWinService, Session, Shared, State, Timeouts, close_session};
-
-/// How long a quit waits for the script to hear of it, and then for the last answers to go out.
-const FAREWELL: Duration = Duration::from_millis(250);
 
 /// The daemon's end of the script IPC. Every method takes `&self`, so one client is shared with
 /// `Arc` between the adapter and its session driver.
@@ -166,7 +164,7 @@ impl KWinIpcClient {
     ///
     /// The script hears nothing of a call that fails, and then keeps its session until the
     /// liveness window ends. So the call it has open, or the next one it makes, is refused before
-    /// the connection closes. A script that makes none within [`FAREWELL`] is not waited for.
+    /// the connection closes. A script that makes none within [`SCRIPT_FAREWELL`] is not waited for.
     pub fn leave(&self, connection: zbus::Connection) {
         {
             let mut state = self.shared.state();
@@ -176,11 +174,11 @@ impl KWinIpcClient {
                 let _ = self
                     .shared
                     .heard
-                    .wait_timeout_while(state, FAREWELL, |state| !state.dismissed);
+                    .wait_timeout_while(state, SCRIPT_FAREWELL, |state| !state.dismissed);
             }
         }
         future::block_on(future::or(connection.graceful_shutdown(), async {
-            async_io::Timer::after(FAREWELL).await;
+            async_io::Timer::after(SCRIPT_FAREWELL).await;
         }));
     }
 

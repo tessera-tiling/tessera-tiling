@@ -9,7 +9,9 @@ use std::collections::HashSet;
 use std::os::fd::BorrowedFd;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
+use tessera_backend::IpcFault;
 
+use tessera_backend::Unanswered;
 use tessera_backend::facets::{
     ConflictDetection, FrameExtents, HotkeyRegisterOutcome, HotkeyUnregisterOutcome, KeyBinding,
     OutputId, OutputInfo, Snapshot, WindowInfo, WindowMetadata,
@@ -23,8 +25,7 @@ use tessera_backend::{
 };
 use tessera_backend_bridge::{
     BridgeCommand, BridgeMutationTransport, BridgeSessionCore, BridgeSignal,
-    CompositorBridgeClient, CompositorPlatform, IpcFault, Observation, OperationReply, Page,
-    Unanswered, WireRect,
+    CompositorBridgeClient, CompositorPlatform, Observation, OperationReply, Page, WireRect,
 };
 use tessera_backend_test_support::contract::conformance::{Fault, Population, Role};
 use tessera_backend_test_support::contract::fakes::{fault_events, populated};

@@ -204,7 +204,18 @@ fn shade(color: [u8; 3], target: u32, step: u32) -> [u8; 3] {
 /// against every surface; unchanged when it already does ([`legible`]).
 #[must_use]
 pub fn legible_accent(accent: [u8; 3], surfaces: &[[u8; 3]], scheme: ColorScheme) -> [u8; 3] {
-    legible(accent, surfaces, scheme, ACCENT_MIN_CONTRAST)
+    // Keep the approved system accent shades for controls and previews.
+    let target: u32 = if scheme.is_dark() { 255 } else { 0 };
+    (0..=20u32)
+        .map(|step| shade(accent, target, step))
+        .find(|candidate| {
+            surfaces
+                .iter()
+                .all(|surface| contrast_ratio(f(*candidate), f(*surface)) >= ACCENT_MIN_CONTRAST)
+        })
+        // At 100% the colour is the text extreme, which contrasts with any surface the scheme
+        // draws; a surface that does not is the palette's own fault, so the extreme still stands.
+        .unwrap_or([target as u8; 3])
 }
 
 /// `ink`, the colour of small text, moved toward the text extreme of `scheme` until it holds
@@ -214,20 +225,8 @@ pub fn legible_text(ink: [u8; 3], fills: &[[u8; 3]], scheme: ColorScheme) -> [u8
     legible(ink, fills, scheme, AA_NORMAL_TEXT_RATIO)
 }
 
-/// `color` moved toward the text extreme of `scheme` (black on light, white on dark), in the
-/// fewest 5% steps that give it `ratio` against every surface; unchanged when it already has it.
 fn legible(color: [u8; 3], surfaces: &[[u8; 3]], scheme: ColorScheme, ratio: f64) -> [u8; 3] {
-    let target: u32 = if scheme.is_dark() { 255 } else { 0 };
-    (0..=20u32)
-        .map(|step| shade(color, target, step))
-        .find(|candidate| {
-            surfaces
-                .iter()
-                .all(|surface| contrast_ratio(f(*candidate), f(*surface)) >= ratio)
-        })
-        // At 100% the colour is the text extreme, which contrasts with any surface the scheme
-        // draws; a surface that does not is the palette's own fault, so the extreme still stands.
-        .unwrap_or([target as u8; 3])
+    crate::wcag::adjust(color, surfaces, ratio, scheme.is_dark())
 }
 
 /// The accent in force on one reported surface. Only labelled fills take a shade.
@@ -262,6 +261,25 @@ impl AccentPaint {
         } else {
             (self.over(fill, 50), self.over(ink, 50))
         }
+    }
+
+    /// Chosen permissions share the primary button. The track keeps its own text.
+    #[must_use]
+    pub fn permission(self, chosen: bool, text: [u8; 3]) -> ([u8; 3], [u8; 3]) {
+        if chosen {
+            self.action(true)
+        } else {
+            (
+                self.ground,
+                crate::wcag::readable(Color::Text, text, &[self.ground], false),
+            )
+        }
+    }
+
+    /// Secondary ink on every ground the rule paints it on.
+    #[must_use]
+    pub fn secondary(self, muted: [u8; 3], high: bool, grounds: &[[u8; 3]]) -> [u8; 3] {
+        crate::wcag::readable(Color::SecondaryText, muted, grounds, high)
     }
 
     fn over(self, color: [u8; 3], share: u32) -> [u8; 3] {

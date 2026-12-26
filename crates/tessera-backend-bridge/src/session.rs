@@ -5,12 +5,13 @@
 //! `ResyncTracker` gating, `SnapshotCache` reuse/invalidation, and `InspectionFacet`.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
+use tessera_backend::IpcFault;
 
-use crate::{IpcFault, Page, read_pages};
+use crate::{Page, read_pages};
 use tessera_backend::facets::off_space;
-use tessera_backend::link::IdentityWatch;
+use tessera_backend::link::SessionWatch;
 use tessera_backend::{
     AppDebugInfo, BackendError, BackendEvent, BackendTick, EnvironmentDebugInfo, InspectionFacet,
     InspectionRequest, InspectionScope, OperationId, OperationResult, ResyncTracker,
@@ -19,29 +20,6 @@ use tessera_backend::{
 };
 use tessera_core::inspection::group_apps;
 use tessera_core::{SessionEpoch, WindowRuleSet, WorkspaceId};
-
-/// Classifies bridge faults. The adapter supplies the identity of the missing peer.
-pub fn fault_error(
-    context: &'static str,
-    fault: IpcFault,
-    gone: impl FnOnce() -> BackendError,
-) -> BackendError {
-    match fault {
-        IpcFault::Disconnected => gone(),
-        IpcFault::StaleEpoch { .. }
-        | IpcFault::SequenceGap { .. }
-        | IpcFault::ResnapshotRequired => BackendError::fault(
-            tessera_backend::BackendOperation::WindowObserve,
-            tessera_backend::FaultKind::StaleState,
-            fault.to_string(),
-        ),
-        IpcFault::Serialization(detail) => BackendError::malformed(context, detail),
-        IpcFault::IncompatibleVersion { .. }
-        | IpcFault::FrameTooLarge { .. }
-        | IpcFault::PageTooLarge { .. }
-        | IpcFault::TooManyPages { .. } => BackendError::malformed(context, fault.to_string()),
-    }
-}
 
 /// IPC client contract shared by Wayland compositor-extension bridges.
 pub trait CompositorBridgeClient: Send {
@@ -108,12 +86,7 @@ pub struct BridgeSessionCore<C> {
     windows: Mutex<SnapshotWindows>,
     /// The active workspace as last read or reported, which an event's off-space is judged on.
     active_workspace: AtomicU32,
-    link_lost: AtomicBool,
-    /// The client epoch of the last drain: another one is a restarted peer session.
-    drained_epochs: Mutex<IdentityWatch<u64>>,
-    /// Set when a link loss is announced, until a drain finds the next epoch: the loss already
-    /// told the app the session ended, so that epoch is not announced as a restart too.
-    loss_announced: AtomicBool,
+    watch: SessionWatch,
 }
 
 impl<C: CompositorBridgeClient> BridgeSessionCore<C> {
@@ -127,9 +100,7 @@ impl<C: CompositorBridgeClient> BridgeSessionCore<C> {
             next_operation: AtomicU64::new(OperationId::FIRST.0),
             windows: Mutex::default(),
             active_workspace: AtomicU32::new(0),
-            link_lost: AtomicBool::new(false),
-            drained_epochs: Mutex::new(IdentityWatch::new()),
-            loss_announced: AtomicBool::new(false),
+            watch: SessionWatch::default(),
         }
     }
 
@@ -217,12 +188,7 @@ impl<C: CompositorBridgeClient> BridgeSessionCore<C> {
         let raw_epoch = client.epoch();
         let epoch = SessionEpoch::from_raw(raw_epoch).unwrap_or(SessionEpoch::initial());
         let drained = client.drain_events()?;
-        let restarted = self
-            .drained_epochs
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .observe(raw_epoch)
-            .filter(|_| !self.loss_announced.swap(false, Ordering::AcqRel));
+        let restarted = self.watch.drained(raw_epoch);
         let mut fresh: Vec<BackendEvent> = restarted
             .map(|reason| BackendEvent::SessionInvalidated { epoch, reason })
             .into_iter()
@@ -231,7 +197,7 @@ impl<C: CompositorBridgeClient> BridgeSessionCore<C> {
         self.judge_off_space(&mut fresh);
         let mut events = self.resync.drained(epoch, fresh);
         if client.link_up() {
-            self.link_lost.store(false, Ordering::Release);
+            self.watch.restore();
         } else {
             events.extend(self.announce_link_loss(epoch));
         }
@@ -267,22 +233,18 @@ impl<C: CompositorBridgeClient> BridgeSessionCore<C> {
     /// [`ResyncTracker::drained`], or nothing when this loss was already announced: the drain
     /// and a redialing tick never both announce the same loss.
     pub fn announce_link_loss(&self, epoch: SessionEpoch) -> Vec<BackendEvent> {
-        if self.link_lost.swap(true, Ordering::AcqRel) {
+        let Some(reason) = self.watch.lose() else {
             return Vec::new();
-        }
-        self.loss_announced.store(true, Ordering::Release);
+        };
         self.resync.drained(
             epoch,
-            vec![BackendEvent::SessionInvalidated {
-                epoch,
-                reason: SessionInvalidation::IntegrationLost,
-            }],
+            vec![BackendEvent::SessionInvalidated { epoch, reason }],
         )
     }
 
     /// Records that the link is up again, so its next loss is announced.
     pub fn link_restored(&self) {
-        self.link_lost.store(false, Ordering::Release);
+        self.watch.restore();
     }
 
     /// Runs one tick: drains events through [`ResyncTracker::drained`], and reuses the cached

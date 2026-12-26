@@ -5,6 +5,7 @@ use super::language::install_language_listener;
 use super::tray::{start_tray_loop, tray_mirror, tray_visibility};
 use super::*;
 use crate::runtime::hud_controller::{announce, report, report_language_override, show_feedback};
+use tessera_ui::toolkit::component::Level;
 use tessera_ui::{HudNotificationStrategy, UiChoice, UiFallback, UiProviderId};
 
 const RELAUNCH_CURRENT_EXE: tessera_i18n::Message =
@@ -24,15 +25,14 @@ fn recovery_feedback(
     let mut startup_feedback = Vec::new();
     let localizer = session.localizer();
     if restarted {
-        startup_feedback.push(
-            localizer
-                .text(if session.state().policy.tiling_enabled {
-                    "ui-config-resumed"
-                } else {
-                    "ui-config-restarted"
-                })
-                .into(),
-        );
+        startup_feedback.push(HudNotice::told(
+            Level::Info,
+            localizer.text(if session.state().policy.tiling_enabled {
+                "ui-config-resumed"
+            } else {
+                "ui-config-restarted"
+            }),
+        ));
     }
     if !open_preferences && let Some(fault) = &session.store.fault {
         startup_feedback.push(fault.notice(localizer));
@@ -169,7 +169,7 @@ pub(crate) fn run_mode_with_ui_config(
         open_preferences,
         crate::platform::restarted_after_loss(),
     ));
-    startup_feedback.extend(crate::platform::duplicate_config_notice().map(Into::into));
+    startup_feedback.extend(crate::platform::duplicate_config_notice());
     let initial_style = session
         .config()
         .preferences()

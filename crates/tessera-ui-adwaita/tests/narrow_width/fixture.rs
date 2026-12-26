@@ -45,6 +45,7 @@ pub fn open_with_sections(
     height: i32,
     fake: bool,
 ) -> Opened {
+    crate::room::require_room(id, width);
     gtk4::init().expect("GTK display is available");
     let localizer = Localizer::with_locale(locale);
     let app = support::application(format!(

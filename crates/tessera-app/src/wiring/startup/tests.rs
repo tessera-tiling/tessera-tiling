@@ -511,14 +511,15 @@ fn notice_press_reaches_the_session_tray_queue_once() {
     let app = ApplicationHandle::from_runtime(ManualLoop::default());
     let tray = start_tray_loop(&app, &session, "en", crate::platform::wake_channel());
     let strategy = system_notifier(&app, session.borrow().drawn(), &tray);
-    let notice = HudNotice::from("Notice".to_string()).with_actions(
-        NoticeAction {
-            label: TextRef::verbatim("Open"),
-            action: TrayAction::OpenPreferences,
-        },
-        None,
-        &Localizer::with_locale("en"),
-    );
+    let notice = HudNotice::told(tessera_ui::toolkit::component::Level::Info, "Notice")
+        .with_actions(
+            NoticeAction {
+                label: TextRef::verbatim("Open"),
+                action: TrayAction::OpenPreferences,
+            },
+            None,
+            &Localizer::with_locale("en"),
+        );
     strategy.try_deliver("App", &notice).unwrap();
     assert_eq!(
         tray.requests.try_recv().unwrap(),

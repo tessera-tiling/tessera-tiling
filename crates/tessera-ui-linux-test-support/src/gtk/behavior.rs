@@ -262,7 +262,10 @@ impl LiveRecorder {
     /// Closes the window of the recorder; the next press realizes a new one.
     fn hide(&mut self) {
         if let Some(shown) = self.shown.take() {
-            shown.window.destroy();
+            // Every peer the realizer holds is a child of the window: the realizer goes before
+            // the window is destroyed, and no event is pumped over the dead widgets after it.
+            let ShownRecorder { window, .. } = shown;
+            window.destroy();
             super::settle();
         }
     }

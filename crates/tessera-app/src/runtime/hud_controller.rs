@@ -8,6 +8,7 @@ use tessera_ui::APP_NAME;
 use tessera_ui::hud::{HudMessage, HudNotice};
 use tessera_ui::notification::{NotificationError, Notifier};
 use tessera_ui::preferences::{ArrangementChoice, scope_output_label};
+use tessera_ui::toolkit::component::Level;
 
 use crate::wiring::{Announcement, App};
 use crate::{AppError, message_ids};
@@ -49,7 +50,9 @@ pub fn announce(
             });
             HudNotice::new(HudMessage::ArrangementChanged(&name), localizer)
         }
-        Announcement::TestNotice => localizer.text("ui-test-notification-message").into(),
+        Announcement::TestNotice => {
+            HudNotice::told(Level::Info, localizer.text("ui-test-notification-message"))
+        }
     };
     report_delivery(
         localizer,

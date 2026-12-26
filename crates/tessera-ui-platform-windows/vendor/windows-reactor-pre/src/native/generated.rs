@@ -2958,10 +2958,13 @@ impl GeneratedHandle {
             (ObjectType::Border, PropertyId::Padding) => {
                 (native::Border::PaddingProperty, Conversion::Value)
             }
-            (ObjectType::Border, PropertyId::IsTabStop) => {
+            (ObjectType::Border | ObjectType::RepeatButton, PropertyId::IsTabStop) => {
                 (native::UIElement::IsTabStopProperty, Conversion::Value)
             }
-            (ObjectType::Border, PropertyId::AllowFocusOnInteraction) => (
+            (
+                ObjectType::Border | ObjectType::RepeatButton,
+                PropertyId::AllowFocusOnInteraction,
+            ) => (
                 native::FrameworkElement::AllowFocusOnInteractionProperty,
                 Conversion::Value,
             ),

@@ -8,13 +8,13 @@ use crate::integrity::{ExtensionIntegrity, IntegrityFault};
 use crate::session::{GnomePlatform, GnomeSessionDriver, lock_client};
 use std::sync::{Arc, Mutex};
 use tessera_backend::DegradedReason;
+use tessera_backend::IpcFault;
 use tessera_backend::operation::{Clock, SystemClock};
 use tessera_backend::package::CompositorPackage;
 use tessera_backend::registry::{
     BackendError, BackendFactory, BackendSlug, ExtensionIntegrityFault, Probe, SessionDriver,
     SessionFacts, UnavailableReason,
 };
-use tessera_backend_bridge::IpcFault;
 
 /// The adapter factory for GNOME Wayland.
 #[derive(Clone)]
@@ -178,13 +178,11 @@ impl BackendFactory for GnomeWaylandAdapter {
             }
         }
         let operations = client.announced_operations();
-        if outdated {
-            let reason = DegradedReason::IntegrationDrifted {
+        if connected {
+            let drifted = outdated.then_some(DegradedReason::IntegrationDrifted {
                 kind: tessera_backend::IntegrationKind::ShellExtension,
-            };
-            Probe::available_degraded(operations, operations.iter().map(|op| (op, reason.clone())))
-        } else if connected {
-            Probe::available(operations)
+            });
+            Probe::available_with(operations, drifted)
         } else {
             Probe::unavailable(UnavailableReason::IntegrationAbsent {
                 kind: tessera_backend::IntegrationKind::ShellExtension,

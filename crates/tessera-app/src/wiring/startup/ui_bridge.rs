@@ -186,7 +186,13 @@ pub fn preferences_on_change(
                 // sentence instead of also sending that sentence to the notifier.
                 let mut messages = feedback;
                 let failure = if let Some(notice) = error.room_notice(&localizer) {
-                    ChangeFailure::Rejected(notice.text)
+                    match error.output_without_room() {
+                        Some(output) => ChangeFailure::NoRoom {
+                            message: notice.text,
+                            output: output.to_owned(),
+                        },
+                        None => ChangeFailure::Rejected(notice.text),
+                    }
                 } else {
                     change_failure(&session, &localizer, &error, shortcut)
                 };
@@ -274,7 +280,10 @@ mod refusal_tests {
                 },
             );
         }
-        app.push_feedback(String::from("Earlier message"));
+        app.push_feedback(tessera_ui::hud::HudNotice::told(
+            tessera_ui::toolkit::component::Level::Info,
+            "Earlier message",
+        ));
         app.state.presentation_mode = true;
         let shown = Rc::new(Shown::default());
         let notifier = Notifier::with_strategies(
@@ -289,11 +298,14 @@ mod refusal_tests {
             Rc::new(std::cell::Cell::new("en")),
             tessera_i18n::LocaleEnv::new(Some("en"), &[]),
         );
-        let ChangeFailure::Rejected(reason) = change(PreferencesChange::OnOutput {
+        let ChangeFailure::NoRoom {
+            message: reason, ..
+        } = change(PreferencesChange::OnOutput {
             output: output.raw(),
             change: Box::new(PreferencesChange::SelectLayout(LayoutId::Column)),
         })
-        .unwrap_err() else {
+        .unwrap_err()
+        else {
             panic!("expected a refusal")
         };
         assert!(reason.contains("do not fit"), "{reason}");

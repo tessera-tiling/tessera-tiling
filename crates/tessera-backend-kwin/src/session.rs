@@ -11,6 +11,7 @@ use tessera_backend::facets::{
     BindingCollision, ConflictDetection, HotkeyRegisterOutcome, HotkeyUnregisterOutcome,
     KeyBinding, OutputId, OutputInfo, PickerFacet, WindowMetadata,
 };
+use tessera_backend::link::suspend_for_loss;
 use tessera_backend::operation::{Clock, OperationResult, SystemClock};
 use tessera_backend::registry::{
     BackendError, BackendEvent, BackendTick, ObservationFailure, ObservationStage,
@@ -85,13 +86,12 @@ impl KwinPlatform {
         core: &BridgeSessionCore<KwinBridgeClient>,
         mut events: Vec<BackendEvent>,
     ) -> BackendTick {
-        let first_loss = !self.suspended.swap(true, Ordering::AcqRel);
+        let first_loss = suspend_for_loss(
+            &self.suspended,
+            &mut self.held.lock().unwrap_or_else(PoisonError::into_inner),
+            core.snapshot_cache(),
+        );
         if first_loss {
-            // The drag-finished that would release a held window cannot come now.
-            self.held
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .clear();
             tessera_backend::trace::log_lost_integration(
                 crate::adapter::KWIN_WAYLAND_SLUG,
                 &format_args!("the KWin script is gone; waiting for its Hello"),
@@ -99,7 +99,6 @@ impl KwinPlatform {
         }
         // The event drain usually announced this loss already; the core announces it once.
         events.extend(core.announce_link_loss(session_epoch(self.client.epoch())));
-        core.snapshot_cache().clear();
         BackendTick {
             events,
             snapshot: None,

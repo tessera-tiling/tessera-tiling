@@ -224,6 +224,22 @@ pub(crate) fn refusal(state: &LayoutsPageState<Plain>, id: &NodeId) -> Option<Te
     })
 }
 
+/// The row of the number of main windows.
+pub(crate) fn count_row() -> NodeId {
+    detail()
+        .child("main-area")
+        .keyed("row", ControlId::MainPaneCount.id())
+}
+
+/// Why the number of main windows was refused: the note under the title of its row, with its sign.
+pub(crate) fn why(state: &LayoutsPageState<Plain>) -> Option<TextRef> {
+    node(state, &count_row().child("reason")).map(|line| {
+        assert_eq!((line.kind, line.level), (NodeKind::Note, Level::Failure));
+        assert_eq!(line.symbol, Some(Symbol::Level(Level::Warning)));
+        line.text.clone().expect("a reason")
+    })
+}
+
 pub(crate) fn refused(reason: &str) -> TextRef {
     TextRef::new(tessera_i18n::ids::UI_LAYOUTS_CHANGE_REFUSED)
         .arg("reason", TextArg::Data(reason.to_owned()))

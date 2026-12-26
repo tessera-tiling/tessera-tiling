@@ -3,6 +3,7 @@
 
 use super::*;
 use tessera_ui::hud::Reorganized;
+use tessera_ui::toolkit::component::Level;
 
 impl App {
     /// Executes the effects produced since the previous drain against the
@@ -51,10 +52,10 @@ impl App {
                     .localizer
                     .text(crate::error::message_ids::EFFECTS_DROPPED_SESSION_RESYNC);
                 tracing::warn!("{notice}");
-                self.push_feedback(
-                    tessera_ui::hud::HudNotice::from(notice)
-                        .with_level(tessera_ui::toolkit::component::Level::Warning),
-                );
+                self.push_feedback(tessera_ui::hud::HudNotice::told(
+                    tessera_ui::toolkit::component::Level::Warning,
+                    notice,
+                ));
             }
             return ran;
         }
@@ -262,10 +263,11 @@ impl App {
                 }
             }
             Effect::ReevaluateWindows if !self.state.policy.tiling_enabled => {
-                self.push_feedback(
+                self.push_feedback(HudNotice::told(
+                    Level::Info,
                     self.localizer
                         .text(tessera_i18n::ids::UI_SHELL_TILING_PAUSED),
-                );
+                ));
             }
             Effect::ReevaluateWindows => {
                 let outcome = self.reorganize_windows(now)?;
@@ -424,8 +426,7 @@ impl App {
         detail
     }
 
-    pub(in crate::wiring) fn push_feedback(&mut self, message: impl Into<HudNotice>) {
-        let message = message.into();
+    pub(in crate::wiring) fn push_feedback(&mut self, message: HudNotice) {
         if self.state.presentation_mode && !message.always {
             return;
         }

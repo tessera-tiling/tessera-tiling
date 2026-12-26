@@ -1027,6 +1027,34 @@ pub(super) mod with_pages {
     }
 
     #[test]
+    fn a_recording_and_a_question_are_told_to_whoever_takes_a_key() {
+        use crate::toolkit::component::NodeKind;
+        let (mut window, mut host) = opened_on(SectionId::Shortcuts);
+        assert_eq!((window.recording(), window.asks()), (false, false));
+        let recorder = window
+            .page()
+            .expect("the page is open")
+            .tree()
+            .nodes()
+            .find(|node| node.kind == NodeKind::ShortcutRecorder)
+            .expect("a command")
+            .id
+            .clone();
+        window.handle(WindowInput::Edit(recorder, Edit::Toggle(true)), &mut host);
+        assert_eq!((window.recording(), window.asks()), (true, false));
+
+        let (mut window, mut host) = opened_on(SectionId::Layouts);
+        window.handle(
+            WindowInput::Ask {
+                request: DialogRequest::ResetLayouts,
+                focus_return: None,
+            },
+            &mut host,
+        );
+        assert_eq!((window.recording(), window.asks()), (false, true));
+    }
+
+    #[test]
     fn a_language_change_reopens_the_page_and_keeps_what_the_window_carries() {
         let (mut window, mut host) = opened_on(SectionId::Shortcuts);
         let focus = nav_item_id(SectionId::Shortcuts);
@@ -1248,6 +1276,160 @@ pub(super) mod with_pages {
     }
 
     #[test]
+    fn tray_integration_install_requires_consent_and_current_absent_state() {
+        use crate::preferences::pages::dialogs::confirm_button_id;
+        for state in [
+            crate::IntegrationState::Absent,
+            crate::IntegrationState::Installed,
+        ] {
+            let mut window = controller_with_integration(Some(crate::IntegrationHandle::new(
+                FakeIntegration::new(state.clone()),
+            )));
+            let mut host = Vec::new();
+            window.handle(
+                WindowInput::Open {
+                    page: Some(SectionId::Session.id().into()),
+                },
+                &mut host,
+            );
+            host.clear();
+            window.handle(WindowInput::AskIntegrationInstall, &mut host);
+            if state != crate::IntegrationState::Absent {
+                assert!(window.question().is_none());
+                continue;
+            }
+            assert!(window.question().is_some());
+            assert!(
+                !host
+                    .iter()
+                    .any(|c| matches!(c, WindowCommand::RunIntegration(_)))
+            );
+            window.handle(WindowInput::Escape, &mut host);
+            assert!(
+                !host
+                    .iter()
+                    .any(|c| matches!(c, WindowCommand::RunIntegration(_)))
+            );
+            window.handle(WindowInput::AskIntegrationInstall, &mut host);
+            let confirm = confirm_button_id(&window.question().expect("consent").root().id);
+            window.handle(WindowInput::Edit(confirm, Edit::Press), &mut host);
+            assert_eq!(
+                host.iter()
+                    .filter(|c| matches!(c, WindowCommand::RunIntegration(_)))
+                    .count(),
+                1
+            );
+        }
+    }
+
+    #[test]
+    fn tray_integration_install_does_not_open_a_second_first_question() {
+        let localizer = Rc::new(Localizer::with_locale("en"));
+        let mut model = PreferencesModel::new(&localizer);
+        model.debug.integration = Some(crate::IntegrationHandle::new(FakeIntegration::new(
+            crate::IntegrationState::Absent,
+        )));
+        model.welcome = Some(crate::preferences::Welcome {
+            can_arrange: false,
+            start_at_login: None,
+            needs_permission: false,
+        });
+        let mut window = controller_with_snapshot(localizer, Rc::new(move || model.clone()));
+        let mut host = Vec::new();
+        window.handle(
+            WindowInput::Open {
+                page: Some(SectionId::Session.id().into()),
+            },
+            &mut host,
+        );
+        host.clear();
+        window.handle(WindowInput::AskIntegrationInstall, &mut host);
+        assert!(window.question().is_none());
+        assert!(
+            !host
+                .iter()
+                .any(|c| matches!(c, WindowCommand::RunIntegration(_)))
+        );
+    }
+
+    #[test]
+    fn tray_integration_install_rechecks_a_stale_status() {
+        let fake = FakeIntegration::new(crate::IntegrationState::Absent);
+        let handle = crate::IntegrationHandle::new(fake.clone());
+        *fake.0.lock().unwrap() = crate::IntegrationState::Installed;
+        let mut window = controller_with_integration(Some(handle));
+        let mut host = Vec::new();
+        window.handle(
+            WindowInput::Open {
+                page: Some(SectionId::Session.id().into()),
+            },
+            &mut host,
+        );
+        window.handle(WindowInput::AskIntegrationInstall, &mut host);
+        assert!(window.question().is_none());
+        assert!(
+            !host
+                .iter()
+                .any(|c| matches!(c, WindowCommand::RunIntegration(_)))
+        );
+    }
+
+    /// A provider that still shows the state of the model but cannot answer a fresh read.
+    struct UnreadableNow;
+
+    impl crate::IntegrationProvider for UnreadableNow {
+        fn status(&self) -> crate::IntegrationStatus {
+            FakeIntegration::new(crate::IntegrationState::Absent).status()
+        }
+
+        fn fresh_status(&self) -> Option<crate::IntegrationStatus> {
+            None
+        }
+
+        fn apply(
+            &self,
+            _confirmed: crate::Confirmed,
+        ) -> Result<crate::IntegrationOutcome, crate::IntegrationError> {
+            unreachable!("no consent was given")
+        }
+    }
+
+    #[test]
+    fn tray_integration_install_without_a_fresh_answer_shows_the_page_error() {
+        let mut window = controller_with_integration(Some(crate::IntegrationHandle::new(
+            std::sync::Arc::new(UnreadableNow),
+        )));
+        let mut host = Vec::new();
+        window.handle(
+            WindowInput::Open {
+                page: Some(SectionId::Rules.id().into()),
+            },
+            &mut host,
+        );
+        window.handle(WindowInput::AskIntegrationInstall, &mut host);
+        assert!(
+            window.question().is_none(),
+            "a state that could not be read must not ask"
+        );
+        assert_eq!(
+            window.shown(),
+            SectionId::Session,
+            "the page that offers the change is shown"
+        );
+        let failed = TextRef::new(tessera_i18n::ids::UI_INTEGRATION_INSTALL_FAILED);
+        let tree = window.finished_page().expect("the page is built");
+        assert!(
+            tree.nodes().any(|node| node.text.as_ref() == Some(&failed)),
+            "the page shows its own failure"
+        );
+        assert!(
+            !host
+                .iter()
+                .any(|c| matches!(c, WindowCommand::RunIntegration(_)))
+        );
+    }
+
+    #[test]
     fn integration_band_requires_consent_on_the_first_page() {
         use crate::preferences::pages::{dialogs::confirm_button_id, integration};
         let localizer = Rc::new(Localizer::with_locale("en"));
@@ -1360,6 +1542,22 @@ pub(super) mod with_pages {
                 "an unavailable action must not be forwarded"
             );
         }
+    }
+
+    #[test]
+    fn an_opened_result_empties_the_search() {
+        let (mut window, mut host) = opened_on(OPENING_PAGE);
+        window.handle(WindowInput::Search("gap".into()), &mut host);
+        host.clear();
+        window.handle(
+            WindowInput::SearchHit {
+                section: SectionId::Spacing,
+                anchor: "no-such-anchor".into(),
+            },
+            &mut host,
+        );
+        assert_eq!(window.search(), "");
+        assert!(host.contains(&WindowCommand::ClearSearch));
     }
 
     #[test]

@@ -142,7 +142,7 @@ impl<P: ShellIndicatorChannel> IndicatorHandle<P> {
             .unwrap_or_else(PoisonError::into_inner)
             .replace((seq, actions));
         let sent = indicator
-            .validate()
+            .validate(self.panel.limits())
             .and_then(|()| serde_json::to_vec(&indicator).map_err(IndicatorError::from))
             .and_then(|payload| self.panel.publish(&payload).map_err(IndicatorError::from));
         match sent {
@@ -188,9 +188,5 @@ impl<P: ShellIndicatorChannel> TrayHandle for IndicatorHandle<P> {
 mod model;
 mod wire;
 
-pub use model::{
-    INDICATOR_IMAGE_BYTES, INDICATOR_IMAGE_HEIGHT, INDICATOR_IMAGE_WIDTH, IndicatorError,
-    IndicatorItem, IndicatorKind, IndicatorPublish, MAX_INDICATOR_DEPTH, MAX_INDICATOR_ITEMS,
-    MAX_INDICATOR_TEXT,
-};
+pub use model::{IndicatorError, IndicatorItem, IndicatorKind, IndicatorPublish};
 use wire::{ActionTable, build};

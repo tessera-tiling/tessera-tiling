@@ -136,6 +136,7 @@ fn a_closed_card_cannot_activate_the_guide() {
                 data: None,
             },
         );
-        assert_eq!(update(&mut state, Message::Tick, &shared).units(), actions);
+        let tick = Message::Tick(Instant::now());
+        assert_eq!(update(&mut state, tick, &shared).units(), actions);
     }
 }

@@ -29,6 +29,25 @@ fn open_page(section: SectionId) -> Root {
 }
 
 crate::support::qt_tests! {
+    fn tray_integration_install_opens_the_existing_consent() {
+        use super::reload::{restore_integration, with_missing_integration};
+        use tessera_ui::preferences::window_controller::WindowInput;
+        use tessera_ui_qt::platform::bridge;
+
+        let previous = with_missing_integration();
+        with_runtime(|runtime| {
+            assert!(runtime.has_action(tessera_ui::ASK_INTEGRATION_INSTALL_ACTION));
+            runtime.activate_action(tessera_ui::ASK_INTEGRATION_INSTALL_ACTION);
+        });
+        support::settle();
+        let app = bridge::app().expect("the action opened Preferences");
+        assert!(app.controller().question().is_some(), "the action opened consent");
+        app.post(WindowInput::Escape);
+        support::settle();
+        assert!(app.controller().question().is_none());
+        restore_integration(previous);
+    }
+
     fn the_page_action_of_every_section_is_registered() {
         with_runtime(|runtime| {
             for section in SectionId::all().iter().copied() {

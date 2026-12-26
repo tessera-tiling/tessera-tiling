@@ -37,6 +37,12 @@ impl SnapshotCache {
         })
     }
 
+    /// Whether nothing is cached.
+    #[cfg(test)]
+    pub(crate) fn is_empty(&self) -> bool {
+        self.lock().last.is_none()
+    }
+
     /// Stores a freshly read [`Snapshot`] unconditionally. Test-only: production stores go
     /// through [`Self::tick_with`], which rejects reads overtaken by a [`Self::clear`].
     #[cfg(test)]

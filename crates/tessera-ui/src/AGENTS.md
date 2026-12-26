@@ -13,6 +13,7 @@ Source of the neutral UI crate. `lib.rs` lists the modules and re-exports; each 
 | `accent.rs`, `brand.rs`, `color_scheme.rs` | Accent colour in force, brand colours per scheme, requested and resolved colour scheme |
 | `headless.rs` | OS-neutral headless `ApplicationHandle` runtime for daemon-only sessions and tests |
 | `integration.rs` | Opt-in window-manager integration kinds, states and actions |
+| `integration/wire.rs` | How an integration handle travels to a remote window |
 | `redact.rs`, `trust.rs`, `stacking.rs`, `wcag.rs` | Report redaction, plugin-trust judgement, surface stacking port, WCAG contrast math |
 | `thumbnail.rs` | Layout thumbnail raster and the tray bitmap encoder trait |
 | `hud.rs`, `tray.rs`, `preferences.rs`, `provider.rs` | Module roots of the directories of the same name |

@@ -347,6 +347,7 @@ impl Component for HudWindow {
             Message::Present => {
                 if let Some(show) = &self.shown {
                     if let Some(hwnd) = card_window(&show.name) {
+                        super::focus_guard::keep_inactive_under_pointer(hwnd);
                         use windows::Win32::UI::WindowsAndMessaging::{
                             GWL_EXSTYLE, GetWindowLongPtrW, HWND_NOTOPMOST, HWND_TOPMOST,
                             SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,

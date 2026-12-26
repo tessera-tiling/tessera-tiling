@@ -73,7 +73,7 @@ pub use autostart::{
 pub use headless::HeadlessRuntime;
 pub use hud::{
     HUD_IDS, Hud, HudDriver, HudMessage, HudPhase, HudStep, HudSurface, HudTimeline,
-    HudWindowLayer, hud_text,
+    HudWindowLayer, card_may_take_focus, hud_text,
 };
 pub use integration::{
     Confirmed, FlowRefusal, IntegrationAction, IntegrationError, IntegrationFault, IntegrationFlow,
@@ -156,6 +156,9 @@ pub const ASK_PERMISSION_ACTION: &str = "ask-permission";
 /// Named action that presents the preferences window on the About page with the
 /// restore prompt open. The tray asks before it acts.
 pub const RESET_LAYOUTS_ACTION: &str = "preferences-reset-layouts";
+
+/// Present Preferences and ask for consent to install its missing integration.
+pub const ASK_INTEGRATION_INSTALL_ACTION: &str = "preferences-integration-install";
 
 /// Named action a UI provider registers to rebuild its open preferences window after
 /// the configuration was reloaded from disk (`SIGHUP`) or the connected monitors changed

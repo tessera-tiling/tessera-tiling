@@ -38,6 +38,8 @@ struct SchedState {
     wakes: HashMap<u64, ThreadBound<Box<dyn FnMut() -> bool>>>,
     queued_wakes: VecDeque<u64>,
     next_id: u64,
+    /// When the last [`Shared::tick`] returned.
+    ran: Option<Instant>,
 }
 
 /// Everything the loop and the poller threads share.
@@ -132,11 +134,20 @@ impl Shared {
             }
         }
         periodic.retain(|timer| !timer.dead);
+        let mut state = self.sched.lock().expect("sched");
+        state.periodic.append(&mut periodic);
+        state.ran = Some(Instant::now());
+    }
+
+    /// Whether the tick due at `due` came due while the last one was still running. The library
+    /// queues a tick every period, so a callback slower than the period would otherwise put ticks
+    /// in front of every other message.
+    pub(crate) fn stale(&self, due: Instant) -> bool {
         self.sched
             .lock()
             .expect("sched")
-            .periodic
-            .append(&mut periodic);
+            .ran
+            .is_some_and(|ran| due < ran)
     }
 
     pub(crate) fn every(&self, interval: Duration, callback: Box<dyn FnMut() -> bool>) {

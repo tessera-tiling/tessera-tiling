@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The Settings page as the Qt window reads it: where a node is, its JSON and its actions.
 
-use crate::peers::json::{drawn_of, node_json};
+use crate::peers::json::{drawn_json, node_json};
 use crate::preferences::app::QtApp;
 use serde_json::{Map, Value, json};
 use tessera_i18n::Localizer;
@@ -51,7 +51,7 @@ pub(crate) fn json(app: &QtApp) -> Option<Value> {
         "dialog": app.question_json(),
         "editor": editor_json(app, page),
         "focus": app.heard().focus,
-        "drawn": drawn_of(&factory),
+        "drawn": drawn_json(&factory.picture_values()),
         "actions": actions(&tree, &localizer),
         "mcp": { "on": mcp.on, "title": localizer.text(mcp.title), "detail": localizer.text(mcp.detail), "symbol": format!("{:?}", mcp.symbol).to_lowercase() },
         "result": app.integration_result().map(|(text, failed)| json!({ "text": text, "failed": failed })),
