@@ -413,6 +413,25 @@ pub fn reach(window: &gtk4::Window, localizer: &Localizer, state: &State) {
     settle_rounds(7, Duration::from_millis(100));
 }
 
+/// Shows the keyboard focus ring on a named button without activating it.
+pub fn focus_button(
+    window: &gtk4::Window,
+    root: &gtk4::Widget,
+    label: &str,
+) -> Result<(), StepError> {
+    let needle = Needle(vec![label.to_owned()]);
+    let button = named::<gtk4::Button>(root, &needle, true)
+        .into_iter()
+        .next()
+        .ok_or_else(|| format!("focus button {label:?} not found"))?;
+    window.set_focus_visible(true);
+    if !button.grab_focus() {
+        return Err(format!("focus button {label:?} refused focus").into());
+    }
+    settle_rounds(7, Duration::from_millis(25));
+    Ok(())
+}
+
 /// The state the run asked for; `list` prints the names this platform reaches.
 pub fn state_of_env() -> Option<&'static State> {
     let name = std::env::var("TESSERA_PREVIEW_STATE").ok()?;
@@ -426,4 +445,30 @@ pub fn state_of_env() -> Option<&'static State> {
             }
             std::process::exit(if name == "list" { 0 } else { 2 });
         })
+}
+
+#[cfg(test)]
+mod focus_tests {
+    use super::*;
+    use std::{cell::Cell, rc::Rc};
+
+    #[test]
+    fn focus_button_focuses_without_activating() {
+        gtk4::init().expect("GTK initializes in the private X11 session");
+        let window = gtk4::Window::new();
+        let button = gtk4::Button::with_label("Add layout…");
+        let activations = Rc::new(Cell::new(0));
+        let counted = Rc::clone(&activations);
+        let _handler = button.connect_clicked(move |_| counted.set(counted.get() + 1));
+        window.set_child(Some(&button));
+        window.present();
+        settle_rounds(10, Duration::from_millis(25));
+
+        focus_button(&window, window.upcast_ref(), "Add layout").expect("the named button focuses");
+
+        assert!(button.is_focus());
+        assert!(window.is_focus_visible());
+        assert_eq!(activations.get(), 0);
+        window.close();
+    }
 }

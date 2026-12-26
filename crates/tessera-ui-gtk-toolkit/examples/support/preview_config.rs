@@ -37,6 +37,7 @@ impl PreviewConfig {
             "TESSERA_PREVIEW_HOLD",
             "TESSERA_PREVIEW_HOLD_WIDTH",
             "TESSERA_PREVIEW_STATE",
+            "TESSERA_PREVIEW_FOCUS",
             "TESSERA_PREVIEW_MEASURE_INTERACTION",
             "TESSERA_LANG",
             "GTK_THEME",

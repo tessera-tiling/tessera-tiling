@@ -15,6 +15,8 @@
 //!                                      its sidebar row before the measure and the grab
 //!   TESSERA_PREVIEW_STATE=<name>       one state of the shared capture table
 //!                                      (`tessera_ui::preferences::capture`; `list` prints the names)
+//!   TESSERA_PREVIEW_FOCUS=<label>       focus a button whose accessible name contains <label>
+//!                                      without activating it
 //!   TESSERA_PREVIEW_WINDOWS=none|unlisted  the Areas page lists no window / the session lists none
 //!                                      (default: the sample windows)
 //!   TESSERA_LANG=<tag>                 model language (default pt-BR)
@@ -498,6 +500,13 @@ pub(crate) mod imp {
             }
             _ => window.clone().upcast(),
         };
+        if let Some(label) = cfg.get("TESSERA_PREVIEW_FOCUS") {
+            if let Err(error) = driver::focus_button(window.upcast_ref(), shown.upcast_ref(), label)
+            {
+                eprintln!("preview focus failed: {error}");
+                std::process::exit(1);
+            }
+        }
         if let Some(interaction) = cfg.get("TESSERA_PREVIEW_MEASURE_INTERACTION") {
             driver::prepare_interaction(
                 shown.upcast_ref(),
