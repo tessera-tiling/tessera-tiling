@@ -422,6 +422,13 @@ pub(crate) mod imp {
                 std::thread::sleep(std::time::Duration::from_millis(20));
             }
         }
+        if let Some(label) = cfg.get("TESSERA_PREVIEW_FOCUS") {
+            if let Err(error) = driver::focus_button(window.upcast_ref(), shown.upcast_ref(), label)
+            {
+                eprintln!("preview focus failed: {error}");
+                std::process::exit(1);
+            }
+        }
         render_png(&shown, shot_width, shot_height, &out);
         if let Some(interaction) = cfg.get("TESSERA_PREVIEW_MEASURE_INTERACTION") {
             driver::prepare_interaction(shown.upcast_ref(), &localizer, interaction);
