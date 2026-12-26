@@ -52,6 +52,8 @@ Kirigami.ShadowedRectangle {
     property real paddingBottom
     property real paddingLeft
     property real spacing
+    // The gap between the stacked lines and the buttons under them, as the core names it.
+    property real lineGap
     property color background
     property real shadowOffsetY
     property real shadowBlur
@@ -151,6 +153,7 @@ Kirigami.ShadowedRectangle {
 
             objectName: card.namePrefix + "lines"
             anchors.verticalCenter: parent.verticalCenter
+            spacing: card.lineGap
 
             Text {
                 id: titleText
@@ -222,6 +225,9 @@ Kirigami.ShadowedRectangle {
             Column {
                 id: actions
                 objectName: card.namePrefix + "actions"
+                // Without a button the tree names no gap where one would stand.
+                visible: card.labels.length > 0
+                spacing: card.lineGap
                 Repeater {
                     id: buttonList
                     // Primary and secondary keep their delegates when only text changes.
