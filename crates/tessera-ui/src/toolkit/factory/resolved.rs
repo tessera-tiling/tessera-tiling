@@ -203,6 +203,14 @@ pub struct ResolvedNode {
     pub ground: Ground,
 }
 
+impl ResolvedNode {
+    /// The ink of the node's words: the one of its look, else the one its layout names.
+    #[must_use]
+    pub fn ink(&self) -> Option<crate::toolkit::names::Color> {
+        self.look.ink().or(self.layout.ink)
+    }
+}
+
 /// The surface a text lies on.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum Ground {

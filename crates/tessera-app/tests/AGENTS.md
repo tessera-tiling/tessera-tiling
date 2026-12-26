@@ -1,10 +1,10 @@
 # crates/tessera-app/tests
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
-Integration tests of `tessera-app`, in three tiers. Display-free wiring tests live in seven domain targets, one directory with a `main.rs` each: `cli`, `commands`, `layouts`, `licensing`, `lifecycle`, `mcp` and `preferences`. Each `main.rs` declares one module per former target or subject (`commands/commands_and_focus.rs` with its `commands/commands_and_focus/` directory, `licensing/wiring_profiles.rs`, ...); a former grouping root still `mod`s its own directory with `#[path]`. Platform session targets (`gnome.rs`, `kde_and_x11.rs`, `macos.rs`, `windows_and_platform.rs`) group one desktop family each, and the `smoke_*` and `*_live` targets drive real sessions. The shared fake backend, fixtures, session builders and live-session harness live in `tessera-app-test-support`; a module imports them with `use tessera_app_test_support::harness as common;` or `tessera_app_test_support::harness::session`. Tests check Tessera's own behavior; they do not read source files as text.
+Integration tests of `tessera-app`, in three tiers. Display-free wiring tests live in seven domain targets, one directory with a `main.rs` each: `cli`, `commands`, `layouts`, `licensing`, `lifecycle`, `mcp` and `preferences`. Each `main.rs` declares one module per subject (`commands/commands_and_focus.rs` with its `commands/commands_and_focus/` directory, `licensing/wiring_profiles.rs`, ...); a former grouping root still `mod`s its own directory with `#[path]`. Platform session targets (`gnome.rs`, `kde_and_x11.rs`, `macos.rs`, `windows_and_platform.rs`) group one desktop family each, and the `smoke_*` and `*_live` targets drive real sessions. The shared fake backend, fixtures, session builders and live-session harness live in `tessera-app-test-support`; a module imports them with `use tessera_app_test_support::harness as common;` or `tessera_app_test_support::harness::session`. Tests check Tessera's own behavior; they do not read source files as text, except `licensing/license_gate.rs`.
 
 ## Key Files
 | File | Description |
@@ -18,32 +18,31 @@ Integration tests of `tessera-app`, in three tiers. Display-free wiring tests li
 | `smoke_scrolling_feasibility.rs` | Measurement probe, not an acceptance test: what the window system does with the frames a scrolling layout would ask for. |
 | `smoke_macos_live_move.rs` | Live macOS test with `harness = false` and `test = false` in `Cargo.toml`; `cargo test` skips it. Run it with `--test smoke_macos_live_move` in a logged-in session through the Accessibility smoke bundle (root `AGENTS.md`). It opens its own windows and tiles only those. |
 | `smoke_macos_live_main_pane.rs` | Live macOS test with `harness = false` and `test = false`: a Preferences main-pane change retiles its three windows once and survives a restart. Run it with `--test smoke_macos_live_main_pane` through `.github/workflows/packages/macos/smoke-test-runner.sh`. It opens its own windows and tiles only those. |
-| `preferences_session_live/count_live.rs` | Module of `preferences_session_live.rs`: on GNOME and Xfce, plus and minus of the number of main windows under the real pointer (`tessera_app_test_support::count_live`) |
 | `preferences_session_live/undo_live.rs` | Module of `preferences_session_live.rs`: on GNOME and Xfce, Undo of the gap puts the control, the file and two windows back. The scenario is `tessera_app_test_support::undo_live`; KDE Plasma runs it in `tessera-ui-qt/tests/runtime/undo.rs`, macOS in `tessera-ui-macos/tests/undo/undo_live.rs` (`native_loop`), Windows in `tessera-ui-windows/tests/smoke_winui/undo_live.rs`. |
 
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
-| `cli/` | Target `cli`: argument grammar and rendering (`cli.rs` with `cli/`, see `cli/AGENTS.md`), debug subcommands (`cli_debug.rs`, see `cli/cli_debug/AGENTS.md`) and Tier 3 black-box checks of the built `tessera` binary with `assert_cmd` + `predicates` (`behavior_cli.rs`), and the freshness check of the reference pages of the wiki (`wiki_reference.rs`): it fails when a page in `data/wiki-reference/` differs from the code, or a command has no description. |
-| `commands/` | Target `commands`: `commands_and_focus`, `commands_dispatch`, `minimize_effect`, `window_pick`, `window_decorations` (each with its `AGENTS.md`), plus the saved-session, custom-layout, native-drop, reload-projection and HUD-controller modules. |
-| `gnome/` | Targets of `gnome.rs` (see `gnome/AGENTS.md`) |
-| `kde_and_x11/` | Targets of `kde_and_x11.rs` (see `kde_and_x11/AGENTS.md`) |
-| `layouts/` | Target `layouts`: `tiling_geometry`, `workspace_layouts` (each with its `AGENTS.md`) and their `main.rs`. |
+| `cli/` | Target `cli`: argument grammar and rendering (`cli.rs` with `cli/`), debug subcommands (`cli_debug.rs`) and Tier 3 black-box checks of the built `tessera` binary with `assert_cmd` + `predicates` (`behavior_cli.rs`). |
+| `commands/` | Target `commands`: `commands_and_focus`, `commands_dispatch`, `minimize_effect`, `window_pick`, `window_decorations`, plus the saved-session, custom-layout, native-drop, reload-projection and HUD-controller modules. |
+| `gnome/` | GNOME integration tests: extension handling, indicator channel, wiring, degraded preferences and debug info |
+| `kde_and_x11/` | KWin script test without a live session |
+| `layouts/` | Layout geometry, frame conciliation and per-workspace layouts. Target `layouts`; `main.rs` declares the modules |
 | `licensing/` | Target `licensing`: profiles and their Pro gate, the local sync state and the check of the chosen sync folder (the sync follower against folders on disk is in the Pro extension; `license_gate.rs` reads production `src/` as text to pin the call sites that bypass the Pro gate, a recorded exception). |
-| `lifecycle/` | Target `lifecycle`: `config`, `platform_dirs`, `observe_hardening` (each with its `AGENTS.md`), errors, platform trust, the launcher contract and the full-screen live listing. |
-| `macos/` | Targets of `macos.rs` (see `macos/AGENTS.md`) |
-| `mcp/` | Target `mcp`: the daemon notifier (`mcp`, with its `AGENTS.md`). The `tessera mcp` bridge, listener and connection-audit suites and the MCP X-display smoke are in the Pro extension. |
-| `preferences/` | Target `preferences`: `preferences_flow`, `ui_and_parity` (each with its `AGENTS.md`), the preferences model, UI selection, tray and language wiring (`fake_application.rs` is the shared fake UI application). |
-| `service_manager_fake/` | Fake service manager module used by `windows_and_platform` (see `service_manager_fake/AGENTS.md`) |
-| `smoke_gnome/` | Live GNOME Shell tests (see `smoke_gnome/AGENTS.md`) |
-| `smoke_kwin/` | Live KWin tests (see `smoke_kwin/AGENTS.md`) |
+| `lifecycle/` | Target `lifecycle`: `config`, `platform_dirs`, `observe_hardening`, errors, platform trust, the launcher contract and the full-screen live listing. |
+| `macos/` | macOS session tests over the mock Accessibility client (`MockAxClient`, in `src/harness/unix/macos_ax.rs` of `tessera-app-test-support`) |
+| `mcp/` | Target `mcp`: the daemon notifier (`mcp`). The `tessera mcp` bridge, listener and connection-audit suites and the MCP X-display smoke are in the Pro extension. |
+| `preferences/` | Target `preferences`: `preferences_flow`, `ui_and_parity`, the preferences model, UI selection, tray and language wiring (`fake_application.rs` is the shared fake UI application). |
+| `service_manager_fake/` | A fake service manager: the autostart paths the service integration tests share. It is a module, not a target; `tests/windows_and_platform.rs` declares it |
+| `smoke_gnome/` | Live tests with the shipped GNOME Shell extension and the real `tessera` binary |
+| `smoke_kwin/` | Live tests with the shipped KWin script and the real `tessera` binary |
 | `smoke_macos/` | Monitor hotplug while Preferences is open |
-| `smoke_windows/` | Live Windows desktop tests (see `smoke_windows/AGENTS.md`) |
-| `smoke_xfwm4/` | Live tests on xfwm4 (see `smoke_xfwm4/AGENTS.md`) |
-| `windows_and_platform/` | Targets of `windows_and_platform.rs` (see `windows_and_platform/AGENTS.md`) |
+| `smoke_windows/` | Live tests of the real `tessera` binary on an interactive Windows desktop |
+| `smoke_xfwm4/` | Tier 4 tests on a private X display with xfwm4: the real adapter, the real `tessera` binary and the real GTK windows |
+| `windows_and_platform/` | Platform-seam tests: backend selection, relaunch, service and autostart, the GUI executable, Windows look row and WinUI runtime staging. Included by `tests/windows_and_platform.rs` together with `service_manager_fake` |
 
 ## Tier 4 smoke targets
-Every test that needs a real session is `#[ignore]`d and lives in a `smoke_*` target, one per physical resource; Tier 3 targets hold hermetic tests only (the two `#[ignore]`d self-exec helpers `commands/commands_and_focus/signal_force_exit.rs` and `commands/commands_dispatch/startup_reload.rs` stay where their parent test spawns them).
+A test that needs a real session is `#[ignore]`d. Most live in a `smoke_*` target, one per physical resource; others are in the `lifecycle`, `preferences` and `preferences_session_live` targets. The `#[ignore]`d self-exec helpers stay where their parent test spawns them.
 
 | Target | Resource | Modules |
 |---|---|---|
@@ -63,6 +62,12 @@ Run them with `cargo nextest run --locked -p tessera-app --profile tier4 --run-i
 - A test that opens a window runs only under a private X server and session bus. Live tests print `UNRUN` and return outside their session profile; a skipped test is not a pass. Never run them on the user's display or session bus.
 - A new test must fail first for the behavior. Never weaken an assertion or mock the implementation to get green.
 - macOS tests that need Accessibility use only the `app.tesseratiling.Smoke` bundle and the lock described in the root `AGENTS.md`.
+- `cli/`: Run the binary with an isolated home and configuration directory, never the user's.
+- `gnome/`: Live GNOME Shell tests and the libadwaita test are in `smoke_gnome/`. The extension is never installed in the user's session.
+- `smoke_gnome/`: A test that prints `UNRUN` did not pass.
+- `smoke_kwin/`: A test that prints `UNRUN` did not pass.
+- `smoke_windows/`: A test that prints `UNRUN` did not pass.
+- `smoke_xfwm4/`: These files are modules of the `smoke_xfwm4*` targets in `./`; see the target table in `AGENTS.md`. Never run them on the user's display.
 
 ### Testing Requirements
 `cargo nextest run --locked -p tessera-app --test <target>` (target = domain, platform or smoke target above; narrow it with a filter such as `-E 'test(/^commands_dispatch::/)'`). All display-free targets: `cargo nextest run --locked -p tessera-app -E 'not binary(/smoke_/)'`. Window-opening targets: `xvfb-run -a dbus-run-session -- cargo nextest run --locked -p tessera-app --test <target>`. `cargo test` runs only the `harness = false` targets.

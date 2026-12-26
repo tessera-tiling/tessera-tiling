@@ -1,7 +1,7 @@
 # tessera-pro
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-17 · **Updated:** 2026-12-23
+**Generated:** 2026-12-17 · **Updated:** 2026-12-24
 
 ## Responsibility
 
@@ -25,7 +25,7 @@
 | `src/profiles/context/network_manager.rs` | Linux `NetworkManagerSource`: NetworkManager over the system bus, signal-driven; no service reads `Unknown(ServiceAbsent)` |
 | `src/profiles/context/system_configuration.rs` | macOS `SystemConfigurationSource`: primary interface from the dynamic store, change notifications on its own run loop; SSID `Unknown(PermissionMissing)` |
 | `src/profile_cli.rs` | The `profile` subcommand (`ProfileSubcommand`): reads or chooses the daemon's context profile over the control port |
-| `src/launcher.rs` | `session_launcher()`, the factory of the session's `tessera_core::saved_session::Launcher`: `DesktopEntryLauncher` (Linux, installed desktop entries in the XDG data folders, with `PATH` to find their programs) and `BundleLauncher` (macOS, `open -b` through an injected `ProcessRunner`); the core's `UnsupportedLauncher` elsewhere |
+| `src/launcher.rs` | `session_launcher()`, the factory of the session's `tessera_core::saved_session::Launcher`: `DesktopEntryLauncher` (Linux, installed desktop entries in the XDG data folders, with `PATH` to find their programs) and `BundleLauncher` (macOS, `open -b` through an injected `ProcessRunner`) and the launcher of the Applications folder on Windows (`src/launcher/windows.rs`); the core's `UnsupportedLauncher` elsewhere |
 | `src/session_cli.rs` | The `session` subcommand (`SessionSubcommand`): lists, shows, saves, restores, renames and deletes window sessions over the control port |
 | `src/sync_folder.rs` | `open()`, the sync folder factory, and `FolderSync`: the `tessera_core::sync::folder::SyncFolder` mechanism on disk (temporary dot names, flush, rename, manifest last, symlinks refused, stale temporary cleanup of this machine's directory) |
 | `src/presets.rs` | `PresetHandler`: the `CommandHandler` that saves and applies named layout presets; the core captures and applies the layout |
@@ -48,10 +48,10 @@ Each gated item cannot compile elsewhere; the reason is the platform, not an app
 
 - `src/seat_platform.rs`: the credential store of each OS.
 - `src/profiles.rs` and `src/profiles/context.rs`: the network source of each OS (NetworkManager on Linux, SystemConfiguration on macOS, none elsewhere).
-- `src/launcher.rs`: the application launcher of each OS (desktop entries on Linux, bundles on macOS, none elsewhere). On Linux `session_launcher()` reads `PATH` once, to find the program of each desktop entry as the session would.
+- `src/launcher.rs`: the application launcher of each OS (desktop entries on Linux, bundles on macOS, the Applications folder on Windows, none elsewhere). On Linux `session_launcher()` reads `PATH` once, to find the program of each desktop entry as the session would.
 
 The MCP host and stdio bridge use the local transport of `tessera-mcp` on Unix and Windows. The host admits a connection only after obtaining its peer identity.
 
 ## Testing
 
-- `cargo nextest run --locked -p tessera-pro` from the repository root. The `mcp` target holds the `tessera mcp` subcommand, bridge, listener and connection-audit suites; `tests/mcp/mcp_wire.rs` is its MCP client over the socket. The `session_launcher` target holds the launcher contract on Linux and macOS and, on Linux, `window_sessions_live`: an `#[ignore]`d live restore that launches `xterm` (or Text Editor on GNOME Shell) through a desktop entry and waits for the restore to place it. `smoke_macos_live_restore` (`harness = false`, `test = false`) runs the same scenario on macOS from its own `main`, through `.github/workflows/packages/macos/smoke-test-runner.sh`: AppKit reads displays only on the main thread. The `licensing` target also holds configuration sync: the follower, the control requests and the Pro gate against folders on disk (`session.rs` builds their sessions), the `SyncFolder` contract of `FolderSync` and the fake, and the `sync` subcommand against a fake daemon socket.
+- `cargo nextest run --locked -p tessera-pro` from the repository root. The `mcp` target holds the `tessera mcp` subcommand, bridge, listener and connection-audit suites; `tests/mcp/mcp_wire.rs` is its MCP client over the socket. The `session_launcher` target holds the launcher contract on Linux, macOS and Windows and, on Linux, `window_sessions_live`: an `#[ignore]`d live restore that launches `xterm` (or Text Editor on GNOME Shell) through a desktop entry and waits for the restore to place it. `smoke_macos_live_restore` (`harness = false`, `test = false`) runs the same scenario on macOS from its own `main`, through `.github/workflows/packages/macos/smoke-test-runner.sh`: AppKit reads displays only on the main thread. The `licensing` target also holds configuration sync: the follower, the control requests and the Pro gate against folders on disk (`session.rs` builds their sessions), the `SyncFolder` contract of `FolderSync` and the fake, and the `sync` subcommand against a fake daemon socket.

@@ -65,6 +65,7 @@ class Actor {
     destroy() {}
 }
 gi.St = {
+    BoxLayout: class extends Actor {},
     Icon: class extends Actor {},
     Label: class extends Actor {},
     Widget: class extends Actor {},

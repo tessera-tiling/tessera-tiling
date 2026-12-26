@@ -84,7 +84,6 @@ QQC2.ApplicationWindow {
 
     // The state was replaced: list the sections and show the open one again.
     function reload() {
-        sidebar.searchField.text = "";
         sidebar.reload();
         sectionModel.load();
         window.section = ShellActions.initialSection();
@@ -110,9 +109,17 @@ QQC2.ApplicationWindow {
                     pageBox.list.positionViewAtIndex(row, ListView.Contain);
                 }
             }
+            window.resultOpened(index, anchor);
         } else {
             pageBox.list.positionViewAtBeginning();
         }
+    }
+
+    // A search result opened on a page whose panel reveals nothing: the core empties the
+    // query and focuses its control, the library only shows it.
+    function resultOpened(index, anchor) {
+        sidebar.dismissSearch();
+        ShellActions.openResult(index, anchor);
     }
 
     // `open` for a caller that passes text first (the shim calls `method(text, number)`).
@@ -172,7 +179,7 @@ QQC2.ApplicationWindow {
                 // The page root (ScrollView) reserves rightPadding for its scrollbar; its solved room is availableWidth.
                 const w = item === page ? (page.availableWidth ?? item.width) : item.width;
                 const h = item === page ? (page.availableHeight ?? item.height) : item.height;
-                found.push({ id: item.nodeId, whole: Ui.placesItself(item), wraps: !!item.wrapMode, step: item.numberStep, x: at.x, y: at.y, w: w, h: h, iw: item.implicitWidth, ih: item.implicitHeight });
+                found.push({ id: item.nodeId, whole: Ui.placesItself(item), nativeLayout: panelLayout.nativeLayoutOwns(item), wraps: !!item.wrapMode, step: item.numberStep, x: at.x, y: at.y, w: w, h: h, iw: item.implicitWidth, ih: item.implicitHeight });
             }
             if (Ui.placesItself(item))
                 return;
@@ -212,6 +219,7 @@ QQC2.ApplicationWindow {
     }
 
     PanelLayout {
+        id: panelLayout
         panel: panelHost.item
         compact: window.compact
     }
@@ -528,15 +536,22 @@ QQC2.ApplicationWindow {
         view.contentY = Math.max(first, Math.min(last, view.contentY + delta));
     }
 
-    // A recorder can give focus to one of its internal buttons. Leave
-    // the shortcut with the editor even when its text buffer is empty.
-    function editing(item) {
+    // A recorder can give focus to one of its internal buttons.
+    function recording(item) {
         for (let current = item; current; current = current.parent) {
-            if (current instanceof TextInput || current instanceof TextEdit
-                    || current.recording || current.helper?.isRecording)
+            if (current.recording || current.helper?.isRecording)
                 return true;
         }
         return false;
+    }
+
+    // Leave the shortcut with the editor even when its text buffer is empty.
+    function editing(item) {
+        for (let current = item; current; current = current.parent) {
+            if (current instanceof TextInput || current instanceof TextEdit)
+                return true;
+        }
+        return window.recording(item);
     }
 
     Shortcut {
@@ -546,11 +561,14 @@ QQC2.ApplicationWindow {
         enabled: !window.editing(window.activeFocusItem)
         onActivated: Bus.history("undo", "", toast.undoFocused)
     }
-    // Ctrl+K takes the reader to the search field, as in the other providers.
+    // The core says which keys take the reader to the search field, and when.
     Shortcut {
         objectName: "search-shortcut"
-        sequence: "Ctrl+K"
-        onActivated: sidebar.searchField.forceActiveFocus()
+        sequence: ShellActions.searchSequence()
+        onActivated: {
+            if (ShellActions.searchListens(window.recording(window.activeFocusItem)))
+                sidebar.searchField.forceActiveFocus();
+        }
     }
 
     // The compact window has no sidebar and, as in the prototype, no search: Ctrl+K has no

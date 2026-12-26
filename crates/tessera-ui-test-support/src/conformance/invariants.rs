@@ -20,7 +20,7 @@ use crate::toolkit::layout::{
 use crate::toolkit::names::Measure;
 use crate::toolkit::profile::{Profile, RoleSite};
 
-use super::PeerInventory;
+use super::{PeerInventory, PositionOwner};
 
 mod lists;
 
@@ -76,9 +76,10 @@ pub struct LayoutViolation {
     pub message: String,
 }
 
-/// The realized frames the invariants judge: every node the solver places, with the frame its
-/// peer reports. A surface that opens on demand, a node the system places and a part of a node
-/// realized as one control are left out, as [`peer_violations`](super::peer_violations) does.
+/// The realized frames the invariants judge: resolver-owned nodes with a solver frame, with
+/// their actual peer rectangles. Native-layout-owned positions have no provider-owned frame to
+/// judge. On-demand surfaces, system-placed nodes and parts of controls realized as one peer are
+/// also excluded.
 struct Placed<'a> {
     tree: &'a Tree,
     rects: HashMap<&'a NodeId, Rect>,
@@ -173,7 +174,11 @@ fn placed<'a, P: Profile>(
     });
     let rects = tree
         .nodes()
-        .filter(|node| solved.contains_key(&node.id) && !excluded.contains(&node.id))
+        .filter(|node| {
+            solved.contains_key(&node.id)
+                && !excluded.contains(&node.id)
+                && inventory.position_owner(&node.id) == PositionOwner::Resolver
+        })
         .filter_map(|node| Some((&node.id, inventory.peer(&node.id)?.rect)))
         .collect();
     Placed {

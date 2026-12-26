@@ -21,7 +21,7 @@ The single source of truth for configuration keys (`CONFIG_KEYS`), validation of
 ## For AI Agents
 
 ### Working In This Directory
-- After changing a key, regenerate `../../schema/tessera.schema.json` (see `../../schema/AGENTS.md`).
+- After changing a key, regenerate `../../schema/tessera.schema.json`.
 - Defaults and numeric ranges come from `tessera-settings` and `tessera-core`; reference them, do not redefine.
 
 ### Testing Requirements

@@ -1,13 +1,15 @@
 # tessera-ui-plugin-gtk
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Responsibility
 
-`tessera-ui-plugin-gtk` is the packaging crate for the GTK family of UI providers. It builds `tessera-ui-gtk` (`GtkProvider`) and `tessera-ui-adwaita` (`AdwProvider::SYSTEM`) into the Linux runtime shared library `libtessera_ui_plugin_gtk.so` (crate type `cdylib` only). It exports the versioned C-ABI entry `tessera_ui_plugin` and the optional `tessera_ui_plugin_set_language`. The loader calls `tessera_ui_plugin_set_language(ptr, len)` on every loaded plugin after a language switch. A plugin without it still loads. The `tessera` binary links neither GTK 4 nor libadwaita and compiles no GTK provider in: this library is its only source of GTK. It holds no widgets, rules or strings.
+`tessera-ui-plugin-gtk` is the packaging crate for the GTK family of UI providers. It builds `tessera-ui-gtk` (`GtkProvider`) and `tessera-ui-adwaita` (`AdwProvider::SYSTEM`) into the Linux runtime shared library `libtessera_ui_plugin_gtk.so` (crate type `cdylib` only). It exports the versioned C-ABI entry `tessera_ui_plugin` and the optional `tessera_ui_plugin_set_language`, `tessera_ui_plugin_set_scheme` and `tessera_ui_plugin_set_accent`. The loader calls `tessera_ui_plugin_set_language(ptr, len)` on every loaded plugin after a language switch. A plugin without it still loads. The `tessera` binary links neither GTK 4 nor libadwaita and compiles no GTK provider in: this library is its only source of GTK. It holds no widgets, rules or strings.
 
 Why a crate of its own: the two providers do not depend on each other, so neither can carry the other's factory. Cargo also builds every crate type of a dependency (rust-lang/cargo#11232). A `cdylib` in `tessera-ui-gtk` would link a GTK shared object in every build of the `tessera-app` tests. No crate depends on this one, so it needs no `rlib`.
+
+This crate must obey `tessera-ui`: it must decide nothing and hold no rule of its own (root `AGENTS.md`, "The neutral crates decide, the adapters obey"). A rule that it still holds is a known deviation, never a model for new code.
 
 ## Main files
 
@@ -20,7 +22,7 @@ Why a crate of its own: the two providers do not depend on each other, so neithe
 
 | Directory | Purpose |
 |---|---|
-| `src/` | The single `lib.rs` with the `export_ui_plugin!` call (see `src/AGENTS.md`) |
+| `src/` | The whole crate: `lib.rs` invokes `tessera_ui::export_ui_plugin!` for the GTK and Libadwaita provider factory and carries one in-process test that the exported header validates |
 
 ## Owns
 
@@ -53,6 +55,7 @@ Obeys `tessera-ui` (`AGENTS.md`, *UI rules for `tessera-ui` and `tessera-ui-*`*)
 - GTK 4 widgets and runtime adapter logic go to `tessera-ui-gtk`.
 - Libadwaita dynamic loading and widgets go to `tessera-ui-adwaita`.
 - Plugin ABI contract changes go to `crates/tessera-ui/src/plugin/`.
+- `src/`: Only the macro registration belongs here; widgets, rules and strings stay in the provider crates. Do not export other C symbols or declare a `#[global_allocator]`. The test uses `#[allow(unsafe_code)]` for the one in-process `ValidatedPlugin::validate` call.
 
 ## Allowed dependencies
 

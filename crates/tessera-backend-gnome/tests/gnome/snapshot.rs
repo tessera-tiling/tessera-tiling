@@ -3,6 +3,7 @@
 
 use std::os::unix::net::UnixStream;
 use std::thread;
+use tessera_backend::IpcFault;
 use tessera_backend_bridge::submit_geometry;
 use tessera_backend_gnome::doubles::transport::submitted;
 
@@ -10,7 +11,7 @@ use tessera_backend::facets::{GeometryOutcome, GeometryStatus, WindowMetadata};
 use tessera_backend::operation::{DiagnosticCode, OperationId, OperationResult};
 use tessera_backend::registry::BackendFactory;
 use tessera_backend_bridge::WindowStateDto;
-use tessera_backend_bridge::{IpcFault, MAX_SNAPSHOT_PAGES, MAX_WINDOWS_PER_PAGE};
+use tessera_backend_bridge::{MAX_SNAPSHOT_PAGES, MAX_WINDOWS_PER_PAGE};
 use tessera_backend_bridge::{WireParent, WireParentId, WireRect, WireScale};
 use tessera_core::WorkspaceId;
 use tessera_core::geometry::Rect;

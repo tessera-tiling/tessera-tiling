@@ -81,6 +81,7 @@ pub(super) fn control_leaves(values: &DrawnValues, out: &mut Vec<(&'static str, 
         nav_badge: _,
         control_radius,
         checkbox_radius,
+        primary_button_fill_alpha,
         dark,
         light,
     } = *values;
@@ -354,6 +355,10 @@ pub(super) fn control_leaves(values: &DrawnValues, out: &mut Vec<(&'static str, 
     ));
     out.push(("control_radius", format!("{control_radius:?}")));
     out.push(("checkbox_radius", format!("{checkbox_radius:?}")));
+    out.push((
+        "primary_button_fill_alpha",
+        format!("{primary_button_fill_alpha:?}"),
+    ));
     leaves!(
         out,
         "notice",

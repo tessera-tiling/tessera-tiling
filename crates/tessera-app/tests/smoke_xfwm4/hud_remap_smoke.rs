@@ -10,6 +10,7 @@
 use crate::common;
 use crate::support;
 use common::test_env;
+use tessera_ui::toolkit::component::Level;
 
 use std::cell::RefCell;
 use std::process::Command;
@@ -22,13 +23,14 @@ use tessera_backend::WindowId;
 use tessera_backend_test_support::FakeClock;
 use tessera_core::geometry::Rect;
 use tessera_i18n::Localizer;
+use tessera_ui::HudHost;
 use tessera_ui::hud::{Hud, HudNotice, HudSurface, NoticeAction};
 use tessera_ui::notification::{HudNotificationStrategy, NotificationStrategy};
 use tessera_ui::stacking::{StackingOutcome, WindowStacking};
 use tessera_ui::toolkit::component::TextRef;
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::tray::TrayAction;
-use tessera_ui_gtk_toolkit::GtkHud;
+use tessera_ui_gtk_toolkit::{GtkHud, GtkRuntimeAdapter, preferences::PlainLook};
 use x11rb::connection::Connection;
 use x11rb::protocol::xproto::{AtomEnum, ConnectionExt, MapState};
 use x11rb::rust_connection::RustConnection;
@@ -242,7 +244,7 @@ fn remap_scenario() {
             .map(|w| w.id as u32)
     };
     let announce = |text: &str| {
-        let _ = strategy.try_deliver("Tessera", &HudNotice::from(text.to_owned()));
+        let _ = strategy.try_deliver("Tessera", &HudNotice::told(Level::Info, text.to_owned()));
         support::settle_for(60, Duration::from_millis(10));
     };
     let check = |what: &str, expected: Option<(i32, i32)>| -> (i32, i32) {
@@ -277,8 +279,14 @@ fn remap_scenario() {
     support::settle_for(60, Duration::from_millis(10));
     assert!(server.position(hud_id(&hud).unwrap()) < server.position(xid(&cover)));
     take_keyboard(&victim);
-    let _ = strategy.try_deliver("Tessera", &HudNotice::from(String::from("Layout: Wide")));
-    let _ = strategy.try_deliver("Tessera", &HudNotice::from(String::from("Layout: Medium")));
+    let _ = strategy.try_deliver(
+        "Tessera",
+        &HudNotice::told(Level::Info, String::from("Layout: Wide")),
+    );
+    let _ = strategy.try_deliver(
+        "Tessera",
+        &HudNotice::told(Level::Info, String::from("Layout: Medium")),
+    );
     support::settle_for(60, Duration::from_millis(10));
     check("two quick announcements", Some(placed));
 
@@ -344,7 +352,7 @@ fn press_scenario() {
     support::settle_for(10, Duration::from_millis(10));
 
     // A held press on two cards in a row: the window in use keeps the keyboard.
-    let problem = HudNotice::from("Problem".to_owned()).with_actions(
+    let problem = HudNotice::told(Level::Info, "Problem").with_actions(
         NoticeAction {
             label: TextRef::verbatim("Open"),
             action: TrayAction::OpenPreferences,
@@ -393,4 +401,53 @@ fn press_scenario() {
         assert!(!server.mapped(id), "{card}: the pressed card goes away");
     }
     hud.destroy();
+}
+
+/// xfwm4 puts a new window where it finds room: the session moves the panel after the map.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn the_shortcuts_panel_goes_where_the_session_places_it() {
+    if !test_env::require_profile("panel_place_live", &["x11", "all"]) {
+        return;
+    }
+    gtk4::test_synced(|| {
+        gtk4::init().expect("GTK display is available");
+        let runtime = GtkRuntimeAdapter::new(Rc::new(PlainLook));
+        tessera_ui::AppLifecycle::register(&runtime).expect("the application registers");
+        let session = tessera_backend_x11::open_traced_session(Arc::new(FakeClock::new()))
+            .expect("a live session under the x11 profile");
+        let localizer = Localizer::with_locale("en");
+        let model = tessera_ui::PreferencesModel::new(&localizer);
+        let panel =
+            tessera_ui::panel::Panel::build(&model, &localizer, 2, 3, "tall", [10, 132, 255]);
+        let moved = Rc::new(std::cell::Cell::new(None));
+        let mut controller = tessera_ui::panel::Controller::default();
+        let place = {
+            let moved = Rc::clone(&moved);
+            move |window: tessera_ui::hud::NativeWindow| {
+                Box::new(move || {
+                    let target =
+                        Rect::new(TARGET.0, TARGET.1, window.width, window.height).unwrap();
+                    session
+                        .driver()
+                        .geometry_request()
+                        .expect("the geometry facet")
+                        .request(WindowId::new(window.id), target)
+                        .expect("the session moves the panel");
+                    moved.set(Some(window.id as u32));
+                }) as Box<dyn FnOnce()>
+            }
+        };
+        controller.update(true, || runtime.create_panel(), || panel.clone(), place);
+        support::settle_for(100, Duration::from_millis(10));
+        let id = moved
+            .get()
+            .expect("the panel asks the session for its place");
+        let origin = Server::open().origin(id);
+        assert!(
+            (origin.0 - TARGET.0).abs() <= FRAME_SLACK
+                && (origin.1 - TARGET.1).abs() <= FRAME_SLACK,
+            "the panel is at {origin:?}, not at {TARGET:?}"
+        );
+    });
 }

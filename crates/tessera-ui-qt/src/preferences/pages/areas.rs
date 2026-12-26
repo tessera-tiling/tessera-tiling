@@ -121,6 +121,8 @@ pub(crate) fn drawn_json(drawn: &DrawnValues) -> Value {
             "paddingInline": chip.padding_inline,
         },
         "windowRow": { "minHeight": drawn.areas.row_min_height },
+        "tagRadius": drawn.areas.tag.radius,
+        "hereRadius": drawn.areas.here.radius,
         "areas": {
             "cardPadding": drawn.areas.card_padding,
             "cardGap": drawn.areas.card_gap,

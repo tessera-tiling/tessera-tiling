@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The layout HUD takes the theme accent, never the prototype teal.
 //!
-//! Owner rule (2026-12-03): the application defines no colour of its own, so
-//! every tile the HUD draws reads the theme accent (`Color::Accent`). This
-//! injects a synthetic non-teal accent through a [`ThemePalette`] and checks the
-//! palette the thumbnail is painted from: each tile's fill and outline resolves
-//! to that accent, and none of it is the hardcoded overlay teal.
+//! A synthetic palette checks the readable main fill and the tinted secondary tiles
+//! independently of the system theme.
 
 use tessera_core::layout::LayoutId;
 use tessera_i18n::Localizer;
@@ -24,15 +21,28 @@ const SYNTHETIC: HudColor = HudColor {
     alpha_percent: 100,
 };
 
-/// Maps the accent role to [`SYNTHETIC`]; every other role keeps the core table.
+/// Maps the accent paint roles to the injected accent and its readable fill.
 struct SyntheticAccent;
 
 impl ThemePalette for SyntheticAccent {
     fn color(&self, role: Color, scheme: ColorScheme) -> HudColor {
-        if role == Color::Accent {
-            SYNTHETIC
-        } else {
-            DefaultThemePalette.color(role, scheme)
+        match role {
+            Color::Accent => SYNTHETIC,
+            Color::Selection => {
+                let (fill, _) = tessera_ui::accent::accent_fill([
+                    SYNTHETIC.red,
+                    SYNTHETIC.green,
+                    SYNTHETIC.blue,
+                ]);
+                let [red, green, blue] = fill;
+                HudColor {
+                    red,
+                    green,
+                    blue,
+                    alpha_percent: 100,
+                }
+            }
+            _ => DefaultThemePalette.color(role, scheme),
         }
     }
 }
@@ -65,17 +75,19 @@ fn the_hud_tiles_take_the_injected_accent_not_teal() {
     let plan = hud_thumbnail_plan(&miniature, &DrawnValues::DEFAULT).expect("a thumbnail plan");
     assert!(!plan.tiles.is_empty(), "the HUD draws tiles");
 
+    let (main, others) = plan.tiles.split_first().expect("a main window");
+    assert_eq!(main.fill.role, Color::Selection);
+    assert_eq!(
+        channels(main.fill),
+        tessera_ui::accent::accent_fill(synthetic).0
+    );
+    for tile in others {
+        assert_eq!(tile.fill.role, Color::Accent);
+        assert_eq!(channels(tile.fill), synthetic);
+    }
     for tile in &plan.tiles {
-        for (spec, part) in [(tile.fill, "fill"), (tile.stroke, "outline")] {
-            assert_eq!(
-                spec.role,
-                Color::Accent,
-                "a tile {part} reads the accent role"
-            );
-            let got = channels(spec);
-            assert_eq!(got, synthetic, "a tile {part} takes the injected accent");
-            assert_ne!(got, teal, "a tile {part} is not the hardcoded teal");
-        }
+        assert_eq!(tile.stroke.role, Color::Accent);
+        assert_eq!(channels(tile.stroke), synthetic);
     }
     if let Some(badge) = &plan.badge {
         assert_eq!(

@@ -1,7 +1,7 @@
 # crates/tessera-backend-x11/src/xfwm4/ewmh
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 EWMH and ICCCM protocol surface: interned atoms, pure property decoders, manageability facts, property reads and client messages.
@@ -16,6 +16,7 @@ EWMH and ICCCM protocol surface: interned atoms, pure property decoders, managea
 | `read.rs` | Property reads over a connection or a batch |
 | `messages.rs` | Client messages sent to the window manager |
 | `strut.rs` | `_NET_WM_STRUT_PARTIAL` / `_NET_WM_STRUT` work-area reservations |
+| `background.rs` | A server-side window background that includes the first paint of the client |
 
 ## For AI Agents
 
@@ -24,7 +25,7 @@ EWMH and ICCCM protocol surface: interned atoms, pure property decoders, managea
 - Eligibility verdicts belong to `tessera_core`; `manage.rs` only reduces X11 facts to its inputs.
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-backend-x11 --lib`; the `tests/ewmh_*.rs` targets exercise these decoders (see `../../../tests/AGENTS.md`).
+`cargo nextest run --locked -p tessera-backend-x11 --lib`; the `ewmh_*` modules of the `x11_behavior` target exercise these decoders (see `../../../tests/AGENTS.md`).
 
 ## Dependencies
 

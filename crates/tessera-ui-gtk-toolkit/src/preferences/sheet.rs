@@ -118,7 +118,7 @@ pub fn pin_footer_in(foot: &gtk4::Box, footer: &gtk4::Widget) {
 
 /// The work area of `monitor`: what the window manager leaves of it (panels excluded) on X11,
 /// else its whole geometry.
-pub(crate) fn work_area(monitor: &gtk4::gdk::Monitor) -> gtk4::gdk::Rectangle {
+pub fn work_area(monitor: &gtk4::gdk::Monitor) -> gtk4::gdk::Rectangle {
     match monitor.downcast_ref::<gdk4_x11::X11Monitor>() {
         Some(x11) => x11.workarea(),
         None => monitor.geometry(),

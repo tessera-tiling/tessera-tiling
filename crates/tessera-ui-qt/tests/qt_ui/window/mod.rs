@@ -5,6 +5,7 @@ mod about_panel;
 mod chrome_parity;
 mod frame;
 mod header_pages;
+mod idle_layout;
 mod navigation_common;
 mod new_pages;
 mod page_switch_scroll;
@@ -27,6 +28,7 @@ pub fn tests() -> Vec<(&'static str, fn())> {
         chrome_parity::TESTS,
         frame::TESTS,
         header_pages::TESTS,
+        idle_layout::TESTS,
         new_pages::TESTS,
         page_switch_scroll::TESTS,
         peer_frames::TESTS,

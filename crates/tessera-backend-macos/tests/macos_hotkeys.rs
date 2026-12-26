@@ -18,8 +18,8 @@ use tessera_backend::facets::{
 };
 use tessera_backend::operation::OperationResult;
 use tessera_backend::registry::{BackendEvent, SessionDriver};
+use tessera_backend::registry::{MacOsFeatures, macos_supported_operations};
 use tessera_backend_macos::MacOsAxSession;
-use tessera_backend_macos::adapter::{MacOsFeatures, macos_supported_operations};
 use tessera_backend_macos::hotkeys::{
     CMD_KEY, CONTROL_KEY, KeyboardLayout, OPTION_KEY, SystemHotkey, carbon_chord,
 };

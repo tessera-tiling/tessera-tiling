@@ -1,7 +1,7 @@
 # crates/tessera-backend/src/facets
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 Protocol-neutral session inventory and atomic operation facets: plain data plus traits. No display-protocol, keyboard-map or window-manager type crosses this boundary.
@@ -10,7 +10,7 @@ Protocol-neutral session inventory and atomic operation facets: plain data plus 
 | File | Description |
 |---|---|
 | `../facets.rs` | `RequestStatus`, `next_hotkey_id`, re-exports |
-| `inventory.rs` | `OutputId`, `ScreenSpace`, `OutputInfo`, the session snapshot and scale constants, `ApplicationName`, `executable_name` |
+| `inventory.rs` | `OutputId`, `ScreenSpace`, `OutputInfo`, the session snapshot, `PRIMARY_OUTPUT_FALLBACK_INDEX`, `ApplicationName`, `executable_name` |
 | `geometry.rs` | `GeometryRequest`, `GeometrySubmit`, `WindowMinimize`, `GeometryOutcome`, `WindowStateOutcome` |
 | `focus.rs` | `WindowFocusRead`, `WindowFocusRequest`, `FocusOutcome`, `WarpOutcome`, `confirm_focus` |
 | `fullscreen.rs` | `WindowFullscreen`: real OS fullscreen gate |

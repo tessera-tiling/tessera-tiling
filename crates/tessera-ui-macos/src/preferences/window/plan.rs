@@ -140,23 +140,28 @@ impl Listing {
                 (NodeKind::Info, _, Some(title)) => rows.push(SidebarRow::Group(title)),
                 (NodeKind::Separator, _, _) => rows.push(SidebarRow::Separator),
                 (NodeKind::NavItem, Some(symbol @ Symbol::Section(section)), Some(title)) => {
-                    let badge = node.children.iter().find_map(|child| match child.look {
-                        Look::NavBadge(level) if child.kind == NodeKind::Info => child
+                    let badge_node = node.children.iter().find(|child| {
+                        child.kind == NodeKind::Info && matches!(child.look, Look::NavBadge(_))
+                    });
+                    let badge = badge_node.and_then(|child| match child.look {
+                        Look::NavBadge(level) => child
                             .text
                             .as_ref()
                             .map(|text| (text.resolve(localizer), level)),
                         _ => None,
                     });
                     // The pill is a decoration: the row's name carries its count, as the
-                    // shared tree words it, or the badge's own text after the title.
+                    // shared tree words it, or the badge's spoken text after the title.
                     let accessible = node
                         .accessible_name
                         .as_ref()
                         .map(|text| text.resolve(localizer))
                         .or_else(|| {
-                            badge
-                                .as_ref()
-                                .map(|(badge, _)| format!("{title} \u{2014} {badge}"))
+                            badge_node
+                                .and_then(|child| child.accessible_name.as_ref())
+                                .map(|spoken| {
+                                    format!("{title} \u{2014} {}", spoken.resolve(localizer))
+                                })
                         });
                     rows.push(SidebarRow::Page {
                         title: title.clone(),

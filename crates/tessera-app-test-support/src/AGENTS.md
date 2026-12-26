@@ -1,7 +1,7 @@
 # crates/tessera-app-test-support/src
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 The library sources of the application test support crate.
@@ -26,11 +26,12 @@ The library sources of the application test support crate.
 | `count_live.rs` | `count_moves_the_windows`: the number of main windows under the real pointer and keyboard of each toolkit, with one printed line for each action |
 | `undo_live.rs` | `undo_moves_the_windows_back`: the live Undo scenario each toolkit runs with its own `GapPage`, over the real session (`Desk::live`) or fake windows (`Desk::fake`) |
 | `test_env.rs` | Guards of the live tests, such as `assert_not_user_display` and `rerun_with_env` |
+| `live_client.rs` | Windows that a live test opens for itself, one implementation for each system |
+| `undo_input.rs` | Live checks on Linux of pointer hold and keyboard history |
 
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
-| `harness/` | The shared test harness (see `harness/AGENTS.md`) |
 | `control_walk/` | Parts of the Preferences control walk (see `control_walk/AGENTS.md`) |
 
 ## For AI Agents
@@ -44,7 +45,7 @@ Keep helpers free of `env!("CARGO_BIN_EXE_*")` and `env!("CARGO_TARGET_TMPDIR")`
 ## Dependencies
 
 ### External
-`pretty_assertions`, `rustix`, `serde_json`, `tempfile`, `x11rb`; `tessera-app` and the adapter and test-support crates the live helpers drive.
+`pretty_assertions`, `rustix`, `serde_json`, `tempfile`, `tracing`, `tracing-subscriber`, `x11rb`; `tessera-app` and the adapter and test-support crates the live helpers drive.
 
 ## Manual Notes
 

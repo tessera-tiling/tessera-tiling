@@ -259,8 +259,10 @@ impl App {
     pub(super) fn restore_notice(&self, outcome: Option<RestoreOutcome>) -> HudNotice {
         let mut notice = HudNotice::restored(outcome, &self.localizer);
         if self.store.fault.is_some() {
-            notice = HudNotice::from(self.localizer.text("ui-config-paused"))
-                .with_level(tessera_ui::toolkit::component::Level::Warning);
+            notice = HudNotice::told(
+                tessera_ui::toolkit::component::Level::Warning,
+                self.localizer.text("ui-config-paused"),
+            );
         }
         notice
     }

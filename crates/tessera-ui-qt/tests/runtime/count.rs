@@ -27,24 +27,19 @@ struct QtCount {
 }
 
 impl QtCount {
-    /// Clicks the middle of the item `object`; scrolls the page first when it is below the edge.
+    /// Clicks the middle of the item after its ancestor views show it.
     fn click(&mut self, object: &str, origin: Option<(i32, i32)>) -> bool {
         let Some(window) = self.page.0.preferences_window() else {
             return false;
         };
-        let (Some((left, top)), Some([x, y, width, height])) = (origin, window.item_rect(object))
-        else {
+        let (Some((left, top)), Some(before)) = (origin, window.item_rect(object)) else {
             return false;
         };
-        let (x, y) = (x + width / 2.0, y + height / 2.0);
-        let bottom = self
-            .page
-            .text("", "height")
-            .and_then(|height| height.parse().ok());
-        if bottom.is_some_and(|bottom: f64| y >= bottom) {
-            window.scroll_to_end();
+        if !window.scroll_to_item(object) || window.item_rect(object) != Some(before) {
             return false;
         }
+        let [x, y, width, height] = before;
+        let (x, y) = (x + width / 2.0, y + height / 2.0);
         self.pointer
             .click_at(left + x.round() as i32, top + y.round() as i32);
         true
@@ -61,8 +56,10 @@ impl CountPage for QtCount {
         self.click(&format!("{COUNT}-{part}"), origin)
     }
 
+    /// KDE has a box to type in: one that takes no text fails the typing rows, it does not skip
+    /// them.
     fn has_box(&self) -> bool {
-        self.page.text(COUNT, "editable").as_deref() == Some("true")
+        true
     }
 
     fn type_in(&mut self, count: u32, end: End, origin: Option<(i32, i32)>) -> bool {

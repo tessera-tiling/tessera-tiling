@@ -1,7 +1,7 @@
 # .github/workflows/packages/macos
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 macOS packaging: assembles and signs `Tessera.app`, writes the release `.zip` and `.dmg`, and verifies them. The `*.lproj` folders (`de`, `en`, `es`, `fr`, `it`, `ja`, `ko`, `pt-BR`, `ru`, `zh-Hans`) each hold an `InfoPlist.strings` and are skipped as locale data.
@@ -11,7 +11,7 @@ macOS packaging: assembles and signs `Tessera.app`, writes the release `.zip` an
 |---|---|
 | `package.sh` | Builds both slices, fuses them with `lipo`, bundles, packages and verifies; usage `package.sh [--install] [--bundle-only] [out-dir]` |
 | `bundle-app.sh` | Assembles the release `Tessera.app` and signs it; `CODESIGN_IDENTITY` gives a Developer ID signature, `TESSERA_CODESIGN_IDENTITY` a local identity, neither gives ad-hoc with a grant-loss warning; `TESSERA_BUNDLE_ID` gives a non-shipped bundle its own id |
-| `bundle-test-app.sh` | Wraps built binaries into a minimal ad-hoc-signed universal `Tessera.app` for Accessibility (TCC) tests |
+| `bundle-test-app.sh` | Wraps built binaries into a minimal universal `Tessera.app`, signed with `CODESIGN_IDENTITY` or `TESSERA_CODESIGN_IDENTITY` or else ad hoc, for Accessibility (TCC) tests |
 | `bundle-common.sh` | Steps shared by the two bundle scripts; sourced, never run |
 | `package-artifacts.sh` | Turns a built `.app` into `tessera-<version>-macos-universal.{zip,dmg}`; the `.zip` is reproducible with `SOURCE_DATE_EPOCH` |
 | `verify-artifacts.sh` | Checks the `.zip` and `.dmg` hold a universal app with the release `Info.plist` and a valid signature |
@@ -22,11 +22,12 @@ macOS packaging: assembles and signs `Tessera.app`, writes the release `.zip` an
 | `archive-dsym.sh` | Zips the dSYM folders of both targets into `dist/` |
 | `assemble-and-sign.sh` | Release step: `package.sh --bundle-only`, then checks the binary version |
 | `import-certificate.sh` | Imports the Developer ID certificate into a temporary keychain |
-| `notarize.sh` | `send` sends the `.dmg` to Apple once; `wait` asks until the result is final, prints the log of Apple when it refuses, staples the ticket |
-| `publish-files.sh` | Steps of the jobs `notarize-macos` and `publish-macos`: the macOS files join a public release |
+| `notarize-app.sh` | Notarizes and staples `Tessera.app` |
+| `notarize-dmg.sh` | Notarizes and staples the `.dmg` |
+| `notarize.sh` | Shared by the two: sends a file once, asks Apple until the result is final, prints Apple's log when it refuses, staples the ticket |
 | `reconcile-probe.sh` | Runs the live reconcile latency probe once; without `--agreed` it only says what a run does |
 | `smoke-test-runner.sh` | Cargo target runner that runs a test binary as the signed `app.tesseratiling.Smoke` bundle |
-| `write-build-record.sh` | Writes the macOS build record with the signing state; `publish-files.sh` adds the notarization |
+| `write-build-record.sh` | Writes the macOS build record with the signing and notarization state |
 
 ## Subdirectories
 | Directory | Purpose |
@@ -41,7 +42,7 @@ macOS packaging: assembles and signs `Tessera.app`, writes the release `.zip` an
 - Do not use private macOS APIs in packaging steps.
 
 ### Testing Requirements
-None: the release-note sentences live in `../release/macos-text.py`.
+On a Mac, `check-adhoc-bundle.sh <bin-dir>` checks that ad-hoc bundling stays warning-only.
 
 ## Manual Notes
 

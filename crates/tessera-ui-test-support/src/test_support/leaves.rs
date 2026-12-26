@@ -122,6 +122,7 @@ fn chrome_leaves(values: &DrawnValues, out: &mut Vec<(&'static str, String)>) {
         nav_badge,
         control_radius: _,
         checkbox_radius: _,
+        primary_button_fill_alpha: _,
         dark: _,
         light: _,
     } = *values;
@@ -381,7 +382,7 @@ fn chrome_leaves(values: &DrawnValues, out: &mut Vec<(&'static str, String)>) {
             border_width
         } = sidebar_keycap.shape
     );
-    leaves!(out, "nav_badge", NavBadgeValues { fill_alpha_percent, info_fill_alpha_percent; skip pill } = nav_badge);
+    leaves!(out, "nav_badge", NavBadgeValues { fill_alpha_percent, info_fill_alpha_percent, failure_fill; skip pill } = nav_badge);
     leaves!(
         out,
         "nav_badge.pill",

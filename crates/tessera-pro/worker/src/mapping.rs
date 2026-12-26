@@ -70,6 +70,11 @@ pub(crate) fn validate_response(
     response: &LayoutResponse,
 ) -> Result<ValidatedRects, CustomLayoutError> {
     if let Some(problem) = &response.error {
+        if problem.code == LayoutErrorCode::DeadlineExceeded {
+            return Err(CustomLayoutError::DeadlineExceeded {
+                deadline: Duration::from_millis(request.timeout_ms),
+            });
+        }
         return Err(problem.clone().into());
     }
     if response.protocol_version != PROTOCOL_VERSION {
@@ -252,6 +257,22 @@ mod tests {
         assert!(
             matches!(&error, CustomLayoutError::InvalidGeometry { window, detail }
                 if window == "2" && detail.contains("unknown window")),
+            "{error:?}"
+        );
+    }
+
+    #[test]
+    fn validate_response_preserves_request_deadline_on_timeout() {
+        let mut req = request(SCREEN);
+        req.timeout_ms = 250;
+        let resp = LayoutResponse::failure(
+            PROTOCOL_VERSION,
+            LayoutErrorCode::DeadlineExceeded,
+            "JavaScript exceeded its deadline",
+        );
+        let error = validate_response(&req, &resp).expect_err("deadline exceeded");
+        assert!(
+            matches!(error, CustomLayoutError::DeadlineExceeded { deadline } if deadline == Duration::from_millis(250)),
             "{error:?}"
         );
     }

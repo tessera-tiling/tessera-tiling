@@ -49,13 +49,15 @@ pub use ids::*;
 pub use table::*;
 
 /// The reason the last input was refused, under the part of the page it changed: the line
-/// under the gallery (the cycle, the main pane), `error` under the page, the one under the
+/// under the gallery (the cycle, the main pane), `error` under the page, the one in the row of the
+/// number of main windows, `error` under that number, the one under the
 /// table ("Where to use"), `error` under the `where` group, or the one under the folder button,
 /// `error` under the `custom` group. Each is a failure feedback node that exists only while the
 /// refusal stands.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Refusals {
     pub gallery: Option<TextRef>,
+    pub count: Option<TextRef>,
     pub table: Option<TextRef>,
     pub folder: Option<TextRef>,
     pub cli_command: CustomCliCommand,
@@ -203,7 +205,14 @@ pub(super) fn bound_page(
             }
             banner
         }),
-        Some(split(bindings, &id, state, model, main_pane)),
+        Some(split(
+            bindings,
+            &id,
+            state,
+            model,
+            refusals.count.as_ref(),
+            main_pane,
+        )),
         refusals.gallery.clone().map(|reason| refusal(&id, reason)),
         Some(where_to_use(
             bindings,

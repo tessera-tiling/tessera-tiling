@@ -56,6 +56,7 @@ fn style_of(node: &ResolvedNode, above: [Option<NodeKind>; 2]) -> Style {
         scrolls: tessera_ui::toolkit::layout::child_form(&node.layout, node.compact).scrolls,
         levels: (node.id.key("level").is_some() && node.kind == NodeKind::Chip)
             .then(|| (node.drawn.levels(), node.prominent)),
+        outline: None,
         badge: if let Look::NavBadge(level) = node.look {
             Some((node.drawn.nav_badge, level))
         } else {
@@ -69,7 +70,7 @@ fn style_of(node: &ResolvedNode, above: [Option<NodeKind>; 2]) -> Style {
         } else if let Look::NavBadge(level) = node.look {
             Some(tessera_ui::toolkit::drawn::NavBadgeValues::ink(level))
         } else {
-            node.look.ink()
+            node.ink()
         },
         size,
         bold,
@@ -81,6 +82,7 @@ fn style_of(node: &ResolvedNode, above: [Option<NodeKind>; 2]) -> Style {
         flat: node.look == Look::Borderless,
         fill: node.prominent.then_some(Color::Accent),
         wrap_answer: false,
+        stepper_button: node.drawn.layouts.stepper_button,
         keycap: None,
         contrast_ground: None,
     }
@@ -141,6 +143,12 @@ fn tab_icon(symbol: Option<Symbol>) -> Option<TabIcon> {
 fn widget_of(node: &ResolvedNode) -> Widget {
     let text = node.text.clone().unwrap_or_default();
     if let NodeState::Number(number) = &node.state {
+        if node.stepper {
+            return Widget::Stepper {
+                number: number.clone(),
+                text: number.shown_text(),
+            };
+        }
         return Widget::Slider {
             value: number.value,
             low: number.low,
@@ -261,6 +269,10 @@ fn widget_of(node: &ResolvedNode) -> Widget {
         | NodeKind::Question
         | NodeKind::Sheet
         | NodeKind::SecondarySurface => Widget::Container,
+        NodeKind::Note if matches!(node.symbol, Some(Symbol::Level(_))) => Widget::Reason {
+            sign: notice_icon(node.symbol).0,
+            text,
+        },
         NodeKind::Note
         | NodeKind::Info
         | NodeKind::Feedback
@@ -398,7 +410,7 @@ pub(crate) fn plan(store: &MirrorStore, surface: Surface) -> Vec<Item> {
                     semantics: Semantics::default(),
                 }
             });
-            let item = Item {
+            let mut item = Item {
                 widget,
                 frame,
                 enabled: node.enabled,
@@ -406,6 +418,30 @@ pub(crate) fn plan(store: &MirrorStore, surface: Surface) -> Vec<Item> {
                 style,
                 semantics: Semantics::of(node),
             };
+            // The outline lies outside the pill of the selected row.
+            if let (Look::NavBadge(level), Some(NodeState::Checked(true))) =
+                (node.look, parent.map(|row| &row.state))
+                && let Some(width) = node.drawn.nav_badge.outline(level)
+            {
+                let (x, y, w, h) = item.frame;
+                item.frame = (
+                    x.saturating_sub(width),
+                    y.saturating_sub(width),
+                    w + 2 * width,
+                    h + 2 * width,
+                );
+                item.style.outline = Some((width, node.drawn.badge_outline_ink(false)));
+            }
+            // The row is read with the core's words for its badge.
+            if node.kind == NodeKind::NavItem {
+                item.semantics.description = nodes
+                    .iter()
+                    .find(|badge| {
+                        badge.parent.as_ref() == Some(&node.id)
+                            && matches!(badge.look, Look::NavBadge(_))
+                    })
+                    .and_then(|badge| badge.accessible_name.clone());
+            }
             behind.into_iter().chain(icon).chain(std::iter::once(item))
         })
         .collect()

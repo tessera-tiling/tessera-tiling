@@ -89,6 +89,7 @@ impl DrawnValues {
             sidebar_caption_weight: Weight::Semibold,
             choice_row_min_height: 32,
             button_min_height: 32,
+            primary_button_fill_alpha: 0x4D,
             button_radius: 5,
             button_font_size: 13.5,
             // `body[data-platform=kde] .titlebar`: 34px, a line under it.
@@ -96,6 +97,13 @@ impl DrawnValues {
                 min_height: 34,
                 border_bottom_width: 1,
                 ..base.window_bar
+            },
+            nav_badge: NavBadgeValues {
+                failure_fill: [
+                    PreviewColor(0xc0, 0x39, 0x2b),
+                    PreviewColor(0xed, 0x6a, 0x76),
+                ],
+                ..base.nav_badge
             },
             ..base
         }

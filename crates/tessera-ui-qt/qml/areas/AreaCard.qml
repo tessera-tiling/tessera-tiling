@@ -116,7 +116,7 @@ QQC2.ItemDelegate {
                     ctx.stroke();
                 };
                 const letter = piece => {
-                    ctx.fillStyle = piece.main ? card.scheme.window.fill : cell;
+                    ctx.fillStyle = piece.main ? card.scheme.accent.dots : card.scheme.palette.ink;
                     centre(piece);
                 };
                 // The grey canvas the windows lie on.
@@ -197,6 +197,7 @@ QQC2.ItemDelegate {
                 objectName: "areas-card-here-" + card.modelData.key
                 visible: card.here !== null
                 tone: card.scheme ? card.scheme.window.stroke : Ui.accentColor
+                maximumRadius: card.drawn.hereRadius
                 text: Ui.text(card.here)
             }
         }

@@ -1,7 +1,7 @@
 # crates/tessera-backend-gnome/extension
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 The opt-in GNOME Shell extension `tessera-integration@tesseratiling.app`, shipped as ES modules loaded from one directory. It is installed and enabled only by the user (or through the consent flow in `tessera-app`); this crate embeds its bytes for the drift check.
@@ -23,17 +23,17 @@ The opt-in GNOME Shell extension `tessera-integration@tesseratiling.app`, shippe
 ## For AI Agents
 
 ### Working In This Directory
-- Never edit the generated block of `policy.js`; change `protocol::extension_policy()` in `../src/protocol.rs`. The `js_ops` test `the_extension_enforces_the_policy_rust_owns` keeps the two equal.
+- Never edit the generated block of `policy.js`; change `protocol::extension_policy()` in `../src/protocol/policy.rs`. The `js_ops` test `the_extension_enforces_the_policy_rust_owns` keeps the two equal.
 - Any change here changes the shipped bytes; `../src/integrity.rs` (`SHIPPED_EXTENSION_FILES`) must still list every module.
 - No arbitrary JavaScript evaluation, shell commands or filesystem paths over the socket.
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-backend-gnome --test gnome_behavior --run-ignored only js_` (needs `node`).
+`cargo nextest run --locked -p tessera-backend-gnome --test gnome_behavior js_` (needs `node`).
 
 ## Dependencies
 
 ### Internal
-Embedded by `../src/integrity.rs`; policy generated from `../src/protocol.rs`.
+Embedded by `../src/integrity.rs`; policy generated from `../src/protocol/policy.rs`.
 
 ## Manual Notes
 

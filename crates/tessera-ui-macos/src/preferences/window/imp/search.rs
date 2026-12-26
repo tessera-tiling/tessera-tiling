@@ -3,7 +3,10 @@
 
 use super::*;
 use crate::peers::EscapeHook;
-use tessera_ui::preferences::navigation::{NavigationSearch, SearchIndex, search_node};
+use tessera_ui::Design;
+use tessera_ui::preferences::navigation::{
+    NavigationSearch, SearchIndex, search_listens, search_node, search_shortcut,
+};
 use tessera_ui::preferences::pages::shell::ShellSearch;
 use tessera_ui::preferences::pages::state::Escape;
 use tessera_ui::toolkit::component::{NodeKind, TreeNode};
@@ -11,7 +14,7 @@ use tessera_ui::tray::TrayShortcut;
 
 /// The shortcut and displayed hint both come from this core shortcut.
 fn focus_shortcut() -> TrayShortcut {
-    TrayShortcut::parse("<Super>k").expect("the search shortcut is valid")
+    search_shortcut(Design::MacOs).expect("the search shortcut is valid")
 }
 
 /// The key combination the search field shows as a hint.
@@ -32,8 +35,8 @@ fn focus_hint() -> String {
     hint
 }
 
-/// The keys the search box hands the list: Return opens the first hit, the down arrow enters
-/// the list, and leaving the box takes the list away unless the list took the keys.
+/// The keys the search box hands the list: Return opens the hit the core names, the down arrow
+/// enters the list, and leaving the box takes the list away unless the list took the keys.
 fn search_keys() -> SearchKeys {
     SearchKeys {
         submit: Box::new(|| {
@@ -151,7 +154,16 @@ pub(super) fn search_bar(
     );
     // The box starts blank: the core says whether the hint shows then.
     search.set_hint_visible(state.borrow().hint_visible());
-    let focus_search = shortcut_button(mtm, "k", || {
+    let focus_search = shortcut_button(mtm, &focus_shortcut().key, || {
+        let listens = APP.with_borrow(|app| {
+            app.as_ref().is_some_and(|app| {
+                let window = app.controller.borrow();
+                search_listens(window.recording(), window.asks())
+            })
+        });
+        if !listens {
+            return;
+        }
         PREFS.with_borrow(|prefs| {
             if let Some(prefs) = prefs.as_ref().filter(|prefs| !prefs.compact) {
                 focus_view(prefs.search.field());

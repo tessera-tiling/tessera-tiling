@@ -6,6 +6,8 @@
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use tessera_backend::integration::{REMOVAL_SETTLE_POLLS, settle_removal};
+use tessera_backend::timing::REMOVAL_SETTLE_PAUSE;
 
 use tessera_backend::IntegrationKind;
 use tessera_backend::integration::{
@@ -212,14 +214,10 @@ impl ShellControl for GnomeTools {
                 )
                 .map(drop)
             },
-            &mut || std::thread::sleep(SETTLE_PAUSE),
+            &mut || std::thread::sleep(REMOVAL_SETTLE_PAUSE),
         )
     }
 }
-
-/// How long, and how often, `remove` looks at `disabled-extensions` while the Shell commits its write.
-const SETTLE_PAUSE: std::time::Duration = std::time::Duration::from_millis(50);
-const SETTLE_POLLS: u32 = 40;
 
 /// Drops Tessera's uuid from `disabled-extensions` once the Shell's own write has landed: with
 /// `shell_knows`, first waits (bounded) until the list names the extension, then removes it and
@@ -230,31 +228,21 @@ fn forget_settled(
     write: &mut dyn FnMut(&[String]) -> Result<(), ShellError>,
     pause: &mut dyn FnMut(),
 ) -> Result<(), ShellError> {
-    let mut list = read()?;
-    if shell_knows {
-        for _ in 0..SETTLE_POLLS {
-            if list.iter().any(|name| name == EXTENSION_UUID) {
-                break;
-            }
-            pause();
-            list = read()?;
-        }
-    }
-    for _ in 0..SETTLE_POLLS {
-        if !list.iter().any(|name| name == EXTENSION_UUID) {
-            return Ok(());
-        }
-        write(&without_uuid(list))?;
-        pause();
-        list = read()?;
-    }
-    if list.iter().any(|name| name == EXTENSION_UUID) {
-        return Err(ShellError::NotSettled {
+    let gone = settle_removal(
+        shell_knows,
+        read,
+        |list: &Vec<String>| list.iter().any(|name| name == EXTENSION_UUID),
+        &mut |list| write(&without_uuid(list)),
+        pause,
+    )?;
+    if gone {
+        Ok(())
+    } else {
+        Err(ShellError::NotSettled {
             uuid: EXTENSION_UUID,
-            attempts: SETTLE_POLLS,
-        });
+            attempts: REMOVAL_SETTLE_POLLS,
+        })
     }
-    Ok(())
 }
 
 /// The list with Tessera's uuid dropped and every other extension kept, in order.
@@ -430,11 +418,8 @@ pub fn install_with_home(
 ) -> std::io::Result<InstallReport> {
     let next_login = inspect_with_home(data_home, home) != Installed::Current || !shell.known();
     install_files_with_home(data_home, home)?;
-    Ok(match shell.enable() {
-        Err(error) => InstallReport::NotEnabled(error.to_string()),
-        Ok(()) if next_login => InstallReport::NextLogin,
-        Ok(()) => InstallReport::Enabled,
-    })
+    let activation = shell.enable().map_err(|error| error.to_string());
+    Ok(InstallReport::of_activation(activation, next_login))
 }
 
 /// Disables the extension, deletes its files and drops it from GNOME's disabled list. The one

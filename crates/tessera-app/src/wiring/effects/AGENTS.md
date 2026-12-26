@@ -1,7 +1,7 @@
 # crates/tessera-app/src/wiring/effects
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 Effect execution: the queue the reducer fills is run against the backend facets, and what the backend answers to frame requests is turned into feedback.
@@ -27,7 +27,7 @@ Effect execution: the queue the reducer fills is run against the backend facets,
 ## Dependencies
 
 ### Internal
-`tessera_core`, `tessera_backend`, `super` (the session).
+`tessera_backend`, `tessera_core`, `tessera_i18n`, `tessera_settings`, `tessera_ui`, `super` (the session).
 
 ## Manual Notes
 

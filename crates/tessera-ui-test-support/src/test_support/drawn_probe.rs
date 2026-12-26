@@ -4,6 +4,7 @@
 
 use crate::hud::HudCard;
 use crate::preferences::diagram::LineEnds;
+use crate::preview::PreviewColor;
 use crate::toolkit::drawn::{
     AreasValues, BadgeValues, DiagramValues, DrawnValues, FieldValues, KeycapValues, LayoutsValues,
     LookBox, MenuValues, NavBadgeValues, NoticeValues, Padding, PictureValues, PreviewValues,
@@ -198,6 +199,7 @@ pub const DRAWN_PROBE: DrawnValues = DrawnValues {
         pill: probe_tag(9790),
         fill_alpha_percent: 197,
         info_fill_alpha_percent: 198,
+        failure_fill: [PreviewColor(1, 2, 199), PreviewColor(1, 2, 200)],
     },
     sidebar_keycap: KeycapValues {
         shape: probe_small(771),
@@ -421,4 +423,5 @@ pub const DRAWN_PROBE: DrawnValues = DrawnValues {
     sidebar_caption_percent: 215,
     control_radius: 340,
     checkbox_radius: 9341,
+    primary_button_fill_alpha: 244,
 };

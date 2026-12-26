@@ -1,7 +1,7 @@
 # crates/tessera-ui-linux-test-support/src/gtk
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-23 · **Updated:** 2026-12-23
+**Generated:** 2026-12-23 · **Updated:** 2026-12-24
 
 ## Purpose
 Shared support for GTK widget tests. `../gtk.rs` declares these modules.
@@ -30,6 +30,10 @@ Shared support for GTK widget tests. `../gtk.rs` declares these modules.
 | `search_field.rs` | Checks the Shortcuts search field against its content column. |
 | `tree.rs` | Widget-tree walkers and finders. Do not copy them into a test file. |
 | `x11.rs` | Compositor lifecycle, display discovery, window origin and root-window capture. |
+| `guide.rs` | Reads the fixed canvas of the guide, also outside the viewport |
+| `behavior/notice_press.rs` | The press on a notice card of GTK |
+| `behavior/session_recorder.rs` | Drives the contributed shortcut row of GTK |
+| `behavior/shown_reason.rs` | The reason of a disabled control as GTK shows it |
 
 ## Subdirectories
 | Directory | Purpose |

@@ -55,6 +55,7 @@ unsafe extern "C" {
     fn tessera_qt_unnamed_controls(root: *mut c_void, out: *mut c_char, capacity: c_int) -> c_int;
     fn tessera_qt_tree_dump(root: *mut c_void, out: *mut c_char, capacity: c_int) -> c_int;
     fn tessera_qt_scroll_to_end(root: *mut c_void) -> c_int;
+    fn tessera_qt_scroll_to_item(root: *mut c_void, name: *const c_char) -> c_int;
     fn tessera_qt_grab_png(root: *mut c_void, path: *const c_char) -> c_int;
     fn tessera_qt_grab_stats(root: *mut c_void, out: *mut c_int) -> c_int;
     fn tessera_qt_notice_contrast(root: *mut c_void, name: *const c_char) -> f64;
@@ -449,6 +450,12 @@ impl Root {
     pub fn scroll_to_end(self) -> bool {
         // SAFETY: `self.0` is a live root, as in `grab_png`; this is the GUI thread.
         unsafe { tessera_qt_scroll_to_end(self.0) != 0 }
+    }
+    /// Scrolls the item's ancestor views until its centre is visible.
+    pub fn scroll_to_item(self, object_name: &str) -> bool {
+        let name = c_string(object_name);
+        // SAFETY: the root and name are live for this call on the GUI thread.
+        unsafe { tessera_qt_scroll_to_item(self.0, name.as_ptr()) != 0 }
     }
 
     /// Renders the window to a PNG file at `path`, as the reader would see it; `false` when

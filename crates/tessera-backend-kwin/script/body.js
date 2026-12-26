@@ -42,7 +42,8 @@ let session = 0;
 let seq = 0;            // last event sequence sent in this session
 let lastAttempt = 0;    // time of the last Hello
 let lastChainCall = 0;  // time of the last Poll, or response Push, of the session
-let backoff = HELLO_BACKOFF_MIN_MS;
+let attempt = 0;        // position in HELLO_BACKOFF_MS of the next retry delay
+let backoff = HELLO_BACKOFF_MS[0];
 let nextId = 1;
 const ids = new Map();  // internalId string -> numeric wire id
 const windows = new Map(); // numeric wire id -> window
@@ -157,7 +158,7 @@ function windowType(w) {
 // `minSize` / `maxSize` as `[width, height]`; null when KWin reports no usable limit.
 function sizeLimit(size, isMax) {
     if (!size || !(size.width >= 0) || !(size.height >= 0)) return null;
-    return wireSizeLimit(size.width, size.height, isMax);
+    return wireSizeLimit(size.width, size.height, isMax, UNLIMITED_WINDOW_EXTENT);
 }
 
 function snapshotPage(pageIndex, withKeys) {
@@ -257,15 +258,16 @@ function moveResize(p, reply) {
     const max = w.maxSize;
     const extraWidth = current.width - Math.round(client.width);
     const extraHeight = current.height - Math.round(client.height);
+    // The same limits the snapshot reports: a maximum that is unlimited bounds nothing.
+    const fit = function (value, minimum, maximum, extra) {
+        const top = wireLimitAxis(maximum, true, UNLIMITED_WINDOW_EXTENT);
+        return Math.min(Math.max(value, minimum + extra), top === 0 ? Infinity : top + extra);
+    };
     const target = {
         x: p.frame.x,
         y: p.frame.y,
-        width: requestedResize
-            ? Math.min(Math.max(p.frame.width, min.width + extraWidth), max.width + extraWidth)
-            : current.width,
-        height: requestedResize
-            ? Math.min(Math.max(p.frame.height, min.height + extraHeight), max.height + extraHeight)
-            : current.height
+        width: requestedResize ? fit(p.frame.width, min.width, max.width, extraWidth) : current.width,
+        height: requestedResize ? fit(p.frame.height, min.height, max.height, extraHeight) : current.height
     };
     if ((target.x !== current.x || target.y !== current.y) && !w.moveable) {
         deny(DENIED_WINDOW_FIXED);
@@ -640,7 +642,8 @@ function sendHello() {
             return;
         }
         if (reply.type !== 'hello_ack' || reply.payload.protocol_version !== PROTOCOL_VERSION) {
-            backoff = Math.min(backoff * 2, HELLO_BACKOFF_MAX_MS);
+            attempt = Math.min(attempt + 1, HELLO_BACKOFF_MS.length - 1);
+            backoff = HELLO_BACKOFF_MS[attempt];
             armHelloRetry();
             return;
         }
@@ -648,7 +651,8 @@ function sendHello() {
         epoch = reply.payload.session_epoch;
         session += 1;
         seq = 0;
-        backoff = HELLO_BACKOFF_MIN_MS;
+        attempt = 0;
+        backoff = HELLO_BACKOFF_MS[0];
         poll(session);
     });
 }

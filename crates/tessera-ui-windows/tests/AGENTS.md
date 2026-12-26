@@ -1,7 +1,7 @@
 # crates/tessera-ui-windows/tests
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 Integration tests of the WinUI provider. Two kinds: host-neutral tests (pure peers, page layout, contracts) that run on any host, and live-window tests that open the real WinUI window, tray popup or HUD and need a Windows desktop session. Live files start with `#![cfg(windows)]`, so they are empty (UNRUN) elsewhere.
@@ -12,7 +12,7 @@ Integration tests of the WinUI provider. Two kinds: host-neutral tests (pure pee
 | `peer_factory.rs` | Control class per node kind, peer conformance, and (Windows only) every swept page against the layout invariants. |
 | `winui_provider_contract.rs`, `winui_dialogs.rs`, `winui_pages.rs`, `winui_rows_conform.rs`, `winui_rules_switch.rs`, `winui_autostart_switch.rs` | Host-neutral: control class per node kind, provider contract, dialogs as `ContentDialog`, page trees. |
 | `page_paint.rs`, `headings_uia.rs`, `missing_capabilities.rs`, `windows_saved_toast.rs`, `no_preferences_window.rs` | Host-neutral: page layouts, heading levels, About-only capability reasons, the "Saved." toast, no legacy Preferences window. |
-| `prefs_metrics.rs` | `PrefsMetrics`: the row title weight, the radio glyph and the indents of the radio column and row title. |
+| `prefs_metrics.rs` | `PrefsMetrics`: the indents of the radio column and row title. |
 | `winui_chrome.rs`, `winui_banner.rs`, `winui_notices.rs`, `winui_content_dialog.rs`, `winui_rule_dialog_focus.rs`, `winui_nav_badge.rs`, `winui_row_spacing.rs` | Live window tests (`cfg(windows)`), driven through UI Automation. |
 | `winui_areas_compact.rs`, `winui_min_width_longest_locale.rs` | Live layout and size tests (`cfg(windows)`). |
 | `tray_popup_menu.rs`, `wake_registration.rs`, `winui_toast_native.rs` | Live tray, wake trigger and toast tests (`cfg(windows)`). |
@@ -28,9 +28,9 @@ Integration tests of the WinUI provider. Two kinds: host-neutral tests (pure pee
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
-| `common/` | Shared fixtures, included with `mod common;` (see `common/AGENTS.md`) |
-| `smoke_winui/` | Modules of `smoke_winui.rs` (see `smoke_winui/AGENTS.md`) |
-| `src_units/` | Public API tests split out of `src/` (see `src_units/AGENTS.md`) |
+| `common/` | Fixtures the integration tests share, included by `mod common;` in the test targets under `tests/` (not a test target itself). Each test binary uses a subset, hence `#![allow(dead_code)]` |
+| `smoke_winui/` | Live Windows tests of WinUI, UI Automation, HUD and tray. `smoke_winui.rs` builds them as one binary |
+| `src_units/` | Test binary for behaviour of the crate modules through its public API |
 
 ## For AI Agents
 
@@ -39,6 +39,8 @@ Integration tests of the WinUI provider. Two kinds: host-neutral tests (pure pee
 - A test that needs a desktop must be `#![cfg(windows)]` and state in its header that off Windows it is UNRUN; do not mark it passing elsewhere.
 - The test programs have no manifest: a live window needs the Windows App Runtime framework package that `RUNTIME_VERSION` of `windows-reactor-pre` names, or a newer one, installed on the machine. Without it an error box waits and the test hangs; the profile `tier3` stops it after three minutes.
 - Each top-level `*.rs` here is its own test target.
+- `common/`: Keep Win32 helpers behind `#[cfg(windows)]` in `mod.rs`. Restore any system setting a helper changes (the work area) when the guard drops.
+- `smoke_winui/`: Declare a new module in `smoke_winui.rs`. Needs a Windows desktop session: `cargo nextest run --locked --profile tier4 --run-ignored only -p tessera-ui-windows --test smoke_winui`.
 
 ### Testing Requirements
 `cargo nextest run --locked -p tessera-ui-windows` (host-neutral part on any host). A single target: `cargo nextest run --locked -p tessera-ui-windows --test <file-stem>`.
@@ -49,7 +51,7 @@ Integration tests of the WinUI provider. Two kinds: host-neutral tests (pure pee
 `tessera-ui`, `tessera-ui-test-support` (conformance), `tessera-app-test-support` (the live Undo scenario, `cfg(windows)`), `tessera-ui-platform-windows`, `tessera-ui-tables`, `tessera-core`, `tessera-i18n`, `tessera-settings`.
 
 ### External
-`windows` (live tests).
+`windows` (live tests), `windows-reactor` with its `test` feature, `tracing-subscriber`.
 
 ## Manual Notes
 

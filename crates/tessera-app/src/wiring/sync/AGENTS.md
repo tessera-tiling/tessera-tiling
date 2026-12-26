@@ -1,7 +1,7 @@
 # crates/tessera-app/src/wiring/sync
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-23 · **Updated:** 2026-12-23
+**Generated:** 2026-12-23 · **Updated:** 2026-12-24
 
 ## Purpose
 Parts of the folder sync follower in `../sync.rs`.
@@ -16,6 +16,8 @@ Parts of the folder sync follower in `../sync.rs`.
 | `import.rs` | Snapshot selection, validation and application. |
 | `local.rs` | The synced files of this computer; a file that could not be read is not treated as removed by the user. |
 | `pane.rs` | What the session knows about folder sync, for the page that shows it. |
+| `own.rs` | The snapshot under the id of this computer |
+| `report.rs` | Read-only status of the folder |
 
 ## For AI Agents
 

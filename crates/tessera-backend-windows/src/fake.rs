@@ -52,6 +52,9 @@ pub struct FakeWin32Client {
     pub cloaked_desktops: std::sync::Arc<std::sync::Mutex<Vec<DesktopGuid>>>,
     /// Where the pointer is, in physical pixels.
     pub cursor: std::sync::Arc<std::sync::Mutex<Point>>,
+    /// Image path by process id (`executable_path` reads it), so a test names the owning
+    /// process of its windows.
+    pub process_images: std::sync::Arc<std::sync::Mutex<HashMap<u32, String>>>,
     /// Window style bits by window (`window_style` reads, `set_window_style` writes);
     /// a window with no entry reads the standard overlapped style.
     pub styles: std::sync::Arc<std::sync::Mutex<HashMap<Hwnd, u32>>>,
@@ -141,6 +144,11 @@ impl FakeWin32Client {
         *self.clamp.lock().unwrap() = Some(bounds);
     }
 
+    /// Names the image `pid` runs, as a system that answers `executable_path` would.
+    pub fn set_process_image(&self, pid: u32, path: impl Into<String>) {
+        self.process_images.lock().unwrap().insert(pid, path.into());
+    }
+
     fn apply_show_window(
         &self,
         hwnd: Hwnd,
@@ -176,6 +184,10 @@ impl FakeWin32Client {
 }
 
 impl Win32Client for FakeWin32Client {
+    fn executable_path(&self, pid: u32) -> Option<String> {
+        self.process_images.lock().unwrap().get(&pid).cloned()
+    }
+
     fn enum_windows(&self) -> Result<Vec<Win32WindowRecord>, Win32CallError> {
         self.enum_windows_calls
             .fetch_add(1, std::sync::atomic::Ordering::SeqCst);

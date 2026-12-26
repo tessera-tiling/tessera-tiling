@@ -1,10 +1,10 @@
 # .github/workflows/packages/windows
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
-Windows packaging: builds `tessera.exe` (console CLI), `tessera-gui.exe` (GUI subsystem) and the layout worker, then writes `tessera-<version>-windows-<arch>.{zip,msi}`, shipping the pinned Windows App Runtime (WinUI 3) next to the executable.
+Windows packaging: builds `tessera.exe` (console CLI), `tessera-gui.exe` (GUI subsystem) and, in the official build, the layout worker, then writes `tessera-<version>-windows-<arch>.{zip,msi}`, shipping the pinned Windows App Runtime (WinUI 3) next to the executable.
 
 ## Key Files
 | File | Description |

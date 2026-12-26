@@ -60,6 +60,22 @@ impl PreferencesWindow {
                 .iter()
                 .enumerate()
                 .map(|(index, tree)| {
+                    #[cfg(test)]
+                    if let Some(target) = &self.focus_probe {
+                        let resolved = tree.root().focus_target(target);
+                        return KeyedView::new(
+                            format!("test-{index}"),
+                            crate::peers::tree::render_with_focus(
+                                tree.root(),
+                                &localizer,
+                                context,
+                                (compact, 600),
+                                None,
+                                resolved.map(|id| (id, &self.page_item)),
+                                None,
+                            ),
+                        );
+                    }
                     KeyedView::new(
                         format!("test-{index}"),
                         crate::peers::tree::render_inspectable(
@@ -153,7 +169,7 @@ impl PreferencesWindow {
                         .map(|section| nav_item_id(section).to_string())
                         .unwrap_or_default(),
                 )
-                .automation_name(entry.label.as_str())
+                .automation_name(sidebar::spoken(&tree, entry, &localizer))
                 .is_selected(is_selected)
                 .icon(Icon::font(entry.glyph));
             let row = if focused_row.map(|(section, _)| section.id()) == Some(entry.slug) {
@@ -178,7 +194,7 @@ impl PreferencesWindow {
                             KeyedView::new("label", label),
                             KeyedView::new(
                                 "badge",
-                                Border::new()
+                                sidebar::outlined(badge, is_selected)
                                     .grid_column(1)
                                     .vertical_alignment(VerticalAlignment::Center)
                                     .content(render(badge, &localizer, context, compact)),
@@ -419,7 +435,7 @@ impl PreferencesWindow {
             let generation = self.page_dialog_gen;
             let item = ElementRef::new();
             let host = self.app.host();
-            let requested = crate::peers::tree::focus_in_tree(dialog.root(), host.focused());
+            let requested = host.focused().and_then(|id| dialog.root().focus_target(id));
             if requested.is_some() {
                 let reference = item.clone();
                 context.use_effect("sheet-focus", (generation, host.focus_seq()), move || {
@@ -502,18 +518,17 @@ impl PreferencesWindow {
         let foot = f64::from(page_foot(tree));
         let room = crate::preferences::paint::page_room(self.width, pane, &drawn);
         let host = self.app.host();
-        let focus_button =
-            if let Some(target) = crate::peers::tree::focus_in_tree(tree, host.focused()) {
-                let seq = host.focus_seq();
-                let effect_ref = self.page_item.clone();
-                context.use_effect("dialog-focus-return", seq, move || {
-                    let _ = effect_ref.request_focus();
-                    None
-                });
-                Some((target, &self.page_item))
-            } else {
-                None
-            };
+        let focus_button = if let Some(target) = host.focused().and_then(|id| tree.focus_target(id))
+        {
+            let seq = host.focus_seq();
+            if self.pending.page_armed.get() != seq {
+                self.pending.page_armed.set(seq);
+                let _ = context.sender().send(Message::FocusPage(seq));
+            }
+            Some((target, &self.page_item))
+        } else {
+            None
+        };
         drop(host);
         // The page tree heads itself with its title; the window adds none.
         let children = vec![KeyedView::new(
@@ -525,6 +540,7 @@ impl PreferencesWindow {
                 (compact, room),
                 None,
                 focus_button,
+                self.typed.as_ref(),
             ),
         )];
         let side = f64::from(if compact {

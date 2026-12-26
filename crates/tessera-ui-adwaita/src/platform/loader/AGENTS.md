@@ -1,10 +1,10 @@
 # crates/tessera-ui-adwaita/src/platform/loader
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
-The one module of the workspace with `unsafe` code: it opens libadwaita with `dlopen` and calls its functions through resolved pointers. `loader.rs` (the parent file) declares `AdwLibrary`, `LibraryLoader`, `SystemLoader`, `LoadError`, `VersionError` and the `AddFunction` signature list.
+The one module of this crate with `unsafe` code: it opens libadwaita with `dlopen` and calls its functions through resolved pointers. `loader.rs` (the parent file) declares `AdwLibrary`, `LibraryLoader`, `SystemLoader`, `LoadError` and `VersionError`, and re-exports the `AddFunction` signature list of `adw.rs`.
 
 ## Key Files
 | File | Description |

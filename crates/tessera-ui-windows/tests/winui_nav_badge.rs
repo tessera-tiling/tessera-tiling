@@ -22,13 +22,15 @@ use tessera_ui::preferences::{OpenWindows, PreferencesChange, PreferencesModel, 
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::{ActionBus, PREFERENCES_ACTION, PreferencesHost};
 use tessera_ui::{Design, ShortcutAction, ShortcutCollisionRow};
+use tessera_ui_test_support::conformance::{BadgeDrawn, assert_badge_is_core};
 
 use tessera_ui_windows::Win32RuntimeAdapter;
 use tessera_ui_windows::platform;
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::UI::Accessibility::{
-    IUIAutomationElement, IUIAutomationExpandCollapsePattern, TreeScope_Descendants,
-    UIA_ExpandCollapsePatternId, UIA_TextControlTypeId,
+    IUIAutomationElement, IUIAutomationExpandCollapsePattern, IUIAutomationSelectionItemPattern,
+    TreeScope_Descendants, UIA_ExpandCollapsePatternId, UIA_SelectionItemPatternId,
+    UIA_TextControlTypeId,
 };
 use windows::core::Interface;
 
@@ -68,8 +70,8 @@ fn items(window: HWND) -> Option<Vec<Found>> {
     })
 }
 
-/// A model whose only conflict is the Cycle layout forward shortcut's, and the nav badge text
-/// the core gives it.
+/// A model whose only conflict is the Cycle layout forward shortcut's, and the words
+/// the core gives its nav badge.
 fn conflicted(localizer: &Localizer) -> (PreferencesModel, String) {
     let mut model = PreferencesModel::new(localizer);
     model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
@@ -79,7 +81,7 @@ fn conflicted(localizer: &Localizer) -> (PreferencesModel, String) {
         owner: "org.example.Owner".to_owned(),
     });
     let count = section_badges(&model)[&SectionId::Shortcuts]
-        .text
+        .spoken
         .resolve(localizer);
     (model, count)
 }
@@ -109,7 +111,7 @@ fn the_shortcuts_item_carries_the_conflict_count_of_the_core() {
 
     let item = found
         .iter()
-        .find(|f| f.name == shortcuts && !f.text)
+        .find(|f| f.name == format!("{shortcuts}, {count}") && !f.text)
         .expect("the Shortcuts navigation item is a UI Automation element");
     let label = found
         .iter()
@@ -136,7 +138,8 @@ fn the_shortcuts_item_carries_the_conflict_count_of_the_core() {
         .remove(&SectionId::Shortcuts)
         .unwrap()
         .level;
-    let values = DrawnValues::for_design(Design::Windows).nav_badge;
+    let values_drawn = DrawnValues::for_design(Design::Windows);
+    let values = values_drawn.nav_badge;
     let mut shot = Printed::of(window);
     let scale = f64::from(shot.dpi) / 96.0;
     let pad_x = (f64::from(values.pill.padding_inline) * scale).round() as i32;
@@ -177,7 +180,9 @@ fn the_shortcuts_item_carries_the_conflict_count_of_the_core() {
     assert!(
         (left - 3..badge.rect.left)
             .chain(badge.rect.right..=right + 3)
-            .all(|x| !near(shot.at(x, mid), ink, 40)),
+            // The dark scheme's ink is as dark as the row: the row itself is no border.
+            .map(|x| shot.at(x, mid))
+            .all(|p| near(p, background, 10) || !near(p, ink, 40)),
         "the pill has no border in its ink beside the text"
     );
     let top = badge.rect.top - pad_y;
@@ -195,6 +200,56 @@ fn the_shortcuts_item_carries_the_conflict_count_of_the_core() {
         "the pill stands at the right end of the row: pill {left}..={right}, label {:?}, item {:?}",
         label.rect,
         item.rect
+    );
+    // The shared check, on the selected row.
+    let spoken = count.clone();
+    let item = format!("{shortcuts}, {count}");
+    with_uia(window, |automation, root| {
+        // SAFETY: the pattern acts on the live navigation item under test.
+        unsafe {
+            named_element(automation, root, &item)?
+                .GetCurrentPattern(UIA_SelectionItemPatternId)?
+                .cast::<IUIAutomationSelectionItemPattern>()?
+                .Select()
+        }
+    })
+    .expect("the Shortcuts item opens");
+    let outlined = wait_until(APPEAR, || {
+        shot = Printed::of(window);
+        let beside = shot.at(left - 1, mid);
+        (!near(beside, background, 40) && !near(beside, fill, 40)).then_some(beside)
+    });
+    // The role the pixel is: a text colour that reads on the row, or none of the core's.
+    let role = match outlined {
+        Some(pixel) if (pixel.iter().sum::<i32>() > 3 * 128) == dark => {
+            values_drawn.badge_outline_ink(false)
+        }
+        _ => tessera_ui::toolkit::names::Color::Danger,
+    };
+    let inked = (badge.rect.left..badge.rect.right)
+        .flat_map(|x| (badge.rect.top..badge.rect.bottom).map(move |y| (x, y)))
+        .any(|(x, y)| near(shot.at(x, y), ink, 10));
+    let bytes = |c: [i32; 3]| c.map(|c| c as u8);
+    let heard = items(window)
+        .into_iter()
+        .flatten()
+        .find_map(|f| {
+            f.name
+                .strip_prefix(&format!("{shortcuts}, "))
+                .map(str::to_owned)
+        })
+        .unwrap_or_default();
+    assert_badge_is_core(
+        &values_drawn,
+        dark,
+        &spoken,
+        &BadgeDrawn {
+            fill: bytes(shot.at(badge.rect.left - pad_x / 2 - 1, mid)),
+            ink: bytes(if inked { ink } else { background }),
+            outline: outlined.map(|_| (1, role)),
+            spoken: heard,
+            emphasized: false,
+        },
     );
 }
 

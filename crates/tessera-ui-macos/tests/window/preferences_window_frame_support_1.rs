@@ -6,12 +6,12 @@ use std::cell::Cell;
 use std::ops::Deref;
 use std::rc::Rc;
 
+use crate::common::{on_screen_when_activated, policy_when_ordered_front};
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, Message, msg_send};
 use objc2_app_kit::{
     NSApplication, NSApplicationActivationPolicy, NSButton, NSControlSize, NSEventMask,
-    NSLayoutConstraintOrientation, NSSplitViewController, NSSwitch, NSTextField, NSView,
-    NSWindow,
+    NSLayoutConstraintOrientation, NSSplitViewController, NSSwitch, NSTextField, NSView, NSWindow,
 };
 use objc2_foundation::{NSDate, NSDefaultRunLoopMode, NSRect, NSSize};
 use tessera_i18n::Localizer;
@@ -31,7 +31,6 @@ use tessera_ui::view_model::{PreferencesDraft, UiModel};
 use tessera_ui::{ActionBus, AppLifecycle, PreferencesHost};
 use tessera_ui_macos::AppKitRuntimeAdapter;
 use tessera_ui_macos::profile::AppKitProfile;
-use crate::common::{on_screen_when_activated, policy_when_ordered_front};
 use tessera_ui_tables::macos::AppKitTable;
 
 /// The work area the adapter is told: the window then opens at the same width whichever display
@@ -156,7 +155,11 @@ fn open_windows(more: bool) -> OpenWindows {
                     title: Some(format!("{title} ({index})")),
                     placement: Some(WindowPlacement {
                         output: Some(area),
-                        state: if index % 5 == 0 { tessera_ui::preferences::PlacementState::Floating } else { tessera_ui::preferences::PlacementState::Tiled },
+                        state: if index % 5 == 0 {
+                            tessera_ui::preferences::PlacementState::Floating
+                        } else {
+                            tessera_ui::preferences::PlacementState::Tiled
+                        },
                         ..WindowPlacement::new(
                             tessera_core::layout::WindowId::new(
                                 u64::try_from(index + 1).expect("a window id"),

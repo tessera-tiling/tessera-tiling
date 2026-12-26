@@ -473,7 +473,8 @@ impl TreeNode {
         self
     }
 
-    /// This number is drawn as a stepper.
+    /// This number is drawn as a stepper: minus, the box and plus, in this order. A button is on
+    /// while [`NumberState::steps`](super::NumberState::steps) lets the number in the box go its way.
     pub const fn with_stepper(mut self) -> Self {
         self.stepper = true;
         self

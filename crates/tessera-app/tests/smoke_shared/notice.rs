@@ -51,17 +51,18 @@ pub(super) fn run(card_only: bool) {
     assert!(!app.lifecycle().is_remote());
     let _hold = app.lifecycle().hold();
     let en = Arc::new(Localizer::with_locale("en"));
-    let notice = HudNotice::from("Test notice".to_owned()).with_actions(
-        NoticeAction {
-            label: TextRef::verbatim("Open"),
-            action: OpenPreferences,
-        },
-        Some(NoticeAction {
-            label: TextRef::verbatim("Copy"),
-            action: CopyReport,
-        }),
-        &en,
-    );
+    let notice = HudNotice::told(tessera_ui::toolkit::component::Level::Info, "Test notice")
+        .with_actions(
+            NoticeAction {
+                label: TextRef::verbatim("Open"),
+                action: OpenPreferences,
+            },
+            Some(NoticeAction {
+                label: TextRef::verbatim("Copy"),
+                action: CopyReport,
+            }),
+            &en,
+        );
     let (tx, rx) = std::sync::mpsc::channel();
     let callback = |card: bool| -> tessera_ui::tray::TrayActionCallback {
         let tx = tx.clone();

@@ -1,7 +1,7 @@
 # crates/tessera-app/src/wiring/startup
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 Parts of controller startup: what the controller hands the UI, and the first-run autostart rule.
@@ -26,7 +26,7 @@ Startup must not install compositor integrations or request persistent permissio
 ## Dependencies
 
 ### Internal
-`tessera_ui`, `tessera_config`, `super`, `crate::platform`.
+`tessera_config`, `tessera_core`, `tessera_i18n`, `tessera_settings`, `tessera_ui`, `super`, `crate::platform`.
 
 ## Manual Notes
 

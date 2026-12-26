@@ -215,7 +215,8 @@ Rectangle {
             // Organized and floating windows read the same: the tree names the state.
             Pill {
                 objectName: "areas-state-" + line.modelData.key
-                tone: line.mode && line.mode.brand && line.scheme ? line.scheme.accent.fill : Ui.mutedText
+                tone: line.mode && line.mode.brand && line.scheme ? Ui.tagInk : Ui.mutedText
+                maximumRadius: line.drawn.tagRadius
                 text: Ui.text(line.mode)
             }
             Repeater {
@@ -223,7 +224,8 @@ Rectangle {
                 Pill {
                     required property var modelData
                     objectName: "areas-mark-" + modelData.name + "-" + line.modelData.key
-                    tone: modelData.brand && line.scheme ? line.scheme.accent.fill : Ui.mutedText
+                    tone: modelData.brand && line.scheme ? Ui.tagInk : Ui.mutedText
+                    maximumRadius: line.drawn.tagRadius
                     text: Ui.text(modelData)
                 }
             }
@@ -254,6 +256,8 @@ Rectangle {
         }
         QQC2.ToolButton {
             objectName: "areas-rule-" + line.modelData.key
+            implicitWidth: Translation.values.controlRegular
+            implicitHeight: Translation.values.measureControlHeight
             readonly property string ruleLabel: line.rule ? (line.rule.accessibleName || Ui.text(line.rule)) : ""
             // `sliders` glyph (the rules section's own, bundled), drawn in the ink of the page: the style's own
             // tool-button icon takes the theme ink, which the white row leaves unreadable.

@@ -147,7 +147,9 @@ impl Diagnostics {
         for entry in entries {
             let reachable = entry.iter().any(|rule| {
                 rule.selector.as_ref().is_none_or(|selector| {
-                    selector.field == IdentityField::Any || selector.field == primary_identity_field
+                    selector.field == IdentityField::Any
+                        || selector.field == primary_identity_field
+                        || selector.field == IdentityField::ProcessName
                 })
             });
             if reachable {

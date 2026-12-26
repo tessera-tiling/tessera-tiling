@@ -1,7 +1,7 @@
 # crates/tessera-ui-qt/src
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 Rust sources of the Qt provider: the runtime duty traits, the cxx-qt bridges to QML, the peer factory, window state and the HUD. Gated to Linux with Qt (`cfg(all(target_os = "linux", tessera_qt_available))`).
@@ -18,6 +18,7 @@ Rust sources of the Qt provider: the runtime duty traits, the cxx-qt bridges to 
 | `platform.rs` | `QtEnvironmentAppearance`; module list of `platform/` |
 | `peers.rs` | `QtPeer`, `QtPeerRecord`, `QtTray`, `QtNotifier` |
 | `preferences.rs` | `QtHost`, the Qt side of the window contract; module list of `preferences/` |
+| `panel.rs` | Qt window and layer-shell adapters for the guide |
 
 ## Subdirectories
 | Directory | Purpose |
@@ -31,7 +32,7 @@ Rust sources of the Qt provider: the runtime duty traits, the cxx-qt bridges to 
 ## For AI Agents
 
 ### Working In This Directory
-`#![deny(unsafe_code)]` applies; only `platform/shim.rs` opts into `unsafe`. Screen policy, text and tokens belong to `tessera-ui` and `tessera-i18n`; here only realize them. Errors are `thiserror` enums mapped into `tessera_ui` error types; never name `AppError`, never return `Result<_, String>`. `runtime.rs` still holds an unlocalized failure string (crate charter, Known deviations).
+`#![deny(unsafe_code)]` applies; only `platform/shim.rs` and the `cxx-qt` bridge files in `platform/` opt into `unsafe`. Screen policy, text and tokens belong to `tessera-ui` and `tessera-i18n`; here only realize them. Errors are `thiserror` enums mapped into `tessera_ui` error types; never name `AppError`, never return `Result<_, String>`.
 
 ### Testing Requirements
 Libtest suites without Qt: `cargo nextest run --locked -p tessera-ui-qt`. Qt-starting binaries: `env QT_QPA_PLATFORM=offscreen cargo test -p tessera-ui-qt --test qt_ui` `--test runtime --test provider_core_values`.
@@ -39,10 +40,10 @@ Libtest suites without Qt: `cargo nextest run --locked -p tessera-ui-qt`. Qt-sta
 ## Dependencies
 
 ### Internal
-`tessera-core`, `tessera-i18n`, `tessera-settings`, `tessera-ui`, `tessera-ui-platform-freedesktop`.
+`tessera-core`, `tessera-i18n`, `tessera-settings`, `tessera-ui`, `tessera-ui-tables`, `tessera-ui-platform-freedesktop`.
 
 ### External
-`cxx`, `cxx-qt`, `cxx-qt-lib`, `percent-encoding`, `serde_json`, `thiserror`, `zbus`.
+`cxx`, `cxx-qt`, `cxx-qt-lib`, `percent-encoding`, `serde`, `serde_json`, `thiserror`, `zbus`.
 
 ## Manual Notes
 

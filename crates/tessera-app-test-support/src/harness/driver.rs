@@ -46,6 +46,10 @@ impl SessionDriver for Driver {
         true
     }
 
+    fn carries_surface_presses(&self) -> bool {
+        self.0.surface_press.get().is_some()
+    }
+
     fn snapshot(&self) -> Result<Snapshot, BackendError> {
         if *self.0.faults.no_inventory.lock().unwrap() {
             return Err(BackendError::NoInventory);
@@ -79,7 +83,17 @@ impl SessionDriver for Driver {
     }
 
     fn tick_fresh(&self) -> Result<tessera_backend::BackendTick, BackendError> {
+        if self.0.surface_press.get().is_some() {
+            self.0.log.lock().unwrap().push("fresh read".into());
+        }
         self.tick()
+    }
+
+    fn trace_clock(&self) -> Arc<dyn tessera_backend::operation::Clock> {
+        match self.0.clock.lock().unwrap().clone() {
+            Some(clock) => Arc::new(clock),
+            None => Arc::new(tessera_backend::operation::SystemClock),
+        }
     }
 
     fn builtin_output(&self) -> Option<OutputId> {

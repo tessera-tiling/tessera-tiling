@@ -15,7 +15,7 @@ use tessera_ui::toolkit::component::{
 use tessera_ui::toolkit::drawn::{DrawnValues, NavBadgeValues};
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::layout::{Anchor, Compact, SizeRule, child_form, container_form};
-use tessera_ui::toolkit::names::ControlSize;
+use tessera_ui::toolkit::names::{Color, ControlSize};
 
 mod picture;
 pub use picture::*;
@@ -115,13 +115,16 @@ pub fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Val
         }),
         // A text the core draws as the key cap of a key it names (`Look::Keycap`).
         "keycap": node.look == Look::Keycap,
-        // A fact the core draws as a tag (`Look::Tag`): the pill QML draws from the core's
-        // measures; null for any other look, so an error keeps its muted label.
-        // The page draws a pill for a brand tag only: a muted one here is the reason of a failure,
-        // a text that wraps.
-        "tag": (node.look == Look::Tag(TagTone::Brand)).then(|| tag_json(&record.drawn)),
-        // Whether the core draws this node as the call to action of its surface: QML
-        // highlights the control instead of deciding the emphasis itself.
+        "tag": match node.look {
+            Look::Tag(tone) => {
+                let mut tag = tag_json(&record.drawn);
+                tag["brand"] = json!(tone == TagTone::Brand);
+                tag["textInk"] = json!(child.ink == Some(Color::Text));
+                Some(tag)
+            }
+            _ => None,
+        },
+        "primaryFill": f64::from(if node.prominent { record.drawn.primary_button_fill_alpha } else { 0 }) / 255.0,
         "prominent": node.prominent,
         "kind": format!("{:?}", node.kind),
         "text": record.text,
@@ -455,6 +458,8 @@ pub(crate) fn nav_badge_json(drawn: &DrawnValues, level: Level) -> serde_json::V
         "paddingBlock": badge.pill.padding_block,
         "paddingInline": badge.pill.padding_inline,
         "borderWidth": badge.pill.border_width,
+        "outlineWidth": badge.outline(level).unwrap_or(0),
+        "outlineInk": format!("{:?}", drawn.badge_outline_ink(false)).to_lowercase(),
         "textPercent": badge.pill.text_percent,
         "weight": badge.pill.text_weight.css(),
         "ink": format!("{:?}", NavBadgeValues::ink(level)).to_lowercase(),

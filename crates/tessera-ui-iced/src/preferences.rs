@@ -39,6 +39,7 @@ use crate::view;
 use crate::window_state::WindowState;
 
 mod measure;
+mod search;
 mod sheet;
 mod shell;
 mod welcome;
@@ -321,6 +322,8 @@ impl Host {
             return self.welcome_event(&node, input);
         }
         let picked = match &input {
+            // Return in the search field.
+            Edit::Press if node == search_node() => return self.open_result(),
             Edit::Press => nav::section_of(&node),
             Edit::Choice(at) if node == nav::selector_id() => self.sections().get(*at).copied(),
             Edit::Text(text) if node == search_node() => {

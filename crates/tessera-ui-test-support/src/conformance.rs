@@ -14,6 +14,8 @@ mod problems;
 pub use problems::problem_trees;
 mod accent;
 mod announcements;
+mod badge;
+pub use badge::{BadgeDrawn, assert_badge_is_core};
 mod chord;
 mod cycle_rows;
 mod disabled_reason;
@@ -30,12 +32,13 @@ mod undo;
 mod window;
 pub use accent::{
     RealizedAccent, assert_accent_ceiling, assert_accent_paint, assert_accent_refresh_conforms,
+    assert_permission_paint,
 };
 pub use announcements::RecordedAnnouncements;
 pub use chord::{NativeRecorder, RECORDED_PRESSES, RecorderOutcome, assert_recorder_follows_core};
 pub use cycle_rows::{RealizedCycleRow, assert_cycle_rows_conform};
 pub use disabled_reason::{ReasonRow, ReasonStep, ShownReason, assert_disabled_reason_conforms};
-pub use guide::{check_guide_dump, guide_dump};
+pub use guide::{GuidePeer, check_guide_dump, guide_dump};
 pub use hud::{ManualTimers, RealizedHud, assert_hud_conforms, assert_hud_plays_timeline};
 pub use invariants::{
     LayoutInvariant, LayoutViolation, assert_layout_invariants, layout_violations,
@@ -43,19 +46,19 @@ pub use invariants::{
 pub use keyboard::{AccessibleFacts, NativeKeyboard, assert_keyboard_conforms};
 pub use navigation::{RealizedNavRow, assert_navigation_rows_match, assert_only_selected};
 pub use peers::{
-    CONFORMANCE_COLOR, PeerFacts, PeerInventory, ProvidedNode, Realized, assert_names_follow_tree,
-    assert_peers_conform, assert_preferences_window_policy, assert_probe_follows,
-    assert_provider_repeats_no_core_value, assert_tolerance_ratchet, broken_configuration_tree,
-    contributed_page_tree, control_and_rule_form_tree, drawn_violations, draws_drawn_values,
-    integration_page_tree, layout_suggestion_page_tree, node_draws_drawn_values, peer_violations,
-    realized_from_inventory, unchanged_by_probe,
+    CONFORMANCE_COLOR, PeerFacts, PeerInventory, PositionOwner, ProvidedNode, Realized,
+    assert_names_follow_tree, assert_peers_conform, assert_preferences_window_policy,
+    assert_probe_follows, assert_provider_repeats_no_core_value, assert_tolerance_ratchet,
+    broken_configuration_tree, contributed_page_tree, control_and_rule_form_tree, drawn_violations,
+    draws_drawn_values, integration_page_tree, layout_suggestion_page_tree,
+    node_draws_drawn_values, peer_violations, realized_from_inventory, unchanged_by_probe,
 };
 pub use reorder_hint::assert_reorder_hint_keycaps;
 pub use rows::{
-    BuiltAnchors, PreferenceRow, RowAction, RowInput, RowOutcome, anchors_match,
-    operate_through_state, page_conditions, preference_rows, preference_rows_cover_the_sections,
-    preference_rows_dispatch, provider_rows_conform, searchable_anchors, section_control_ids,
-    state_built_anchors,
+    BuiltAnchors, MainPaneArrowCase, PreferenceRow, RowAction, RowInput, RowOutcome, anchors_match,
+    main_pane_arrow_cases, operate_through_state, page_conditions, preference_rows,
+    preference_rows_cover_the_sections, preference_rows_dispatch, provider_rows_conform,
+    searchable_anchors, section_control_ids, state_built_anchors,
 };
 pub use sweep::{
     SWEPT_SCHEMES, SWEPT_WIDTHS, SessionState, SweptPage, Transition, assert_patched_equals_fresh,
@@ -64,7 +67,8 @@ pub use sweep::{
 };
 pub use undo::assert_undo_conforms;
 pub use window::{
-    ReferenceHost, WindowHarness, assert_tiling_search_hits_header, assert_window_conforms,
+    BackgroundProjection, ReferenceHost, WindowHarness, assert_pro_withdrawal_in_background,
+    assert_tiling_search_hits_header, assert_window_conforms,
 };
 
 use std::rc::Rc;
@@ -82,6 +86,7 @@ use crate::autostart::{AutostartError, AutostartProvider, AutostartState};
 use crate::hud::HudNotice;
 use crate::notification::{NotificationError, NotificationStrategy};
 use crate::preferences::{OpenWindows, WindowPicker};
+use crate::toolkit::component::Level;
 use crate::toolkit::drawn::DrawnValues;
 use crate::toolkit::tray::tray_menu;
 use crate::tray::{
@@ -210,11 +215,11 @@ pub fn notification_delivers(
     delivered: &dyn Fn() -> Vec<(String, String)>,
 ) {
     assert_eq!(
-        strategy.try_deliver("Tessera", &HudNotice::from(String::from("one"))),
+        strategy.try_deliver("Tessera", &HudNotice::told(Level::Info, "one")),
         Ok(())
     );
     assert_eq!(
-        strategy.try_deliver("Tessera", &HudNotice::from(String::from("two"))),
+        strategy.try_deliver("Tessera", &HudNotice::told(Level::Info, "two")),
         Ok(())
     );
     assert_eq!(
@@ -227,7 +232,7 @@ pub fn notification_delivers(
 /// localized reason (so the notifier falls back to the HUD).
 pub fn notification_refuses(strategy: &dyn NotificationStrategy) -> NotificationError {
     let error = strategy
-        .try_deliver("Tessera", &HudNotice::from(String::from("lost")))
+        .try_deliver("Tessera", &HudNotice::told(Level::Info, "lost"))
         .expect_err("an undeliverable notification must not succeed");
     assert_localized(error.message_id(), |localizer| error.text(localizer));
     error
@@ -354,28 +359,6 @@ impl TrayHost for NoopRuntime {
     }
 }
 
-/// A panel peer for testing the poll-loop controller without a desktop.
-#[derive(Clone, Default)]
-pub struct GuidePeer {
-    pub panels: Rc<std::cell::RefCell<Vec<tessera_ui::panel::Panel>>>,
-    pub scenes: std::rc::Rc<std::cell::RefCell<Vec<tessera_ui::panel::Scene>>>,
-    pub closed: std::rc::Rc<std::cell::Cell<usize>>,
-    pub events:
-        std::rc::Rc<std::cell::RefCell<std::collections::VecDeque<tessera_ui::panel::PanelEvent>>>,
-}
-impl tessera_ui::panel::PanelSurface for GuidePeer {
-    fn show(&mut self, panel: &tessera_ui::panel::Panel) {
-        self.panels.borrow_mut().push(panel.clone());
-        self.scenes.borrow_mut().push(panel.scene(&[]));
-    }
-    fn close(&mut self) {
-        self.closed.set(self.closed.get() + 1);
-    }
-    fn event(&mut self) -> Option<tessera_ui::panel::PanelEvent> {
-        self.events.borrow_mut().pop_front()
-    }
-}
-
 /// A press on a notice button runs its action once and takes the card away for good, and a
 /// target the provider installed for an earlier card runs nothing.
 ///
@@ -422,7 +405,7 @@ fn check_notice_press(
     let input = surface.input().expect("the card accepts actions");
     let (tx, rx) = std::sync::mpsc::channel();
     input.bind(std::sync::Arc::new(move |action| tx.send(action).unwrap()));
-    let plain = HudNotice::from("Done".to_owned());
+    let plain = HudNotice::told(Level::Info, "Done");
     let localizer = tessera_i18n::Localizer::with_locale("en");
     let longest = longest_notice_label();
     let primary = NoticeAction {
@@ -599,22 +582,22 @@ mod guide_tests {
         {
             let mut controller = Controller::default();
             for _ in 0..2 {
-                controller.update(true, make, || panel.clone());
+                controller.update(true, make, || panel.clone(), |_| Box::new(|| {}));
             }
             assert_eq!(&*peer.scenes.borrow(), &[panel.scene(&[])]);
             peer.events.borrow_mut().push_back(PanelEvent::Change);
             assert!(matches!(
-                controller.update(true, make, || panel.clone()),
+                controller.update(true, make, || panel.clone(), |_| Box::new(|| {})),
                 Some(PanelEvent::Change)
             ));
             assert_eq!(peer.closed.get(), 1);
-            controller.update(true, make, || panel.clone());
+            controller.update(true, make, || panel.clone(), |_| Box::new(|| {}));
             peer.events.borrow_mut().push_back(PanelEvent::Closed);
             assert!(matches!(
-                controller.update(true, make, || panel.clone()),
+                controller.update(true, make, || panel.clone(), |_| Box::new(|| {})),
                 Some(PanelEvent::Closed)
             ));
-            controller.update(true, make, || panel.clone());
+            controller.update(true, make, || panel.clone(), |_| Box::new(|| {}));
         }
         assert_eq!(peer.closed.get(), 3);
     }

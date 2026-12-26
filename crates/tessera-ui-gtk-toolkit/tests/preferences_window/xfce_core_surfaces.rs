@@ -157,6 +157,101 @@ fn the_health_strip_wraps_during_allocation_before_the_next_frame() {
     });
 }
 
+/// The plain GTK look: it sets no font size on the window, and its text roles are percentages of
+/// the font GTK takes from `gtk-font-name` and `gtk-xft-dpi`
+/// (`tessera-ui-tables/src/gtk.rs:350-359,380`). The Xfce look pins the window at `13.33px`
+/// (`preferences/style/rules.rs:425`, class added in `preferences/chrome.rs:325-327`), so only
+/// the plain look and libadwaita let a person change the width of a card at a fixed window width.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn plain_grids_follow_the_desktop_text_size_at_a_fixed_window_width() {
+    struct RestoreDpi(gtk4::Settings, i32);
+    impl Drop for RestoreDpi {
+        fn drop(&mut self) {
+            self.0.set_gtk_xft_dpi(self.1);
+        }
+    }
+    gtk4::test_synced(|| {
+        gtk4::init().expect("GTK display is available");
+        let _exclusive = support::exclusive();
+        let settings = gtk4::Settings::default().expect("settings");
+        let _restore = RestoreDpi(settings.clone(), settings.gtk_xft_dpi());
+        settings.set_gtk_xft_dpi(96 * 1024);
+        let open = support::new_pages(Rc::new(PlainLook))
+            .id("plainGridTextScale")
+            .locale("en")
+            .size(1120, 780)
+            .open();
+        let stack = support::section_stack(open.window.upcast_ref());
+        let width = || open.window.width();
+        let health_line = || {
+            let page = open.page(SectionId::About);
+            let strip = support::widgets_under(&page)
+                .into_iter()
+                .find(|w| w.is::<gtk4::FlowBox>() && w.has_css_class("tessera-board"))
+                .expect("the health strip");
+            first_line(&strip, &children(&strip))
+        };
+        let areas_line = || {
+            let board = support::named::<gtk4::FlowBox>(open.window.upcast_ref(), "session.board");
+            let board: gtk4::Widget = board.upcast();
+            first_line(&board, &children(&board))
+        };
+        // Each page is read three times without switching sections, so only the desktop
+        // notification can change the rows between two reads.
+        stack.set_visible_child_name(SectionId::About.id());
+        support::settle_layout();
+        let health_normal = (health_line(), width());
+        settings.set_gtk_xft_dpi(192 * 1024);
+        support::settle_layout();
+        let health_large = (health_line(), width());
+        settings.set_gtk_xft_dpi(96 * 1024);
+        support::settle_layout();
+        let health_restored = (health_line(), width());
+
+        stack.set_visible_child_name(SectionId::Session.id());
+        support::settle_layout();
+        let areas_normal = (areas_line(), width());
+        settings.set_gtk_xft_dpi(192 * 1024);
+        support::settle_layout();
+        let areas_large = (areas_line(), width());
+        settings.set_gtk_xft_dpi(96 * 1024);
+        support::settle_layout();
+        let areas_restored = (areas_line(), width());
+
+        assert_eq!(
+            health_normal.1, health_large.1,
+            "the window keeps its width"
+        );
+        assert_eq!(
+            health_normal.1, health_restored.1,
+            "the window keeps its width"
+        );
+        assert_eq!(areas_normal.1, areas_large.1, "the window keeps its width");
+        assert_eq!(
+            areas_normal.1, areas_restored.1,
+            "the window keeps its width"
+        );
+        assert!(
+            health_large.0 < health_normal.0,
+            "health strip: {health_normal:?} -> {health_large:?}"
+        );
+        assert_eq!(
+            health_restored.0, health_normal.0,
+            "health strip: {health_normal:?} -> {health_restored:?}"
+        );
+        assert!(
+            areas_large.0 < areas_normal.0,
+            "areas board: {areas_normal:?} -> {areas_large:?}"
+        );
+        assert_eq!(
+            areas_restored.0, areas_normal.0,
+            "areas board: {areas_normal:?} -> {areas_restored:?}"
+        );
+        open.window.destroy();
+    });
+}
+
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn the_health_strip_wraps_into_the_columns_the_core_declares() {

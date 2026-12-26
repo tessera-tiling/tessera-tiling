@@ -4,6 +4,7 @@ use crate::preferences::GtkEnvironmentAppearance;
 use gtk4::gdk::{Key, ModifierType as Mask};
 use gtk4::{self as gtk, prelude::*};
 use std::{cell::Cell, rc::Rc};
+use tessera_ui::hud::HudPlacement;
 use tessera_ui::panel::{Contrast, Panel, PanelEvent, PanelSurface, Scene};
 
 pub struct Guide {
@@ -40,6 +41,21 @@ impl Guide {
             .resizable(true)
             .accessible_role(gtk::AccessibleRole::Dialog)
             .build();
+        window.connect_realize(|window| {
+            if let Some(x11) = window.surface().and_downcast_ref() {
+                crate::hud::keep_unlisted(x11);
+            }
+        });
+        // Wayland gives a client no such request: the Shell extension of GNOME knows the panel by
+        // this id. GTK names the application when it maps the window, so this one follows it.
+        window.connect_map(|window| {
+            if let Some(toplevel) = window
+                .surface()
+                .and_downcast::<gdk4_wayland::WaylandToplevel>()
+            {
+                toplevel.set_application_id(tessera_core::shell::PANEL_APPLICATION_ID);
+            }
+        });
         let event = Rc::new(Cell::new(None));
         let out = event.clone();
         window.connect_is_active_notify(move |w| {
@@ -204,6 +220,12 @@ impl PanelSurface for Guide {
         self.window.set_default_size(scene.width, scene.height);
         self.window.present();
         self.shown = Some((scene, styles));
+    }
+    fn placement(&self) -> HudPlacement {
+        crate::hud::placement(&self.window, self.window.default_size())
+    }
+    fn after_map(&self, place: Box<dyn FnOnce()>) {
+        crate::hud::after_map(&self.window, place);
     }
     fn close(&mut self) {
         self.window.destroy();

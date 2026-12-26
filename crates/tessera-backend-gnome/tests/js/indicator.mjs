@@ -25,6 +25,7 @@ class Actor {
     }
 }
 gi.St = {
+    BoxLayout: class extends Actor {},
     Icon: class extends Actor {},
     Label: class extends Actor {},
     Widget: class extends Actor {},
@@ -75,6 +76,7 @@ globalThis.__ui = ui;
 const Extension = await gnome.load(
     process.argv[2],
     src => src
+        .replace('export const POLICY =', 'export const POLICY = globalThis.__indicatorPolicy =')
         .replaceAll("import('resource:///org/gnome/shell/ui/main.js')", 'Promise.resolve(globalThis.__ui.Main)')
         .replace("import('resource:///org/gnome/shell/ui/panelMenu.js')", "(globalThis.__uiFails ? Promise.reject(new Error('no panel module')) : Promise.resolve(globalThis.__ui.PanelMenu))")
         .replace("import('resource:///org/gnome/shell/ui/popupMenu.js')", 'Promise.resolve(globalThis.__ui.PopupMenu)'),
@@ -162,6 +164,27 @@ const hint = it => it.children.find(c => c.style_class === 'tessera-indicator-hi
     assert.equal(button(), undefined, 'an observer draws nothing');
 }
 
+{
+    const saved = { ...globalThis.__indicatorPolicy.indicator.organizing_opacity };
+    Object.assign(globalThis.__indicatorPolicy.indicator.organizing_opacity, { false: 81, true: 201 });
+    const h = await boot();
+    await h.first.command('indicator_publish', { indicator: publication() });
+    assert.equal(button().children[0].children[0].opacity, 201);
+    await h.first.command('indicator_publish', { indicator: publication(2, { organizing: false }) }, 2);
+    assert.equal(button().children[0].children[0].opacity, 81);
+    Object.assign(globalThis.__indicatorPolicy.indicator.organizing_opacity, saved);
+}
+{
+    const values = globalThis.__indicatorPolicy.indicator.attention_icon;
+    const saved = values.true;
+    values.true = 'test-attention-symbolic';
+    const h = await boot();
+    await h.first.command('indicator_publish', { indicator: publication(1, { attention: 'reason' }) });
+    assert.ok(button().menu.items[4].children.some(c => c.icon_name === 'test-attention-symbolic'));
+    assert.equal(button().children[0].children[1].icon_name, 'test-attention-symbolic', 'the panel sign is the same');
+    values.true = saved;
+}
+
 // publish: one button in the status area, the model rendered as given.
 {
     const h = await boot();
@@ -172,7 +195,9 @@ const hint = it => it.children.find(c => c.style_class === 'tessera-indicator-hi
     const b = button();
     assert.ok(b, 'the indicator is in the status area');
     assert.equal(b.dontCreateMenu, false);
-    const icon = b.children[0];
+    assert.equal(b.children.length, 1, 'a panel button lays out one child');
+    const [icon, ...signs] = b.children[0].children;
+    assert.deepEqual(signs, [], 'no reason, no warning sign');
     const panel = imageOf(icon);
     assert.deepEqual([panel.w, panel.h, panel.stride, panel.format], [30, 19, 120, 'rgba-8888-pre'], 'a 30x19 image');
     assert.deepEqual([icon.width, icon.height], [30, 19], 'drawn at its own size, not scaled');
@@ -189,7 +214,8 @@ const hint = it => it.children.find(c => c.style_class === 'tessera-indicator-hi
     assert.equal(columns.ornament, ui.PopupMenu.Ornament.NONE);
     assert.equal(hint(grid).text, 'Super+Alt+G', 'the accelerator hint is drawn beside the label');
     assert.doesNotMatch(hint(grid).style, /color/, 'the hint takes the text colour of the Shell theme, light or dark');
-    assert.ok(hint(grid).opacity > 165 && hint(grid).opacity < 255, 'the hint is weaker than the label and can be read');
+    assert.equal(hint(grid).opacity, 178, 'the hint is weaker than the label and can be read');
+    assert.equal(hint(grid).style, 'padding-left: 24px;', 'set apart from the label');
     assert.equal(hint(columns), undefined, 'no hint, no label');
     const thumb = grid.children.find(c => c.content);
     assert.deepEqual(imageOf(thumb).bytes.data, PREMULTIPLIED, 'the thumbnail is beside the label');
@@ -203,6 +229,13 @@ const hint = it => it.children.find(c => c.style_class === 'tessera-indicator-hi
     assert.equal(items[0].accessible_name, undefined, 'no reason, no composed name');
     assert.equal(b.accessible_name, 'Painel Tessera', 'the button is named by the payload');
     assert.equal(items[5].sensitive, false, 'a disabled entry is not clickable');
+}
+
+// Without pixels from the daemon the panel shows the theme's icon.
+{
+    const h = await boot();
+    await h.first.command('indicator_publish', { indicator: publication(1, { icon_rgba: [] }) });
+    assert.equal(button().children[0].children[0].icon_name, 'view-grid-symbolic');
 }
 
 // pick: the controller hears the entry and its publication, in the connection's event stream.
@@ -232,7 +265,19 @@ const hint = it => it.children.find(c => c.style_class === 'tessera-indicator-hi
     assert.deepEqual(first.menu.items.map(i => i.label.text), ['Só um']);
     assert.deepEqual(h.first.frames('indicator_published').map(f => f.payload.seq), [1, 2]);
     await h.first.command('indicator_publish', { indicator: publication(3, { organizing: false }) }, 3);
-    assert.ok(first.children[0].opacity < 255, 'the icon is dimmed while windows are not organized');
+    assert.equal(first.children[0].children[0].opacity, 110, 'the icon is dimmed while windows are not organized');
+}
+
+// The reason the daemon gives for Tessera as a whole is a warning sign beside the icon, and it goes
+// with the reason.
+{
+    const h = await boot();
+    const shown = () => button().children[0].children.slice(1).map(c => c.icon_name);
+    await h.first.command('indicator_publish', { indicator: publication(1, { attention: 'Tiling paused: error on line 2' }) }, 1);
+    assert.deepEqual(shown(), ['dialog-warning-symbolic']);
+    await h.first.command('indicator_publish', { indicator: publication(2) }, 2);
+    assert.deepEqual(shown(), []);
+    assert.equal(button().children.length, 1, 'the earlier box is gone');
 }
 
 // remove, controller loss and disable() all take the icon away.
@@ -269,16 +314,19 @@ const hint = it => it.children.find(c => c.style_class === 'tessera-indicator-hi
     gi.St.ImageContent.needsContext = true;
     const h = await boot();
     await h.first.command('indicator_publish', { indicator: publication(1) }, 1);
-    assert.deepEqual(imageOf(button().children[0]).bytes.data, PREMULTIPLIED, 'drawn on a Shell that takes the context');
+    assert.deepEqual(imageOf(button().children[0].children[0]).bytes.data, PREMULTIPLIED, 'drawn on a Shell that takes the context');
     gi.St.ImageContent.needsContext = false;
 }
 
 {
     const h = await boot();
-    const many = Array.from({ length: POLICY.indicator.max_items + 1 }, (_, i) => item(i, 'action', 'x'));
-    const deepItem = depth => item(depth, depth > POLICY.indicator.max_depth ? 'action' : 'submenu', 'x',
-        depth > POLICY.indicator.max_depth ? {} : { children: [deepItem(depth + 1)] });
-    const deep = [deepItem(1)];
+    const entries = count => Array.from({ length: count }, (_, i) => item(i, 'action', 'x'));
+    // `levels` menus deep: every level but the last is a submenu holding the next.
+    const nested = levels => [levels === 1
+        ? item(1, 'action', 'x')
+        : item(levels, 'submenu', 'x', { children: nested(levels - 1) })];
+    const many = entries(65);
+    const deep = nested(3);
     const bad = [
         ['stale epoch', { epoch: h.first.epoch + 1, indicator: publication() }],
         ['too many entries', { indicator: publication(1, { items: many }) }],
@@ -286,7 +334,8 @@ const hint = it => it.children.find(c => c.style_class === 'tessera-indicator-hi
         ['an image of the wrong size', { indicator: publication(1, { icon_rgba: [1, 2, 3] }) }],
         ['an oversized image', { indicator: publication(1, { icon_rgba: IMAGE.concat([0]) }) }],
         ['a thumbnail of the wrong size', { indicator: publication(1, { items: [item(0, 'action', 'x', { thumbnail_rgba: [1, 2, 3, 4] })] }) }],
-        ['a long label', { indicator: publication(1, { items: [item(0, 'action', 'x'.repeat(POLICY.indicator.max_text + 1))] }) }],
+        ['a long label', { indicator: publication(1, { items: [item(0, 'action', 'x'.repeat(257))] }) }],
+        ['a long reason', { indicator: publication(1, { attention: 'x'.repeat(257) }) }],
         ['an unknown kind', { indicator: publication(1, { items: [item(0, 'eval', 'x')] }) }],
         ['no items', { indicator: { seq: 1, button_name: 'b', tooltip: 't', icon_rgba: [], organizing: true } }],
         ['no indicator', {}],
@@ -298,6 +347,18 @@ const hint = it => it.children.find(c => c.style_class === 'tessera-indicator-hi
         assert.equal(button(), undefined, `${what} draws nothing`);
     }
     assert.equal(h.first.frames('indicator_published').length, 0);
+
+    // Each bound itself is drawn.
+    const largest = [
+        ['the most entries', entries(64)],
+        ['the deepest menu', nested(2)],
+        ['the longest label', [item(0, 'action', 'x'.repeat(256))]],
+    ];
+    for (const [what, items] of largest) {
+        const before = h.first.frames('indicator_published').length;
+        await h.first.command('indicator_publish', { indicator: publication(before + 1, { items }) });
+        assert.equal(h.first.frames('indicator_published').length, before + 1, `${what} is drawn`);
+    }
 }
 
 console.log('indicator.mjs ok');

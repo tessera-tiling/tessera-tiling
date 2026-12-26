@@ -217,7 +217,30 @@ fn a_window_that_stays_unreadable_is_warned_about_once() {
     assert!(logged.contains("window 7") && logged.contains("window 8"));
 }
 
-/// The config parser has no `any` key, so no YAML reaches this branch: the
+/// `process_name` is filled from the executable on every backend, so such a rule is
+/// reachable wherever the session reports an owning process.
+#[test]
+fn a_process_name_selector_is_never_reported() {
+    use crate::wiring::session_helpers::MACOS_SLUG;
+    use tessera_core::model::RuleSelector;
+    use tessera_core::rules::WindowRule;
+
+    let process_name = vec![WindowRule::with_selector(RuleSelector::new(
+        tessera_core::model::IdentityField::ProcessName,
+        "notepad.exe",
+    ))];
+
+    let mut diagnostics = Diagnostics::default();
+    assert!(
+        diagnostics
+            .warn_unsupported_selectors(
+                &[process_name],
+                MACOS_SLUG,
+                tessera_core::IdentityField::BundleId
+            )
+            .is_empty()
+    );
+}
 /// rules are built by hand, and the control shows the silence is the
 /// `any` field's, not the function's.
 #[test]

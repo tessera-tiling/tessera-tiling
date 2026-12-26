@@ -344,9 +344,11 @@ mod tests {
     use tessera_backend_test_support::FakeClock;
     use windows::Win32::UI::WindowsAndMessaging::HHOOK;
 
-    use super::{PICK, PickRun, cancel_pick_at};
+    use super::{PICK, PickRun, SINK, cancel_pick_at, release_pick_hooks};
     use crate::client::Win32Client;
+    use crate::events::EventSink;
     use crate::system::SystemWin32Client;
+    use crate::types::WinEvent;
 
     #[test]
     fn a_cancel_waiting_for_a_release_gives_up_at_the_grace_deadline_of_the_clients_clock() {
@@ -397,5 +399,40 @@ mod tests {
         clock.advance(CANCEL_GRACE);
         cancel_pick_at(clock.now());
         assert!(PICK.with_borrow(Option::is_none));
+    }
+
+    struct ResetPick;
+    impl Drop for ResetPick {
+        fn drop(&mut self) {
+            SINK.with(|slot| *slot.borrow_mut() = None);
+            PICK.with_borrow_mut(|run| *run = None);
+        }
+    }
+
+    #[test]
+    fn timeout_cancel_clears_pick_before_emitting_and_ignores_duplicate_cancel() {
+        let _reset = ResetPick;
+        let clock = FakeClock::new();
+        let sink = Arc::new(EventSink::default());
+        sink.set_waker(|| {
+            assert!(
+                PICK.with_borrow(Option::is_none),
+                "hooks must be released before PickEnded is published"
+            );
+        });
+        SINK.with(|slot| *slot.borrow_mut() = Some(Arc::clone(&sink)));
+        PICK.with_borrow_mut(|run| {
+            *run = Some(PickRun {
+                mouse: HHOOK::default(),
+                keyboard: HHOOK::default(),
+                machine: PickMachine::default(),
+            });
+        });
+
+        cancel_pick_at(clock.now());
+        assert!(PICK.with_borrow(Option::is_none));
+        assert!(!release_pick_hooks());
+        cancel_pick_at(clock.now());
+        assert_eq!(sink.take(), vec![WinEvent::PickEnded(None)]);
     }
 }

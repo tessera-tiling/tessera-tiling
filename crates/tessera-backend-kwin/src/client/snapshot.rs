@@ -3,13 +3,14 @@
 //! [`Snapshot`] plus the caches the facets read.
 
 use std::collections::HashMap;
+use tessera_backend::IpcFault;
 use tessera_core::WorkspaceId;
 use tessera_core::workspace::workspace_count_or_one;
 
 use futures_lite::future;
 use tessera_backend::capabilities::{BackendOperation, OperationSet};
 use tessera_backend::facets::{OutputId, OutputInfo, Snapshot, WindowInfo, WindowMetadata};
-use tessera_backend_bridge::{IpcFault, Page, WireScale, read_pages};
+use tessera_backend_bridge::{Page, WireScale, read_pages};
 use tessera_core::geometry::{Point, Rect};
 use tessera_core::layout::WindowId;
 

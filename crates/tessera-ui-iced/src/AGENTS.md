@@ -1,7 +1,7 @@
 # crates/tessera-ui-iced/src
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-23 · **Updated:** 2026-12-23
+**Generated:** 2026-12-23 · **Updated:** 2026-12-24
 
 ## Purpose
 The sources of the iced provider. The crate description is in `../AGENTS.md`.
@@ -20,7 +20,7 @@ The sources of the iced provider. The crate description is in `../AGENTS.md`.
 | `shell.rs` | The `iced::daemon` loop: HUD and pane windows, timers and wakes. |
 | `layer.rs` | The layer-shell host of the HUD card on wlr compositors. |
 | `process.rs` | The separate Preferences window process of a layer-shell session. |
-| `platform.rs` | Per-OS dress of the HUD window: click-through, no focus. |
+| `platform.rs` | Per-OS dress of the HUD window: no focus, and click-through unless the notice has buttons. |
 | `hud.rs` | `placement_for`, `IcedHud`: where each session puts the HUD. |
 | `hud_draw.rs` | Geometry and widgets of the HUD card. |
 | `services.rs` | `IcedTray`, `IcedNotifier`: forward to the platform backends. |
@@ -31,18 +31,22 @@ The sources of the iced provider. The crate description is in `../AGENTS.md`.
 | `picture.rs` | Paints the core picture plans (mouse, layout, spacing, areas) on an iced canvas. |
 | `surface_draw.rs` | The painter of every surface except the HUD. |
 | `a11y.rs` | The AccessKit tree of a pane window. |
+| `a11y/adapter.rs` | Serves the tree of each pane, HUD card and guide over AT-SPI, UI Automation or NSAccessibility, on the event-loop thread. |
+| `panel.rs` | The surface of the guide |
+| `hud_draw/accessibility.rs` | Accessible content of the card and activation of its buttons |
 
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
-| `a11y/` | OS accessibility adapter (see `a11y/AGENTS.md`) |
+| `a11y/` | Accessibility of the pane windows; the pure tree builder is `a11y.rs` |
 | `preferences/` | Measuring and off-screen rendering (see `preferences/AGENTS.md`) |
 | `shell/` | Daemon shared state and row drag (see `shell/AGENTS.md`) |
 | `surface_draw/` | Draw plan and row drag state (see `surface_draw/AGENTS.md`) |
 
 ## For AI Agents
-- `view()` reads only the mirror. Sizes, colours and order come from `tessera-ui`.
+- Surfaces but the HUD card are planned from the mirror. Sizes, colours and order come from `tessera-ui`.
 - `cargo nextest run --locked -p tessera-ui-iced`.
+- `a11y/`: The macOS adapter needs `unsafe` with a valid `NSView`, on the main thread.
 
 ## Manual Notes
 

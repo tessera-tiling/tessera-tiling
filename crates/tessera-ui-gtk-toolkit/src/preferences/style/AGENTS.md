@@ -1,7 +1,7 @@
 # crates/tessera-ui-gtk-toolkit/src/preferences/style
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 The colours the Preferences window pins for its own chrome (sidebar, selected section, focus ring, shortcut hint, unsaved-edit banner) and the CSS that applies them. Neutral colours are the GTK theme's named colours and tints of its text; teal, seal tint, toast and failure border come from the core, per scheme.
@@ -21,7 +21,7 @@ The colours the Preferences window pins for its own chrome (sidebar, selected se
 
 ### Working In This Directory
 - Take every value from the core's drawn values or the theme's named colours; do not spell a design hex or size.
-- XFCE rules paint with `@theme_*` names so a theme switch repaints; they decide no size or spacing.
+- XFCE rules paint with `@theme_*` names so a theme switch repaints; one group-title rule still sets a literal size and letter spacing (known deviation).
 - Style classes (`WINDOW_CLASS`, `XFCE_CLASS`, `XFCE_TOOLBAR_CLASS`) are defined in `../style.rs`.
 
 ### Testing Requirements

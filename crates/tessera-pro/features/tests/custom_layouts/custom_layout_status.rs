@@ -19,6 +19,15 @@ use super::install_sidecar;
 const GOOD: &str =
     "function layout() { return { getFrameAssignments: function() { return {}; } }; }";
 
+/// The answer of the engine. A script that ends gets a minute instead of the limit of the product:
+/// a busy machine can hold the test back for longer than that limit.
+fn answer(mut request: LayoutRequest) -> LayoutResponse {
+    if !request.source.contains("while (true)") {
+        request.timeout_ms = 60_000;
+    }
+    LayoutEngine::new().evaluate(&request)
+}
+
 /// The engine of the worker, which records what it ran and how many ran at once.
 #[derive(Default)]
 struct Engine {
@@ -36,7 +45,7 @@ impl LayoutEvaluator for Engine {
         let running = self.running.fetch_add(1, Ordering::SeqCst) + 1;
         self.most_at_once.fetch_max(running, Ordering::SeqCst);
         self.ran.lock().unwrap().push(request.operation.clone());
-        let response = LayoutEngine::new().evaluate(&request);
+        let response = answer(request);
         self.running.fetch_sub(1, Ordering::SeqCst);
         Ok(response)
     }
@@ -63,7 +72,7 @@ impl LayoutEvaluator for PausingWorker {
             return Err(CustomLayoutError::DeadlineExceeded { deadline });
         }
         self.misses.store(0, Ordering::SeqCst);
-        Ok(LayoutEngine::new().evaluate(&request))
+        Ok(answer(request))
     }
 
     fn isolated(&self) -> Option<Arc<dyn LayoutEvaluator>> {

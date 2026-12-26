@@ -67,6 +67,15 @@ impl KnownMonitor {
     }
 }
 
+#[derive(Debug)]
+struct KnownWindowNames {
+    pid: Option<u32>,
+    class: String,
+    instance: String,
+    name: Option<Arc<str>>,
+    executable: Option<Arc<str>>,
+}
+
 /// Translates backend state into protocol-neutral [`ObservedChange`] values.
 ///
 /// Owns the runtime `BackendOutputId -> OutputId` identity bridge so nothing
@@ -89,6 +98,8 @@ pub(in crate::wiring) struct ObservationTranslator {
     last_known: BTreeMap<BackendOutputId, (Option<Rect>, NormalizedOutputGeometry)>,
     /// The output each window was last attributed to.
     window_outputs: BTreeMap<WindowId, OutputId>,
+    /// Resolved application names and executable names for listed windows.
+    window_names: BTreeMap<WindowId, KnownWindowNames>,
     monitors: BTreeMap<OutputId, KnownMonitor>,
     /// What the last translation found on the outputs that it lists.
     changes: BTreeMap<OutputId, MonitorChange>,
@@ -419,10 +430,10 @@ impl ObservationTranslator {
         })
     }
 
-    /// Builds an [`ObservedWindow`] from a backend `WindowInfo` and its optional metadata.
-    /// `parent_workspace` is the workspace of the window's transient parent, which it follows.
+    /// Builds an [`ObservedWindow`] from backend data and optional metadata.
+    /// `parent_workspace` is the workspace of its transient parent, when observed.
     pub(in crate::wiring) fn translate_window(
-        &self,
+        &mut self,
         backend: &BackendSession,
         info: &tessera_backend::WindowInfo,
         output: OutputId,
@@ -432,31 +443,63 @@ impl ObservationTranslator {
         let naming = backend.application_name_provider();
         let class_field = backend.primary_identity_field();
         let identity = match metadata {
-            Some(meta) => WindowIdentity {
-                instance: Arc::from(meta.instance.as_str()),
-                class: Arc::from(meta.class.as_str()),
-                app_names: if meta.app_names.is_empty() {
-                    [&meta.class, &meta.instance]
-                        .into_iter()
-                        .find_map(|id| {
-                            naming.and_then(|provider| provider.application_name(meta.pid, id))
-                        })
-                        .map(|name| Arc::from([Arc::from(name.as_str())]))
-                        .unwrap_or_default()
+            Some(meta) => {
+                let names =
+                    self.window_names
+                        .entry(info.window)
+                        .or_insert_with(|| KnownWindowNames {
+                            pid: meta.pid,
+                            class: meta.class.clone(),
+                            instance: meta.instance.clone(),
+                            name: None,
+                            executable: None,
+                        });
+                if names.pid != meta.pid
+                    || names.class != meta.class
+                    || names.instance != meta.instance
+                {
+                    *names = KnownWindowNames {
+                        pid: meta.pid,
+                        class: meta.class.clone(),
+                        instance: meta.instance.clone(),
+                        name: None,
+                        executable: None,
+                    };
+                }
+                let app_names = if meta.app_names.is_empty() {
+                    let name = names.name.clone().or_else(|| {
+                        [&meta.class, &meta.instance]
+                            .into_iter()
+                            .find_map(|id| {
+                                naming.and_then(|provider| provider.application_name(meta.pid, id))
+                            })
+                            .map(Arc::<str>::from)
+                            .filter(|name| !name.is_empty())
+                    });
+                    names.name.clone_from(&name);
+                    name.map_or_else(Arc::default, |name| Arc::from([name]))
                 } else {
                     Arc::from(
                         meta.app_names
                             .iter()
-                            .map(|s| Arc::from(s.as_str()))
+                            .map(|name| Arc::from(name.as_str()))
                             .collect::<Vec<_>>(),
                     )
-                },
-                executable: meta
-                    .pid
-                    .and_then(|pid| naming.and_then(|provider| provider.executable_name(pid)))
-                    .map_or_else(Arc::default, |name| Arc::from(name.as_str())),
-                class_field,
-            },
+                };
+                let executable = names.executable.clone().or_else(|| {
+                    meta.pid
+                        .and_then(|pid| naming.and_then(|provider| provider.executable_name(pid)))
+                        .map(Arc::<str>::from)
+                });
+                names.executable.clone_from(&executable);
+                WindowIdentity {
+                    instance: Arc::from(meta.instance.as_str()),
+                    class: Arc::from(meta.class.as_str()),
+                    app_names,
+                    executable: executable.unwrap_or_default(),
+                    class_field,
+                }
+            }
             None => WindowIdentity {
                 class_field,
                 ..WindowIdentity::default()
@@ -544,9 +587,10 @@ impl ObservationTranslator {
         resolved
     }
 
-    /// Forgets the output attribution of the windows `alive` rejects.
+    /// Forgets output attribution and application names for windows absent from the latest snapshot.
     pub(in crate::wiring) fn retain_windows(&mut self, alive: impl Fn(&WindowId) -> bool) {
         self.window_outputs.retain(|window, _| alive(window));
+        self.window_names.retain(|window, _| alive(window));
     }
 
     /// Chooses the fallback output id from `outputs` (primary, then first, else `OutputId(0)`).

@@ -1,7 +1,7 @@
 # crates/tessera-pro/features/tests
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-23 · **Updated:** 2026-12-23
+**Generated:** 2026-12-23 · **Updated:** 2026-12-24
 
 ## Purpose
 The integration tests of `tessera-pro`. Each folder with a `main.rs` is one test target.
@@ -17,15 +17,16 @@ The integration tests of `tessera-pro`. Each folder with a `main.rs` is one test
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
-| `custom_layouts/` | The custom-layout engine and the session that drives it |
-| `licensing/` | Licence, seats, sync and the Pro gates |
-| `mcp/` | MCP bridge, listener and stdio bridge |
-| `preferences/` | The Pro pages of the Preferences window |
-| `session_launcher/` | Window-session launchers |
+| `custom_layouts/` | The `custom_layouts` target: the engine behind the custom-layout port and the session that drives it |
+| `licensing/` | The `licensing` target: the Pro licence and its seats, configuration sync and the features they gate |
+| `mcp/` | The `mcp` target: the bridge to the session, the socket listener, its audit and the `tessera mcp` stdio bridge |
+| `preferences/` | The `preferences` target: the sections that Pro adds to the core Preferences window |
+| `session_launcher/` | The `session_launcher` target: the launchers that start missing applications in a window-session restore |
 
 ## For AI Agents
 - `cargo nextest run --locked -p tessera-pro`.
 - The `dependency_rules` test fails when a Pro package gets a forbidden dependency.
+- `licensing/`: `wiring_sync/`: `cargo nextest run --locked -p tessera-pro --test licensing -E 'test(/^wiring_sync::/)'`.
 
 ## Manual Notes
 

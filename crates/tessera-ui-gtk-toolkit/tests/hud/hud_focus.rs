@@ -21,8 +21,10 @@ use std::time::Duration;
 use gtk4::prelude::*;
 use tessera_i18n::Localizer;
 use tessera_ui::hud::HudSurface;
+use tessera_ui::panel::PanelEvent;
 use tessera_ui::toolkit::drawn::DrawnValues;
-use tessera_ui_gtk_toolkit::GtkHud;
+use tessera_ui::{AppLifecycle, HudHost};
+use tessera_ui_gtk_toolkit::{GtkHud, GtkRuntimeAdapter, preferences::PlainLook};
 
 /// The plain windows a test opens beside the HUD. They live on the display every other test
 /// of the target shares, so they are destroyed when the test ends, even when it fails: a
@@ -239,5 +241,76 @@ fn hud_announcements_never_take_the_keyboard_focus() {
         );
 
         hud.destroy();
+    });
+}
+
+/// The states the window manager holds for `window`.
+fn assert_unlisted(what: &str, window: &gtk4::Window) {
+    let output = Command::new("xprop")
+        .args(["-id", &xid(window).to_string(), "_NET_WM_STATE"])
+        .output()
+        .expect("xprop reads the states");
+    let states = String::from_utf8_lossy(&output.stdout);
+    for state in ["_NET_WM_STATE_SKIP_TASKBAR", "_NET_WM_STATE_SKIP_PAGER"] {
+        assert!(states.contains(state), "{what} without {state}: {states}");
+    }
+}
+
+/// A card and the panel come and go by themselves: they are no windows to choose from. The
+/// panel still takes the keyboard, and Escape closes it.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn the_taskbar_lists_neither_a_card_nor_the_panel_which_keeps_the_keyboard() {
+    if !test_env::require_profile("unlisted", &["x11", "all"]) {
+        return;
+    }
+    gtk4::test_synced(|| {
+        gtk4::init().expect("GTK display is available");
+        let app = support::application("app.tesseratiling.test.unlisted");
+        let hud = GtkHud::with_options(
+            &app,
+            DrawnValues::DEFAULT,
+            Duration::from_secs(60),
+            &Localizer::with_locale("en"),
+        );
+        hud.place_within(crate::work_area());
+        for text in ["Mail", "Music"] {
+            support::show_text(&hud, text);
+            support::settle_for(60, Duration::from_millis(10));
+            assert_unlisted("the card", hud.window());
+            // The next announcement maps the same window again.
+            hud.window().set_visible(false);
+        }
+        hud.destroy();
+
+        let runtime = GtkRuntimeAdapter::new(std::rc::Rc::new(PlainLook::xfce()));
+        runtime.register().expect("the test application registers");
+        let mut panel = runtime.create_panel().expect("GTK has a panel");
+        panel.show(&tessera_ui_test_support::conformance::guide::fixture(
+            "dark",
+        ));
+        support::settle_for(60, Duration::from_millis(10));
+        let window = gtk4::Window::list_toplevels()
+            .into_iter()
+            .filter_map(|window| window.downcast::<gtk4::Window>().ok())
+            .find(gtk4::Window::is_visible)
+            .expect("the panel");
+        assert_unlisted("the panel", &window);
+        assert!(window.is_active(), "the panel takes the keyboard");
+        let pressed = Command::new("xdotool")
+            .args(["key", "Escape"])
+            .status()
+            .expect("xdotool presses a key");
+        assert!(pressed.success());
+        // The panel hands an event out once.
+        let mut closed = false;
+        assert!(
+            support::wait_until(|| {
+                closed |= matches!(panel.event(), Some(PanelEvent::Closed));
+                closed
+            }),
+            "Escape closes the panel"
+        );
+        panel.close();
     });
 }

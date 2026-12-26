@@ -21,6 +21,70 @@ fn fake_factory() -> WindowsUser32Factory<FakeWin32Client> {
 }
 
 #[test]
+fn a_process_name_rule_names_the_window_of_the_session() {
+    // The console a live session floats with `process_name:` only floats when the session names
+    // the owning process, as the other adapters do.
+    let client = Arc::new(FakeWin32Client::new());
+    client.insert_monitor(tessera_backend_windows::types::MonitorInfoRecord {
+        edid: None,
+        monitor_id: 1,
+        name: r"\\.\DISPLAY1".into(),
+        friendly_name: None,
+        monitor_rect: tessera_backend_windows::types::RawRect::new(0, 0, 2560, 1440),
+        work_area: tessera_backend_windows::types::RawRect::new(0, 0, 2560, 1400),
+        is_primary: true,
+        dpi_x: 96,
+        dpi_y: 96,
+        size_mm: None,
+    });
+    client.insert_window(tessera_backend_windows::types::Win32WindowRecord {
+        hwnd: tessera_backend_windows::types::Hwnd::new(7),
+        title: "Windows PowerShell".into(),
+        class_name: "CASCADIA_HOSTING_WINDOW_CLASS".into(),
+        process_id: 424_242,
+        is_visible: true,
+        is_minimized: false,
+        is_maximized: false,
+        window_rect: tessera_backend_windows::types::RawRect::new(0, 0, 800, 600),
+        extended_frame_bounds: tessera_backend_windows::types::RawRect::new(0, 0, 800, 600),
+        desktop_id: tessera_core::observed::Observed::Known(None),
+        monitor_id: 1,
+    });
+    client.set_process_image(
+        424_242,
+        r"C:\Program Files\WindowsApps\Microsoft.WindowsTerminal_8wekyb3d8bbwe\WindowsTerminal.exe",
+    );
+    let factory = WindowsUser32Factory::with_opener(
+        move || Ok(Arc::clone(&client)),
+        Arc::new(FakeClock::new()),
+    );
+    let session = factory.open(&factory.probe()).expect("the fake opens");
+    let snapshot = session.snapshot().expect("the fake snapshots");
+    let metadata = session
+        .window_metadata(snapshot.windows[0].window, None)
+        .expect("the read")
+        .expect("the fake lists the window");
+    let executable = session
+        .application_name_provider()
+        .expect("the session names applications")
+        .executable_name(metadata.pid.expect("the record names its process"))
+        .unwrap_or_default();
+    let identity = tessera_core::WindowIdentity {
+        class: metadata.class.as_str().into(),
+        executable: executable.as_str().into(),
+        class_field: factory.primary_identity_field(),
+        ..tessera_core::WindowIdentity::default()
+    }
+    .application_identity();
+    let rule =
+        tessera_core::rules::WindowRule::with_selector(tessera_core::model::RuleSelector::new(
+            tessera_core::model::IdentityField::ProcessName,
+            "WindowsTerminal.exe",
+        ));
+    assert!(rule.matches(&identity, tessera_core::model::WindowRole::Normal, None));
+}
+
+#[test]
 fn factory_and_client_share_the_caller_clock() {
     let clock = FakeClock::new();
     let factory = WindowsUser32Factory::with_opener(

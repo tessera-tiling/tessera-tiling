@@ -77,50 +77,100 @@ pub(super) fn holds_list(widget: &gtk4::Widget) -> bool {
     }
 }
 
-/// Whether Tab can land on a control inside `widget`: a focusable widget that takes input (a
-/// card is a box that is focusable itself and holds no control of its own).
-pub(super) fn takes_tab(widget: &gtk4::Widget) -> bool {
+/// Whether Tab can land on something in `widget`: a focusable widget that is shown and takes
+/// input, such as a control or a card the user presses.
+fn takes_tab(widget: &gtk4::Widget) -> bool {
     // An owner sheet temporarily disables the whole page. Only sensitivity
     // inside this cell determines its Tab stop when the sheet goes away.
-    if !widget.get_sensitive() {
-        return false;
-    }
-    if widget.is_focusable() && !widget.is::<gtk4::Box>() {
-        return true;
-    }
-    let mut child = widget.first_child();
-    while let Some(inner) = child {
-        if takes_tab(&inner) {
-            return true;
-        }
-        child = inner.next_sibling();
-    }
-    false
+    widget.get_visible()
+        && widget.get_sensitive()
+        && widget.can_focus()
+        && ((widget.is_focusable() && takes_focus(widget))
+            || children(widget).any(|child| takes_tab(&child)))
 }
 
-/// Whether `widget` holds a control, whether or not it takes input now.
+/// A plain box gets no focus from GTK; the box of a card takes it.
+fn takes_focus(widget: &gtk4::Widget) -> bool {
+    !widget.is::<gtk4::Box>() || widget.is::<card_box::CardBox>()
+}
+
+fn children(widget: &gtk4::Widget) -> impl Iterator<Item = gtk4::Widget> {
+    std::iter::successors(widget.first_child(), gtk4::Widget::next_sibling)
+}
+
+/// Whether `widget` holds a control that is shown, whether or not it takes input now. A list, a
+/// wrapping box and their items are no controls, whatever GTK or a look says of their focus.
 fn holds_control(widget: &gtk4::Widget) -> bool {
-    (widget.is_focusable() && !widget.is::<gtk4::Box>() && !widget.is::<gtk4::ListBoxRow>())
-        || std::iter::successors(widget.first_child(), gtk4::Widget::next_sibling)
-            .any(|child| holds_control(&child))
+    widget.get_visible()
+        && ((widget.is_focusable()
+            && takes_focus(widget)
+            && !widget.is::<gtk4::ListBox>()
+            && !widget.is::<gtk4::ListBoxRow>()
+            && !widget.is::<gtk4::FlowBox>()
+            && !widget.is::<gtk4::FlowBoxChild>())
+            || children(widget).any(|child| holds_control(&child)))
 }
 
-/// Makes the row of `control` a Tab stop when nothing in it takes Tab. A list box moves Tab
-/// into the row it enters with and on to the next one only when that row takes the focus: a
-/// row of disabled controls would keep Tab out of every row after it.
-pub(super) fn mind_row_stop(control: &gtk4::Widget) {
-    const FALLBACK: &str = "tessera-fallback-stop";
+/// The class of a Tab stop that only carries Tab onwards ([`mind_stop`]).
+const FALLBACK: &str = "tessera-fallback-stop";
 
-    // A wrapping box answers Tab the same way a list box does: a child of disabled controls
-    // would keep Tab out of every control after it.
-    let Some(row) = control
-        .ancestor(gtk4::ListBoxRow::static_type())
-        .into_iter()
-        .chain(control.ancestor(gtk4::FlowBoxChild::static_type()))
-        .min_by_key(|ancestor| ancestor_depth(control, ancestor))
-    else {
-        return;
-    };
+/// The class of a widget whose changes already re-judge the stops around it.
+const WATCHED: &str = "tessera-watched-stop";
+
+/// Whether anything shown inside `widget` is a Tab stop of its own: a control or a card the
+/// user presses, on or off.
+fn holds_stop(widget: &gtk4::Widget) -> bool {
+    children(widget)
+        .filter(gtk4::prelude::WidgetExt::get_visible)
+        .any(|child| {
+            (child.is_focusable()
+                && !child.has_css_class(FALLBACK)
+                && !child.is::<gtk4::ListBox>()
+                && !child.is::<gtk4::FlowBox>())
+                || holds_stop(&child)
+        })
+}
+
+/// Judges the Tab stops around `widget` now, and again whenever it or a part of it is shown,
+/// hidden, turned on or off.
+pub(super) fn watch_stops(widget: &gtk4::Widget) {
+    watch(widget);
+    mind_stops(widget);
+}
+
+fn watch(widget: &gtk4::Widget) {
+    if !widget.has_css_class(WATCHED) {
+        widget.add_css_class(WATCHED);
+        widget.connect_visible_notify(mind_stops);
+        widget.connect_sensitive_notify(mind_stops);
+    }
+    children(widget).for_each(|child| watch(&child));
+}
+
+/// The one re-evaluation of the Tab stops around `widget`, from the inside out: each flow child
+/// and list row ([`mind_stop`]), and each wrapping box. Tab enters a wrapping box only while the
+/// box holds a stop of its own. A box of text alone is passed as a whole: a `GtkFlowBox` keeps
+/// the focus when the child Tab reaches takes none, so each line would have to be a stop for
+/// Tab to leave it.
+pub(super) fn mind_stops(widget: &gtk4::Widget) {
+    for widget in std::iter::successors(Some(widget.clone()), gtk4::Widget::parent) {
+        if let Some(flow) = widget.downcast_ref::<gtk4::FlowBox>() {
+            flow.set_can_focus(holds_stop(&widget));
+        } else if widget.is::<gtk4::FlowBoxChild>() {
+            mind_stop(&widget, false);
+        } else if widget.is::<gtk4::ListBox>() {
+            // A control that arrives in one row changes what the rows before it must do.
+            let holds = holds_control(&widget);
+            children(&widget).for_each(|row| mind_stop(&row, holds));
+        }
+    }
+}
+
+/// Whether `row` is a fallback stop: a flow child is one while nothing in it takes Tab, and a
+/// list row is one when nothing in it does and its list holds a control. A row that is
+/// focusable on its own keeps that; the text rows of a list are set by
+/// [`Slots::sync_text_stops`].
+fn mind_stop(row: &gtk4::Widget, list_holds_control: bool) {
     // Only reconsider a stop we added. Text and actionable rows keep their own.
     if row.is_focusable() && !row.has_css_class(FALLBACK) {
         return;
@@ -137,21 +187,13 @@ pub(super) fn mind_row_stop(control: &gtk4::Widget) {
     if holds_list(&child) {
         return;
     }
-    // A list of text alone is passed as a whole: it has no control to keep Tab out of.
-    let fallback = !takes_tab(&child) && row.parent().as_ref().is_some_and(holds_control);
+    let fallback = !takes_tab(&child) && (row.is::<gtk4::FlowBoxChild>() || list_holds_control);
     if fallback {
         row.add_css_class(FALLBACK);
     } else {
         row.remove_css_class(FALLBACK);
     }
     row.set_focusable(fallback);
-}
-
-/// How many parents up `ancestor` sits from `widget`.
-pub(super) fn ancestor_depth(widget: &gtk4::Widget, ancestor: &gtk4::Widget) -> usize {
-    std::iter::successors(widget.parent(), gtk4::Widget::parent)
-        .take_while(|parent| parent != ancestor)
-        .count()
 }
 
 impl TextSink {
@@ -311,3 +353,6 @@ impl TextSink {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

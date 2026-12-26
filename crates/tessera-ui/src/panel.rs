@@ -72,12 +72,21 @@ impl PanelEvent {
 
 pub trait PanelSurface {
     /// The work area of the screen the layout card uses, handed over once before the first
-    /// `show`: the panel stands inside it ([`Scene::within`]). A toolkit whose windows only the
-    /// window manager places ignores it.
+    /// `show`: the panel stands inside it ([`Scene::within`]). A toolkit that
+    /// answers a window to [`placement`](Self::placement) ignores it.
     fn place_within(&mut self, _area: tessera_core::geometry::Rect) {}
     fn show(&mut self, panel: &Panel);
     fn close(&mut self);
     fn event(&mut self) -> Option<PanelEvent>;
+    /// Who places the window [`show`](Self::show) opened: a toolkit that cannot place it names it
+    /// here, and the composition root moves it to [`frame_in`].
+    fn placement(&self) -> crate::hud::HudPlacement {
+        crate::hud::HudPlacement::Surface
+    }
+    /// Runs `place` once the window is on the screen, where the window manager lets it move.
+    fn after_map(&self, place: Box<dyn FnOnce()>) {
+        place();
+    }
     /// The accent in force where the toolkit paints. A toolkit from a plugin library follows the
     /// system accent in its own copy of this crate, which the program does not see. `None` keeps
     /// the accent of the program.
@@ -361,4 +370,4 @@ impl Band {
 mod picture;
 mod scene;
 pub use picture::Picture;
-pub use scene::{Cell, Contrast, LINE, Scene};
+pub use scene::{Cell, Contrast, LINE, Scene, frame_in};

@@ -4,7 +4,7 @@
 //! effect is read back from the page, from the windows of the fake desktop, from the page opened
 //! again and from a second session started on the saved file.
 //!
-//! [`walk`] finds the controls in the trees of the pages, so a control that is added to a page is
+//! [`walk_page`] finds the controls in the tree of a page, so a control that is added to a page is
 //! walked with no change here.
 
 pub mod actions;
@@ -79,64 +79,55 @@ pub struct Walk {
     moved: BTreeMap<String, bool>,
 }
 
-/// Walks every page of `desk`, in the shared arrangement and in the one per monitor.
-pub fn walk(desk: Desk) -> Walk {
-    std::thread::scope(|threads| {
-        let pages: Vec<_> = SectionId::all()
-            .iter()
-            .map(|section| threads.spawn(|| walk_page(desk, *section)))
-            .collect();
-        let mut all = Walk::default();
-        for page in pages {
-            let page = page.join().expect("the page is walked");
-            all.faults.extend(page.faults);
-            all.driven += page.driven;
-            all.settings.extend(page.settings);
-            all.exercised.extend(page.exercised);
-        }
-        let approval = walk_arranged(
-            Desk {
-                approval_required: true,
-                ..desk
-            },
-            SectionId::Application,
-        );
-        all.driven += approval.driven + 1;
-        all.settings.extend(approval.settings);
-        all.exercised.extend(approval.exercised);
-        all.faults.extend(approval.faults);
-        let running = desk.set_up();
-        let mut header = Bench::open(&running, SectionId::About);
-        let enabled = |b: &Bench| preferences_model(&b.app.borrow()).tiling_enabled;
-        let wanted = !enabled(&header);
-        let id = NodeId::root(tessera_ui::toolkit::id::Surface::Preferences)
-            .child("window")
-            .child("header")
-            .keyed("row", ControlId::Tiling.id());
-        header.edit(&(id.clone(), Edit::Toggle(wanted)));
-        header.settle();
-        all.settings.insert(ControlId::Tiling.id());
-        all.exercised.insert(ControlId::Tiling.id());
-        if enabled(&header) != wanted {
-            all.faults.insert((path(&id), Fault::Dead));
-        }
-        drop(header);
-        if enabled(&Bench::open(&running, SectionId::About)) != wanted {
-            all.faults.insert((path(&id), Fault::NotSaved));
-        }
-        all
-    })
+/// Walks the page of the application while the system waits for a permission to start at login.
+pub fn walk_approval(desk: Desk) -> Walk {
+    let desk = Desk {
+        approval_required: true,
+        ..desk
+    };
+    walk_arranged(desk, SectionId::Application, (0, 1))
 }
 
+/// Turns the tiling over with the switch in the header of the window, which no page holds.
+pub fn walk_header(desk: Desk) -> BTreeSet<Fault> {
+    let running = desk.set_up();
+    let mut header = Bench::open(&running, SectionId::About);
+    let enabled = |b: &Bench| preferences_model(&b.app.borrow()).tiling_enabled;
+    let wanted = !enabled(&header);
+    let id = NodeId::root(tessera_ui::toolkit::id::Surface::Preferences)
+        .child("window")
+        .child("header")
+        .keyed("row", ControlId::Tiling.id());
+    header.edit(&(id, Edit::Toggle(wanted)));
+    header.settle();
+    let mut faults = BTreeSet::new();
+    if enabled(&header) != wanted {
+        faults.insert(Fault::Dead);
+    }
+    drop(header);
+    if enabled(&Bench::open(&running, SectionId::About)) != wanted {
+        faults.insert(Fault::NotSaved);
+    }
+    faults
+}
+
+/// Walks a whole page, in the shared arrangement and in the one per monitor.
 pub fn walk_page(desk: Desk, section: SectionId) -> Walk {
+    walk_part(desk, section, (0, 1))
+}
+
+/// Walks the part `part.0` of the `part.1` parts of a page, as [`walk_page`] does. Each part drives
+/// the controls of the open page. The controls that one step leads to are dealt out to the parts,
+/// and what those lead to belongs to their part.
+pub fn walk_part(desk: Desk, section: SectionId, part: (usize, usize)) -> Walk {
     let per_monitor = Desk {
         arrangement: ArrangementChoice::IndependentPerOutput,
         ..desk
     };
     let (mut shared, per_monitor) = std::thread::scope(|threads| {
-        let other = threads.spawn(|| walk_arranged(per_monitor, section));
+        let other = threads.spawn(|| walk_arranged(per_monitor, section, part));
         (
-            walk_arranged(desk, section),
+            walk_arranged(desk, section, part),
             other.join().expect("the page is walked"),
         )
     });
@@ -164,7 +155,7 @@ fn path(id: &NodeId) -> String {
         .map_or(id.clone(), |(_, under)| under.to_owned())
 }
 
-fn walk_arranged(desk: Desk, section: SectionId) -> Walk {
+fn walk_arranged(desk: Desk, section: SectionId, (part, parts): (usize, usize)) -> Walk {
     let mut found = Walk::default();
     let mut walked = BTreeSet::new();
     // Each place is what the reader did to get there: a sheet opened, a row selected.
@@ -198,6 +189,17 @@ fn walk_arranged(desk: Desk, section: SectionId) -> Walk {
             }
         }
         for node in at_place.tree().nodes() {
+            // Every part walks the open page. Deal out the controls one step away by node path.
+            if parts > 1
+                && place.len() == 1
+                && path(&node.id).bytes().map(usize::from).sum::<usize>() % parts != part
+            {
+                // One that is off here can come on in a place of this part.
+                if node.enabled {
+                    walked.insert(node.id.clone());
+                }
+                continue;
+            }
             let setting = node.id.key("row").and_then(ControlId::parse);
             found.settings.extend(setting.map(ControlId::id));
             // A disabled peer cannot receive input. Leave it unvisited until
