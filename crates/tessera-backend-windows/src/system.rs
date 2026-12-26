@@ -83,12 +83,6 @@ pub(crate) fn executable_path(pid: u32) -> Option<String> {
     Some(String::from_utf16_lossy(&buffer[..length as usize]))
 }
 
-/// Resolves the user-facing name embedded in the executable image of process `pid`.
-pub(crate) fn executable_display_name(pid: u32) -> Option<String> {
-    let path = executable_path(pid)?;
-    crate::session::version_resource::name(&path)
-}
-
 // ----------------------------------------------------------------- the client
 
 /// Win32 client over the live system. Cheap to share: every method takes `&self`.

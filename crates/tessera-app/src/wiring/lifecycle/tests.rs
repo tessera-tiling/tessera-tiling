@@ -229,7 +229,7 @@ fn a_selector_the_backend_produces_or_a_legacy_id_is_not_reported() {
 #[test]
 fn a_selector_no_backend_produces_is_reported_everywhere() {
     let (_, on_load, _) = load_then_reload(
-        "floating:\n  - process_name: notepad.exe\n",
+        "floating:\n  - identity:\n      wm_class: Terminal\n",
         &MACOS_LIKE_FACTORY,
     );
     assert_eq!(selector_diagnostics(&on_load).len(), 1, "{on_load:?}");
@@ -278,7 +278,7 @@ fn an_entry_whose_only_selector_the_backend_never_fills_is_reported_once() {
 #[test]
 fn entries_are_judged_independently() {
     let yaml = format!(
-        "floating:\n{PORTABLE_ENTRY}  - bundle_id: org.example.App\n  - identity:\n      process_name: notepad.exe\n      bundle_id: org.example.Other\n"
+        "floating:\n{PORTABLE_ENTRY}  - bundle_id: org.example.App\n  - identity:\n      app_id: org.example.Other\n      bundle_id: org.example.Another\n"
     );
     let (_, on_load, _) = load_then_reload(&yaml, &ISOLATED_FACTORY);
     let details: Vec<&str> = selector_diagnostics(&on_load)
@@ -287,7 +287,11 @@ fn entries_are_judged_independently() {
         .collect();
     assert_eq!(
         details,
-        ["org.example.App", "org.example.Other", "notepad.exe"],
+        [
+            "org.example.App",
+            "org.example.Another",
+            "org.example.Other"
+        ],
         "{on_load:?}"
     );
 }
