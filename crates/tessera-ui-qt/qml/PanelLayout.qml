@@ -162,35 +162,38 @@ QtObject {
         if (!body || !body.parent)
             return;
         placing = true;
-        placePasses += 1;
-        const origin = body.parent;
-        const polished = new Set();
-        function polish(item) {
-            if (!item || item === origin || polished.has(item))
-                return;
-            polish(item.parent);
-            item.ensurePolished();
-            polished.add(item);
+        try {
+            placePasses += 1;
+            const origin = body.parent;
+            const polished = new Set();
+            function polish(item) {
+                if (!item || item === origin || polished.has(item))
+                    return;
+                polish(item.parent);
+                item.ensurePolished();
+                polished.add(item);
+            }
+            for (const {item, title, id} of items) {
+                const rect = frames[id];
+                if (!rect || !item || item === panel || !item.parent)
+                    continue;
+                polish(item.parent);
+                const [x, y, w] = rect;
+                // The title of a group stands at the top of its frame, in the band the group keeps.
+                const h = title ? item.implicitHeight : rect[3];
+                const at = item.parent.mapFromItem(origin, x, y);
+                if (item.width !== w)
+                    item.width = w;
+                if (item.height !== h)
+                    item.height = h;
+                if (item.x !== at.x)
+                    item.x = at.x;
+                if (item.y !== at.y)
+                    item.y = at.y;
+            }
+        } finally {
+            placing = false;
         }
-        for (const {item, title, id} of items) {
-            const rect = frames[id];
-            if (!rect || !item || item === panel || !item.parent)
-                continue;
-            polish(item.parent);
-            const [x, y, w] = rect;
-            // The title of a group stands at the top of its frame, in the band the group keeps.
-            const h = title ? item.implicitHeight : rect[3];
-            const at = item.parent.mapFromItem(origin, x, y);
-            if (item.width !== w)
-                item.width = w;
-            if (item.height !== h)
-                item.height = h;
-            if (item.x !== at.x)
-                item.x = at.x;
-            if (item.y !== at.y)
-                item.y = at.y;
-        }
-        placing = false;
         // A panel that follows a revealed control hears where it stands now.
         if (panel.placed)
             panel.placed();
