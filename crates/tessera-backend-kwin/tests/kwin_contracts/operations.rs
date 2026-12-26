@@ -4,6 +4,7 @@
 use crate::fake_script::{Daemon, QUICK, answer, on_bus, page, rect, serve_on_bus, window};
 use crate::{admitting_adapter, applied, outcome, resync};
 use std::sync::Mutex;
+use tessera_backend::IpcFault;
 use tessera_backend::facets::{
     FocusOutcome, GeometryOutcome, GeometryStatus, RequestStatus, WindowStickyOutcome,
     WindowWorkspaceMoveOutcome, WorkspaceActivationOutcome,
@@ -11,7 +12,6 @@ use tessera_backend::facets::{
 use tessera_backend::operation::{DiagnosticCode, OperationId, OperationResult};
 use tessera_backend::registry::BackendEvent;
 use tessera_backend::registry::BackendFactory;
-use tessera_backend_bridge::IpcFault;
 use tessera_backend_bridge::WireRect;
 use tessera_backend_bridge::{
     submit_activate_workspace, submit_decoration, submit_focus, submit_geometry, submit_maximize,

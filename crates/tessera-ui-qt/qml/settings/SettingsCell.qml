@@ -367,8 +367,9 @@ Item {
                 Repeater {
                     model: cell.spec.buttons ?? []
 
-                    QQC2.Button {
+                    ActionButton {
                         required property var modelData
+                        primaryFill: modelData.primaryFill ?? 0
                         readonly property string nodeId: modelData.id
                         objectName: "settings-action-" + (modelData.key ?? cell.anchor + "-" + modelData.name)
                         enabled: modelData.enabled
@@ -501,7 +502,7 @@ Item {
         Item {
             id: row
             objectName: "settings-row-" + cell.anchor
-            implicitHeight: line.implicitHeight + 2 * padBlock
+            implicitHeight: Math.max(line.implicitHeight + 2 * padBlock, Ui.measure(cell.node.minHeight))
             // The core gives a short row more than its lines take: the card is as high as the row.
             height: Math.max(implicitHeight, cell.height)
             readonly property real padInline: cell.drawn && cell.drawn.card ? cell.drawn.card.paddingInline : 0
@@ -519,7 +520,7 @@ Item {
                 readonly property bool across: cell.node.axis === "horizontal" && (cell.trailingSwitch || !(Ui.compact && cell.node.stack))
                 columns: across ? cell.formLead.length + 1 + cell.formControls.length : 1
                 x: row.padInline
-                y: row.padBlock
+                y: (row.implicitHeight - implicitHeight) / 2
                 width: row.width - 2 * row.padInline
                 columnSpacing: Ui.space(cell.node.gap)
                 rowSpacing: Ui.space(cell.node.gap)
@@ -665,8 +666,9 @@ Item {
         Item {
             implicitHeight: plain.implicitHeight
 
-            QQC2.Button {
+            ActionButton {
                 id: plain
+                primaryFill: cell.node?.primaryFill ?? 0
                 readonly property string nodeId: cell.node?.id ?? ""
                 objectName: "settings-button-" + cell.anchor
                 text: Ui.text(cell.node)
@@ -680,8 +682,9 @@ Item {
     Component {
         id: formButton
 
-        QQC2.Button {
+        ActionButton {
             readonly property var entry: parent ? parent.entry : null
+            primaryFill: entry?.primaryFill ?? 0
             readonly property string nodeId: entry?.id ?? ""
             objectName: "settings-row-" + cell.anchor + "-" + (entry ? entry.name : "")
             text: Ui.text(entry)

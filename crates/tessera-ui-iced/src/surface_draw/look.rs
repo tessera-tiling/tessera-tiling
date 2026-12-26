@@ -67,13 +67,33 @@ fn native(dark: bool) -> Theme {
 /// The role as the active theme resolves it: a role iced's palette names is that system
 /// colour; any other role keeps the value `tessera-ui` declares.
 pub(crate) fn role(color: Color, dark: bool) -> Rgb {
-    let theme = native(dark);
+    role_in_theme(
+        color,
+        dark,
+        &native(dark),
+        crate::platform::prefers_high_contrast,
+    )
+}
+
+pub(super) fn role_in_theme(color: Color, dark: bool, theme: &Theme, high: fn() -> bool) -> Rgb {
     let palette = theme.extended_palette();
     match color {
         Color::WindowBackground | Color::Field => palette.background.base.color,
         Color::Text => palette.background.base.text,
         Color::Card | Color::Sidebar | Color::Surface => palette.background.weakest.color,
         Color::Outline | Color::Separator => palette.background.strong.color,
+        Color::SecondaryText => {
+            let [r, g, b] = tessera_ui::wcag::PreferencesPalette::Iced.ink(
+                color,
+                color.srgb(dark),
+                high(),
+                |ground| {
+                    let [r, g, b, _] = role_in_theme(ground, dark, theme, high).into_rgba8();
+                    [r, g, b]
+                },
+            );
+            Rgb::from_rgb8(r, g, b)
+        }
         Color::Hover | Color::Inset => palette.background.weak.color,
         Color::Accent | Color::Focus => palette.primary.base.color,
         Color::OnAccent | Color::OnSelection | Color::Selection => {

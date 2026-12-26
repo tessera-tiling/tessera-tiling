@@ -427,7 +427,7 @@ mod native {
         }
     }
 
-    /// The sample windows are a stepper: the box with an `NSStepper` beside it, no slider; and
+    /// The sample windows are a stepper: the box between minus and plus, no slider; and
     /// the picture of the layout takes the width of its card, as the box of the stepper does.
     fn the_sample_windows_are_a_stepper_and_the_picture_fills_its_card(mtm: MainThreadMarker) {
         fn find<T: objc2::DowncastTarget>(view: &NSView) -> bool {
@@ -441,7 +441,7 @@ mod native {
             .find(|node| node.stepper)
             .expect("the page declares a stepper");
         let outer = shown.view(&count.id).expect("the stepper has its view");
-        assert!(find::<objc2_app_kit::NSStepper>(&outer), "an NSStepper");
+        assert!(find::<objc2_app_kit::NSButton>(&outer), "its buttons");
         assert!(!find::<objc2_app_kit::NSSlider>(&outer), "no slider");
         let picture = shown
             .tree

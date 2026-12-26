@@ -275,6 +275,27 @@ Window {
         });
     }
 
+    fn a_visible_notice_repaints_without_a_layout_change() {
+        use tessera_ui::hud::{Hud, HudNotice};
+        use tessera_ui::plugin::notify_accent;
+        let mut hud = LiveHud::new();
+        let en = Localizer::with_locale("en");
+        notify_accent(Some([53, 132, 228]));
+        hud.show(&Hud::tree(&HudNotice::layout_card(tessera_core::layout::LayoutId::Tall, None, None, &en)));
+        let painted = |color: tessera_ui::preview::PreviewColor| {
+            LiveHud::window().items_painting("thumbnail", [color.0, color.1, color.2]) == Some(1)
+        };
+        let gallery = || DrawnValues::DEFAULT.with_accent_in_force().dark.preview.accent.fill;
+        let before = gallery();
+        assert!(support::until(|| painted(before)));
+        notify_accent(Some([255, 128, 0]));
+        let after = gallery();
+        assert_ne!(before, after);
+        assert!(support::until(|| painted(after) && !painted(before)));
+        notify_accent(None);
+        hud.hud.destroy();
+    }
+
     /// The live HUD draws and speaks the core's card, with the window count only when the model
     /// holds it.
     fn the_hud_shows_and_speaks_what_the_core_built() {

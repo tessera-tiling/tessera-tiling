@@ -25,6 +25,21 @@ impl KeyCaptureTranslator<GtkKeyEvent> for GtkKeyTranslator {
     }
 }
 
+/// The press of `keyval` in the neutral grammar: the one key-to-chord map of the toolkit, the
+/// recorder and the window's search shortcut both read their presses through it. `None` for a
+/// modifier alone.
+pub(crate) fn press_of(
+    keyval: Key,
+    keycode: u32,
+    state: gtk4::gdk::ModifierType,
+) -> Option<RawKeyStroke> {
+    GtkKeyTranslator.translate(&GtkKeyEvent {
+        keyval,
+        keycode,
+        state,
+    })
+}
+
 /// The modifiers that can be part of a shortcut.
 pub(super) fn held_modifiers(state: gtk4::gdk::ModifierType) -> gtk4::gdk::ModifierType {
     state
@@ -66,7 +81,8 @@ pub(super) fn is_modifier(keyval: Key) -> bool {
 pub(super) fn neutral_key(keyval: Key, keycode: u32) -> ChordKey {
     // GTK reports the shifted symbol (Shift+1 as `exclam`); the chord names the unshifted key
     // in group 0 of the layout.
-    let key = base_key(keycode).unwrap_or(keyval);
+    // Without a key of the layout, a capital (a lock key) still names its letter.
+    let key = base_key(keycode).unwrap_or_else(|| keyval.to_lower());
     let Some(name) = key.name() else {
         return ChordKey::Other;
     };

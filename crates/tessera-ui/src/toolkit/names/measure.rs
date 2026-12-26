@@ -74,6 +74,8 @@ pub enum Measure {
     /// page: the step of the Help group of the spacing picture, 113 px of wrapped text at 430
     /// wide.
     LicenseSummaryMinHeight,
+    /// The minimum height of a feature row on Activate.
+    LicenseFeatureMinHeight,
     /// The height of the search box.
     SearchHeight,
     /// How much wider the list of search results is than the search box.
@@ -188,6 +190,7 @@ impl Measure {
             | Self::RowHeight
             | Self::ControlHeight
             | Self::IdentityCardMinHeight
+            | Self::LicenseFeatureMinHeight
             | Self::LicenseSummaryMinHeight => Some(Axis::Vertical),
             Self::MinTextWidth
             | Self::SidebarWidth
@@ -344,5 +347,6 @@ impl Measure {
         Self::DropLine,
         Self::NumberBoxWidth,
         Self::DescribedRowHeight,
+        Self::LicenseFeatureMinHeight,
     ];
 }

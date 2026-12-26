@@ -32,6 +32,7 @@ mod undo;
 mod window;
 pub use accent::{
     RealizedAccent, assert_accent_ceiling, assert_accent_paint, assert_accent_refresh_conforms,
+    assert_permission_paint,
 };
 pub use announcements::RecordedAnnouncements;
 pub use chord::{NativeRecorder, RECORDED_PRESSES, RecorderOutcome, assert_recorder_follows_core};

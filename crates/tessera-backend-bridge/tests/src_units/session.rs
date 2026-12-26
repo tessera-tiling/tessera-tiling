@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use std::collections::VecDeque;
 use std::sync::Mutex;
+use tessera_backend::IpcFault;
 use tessera_backend::{
     BackendError, BackendEvent, EnvironmentDebugInfo, InspectionFacet, InspectionRequest,
     InspectionScope, OperationId, OperationResult, Snapshot, TitleVisibility, WindowDebugInfo,
 };
-use tessera_backend_bridge::{BridgeSessionCore, CompositorBridgeClient, IpcFault, Page};
+use tessera_backend_bridge::{BridgeSessionCore, CompositorBridgeClient, Page};
 use tessera_core::WindowRuleSet;
 
 use tessera_backend::WindowState;

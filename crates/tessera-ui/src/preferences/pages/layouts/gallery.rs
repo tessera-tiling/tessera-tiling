@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The layout gallery: the cycle, its rows and the main pane options.
 
-use super::super::rows::limit_line;
+use super::super::rows::{LINE_ROW, limit_line};
 use super::*;
 
 /// The sizes of the main pane, in percent, that its slider stops at. A size between or outside
@@ -72,6 +72,7 @@ pub(super) fn main_pane(
     knobs: &NodeId,
     shown: LayoutId,
     model: &PreferencesModel,
+    refused: Option<&TextRef>,
 ) -> Vec<TreeNode> {
     let heading = TreeNode::new(knobs.child("heading"), NodeKind::Info)
         .with_text(TextRef::new(tessera_i18n::ids::UI_LAYOUTS_MAIN_AREA))
@@ -107,35 +108,56 @@ pub(super) fn main_pane(
         step: 1,
         draft: None,
     });
+    let count_row = knobs.keyed("row", ControlId::MainPaneCount.id());
+    // Why the last number was refused: under the title, beside the box. The limit of the box is
+    // told meanwhile no more.
+    let refusal = refused.filter(|_| in_use).map(|reason| {
+        TreeNode::new(count_row.child("reason"), NodeKind::Note)
+            .with_level(Level::Failure)
+            .with_symbol(Symbol::Level(Level::Warning))
+            .with_live(crate::toolkit::component::Live::Assertive)
+            .with_layout(LayoutSpec {
+                ink: Some(Color::Danger),
+                ..LayoutSpec::of(NodeKind::Note)
+            })
+            .with_text(reason.clone())
+    });
     let limit = count
         .as_ref()
-        .filter(|_| in_use)
+        .filter(|_| in_use && refusal.is_none())
         .and_then(|count| limit_line(knobs.child("main-pane-count-limit"), count));
-    let mut number = |control: ControlId, state: Option<NumberState>| {
+    let mut number = |id: NodeId, control: ControlId, state: Option<NumberState>| {
         let state = state.map_or(NodeState::None, NodeState::Number);
         bindings
-            .control(
-                knobs.keyed("row", control.id()),
-                NodeKind::Number,
-                Message::Control,
-            )
+            .control(id, NodeKind::Number, Message::Control)
             .with_text(TextRef::new(control.label_id()))
             .with_state(state)
             .with_anchor(control.id())
             .with_enabled(in_use)
             .with_described_by(described.clone())
     };
+    let count_box = number(count_row.child("control"), ControlId::MainPaneCount, count)
+        .with_stepper()
+        .with_described_by(refusal.iter().chain(&limit).map(|line| line.id.clone()));
     let mut parts = vec![
         heading,
-        number(ControlId::MainPaneCount, count)
-            .with_stepper()
+        TreeNode::new(count_row, NodeKind::ListRow)
+            .with_text(TextRef::new(ControlId::MainPaneCount.label_id()))
             .with_look(Look::Knob)
-            .with_described_by(limit.as_ref().map(|line| line.id.clone())),
+            .with_layout(LayoutSpec {
+                // As tall as its box: the knobs of the card stand close.
+                size: SizeRule::Intrinsic,
+                weight: LayoutSpec::of(NodeKind::Number).weight,
+                ..LINE_ROW
+            })
+            .with_children(refusal)
+            .with_child(count_box),
     ];
     parts.extend(limit);
     if shown.uses_main_pane_ratio() {
         parts.push(
             number(
+                knobs.keyed("row", ControlId::MainPaneRatio.id()),
                 ControlId::MainPaneRatio,
                 Some(NumberState {
                     value: percent,

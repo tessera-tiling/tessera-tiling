@@ -60,7 +60,7 @@ Integration is strictly opt-in. The user explicitly installs and enables the KWi
 
 ## Error model
 
-- `KWinIpcError` (`src/error.rs`, `#[derive(thiserror::Error)]`): the one error enum of the adapter. It wraps shared `tessera_backend_bridge::IpcFault` (`#[from]`). It reports `Timeout`, `Bus`, `NameTaken`, and `WakePipe`. It also reports pre-session and frame validation failures (`UnverifiableOrigin`, `PeerNotOwner`, `ProcessLookup`, `ProcessAttestation`, `OwnerQuery`, `StaleOwnerQuery`, `NoOwner`, `FrameTooLarge`, `MalformedFrame`).
+- `KWinIpcError` (`src/error.rs`, `#[derive(thiserror::Error)]`): the one error enum of the adapter. It wraps shared `tessera_backend::IpcFault` (`#[from]`). It reports `Timeout`, `Bus`, `NameTaken`, and `WakePipe`. It also reports pre-session and frame validation failures (`UnverifiableOrigin`, `PeerNotOwner`, `ProcessLookup`, `ProcessAttestation`, `OwnerQuery`, `StaleOwnerQuery`, `NoOwner`, `FrameTooLarge`, `MalformedFrame`).
 - Domain refusal and integrity types: `HelloRefusal` (`Incompatible`, `Unverified` in `src/service.rs`) and `ScriptInstall` (`Matches`, `Missing`, `Drifted`, `Unreadable` in `src/integrity.rs`).
 - Adapter boundary: maps `KWinIpcError` into `tessera_backend::BackendError` and `OperationResult`. Never name `AppError` or return `Result<_, String>`. `tessera-app` converts `BackendError` into `AppError` and logs `HelloRefusalNotice` through `tessera-i18n`.
 

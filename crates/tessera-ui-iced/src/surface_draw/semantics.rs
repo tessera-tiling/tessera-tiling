@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-use super::{ResolvedNode, Semantics};
+use super::{Item, ResolvedNode, Semantics};
 
 impl Semantics {
     /// The semantics the core resolved for `node`.
@@ -22,5 +22,17 @@ impl Semantics {
             description: read.description,
             live: node.live,
         }
+    }
+}
+
+/// Preserve paint stacking while keeping the core's traversal order.
+pub(crate) fn set_order(items: &mut [Item], tree: &tessera_ui::toolkit::component::Tree) {
+    let order: std::collections::HashMap<_, _> = tree
+        .nodes()
+        .enumerate()
+        .map(|(index, node)| (&node.id, index))
+        .collect();
+    for item in items {
+        item.semantics.order = order.get(&item.id).copied();
     }
 }

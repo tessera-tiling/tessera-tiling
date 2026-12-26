@@ -302,7 +302,7 @@ pub fn carbon_chord(
     layout: Option<&KeyboardLayout>,
 ) -> Result<(u32, u32), ChordRefusal> {
     let key = key_for_name(&chord.key).ok_or(ChordRefusal::UnknownKey)?;
-    if key.text && !chord.modifiers.guards_text_key() {
+    if chord.modifiers.refuses_text_key(key.text) {
         return Err(ChordRefusal::UnmodifiedTextKey);
     }
     let code = match (

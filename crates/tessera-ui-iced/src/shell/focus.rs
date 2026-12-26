@@ -7,6 +7,7 @@ use super::{
 use crate::{input::IcedInput, surface_draw::Widget};
 use iced::keyboard::key::Named;
 use tessera_ui::toolkit::component::NumberState;
+use tessera_ui::toolkit::input::{BoxAct, BoxKey, box_act};
 
 fn ordered(items: &[Item]) -> Vec<&Item> {
     let mut controls: Vec<_> = items.iter().filter(|item| a11y::focusable(item)).collect();
@@ -116,7 +117,7 @@ impl Scene {
         let checks = self
             .items
             .iter()
-            .filter(|item| matches!(item.widget, Widget::Entry { .. }) && a11y::focusable(item))
+            .filter(|item| item.widget.takes_text() && a11y::focusable(item))
             .map(|item| {
                 let id = item.id.clone();
                 iced::widget::operation::is_focused(id.to_string())
@@ -127,13 +128,13 @@ impl Scene {
             .map(move |entries| Message::EntryFocus(window, entries.into_iter().flatten().next()))
     }
 
-    pub(super) fn sync_entry(&mut self, window: window::Id, id: Option<&NodeId>) {
+    /// The text in the box of a stepper counts when the focus leaves it.
+    pub(super) fn sync_entry(&mut self, window: window::Id, id: Option<&NodeId>) -> Task<Message> {
+        let left = self.leave_box(window, id);
         let entry = |id: &NodeId| {
-            self.items.iter().any(|item| {
-                item.id == *id
-                    && matches!(item.widget, Widget::Entry { .. })
-                    && a11y::focusable(item)
-            })
+            self.items
+                .iter()
+                .any(|item| item.id == *id && item.widget.takes_text() && a11y::focusable(item))
         };
         if self.focus.as_ref() != id
             && id.map_or_else(|| self.focus.as_ref().is_some_and(entry), entry)
@@ -142,6 +143,7 @@ impl Scene {
             self.focus = id.cloned();
             a11y::adapter::update(window, self.tree());
         }
+        left
     }
 
     pub(super) fn tree(&self) -> accesskit::TreeUpdate {
@@ -159,10 +161,11 @@ impl Scene {
 
     pub(super) fn move_focus(&mut self, window: window::Id, id: NodeId) -> Task<Message> {
         self.menu = None;
+        let left = self.leave_box(window, Some(&id));
         self.focus = Some(id.clone());
         a11y::adapter::update_focused(window, self.tree());
         // iced focuses a matching entry and releases every other text input.
-        let native = iced::widget::operation::focus(id.to_string());
+        let native = left.chain(iced::widget::operation::focus(id.to_string()));
         let Some(y) = surface_draw::focus_offset(&self.items, &id) else {
             return native;
         };
@@ -180,6 +183,20 @@ impl Scene {
         let Some(id) = &self.focus else {
             return Task::none();
         };
+        if self.typed_in(id).is_some() {
+            let pressed = match key {
+                Named::ArrowUp => BoxKey::Up,
+                Named::ArrowDown => BoxKey::Down,
+                // The other keys belong to the text in the box.
+                _ => return Task::none(),
+            };
+            let Some(BoxAct::Step(by)) = box_act(pressed, true) else {
+                return Task::none();
+            };
+            return self
+                .step_box(id, by)
+                .map_or_else(Task::none, |msg| Task::done(Message::Control(window, msg)));
+        }
         let activate = matches!(key, Named::Enter | Named::Space);
         let reverse = matches!(key, Named::ArrowLeft | Named::ArrowUp);
         let msg = if let Some(options) = super::menu::actions(&self.items, id) {

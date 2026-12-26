@@ -1638,6 +1638,14 @@ ui-layouts-main-pane-not-in-use = Use this layout to change its main pane.
 ui-layouts-main-pane-size-value = { $value } %
 ui-layouts-position-changed = { $layout } moved to position { $position } of { $count }.
 ui-layouts-change-refused = The change was not applied. { $reason }
+ui-layouts-count-no-room-on = { $count ->
+        [one] { $count } does not fit: the windows on { $output } need more room.
+       *[other] { $count } do not fit: the windows on { $output } need more room.
+    }
+ui-layouts-count-no-room = { $count ->
+        [one] { $count } does not fit: the windows need more room.
+       *[other] { $count } do not fit: the windows need more room.
+    }
 ui-layouts-add-title = Add to the cycle
 ui-layouts-gallery-count = { $available } of { $total } layouts available to add.
 ui-layouts-gallery-count-custom = { $available } of { $total } layouts available to add, plus custom layouts.

@@ -130,6 +130,15 @@ pub(super) fn card_numbers(drawn: &DrawnValues) -> Vec<(&'static str, f64)> {
     numbers
 }
 
+pub(super) fn tile_colors(card: tessera_ui::hud::HudCard) -> [(&'static str, HudColor); 3] {
+    let resolve = |spec| crate::palette::resolve(spec, true);
+    [
+        ("tileBorder", resolve(card.tile_border)),
+        ("tileFill", resolve(card.tile_fill)),
+        ("mainTile", resolve(card.main_tile)),
+    ]
+}
+
 /// The colours of the card the core declares, by the name of the QML property that holds each:
 /// the card's own, then the colour of each of its text styles.
 pub(super) fn card_colors(drawn: &DrawnValues) -> Vec<(&'static str, HudColor)> {
@@ -140,10 +149,8 @@ pub(super) fn card_colors(drawn: &DrawnValues) -> Vec<(&'static str, HudColor)> 
         ("borderColor", resolve(card.text)),
         ("shadowColor", card.shadow),
         ("thumbnailBackground", resolve(card.thumbnail_background)),
-        ("tileBorder", resolve(card.tile_border)),
-        ("tileFill", resolve(card.tile_fill)),
-        ("mainTile", resolve(card.main_tile)),
     ];
+    colors.extend(tile_colors(card));
     for style in DrawnText::ALL {
         let [_, _, color] = text_properties(*style);
         colors.push((color, resolve(drawn.text(*style).color)));

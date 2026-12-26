@@ -656,7 +656,7 @@ fn a_stepped_number_says_its_limit_when_it_is_there(
         model.selected_layout = LayoutId::Tall;
         model.main_pane_count = count;
     });
-    let number = ending(&tree, "/row:session.main-pane-count");
+    let number = ending(&tree, "/row:session.main-pane-count/control");
     let shown = tree
         .nodes()
         .find(|node| node.id.to_string().ends_with("/main-pane-count-limit"))

@@ -13,8 +13,9 @@ use tessera_ui::SectionId;
 use tessera_ui::preferences::OrderArrow;
 use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::window_controller::WindowInput;
+use tessera_ui::toolkit::component::NodeState;
 
-use crate::peers::json::{drawn_of, node_json};
+use crate::peers::json::{drawn_json, node_json};
 use crate::platform::bridge;
 use crate::preferences::pages::layouts::*;
 use crate::preferences::pages::settings::find;
@@ -55,9 +56,18 @@ mod qobject {
         /// A number field of the page changed.
         #[qinvokable]
         fn number(self: Pin<&mut LayoutsController>, id: &QString, value: i32);
-        /// The reader stepped a number `by` steps while its box reads `typed`.
+        /// Minus or plus (`by` steps) of a number of the page whose box reads `typed`.
         #[qinvokable]
         fn step(self: Pin<&mut LayoutsController>, id: &QString, by: i32, typed: &QString);
+        /// What `key` does in the box of a number, by the rule of the core: `keep`, `drop`,
+        /// `up`, `down` or nothing.
+        #[qinvokable]
+        #[cxx_name = "boxAct"]
+        fn box_act(self: &LayoutsController, key: &QString, edited: bool) -> QString;
+        /// Whether that minus or plus is on.
+        #[qinvokable]
+        #[cxx_name = "canStep"]
+        fn can_step(self: &LayoutsController, id: &QString, by: i32, typed: &QString) -> bool;
         /// The reader typed `text` in a field of the page.
         #[qinvokable]
         fn edit(self: Pin<&mut LayoutsController>, id: &QString, text: &QString);
@@ -122,7 +132,7 @@ impl qobject::LayoutsController {
         let data = json!({
             "tree": node_json(&factory, tree.root()),
             "dialog": app.question_json(),
-            "drawn": drawn_of(&factory),
+            "drawn": drawn_json(&factory.picture_values()),
             "heard": { "seq": heard.seq, "text": heard.text, "focus": heard.focus },
         });
         self.set_data(QString::from(data.to_string()));
@@ -165,6 +175,42 @@ impl qobject::LayoutsController {
                 typed: typed.to_string(),
             },
         );
+    }
+
+    fn box_act(&self, key: &QString, edited: bool) -> QString {
+        use tessera_ui::toolkit::input::{BoxAct, BoxKey, box_act};
+        let key = match key.to_string().as_str() {
+            "return" => BoxKey::Return,
+            "escape" => BoxKey::Escape,
+            "up" => BoxKey::Up,
+            "down" => BoxKey::Down,
+            "left" => BoxKey::FocusLeft,
+            _ => return QString::from(""),
+        };
+        QString::from(match box_act(key, edited) {
+            Some(BoxAct::Keep) => "keep",
+            Some(BoxAct::Drop) => "drop",
+            Some(BoxAct::Step(by)) if by > 0 => "up",
+            Some(BoxAct::Step(_)) => "down",
+            None => "",
+        })
+    }
+
+    fn can_step(&self, id: &QString, by: i32, typed: &QString) -> bool {
+        let Some(app) = bridge::app() else {
+            return false;
+        };
+        let Some(tree) = app.controller().finished_page() else {
+            return false;
+        };
+        let Some(node) = find(&app, &id.to_string()).and_then(|id| tree.get(&id)) else {
+            return false;
+        };
+        let NodeState::Number(number) = &node.state else {
+            return false;
+        };
+        let (down, up) = number.steps(&typed.to_string());
+        node.enabled && if by < 0 { down } else { up }
     }
 
     fn edit(self: Pin<&mut Self>, id: &QString, text: &QString) {

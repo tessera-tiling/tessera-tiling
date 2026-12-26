@@ -18,13 +18,12 @@
 |---|---|
 | `src/lib.rs` | Module list and the public re-exports (including `gate`) |
 | `Cargo.toml` | Manifest; the conformance kit (`tessera-backend-test-support`) is a dev-dependency only |
-| `src/preapply.rs` | Geometry rules decided from the last snapshot before a request is sent |
 | `src/kernel_edid.rs` | `kernel_edid`: the EDID of a port from `/sys/class/drm`, for both compositors |
 | `src/wire.rs` | Wire types, `OperationReply`, `WireRect` conversions |
 | `src/driver.rs` | `BridgeSessionDriver` and its `SessionDriver` implementation |
 | `src/driver/platform.rs` | `CompositorPlatform`: what a compositor supplies |
 | `src/driver/facets.rs` | The facet implementations of `BridgeSessionDriver` |
-| `src/session.rs` | `BridgeSessionCore`, `CompositorBridgeClient`, `fault_error` |
+| `src/session.rs` | `BridgeSessionCore`, `CompositorBridgeClient` |
 | `src/policy.rs` | `ExtensionPolicy` and its two renderers |
 | `src/window_type.rs` | `WireWindowType` and its mapping to `tessera-core` |
 | `src/transport.rs`, `src/events.rs`, `src/hotkeys.rs`, `src/bridge.rs` | Command transport and judging, event routing, hotkey ids, faults and limits |

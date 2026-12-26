@@ -204,8 +204,11 @@ pub(super) fn overrides_css(drawn: &tessera_ui::toolkit::drawn::DrawnValues) -> 
             border-radius: %NONE%; background: none; box-shadow: none; font-size: %STEPPER_FONT%; }\n\
             window.tessera-adw .tessera-stepper > button.tessera-stepper-button:hover:not(:disabled) \
             { background-color: alpha(currentColor, 0.08); }\n\
-            window.tessera-adw .tessera-stepper > .tessera-stepper-value \
-            { min-width: %STEPPER_VALUE_WIDTH%; padding: 0; font-weight: 400; }\n\
+            window.tessera-adw .tessera-stepper > entry.tessera-stepper-value \
+            { min-height: 0; padding: 0; font-weight: 400; border-radius: %NONE%; background: none; \
+            box-shadow: none; outline: none; }\n\
+            window.tessera-adw .tessera-stepper > entry.tessera-stepper-value > text \
+            { min-width: %STEPPER_VALUE_WIDTH%; }\n\
             window.tessera-adw {SEG} \
             { padding: %SEGMENT_PAD%; background-color: alpha(currentColor, 0.06); \
             border: %HAIRLINE% solid {SEPARATOR}; border-radius: %CONTROL_RADIUS%; }\n\

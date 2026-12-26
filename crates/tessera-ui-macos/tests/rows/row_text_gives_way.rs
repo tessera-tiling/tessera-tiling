@@ -14,8 +14,8 @@ mod native {
     use objc2::rc::Retained;
     use objc2::{MainThreadMarker, MainThreadOnly, Message};
     use objc2_app_kit::{
-        NSApplication, NSApplicationActivationPolicy, NSBackingStoreType, NSButton, NSStepper,
-        NSTextField, NSView, NSWindow, NSWindowStyleMask,
+        NSApplication, NSApplicationActivationPolicy, NSBackingStoreType, NSButton, NSTextField,
+        NSView, NSWindow, NSWindowStyleMask,
     };
     use objc2_foundation::{NSPoint, NSRect, NSSize};
     use tessera_i18n::Localizer;
@@ -142,9 +142,7 @@ mod native {
                 let one_line = text.maximumNumberOfLines() == 1 || text.isEditable();
                 let needs = text.sizeThatFits(NSSize::new(room.width, f64::MAX));
                 (one_line && own.width > room.width + 1.0) || needs.height > room.height + 1.0
-            } else if view.downcast_ref::<NSButton>().is_some()
-                || view.downcast_ref::<NSStepper>().is_some()
-            {
+            } else if view.downcast_ref::<NSButton>().is_some() {
                 own.width > room.width + 1.0
             } else {
                 false

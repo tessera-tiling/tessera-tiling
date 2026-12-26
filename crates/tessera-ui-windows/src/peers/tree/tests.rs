@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-use super::labels::keycap_frame;
+use super::labels::{keycap_frame, sign_of};
 use super::*;
 use tessera_ui::color_scheme::SchemeChoice;
 use tessera_ui::toolkit::component::TextRef;
@@ -7,6 +7,8 @@ use tessera_ui::toolkit::id::Surface;
 use tessera_ui::toolkit::layout::LayoutSpec;
 use tessera_ui::toolkit::names::{ColorSpec, Text};
 use tessera_ui_tables::windows::ContrastTheme;
+
+mod permission_paint;
 
 #[test]
 fn the_core_heading_levels_map_to_distinct_uia_heading_levels() {
@@ -37,6 +39,22 @@ fn each_kind_of_application_has_its_own_glyph() {
     glyphs.sort_unstable();
     glyphs.dedup();
     assert_eq!(glyphs.len(), kinds.len());
+}
+
+#[test]
+fn a_label_draws_a_sign_only_where_the_core_keeps_room_for_one() {
+    let table = WinUiTranslation::default();
+    let root = NodeId::root(Surface::Preferences);
+    let note = |symbol| TreeNode::new(root.child("note"), NodeKind::Note).with_symbol(symbol);
+    assert!(sign_of(&note(Symbol::Level(Level::Failure)), &table).is_some());
+    assert!(
+        sign_of(&note(Symbol::Remove), &table).is_none(),
+        "a symbol that keeps no room draws no sign"
+    );
+    assert!(sign_of(&note(Symbol::Disclosure), &table).is_none());
+    let label = TreeNode::new(root.child("label"), NodeKind::Info)
+        .with_symbol(Symbol::Level(Level::Failure));
+    assert!(sign_of(&label, &table).is_none(), "a label keeps no room");
 }
 
 #[test]

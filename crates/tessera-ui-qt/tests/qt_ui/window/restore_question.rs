@@ -33,6 +33,20 @@ crate::support::qt_tests! {
         );
     }
 
+    /// The search key stays with an open question.
+    fn the_search_key_does_nothing_over_the_restore_question() {
+        let open = OpenWindow::open();
+        open.show(SectionId::Application);
+        open.click("restore-page", "the page differs from its defaults");
+        assert!(
+            support::until(|| open.root.text_of("prompt-body", "visible").as_deref() == Some("true")),
+            "the question never came up"
+        );
+        assert!(open.root.emit("search-shortcut", "activated"));
+        support::settle();
+        assert_eq!(open.text("search", "activeFocus"), "false");
+    }
+
     /// The buttons of the question have no symbol, and Qt has nothing to report about them.
     fn the_restore_question_opens_without_a_qml_error() {
         let open = OpenWindow::open();

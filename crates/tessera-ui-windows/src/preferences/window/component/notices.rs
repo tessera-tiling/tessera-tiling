@@ -165,7 +165,7 @@ fn refusals(
     for child in &mut node.children {
         if matches!(
             (child.kind, child.id.name()),
-            (NodeKind::Feedback, Some("error")) | (NodeKind::Note, Some("refusal"))
+            (NodeKind::Feedback, Some("error")) | (NodeKind::Note, Some("refusal" | "reason"))
         ) {
             collect(child, edited.is_some_and(|id| id.is_under(&node.id)));
         } else {

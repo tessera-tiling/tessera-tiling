@@ -151,41 +151,14 @@ fn the_notice_thumbnail_draws_the_plus_n_pill_where_the_core_puts_it() {
     let fill = at(r.x + r.width / 2.0, r.y + 1.5);
     assert_pixel_matches(fill, badge.fill, "badge fill");
 }
-/// The HUD accent parts follow the live system accent in the shade the core paints it with in each
-/// appearance, never the prototype teal.
+/// The painted HUD follows the accent in force in each drawing appearance.
 #[test]
 fn hud_follows_control_accent() {
     use block2::StackBlock;
-    use objc2_app_kit::{
-        NSAppearance, NSAppearanceName, NSAppearanceNameAqua, NSAppearanceNameDarkAqua,
-        NSColorSpace,
-    };
-    use std::cell::Cell;
+    use objc2_app_kit::{NSAppearance, NSAppearanceNameAqua, NSAppearanceNameDarkAqua};
     use tessera_core::layout::LayoutId;
     use tessera_ui::hud::{Hud, HudNotice};
     use tessera_ui::toolkit::hud::HudParts;
-    use tessera_ui::toolkit::names::{Color, ColorSpec};
-
-    /// The sRGB bytes and the opacity of `spec`, resolved while `name` draws, as the thumbnail does.
-    fn drawn_in(name: &NSAppearanceName, spec: ColorSpec) -> ([u8; 3], f64) {
-        let appearance = NSAppearance::appearanceNamed(name).expect("a system appearance");
-        let parts = Cell::new(([0; 3], 0.0));
-        let byte = |c: f64| (c * 255.0).round() as u8;
-        appearance.performAsCurrentDrawingAppearance(&StackBlock::new(|| {
-            let srgb = tessera_ui_macos::peers::spec_color(spec)
-                .colorUsingColorSpace(&NSColorSpace::sRGBColorSpace())
-                .expect("an sRGB color");
-            parts.set((
-                [
-                    byte(srgb.redComponent()),
-                    byte(srgb.greenComponent()),
-                    byte(srgb.blueComponent()),
-                ],
-                srgb.alphaComponent(),
-            ));
-        }));
-        parts.get()
-    }
 
     let en = Localizer::with_locale("en");
     let tree = Hud::tree(&HudNotice::layout_card(LayoutId::Tall, None, None, &en));
@@ -195,49 +168,40 @@ fn hud_follows_control_accent() {
         .expect("a layout card carries its miniature");
     let plan = tessera_ui::preview::tiles::hud_thumbnail_plan(miniature, &DRAWN)
         .expect("a layout card draws its thumbnail");
-    assert!(!plan.tiles.is_empty(), "the HUD draws tiles");
-    for tile in &plan.tiles {
-        assert_eq!(
-            tile.fill.role,
-            Color::Accent,
-            "a tile fill reads the accent role"
-        );
-        assert_eq!(
-            tile.stroke.role,
-            Color::Accent,
-            "a tile outline reads the accent role"
-        );
-    }
-    // SAFETY: system appearance names.
-    let (dark, light) = unsafe { (NSAppearanceNameDarkAqua, NSAppearanceNameAqua) };
-    // The prototype teal hexes, never the HUD accent.
-    const TEAL: [[u8; 3]; 5] = [
-        [0x0f, 0x76, 0x6e],
-        [0x5f, 0xd6, 0xc8],
-        [0xd5, 0xf0, 0xec],
-        [0x16, 0x40, 0x3c],
-        [0x06, 0x30, 0x2c],
-    ];
-    let system = tessera_ui_macos::peers::system_accent_rgb().expect("the accent has an sRGB form");
-    for (name, is_dark) in [(light, false), (dark, true)] {
-        let accent = tessera_ui::accent::painted_accent(system, is_dark);
-        assert!(
-            !TEAL.contains(&accent),
-            "the system accent is non-teal: {accent:?}"
-        );
-        assert_eq!(
-            drawn_in(name, ColorSpec::role(Color::Accent)),
-            (accent, 1.0),
-            "{name:?}: the main tile draws the accent as the core paints it"
-        );
-        let (tinted, alpha) = drawn_in(name, DRAWN.hud.tile_fill);
-        assert_eq!(
-            tinted, accent,
-            "{name:?}: a tinted tile keeps the accent hue"
-        );
-        assert!(
-            (alpha - 0.20).abs() < 1e-6,
-            "{name:?}: a tinted tile keeps the prototype step"
-        );
+    let main = plan.tiles[0].shape.rect;
+    let (x, y) = (
+        (main.x + main.width / 2.0) as usize,
+        (main.y + main.height / 2.0) as usize,
+    );
+    // SAFETY: AppKit provides these system appearance names.
+    let appearances = unsafe {
+        [
+            (NSAppearanceNameAqua, false),
+            (NSAppearanceNameDarkAqua, true),
+        ]
+    };
+    for (name, dark) in appearances {
+        let appearance = NSAppearance::appearanceNamed(name).expect("a system appearance");
+        appearance.performAsCurrentDrawingAppearance(&StackBlock::new(|| {
+            let paint = || {
+                let image = tessera_ui_macos::thumbnail::notice(&plan);
+                let pixels = tessera_ui_test_support::macos::thumbnail::pixels(&image);
+                pixels[y * plan.size.0 as usize + x]
+            };
+            let system_pixel = paint();
+            tessera_ui::plugin::notify_accent(Some([0xd6, 0x65, 0x17]));
+            let expected = DRAWN.hud.main_tile.resolve(dark);
+            let custom_pixel = paint();
+            tessera_ui::plugin::notify_accent(None);
+            for (actual, expected) in
+                custom_pixel[..3]
+                    .iter()
+                    .zip([expected.red, expected.green, expected.blue])
+            {
+                assert!(actual.abs_diff(expected) <= 4, "{name:?}: {custom_pixel:?}");
+            }
+            assert_eq!(custom_pixel[3], 255);
+            assert_eq!(paint(), system_pixel, "{name:?}: system fill is restored");
+        }));
     }
 }

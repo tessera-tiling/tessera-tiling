@@ -135,6 +135,7 @@ impl DesignValues {
             Measure::BrandMarkSize => 56,
             Measure::IdentityCardMinHeight => 130,
             Measure::LicenseSummaryMinHeight => 113,
+            Measure::LicenseFeatureMinHeight => 72,
             Measure::PageFadeMillis => 160,
             Measure::HudFadeStepMillis => 16,
             Measure::RowHeight => 32,

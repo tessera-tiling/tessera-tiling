@@ -15,6 +15,7 @@ pub const SCRIPT_PRELUDE: &str = include_str!("prelude.js").split_at(SPDX_HEADER
 pub fn render_prelude_module() -> String {
     SCRIPT_PRELUDE
         .lines()
+        .chain(tessera_backend::facets::GNOME_SHORTCUT_SCRIPT.lines())
         .map(|line| {
             if line.starts_with("function ") {
                 format!("export {line}\n")
@@ -33,6 +34,7 @@ mod tests {
     fn the_module_exports_every_function_the_script_declares() {
         let declared = SCRIPT_PRELUDE
             .lines()
+            .chain(tessera_backend::facets::GNOME_SHORTCUT_SCRIPT.lines())
             .filter(|line| line.starts_with("function "))
             .count();
         let module = render_prelude_module();

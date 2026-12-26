@@ -142,7 +142,7 @@ impl<P: Profile> LayoutsPageState<P> {
     }
 
     /// Escape on the page: the latest control that holds a draft drops it, with the reason
-    /// under its row for one of the generic rows, and the answer is the node the library
+    /// why an input of it was refused, and the answer is the node the library
     /// refreshes. With no draft left the answer is [`Escape::Pass`], and the window closes.
     pub fn on_escape(&mut self) -> Escape {
         self.announcement = None;
@@ -153,7 +153,9 @@ impl<P: Profile> LayoutsPageState<P> {
         }) else {
             return Escape::Pass;
         };
-        if !self.unsaved.take_back(&node, &self.draft.model.preferences) {
+        if self.unsaved.take_back(&node, &self.draft.model.preferences) {
+            *self.refusal_of(&node) = None;
+        } else {
             self.rows
                 .escape(&layouts::setting_of(&page, &node))
                 .expect("the Layouts section has no control without a title, checked by new");
@@ -276,11 +278,22 @@ impl<P: Profile> LayoutsPageState<P> {
                     self.cycle.show(place);
                 }
             }
-            Message::Sample => {
-                if let Edit::Number(count) = input {
-                    self.cycle.set_sample_windows(count);
+            Message::Sample => match input {
+                Edit::Number(count) => self.cycle.set_sample_windows(count),
+                Edit::Text(typed) => {
+                    if let Some(NodeState::Number(number)) =
+                        self.tree.get(node).map(|target| &target.state)
+                        && let Some(count) = number.read(&typed)
+                    {
+                        self.cycle.set_sample_windows(count);
+                    }
+                    return vec![
+                        PageEffect::Realize,
+                        PageEffect::RefreshControl(node.clone()),
+                    ];
                 }
-            }
+                _ => {}
+            },
             Message::Add => {
                 if press {
                     let model = &self.draft.model.preferences;
@@ -394,8 +407,9 @@ impl<P: Profile> LayoutsPageState<P> {
         ) {
             None => Vec::new(),
             Some(Err(field)) => {
-                self.refuse(gallery, Some(TextRef::new(field.message)));
-                Vec::new()
+                *self.refusal_of(node) = Some(TextRef::new(field.message));
+                // The box shows the number in use again.
+                vec![PageEffect::RefreshControl(node.clone())]
             }
             Some(Ok(change)) => {
                 self.unsaved.keep(target, input);

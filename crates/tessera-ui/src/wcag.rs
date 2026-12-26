@@ -12,25 +12,72 @@ pub const HIGH_CONTRAST_PALETTE_RATIO: f64 = 19.0;
 /// WCAG AAA minimum contrast ratio for normal-sized text.
 const AAA_NORMAL_TEXT_RATIO: f64 = 7.0;
 
-/// The least share of the text colour `ink` that secondary text keeps. A palette of high
-/// contrast (`ink` on `window`) keeps 7:1 on `window` and on each of the other `grounds` it is
-/// drawn on, so the share is the least that does so; any other palette asks for none.
+/// The least share of the text colour `ink` that secondary text keeps. A person who asks for
+/// more contrast, or a palette of high contrast (`ink` on `window`), keeps 7:1 on `window` and on
+/// each of the other `grounds` it is drawn on, so the share is the least that does so; any other
+/// palette asks for none.
 #[must_use]
-pub fn secondary_text_floor(ink: [u8; 3], window: [u8; 3], grounds: &[[u8; 3]]) -> f64 {
-    let ink = ink.map(f64::from);
-    if contrast_ratio(ink, window.map(f64::from)) < HIGH_CONTRAST_PALETTE_RATIO {
+pub fn secondary_text_floor(
+    ink: [u8; 3],
+    window: [u8; 3],
+    grounds: &[[u8; 3]],
+    asked: bool,
+) -> f64 {
+    let ratio = contrast_ratio(ink.map(f64::from), window.map(f64::from));
+    if !asked && ratio < HIGH_CONTRAST_PALETTE_RATIO {
         return 0.0;
     }
-    // The share is judged as it is drawn: an alpha of 8 bits and pixels of 8 bits, both taken
-    // towards less contrast.
+    least_share(
+        Color::SecondaryText,
+        ink,
+        std::iter::once(&window).chain(grounds),
+    )
+}
+
+/// The least share of the text colour `ink` that an outline on `ground` keeps when a person asks
+/// for more contrast or `frame`, the share of the desktop's frames in a palette of high
+/// contrast, is not zero: 3:1, and never less than `frame`. Otherwise none. The outline paints on
+/// the cards, the insets and the selection tints too, so the share keeps the ratio on every
+/// `grounds` it is read on.
+#[must_use]
+pub fn outline_floor(
+    ink: [u8; 3],
+    ground: [u8; 3],
+    grounds: &[[u8; 3]],
+    asked: bool,
+    frame: f64,
+) -> f64 {
+    if asked || frame > 0.0 {
+        frame.max(least_share(
+            Color::Outline,
+            ink,
+            std::iter::once(&ground).chain(grounds),
+        ))
+    } else {
+        0.0
+    }
+}
+
+/// The least share of `ink` with which `role` has its ratio of more contrast on every ground.
+/// The share is judged as it is drawn: an alpha of 8 bits and pixels of 8 bits, both taken
+/// towards less contrast.
+fn least_share<'a>(
+    role: Color,
+    ink: [u8; 3],
+    grounds: impl Iterator<Item = &'a [u8; 3]> + Clone,
+) -> f64 {
+    let Some(ratio) = minimum_contrast(role, true) else {
+        return 0.0;
+    };
+    let ink = ink.map(f64::from);
     let reads = |share: f64| {
         let alpha = (share * 255.0).floor() / 255.0;
-        std::iter::once(&window).chain(grounds).all(|ground| {
+        grounds.clone().all(|ground| {
             let ground = ground.map(f64::from);
             let seen = std::array::from_fn(|channel| {
                 ground[channel] + ((ink[channel] - ground[channel]) * alpha).trunc()
             });
-            contrast_ratio(seen, ground) >= AAA_NORMAL_TEXT_RATIO
+            contrast_ratio(seen, ground) >= ratio
         })
     };
     (0..100)
@@ -61,6 +108,120 @@ pub fn relative_luminance([red, green, blue]: [f64; 3]) -> f64 {
 pub fn contrast_ratio(first: [f64; 3], second: [f64; 3]) -> f64 {
     let (a, b) = (relative_luminance(first), relative_luminance(second));
     (a.max(b) + 0.05) / (a.min(b) + 0.05)
+}
+
+/// Move only failing ink toward black or white. Search the rounded sRGB
+/// channels so a colour just below the threshold needs no full shade step.
+pub(crate) fn adjust(ink: [u8; 3], grounds: &[[u8; 3]], ratio: f64, light_ink: bool) -> [u8; 3] {
+    const SCALE: u32 = 65_536;
+    let fits = |candidate: [u8; 3]| {
+        grounds
+            .iter()
+            .all(|ground| contrast_ratio(candidate.map(f64::from), ground.map(f64::from)) >= ratio)
+    };
+    if fits(ink) {
+        return ink;
+    }
+    let mut end = if light_ink { 255 } else { 0 };
+    if !fits([end; 3]) {
+        end = 255 - end;
+    }
+    let mix = |share| {
+        ink.map(|v| {
+            ((u32::from(v) * (SCALE - share) + u32::from(end) * share + SCALE / 2) / SCALE) as u8
+        })
+    };
+    let (mut low, mut high) = (0, SCALE);
+    while low + 1 < high {
+        let mid = (low + high) / 2;
+        if fits(mix(mid)) {
+            high = mid;
+        } else {
+            low = mid;
+        }
+    }
+    mix(high)
+}
+
+/// Composite a native label over its actual ground before measuring contrast.
+#[must_use]
+pub fn composite(ink: [u8; 3], ground: [u8; 3], opacity: f64) -> [u8; 3] {
+    std::array::from_fn(|i| {
+        (f64::from(ink[i]) * opacity + f64::from(ground[i]) * (1.0 - opacity)).round() as u8
+    })
+}
+
+/// Resolve foreground roles against the surfaces on which the provider paints them.
+#[must_use]
+pub fn readable(role: Color, ink: [u8; 3], grounds: &[[u8; 3]], high: bool) -> [u8; 3] {
+    let Some(ratio) = minimum_contrast(role, high) else {
+        return ink;
+    };
+    let light_ink = grounds
+        .first()
+        .is_some_and(|&g| crate::accent::on_accent(g) == [255; 3]);
+    adjust(ink, grounds, ratio, light_ink)
+}
+
+/// Minimum contrast for foreground ink. Decorative lines and disabled text keep their
+/// original paint in ordinary schemes. Focus and state marks always need 3:1.
+#[must_use]
+pub fn minimum_contrast(role: Color, high: bool) -> Option<f64> {
+    match role {
+        Color::Outline | Color::Separator | Color::DisabledText if !high => None,
+        Color::SecondaryText if high => Some(AAA_NORMAL_TEXT_RATIO),
+        Color::Outline | Color::Separator | Color::Focus | Color::Success => Some(3.0),
+        _ => Some(AA_NORMAL_TEXT_RATIO),
+    }
+}
+
+/// Native palette used to paint the preferences surface.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PreferencesPalette {
+    Windows,
+    Iced,
+}
+
+impl PreferencesPalette {
+    /// Resolve a foreground against the backgrounds the preferences painter may put it on.
+    /// The lookup supplies the colour the native palette paints for each requested role.
+    #[must_use]
+    pub fn ink(
+        self,
+        role: Color,
+        ink: [u8; 3],
+        high: bool,
+        mut background: impl FnMut(Color) -> [u8; 3],
+    ) -> [u8; 3] {
+        match self {
+            Self::Windows => theme_ink(
+                role,
+                ink,
+                &[Color::Card, Color::WindowBackground, Color::Sidebar].map(background),
+                high,
+            ),
+            Self::Iced => theme_ink(
+                role,
+                ink,
+                &[background(Color::Card), background(Color::WindowBackground)],
+                high,
+            ),
+        }
+    }
+}
+
+/// Apply contrast to theme foregrounds only. Fills and paired accent roles
+/// must retain the colours used to resolve their own labels.
+#[must_use]
+fn theme_ink(role: Color, ink: [u8; 3], grounds: &[[u8; 3]], high: bool) -> [u8; 3] {
+    match role {
+        Color::SecondaryText
+        | Color::DisabledText
+        | Color::Outline
+        | Color::Separator
+        | Color::Focus => readable(role, ink, grounds, high),
+        _ => ink,
+    }
 }
 
 /// Contrast ratio between two semantic [`Color`] roles resolved through `palette` for `scheme`.
@@ -150,3 +311,6 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod preferences;

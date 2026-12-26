@@ -4,8 +4,10 @@
 
 use std::time::Duration;
 
+use tessera_backend::confirm::{confirm_replied_frame, confirm_replied_state};
 use tessera_backend::facets::{GeometryOutcome, GeometryStatus};
-use tessera_backend::operation::Clock;
+use tessera_backend::operation::{Clock, OperationId};
+use tessera_backend::timing::BackendTimings;
 use tessera_backend::{DiagnosticCode, OperationResult, WindowId};
 use tessera_backend_test_support::FakeClock;
 use tessera_core::geometry::Rect;
@@ -182,4 +184,98 @@ fn reaching_a_clamped_frame_is_a_clamp_of_the_frame_asked_for() {
             detail: DiagnosticCode::IncompleteObservation,
         }
     );
+}
+
+#[test]
+fn a_command_without_a_reply_says_whether_it_could_have_been_served() {
+    use tessera_backend::Unanswered;
+    assert_eq!(
+        Unanswered::Unavailable.into_result::<()>(),
+        OperationResult::Unsupported {
+            reason: DiagnosticCode::CapabilityUnavailable
+        }
+    );
+    assert_eq!(
+        Unanswered::Refused(DiagnosticCode::StaleEpoch).into_result::<()>(),
+        OperationResult::Denied {
+            reason: DiagnosticCode::StaleEpoch
+        }
+    );
+    assert_eq!(
+        Unanswered::TimedOut.into_result::<()>(),
+        OperationResult::timed_out()
+    );
+    assert_eq!(
+        Unanswered::OtherObservation.into_result::<()>(),
+        OperationResult::unconfirmed()
+    );
+}
+
+#[test]
+fn a_reply_without_a_frame_stays_pending_until_the_confirmation_deadline() {
+    let clock = FakeClock::new();
+    let wait = Duration::from_secs(5);
+    let (result, settled) = confirm_replied_frame(
+        &clock,
+        &BackendTimings::DEFAULT,
+        wait,
+        OperationId(9),
+        WIN,
+        r(0, 0, 100, 100),
+        None,
+        None,
+        |_| panic!("no frame signal is waited on"),
+    );
+    assert_eq!(
+        result,
+        OperationResult::PendingConfirmation {
+            operation_id: OperationId(9),
+            deadline: clock.now() + wait,
+        }
+    );
+    assert_eq!(settled, None);
+}
+
+#[test]
+fn a_matching_first_frame_is_provisional_and_a_later_signal_overrides_it() {
+    let clock = FakeClock::new();
+    let (target, corrected) = (r(0, 0, 100, 100), r(0, 0, 100, 90));
+    let mut signals = vec![corrected].into_iter();
+    let (result, settled) = confirm_replied_frame(
+        &clock,
+        &BackendTimings::DEFAULT,
+        Duration::from_secs(5),
+        OperationId(9),
+        WIN,
+        target,
+        Some(r(0, 0, 50, 50)),
+        Some(target),
+        |_| signals.next(),
+    );
+    assert_eq!(settled, Some(corrected));
+    assert_eq!(
+        result.observed().map(|o| (o.effective, o.status)),
+        Some((corrected, GeometryStatus::Clamped))
+    );
+}
+
+#[test]
+fn a_replied_state_is_applied_only_on_a_matching_observation() {
+    let clock = FakeClock::new();
+    let confirm = |seen: &u32, unchanged: bool| (*seen == 2).then_some(unchanged);
+    let judge = |first: u32, unchanged, signals: &[u32]| {
+        let mut signals = signals.iter().copied();
+        confirm_replied_state(
+            &clock,
+            BackendTimings::DEFAULT.settle,
+            &first,
+            unchanged,
+            |_| signals.next(),
+            confirm,
+        )
+    };
+    assert_eq!(judge(2, true, &[]).observed(), Some(&true));
+    // A signalled state changed after the request, whatever the reply said.
+    assert_eq!(judge(1, true, &[1, 2]).observed(), Some(&false));
+    assert_eq!(judge(1, false, &[1]), OperationResult::unconfirmed());
 }

@@ -50,6 +50,8 @@ QQC2.ScrollView {
     // The tree the controller declares, the values the cards are drawn with, what the last input
     // said and where it sent the focus, and the question the page asked.
     property var model: ({ tree: null, drawn: null, heard: ({ seq: 0, text: "", focus: "" }), dialog: null })
+    // Whether the desktop asks for more contrast; the rings of the cycle are then wider.
+    property bool moreContrast: Translation.moreContrast
     // The rows of the model that belong to this page (the minimum size, the start, the limits),
     // which the panel draws after its parts; null when the panel is loaded without a window.
     property var rowsModel: null
@@ -60,6 +62,8 @@ QQC2.ScrollView {
     readonly property var host: QQC2.ApplicationWindow.window
     // Whether the window draws a dark theme: the pictures are drawn in the colors of this scheme.
     readonly property bool dark: (host && host.dark) || (Kirigami.Theme.backgroundColor.hslLightness < 0.5)
+    readonly property var picturePalette: drawn?.palette?.[dark ? "dark" : "light"] ?? null
+    readonly property color pictureStroke: picturePalette?.windowStroke ?? Ui.accentColor
 
     readonly property var page: model.tree
     readonly property string nodeId: page ? page.id.substring(0, page.id.lastIndexOf("/")) : ""
@@ -204,6 +208,7 @@ QQC2.ScrollView {
         required property QQC2.ItemDelegate owner
         required property Flickable list
         required property real boxRadius
+        required property bool moreContrast
         objectName: owner.objectName + "-ground"
         readonly property real above: owner.y - list.contentY
         readonly property real below: list.height - above - owner.height
@@ -219,8 +224,8 @@ QQC2.ScrollView {
             visible: ground.owner.visualFocus
             color: "transparent"
             radius: StyleCatalog.rowRingCorner(height, ground.boxRadius, Math.min(Math.abs(ground.above), Math.abs(ground.below)))
-            border.width: StyleCatalog.ringWidth()
-            border.color: Kirigami.Theme.highlightColor
+            border.width: StyleCatalog.ringWidth(ground.moreContrast)
+            border.color: Translation.colorFocus
         }
     }
 
@@ -236,32 +241,50 @@ QQC2.ScrollView {
         Accessible.ignored: true
     }
 
-    // "- N +" box over the native spin box: it keeps the value, the range and the keys.
+    // "- N +" box over the native spin box, which holds the number in use. What the reader types
+    // and each step go to the core as they are; the box shows the number in use until it answers.
     component Stepper: QQC2.SpinBox {
         id: step
 
+        // The node of the number.
+        property string target: ""
         // The reader pressed plus (`by` 1) or minus (`by` -1) while the box reads `typed`: the
         // core decides the number it steps from.
         signal stepped(by: int, typed: string)
 
+        function restore() {
+            contentItem.text = Qt.binding(() => step.textFromValue(step.value, step.locale));
+        }
+        function commit() {
+            const typed = contentItem.text;
+            restore();
+            layouts.edit(target, typed);
+        }
         // Sends the step to the core with what the box reads, and shows the core's number again.
         function takeStep(by) {
-            const typed = step.contentItem.text;
-            step.contentItem.text = Qt.binding(() => step.textFromValue(step.value, step.locale));
+            const typed = contentItem.text;
+            restore();
             step.stepped(by, typed);
         }
 
-        Keys.priority: Keys.BeforeItem
-        Keys.onPressed: event => {
-            if (event.key === Qt.Key_Up)
-                step.takeStep(1);
-            else if (event.key === Qt.Key_Down)
-                step.takeStep(-1);
-            else
-                return;
-            event.accepted = true;
+        // Does what the core says `key` does in the box; whether it was the box's to take.
+        function press(key) {
+            const act = layouts.boxAct(key, contentItem.text !== textFromValue(value, locale));
+            if (act === "keep")
+                commit();
+            else if (act === "drop")
+                restore();
+            else if (act !== "")
+                takeStep(act === "up" ? 1 : -1);
+            return act !== "";
         }
 
+        textFromValue: value => String(value)
+        // The native box would cut a typed number to the range without a word.
+        valueFromText: () => step.value
+        Keys.priority: Keys.BeforeItem
+        Keys.onUpPressed: press("up")
+        Keys.onDownPressed: press("down")
         padding: 0
         editable: true
         implicitWidth: Translation.values.controlCompact * 3
@@ -274,8 +297,14 @@ QQC2.ScrollView {
             horizontalAlignment: Qt.AlignHCenter
             verticalAlignment: Qt.AlignVCenter
             selectByMouse: true
-            validator: step.validator
-            inputMethodHints: Qt.ImhFormattedNumbersOnly
+            validator: null
+            inputMethodHints: Qt.ImhDigitsOnly
+            onAccepted: step.press("return")
+            onActiveFocusChanged: {
+                if (!activeFocus)
+                    step.press("left");
+            }
+            Keys.onEscapePressed: event => event.accepted = step.press("escape")
         }
         // Not the indicators of the SpinBox: it steps those itself, from the number it holds.
         up.indicator: null
@@ -288,9 +317,11 @@ QQC2.ScrollView {
             x: step.width - width
             width: Translation.values.controlCompact
             height: step.height
-            autoRepeat: true
+            // The focus stays in the box: a click is a step from its text, not the end of typing.
             focusPolicy: Qt.NoFocus
-            opacity: step.enabled && step.value < step.to ? 1 : Translation.opacityHint
+            autoRepeat: true
+            enabled: step.enabled && layouts.canStep(step.target, 1, step.contentItem.text)
+            opacity: enabled ? 1 : Translation.opacityHint
             Accessible.ignored: true
             onClicked: step.takeStep(1)
 
@@ -307,9 +338,11 @@ QQC2.ScrollView {
             x: 0
             width: Translation.values.controlCompact
             height: step.height
-            autoRepeat: true
+            // The focus stays in the box: a click is a step from its text, not the end of typing.
             focusPolicy: Qt.NoFocus
-            opacity: step.enabled && step.value > step.from ? 1 : Translation.opacityHint
+            autoRepeat: true
+            enabled: step.enabled && layouts.canStep(step.target, -1, step.contentItem.text)
+            opacity: enabled ? 1 : Translation.opacityHint
             Accessible.ignored: true
             onClicked: step.takeStep(-1)
 
@@ -334,7 +367,7 @@ QQC2.ScrollView {
         id: bar
 
         // The accent in force: the theme highlight keeps the platform accent under a custom one.
-        property color fill: Kirigami.Theme.highlightColor
+        required property color fill
 
         implicitHeight: Translation.iconSmall
         // QQuickSlider handles arrow keys only; Home and End jump to the first and last steps.
@@ -551,7 +584,7 @@ QQC2.ScrollView {
 
         Rectangle {
             readonly property var metrics: root.drawn?.notice
-            readonly property color tone: Kirigami.Theme.highlightColor
+            readonly property color tone: root.pictureStroke
             anchors.fill: parent
             visible: !bandItem.failed
             radius: metrics?.radius ?? 0
@@ -808,6 +841,7 @@ QQC2.ScrollView {
                                 background: CycleRowGround {
                                     owner: row
                                     list: cycleScroll
+                                    moreContrast: root.moreContrast
                                     boxRadius: galleryFrame.background.radius
                                     color: row.checked ? Ui.selectionColor : (row.hovered ? Qt.alpha(Kirigami.Theme.textColor, Translation.opacityHover) : "transparent")
 
@@ -898,7 +932,7 @@ QQC2.ScrollView {
 
                                             HiddenBadge {
                                                 badge: thumb.badge
-                                                palette: root.drawn ? root.drawn.palette[root.dark ? "dark" : "light"] : null
+                                                palette: root.picturePalette
                                                 unit: thumb.unit
                                                 x: thumb.badge ? thumb.plan.fit.left * thumb.ratio + thumb.badge.corner[0] * thumb.unit - width : 0
                                                 y: thumb.badge ? thumb.plan.fit.top * thumb.ratio + thumb.badge.corner[1] * thumb.unit - height : 0
@@ -937,7 +971,7 @@ QQC2.ScrollView {
                                             wrapMode: Text.Wrap
                                             elide: Text.ElideRight
                                             font: Kirigami.Theme.smallFont
-                                            color: root.drawn ? root.drawn.palette[root.dark ? "dark" : "light"].windowStroke : Ui.accentColor
+                                            color: root.pictureStroke
                                             text: Ui.text(Ui.part(row.copy, "in-use"))
                                             Accessible.ignored: true
                                         }
@@ -970,6 +1004,7 @@ QQC2.ScrollView {
                             background: CycleRowGround {
                                 owner: addButton
                                 list: cycleScroll
+                                moreContrast: root.moreContrast
                                 boxRadius: galleryFrame.background.radius
                                 color: addButton.hovered ? Qt.alpha(Kirigami.Theme.textColor, Translation.opacityHover) : "transparent"
                             }
@@ -1134,6 +1169,7 @@ QQC2.ScrollView {
                                     id: sampleSpin
 
                                     objectName: "layout-sample-value"
+                                    target: detail.sample?.id ?? ""
                                     enabled: detail.sample ? detail.sample.enabled : false
                                     editable: true
                                     from: detail.sample && detail.sample.number ? detail.sample.number.low : 0
@@ -1203,7 +1239,7 @@ QQC2.ScrollView {
                                     readonly property var badge: Ui.part(Ui.part(detail.head, "heading"), "badge")
                                     visible: badge !== null
                                     text: Ui.text(badge)
-                                    tone: root.drawn ? root.drawn.palette[root.dark ? "dark" : "light"].windowStroke : Ui.accentColor
+                                    tone: root.pictureStroke
                                 }
 
                             }
@@ -1276,37 +1312,79 @@ QQC2.ScrollView {
                                 RowLayout {
                                     readonly property string nodeId: modelData?.id ?? ""
                                     required property var modelData
+                                    readonly property var box: Ui.part(modelData, "control")
                                     Layout.fillWidth: true
                                     Layout.minimumWidth: 0
                                     spacing: Translation.values.spacingRelated
 
-                                    QQC2.Label {
-                                        textFormat: Text.PlainText
-                                        objectName: "layout-knob-session.main-pane-count-label"
+                                    ColumnLayout {
                                         Layout.fillWidth: true
                                         Layout.minimumWidth: 0
-                                        wrapMode: Text.Wrap
-                                        text: modelData.text
-                                        Accessible.ignored: true
+                                        spacing: Translation.values.spacingTight
+
+                                        QQC2.Label {
+                                            textFormat: Text.PlainText
+                                            objectName: "layout-knob-session.main-pane-count-label"
+                                            Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
+                                            wrapMode: Text.Wrap
+                                            text: modelData.text
+                                            Accessible.ignored: true
+                                        }
+
+                                        // Why the last number was refused; it exists only while the
+                                        // refusal stands.
+                                        RowLayout {
+                                            readonly property var refusal: Ui.part(modelData, "reason")
+                                            readonly property string nodeId: refusal?.id ?? ""
+                                            objectName: "layout-knob-session.main-pane-count-error"
+                                            Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
+                                            visible: refusal !== null
+                                            spacing: Translation.values.spacingTight
+                                            Accessible.role: Accessible.AlertMessage
+                                            Accessible.name: Ui.text(refusal)
+
+                                            Kirigami.Icon {
+                                                Layout.alignment: Qt.AlignTop
+                                                implicitWidth: Translation.iconSmall
+                                                implicitHeight: Translation.iconSmall
+                                                source: "dialog-error-symbolic"
+                                                color: Kirigami.Theme.negativeTextColor
+                                                isMask: true
+                                                Accessible.ignored: true
+                                            }
+                                            QQC2.Label {
+                                                textFormat: Text.PlainText
+                                                Layout.fillWidth: true
+                                                Layout.minimumWidth: 0
+                                                wrapMode: Text.Wrap
+                                                font: Kirigami.Theme.smallFont
+                                                color: Kirigami.Theme.negativeTextColor
+                                                text: Ui.text(parent.refusal)
+                                                Accessible.ignored: true
+                                            }
+                                        }
                                     }
 
                                     Stepper {
                                         objectName: "layout-knob-session.main-pane-count"
+                                        target: box.id
                                         Layout.alignment: Qt.AlignVCenter
                                         Layout.minimumWidth: 0
                                         Layout.maximumWidth: detail.width / 2
-                                        enabled: modelData.enabled
+                                        enabled: box.enabled
                                         editable: true
-                                        from: modelData.number ? modelData.number.low : 0
-                                        to: modelData.number ? modelData.number.high : 0
-                                        stepSize: modelData.number ? modelData.number.step : 1
-                                        Accessible.name: modelData.text
-                                        Accessible.description: Ui.spoken(modelData)
-                                        onValueModified: root.number(modelData.id, value)
-                                    onStepped: (by, typed) => root.step(modelData.id, by, typed)
+                                        from: box.number ? box.number.low : 0
+                                        to: box.number ? box.number.high : 0
+                                        stepSize: box.number ? box.number.step : 1
+                                        Accessible.name: box.text
+                                        Accessible.description: Ui.spoken(box)
+                                        onValueModified: root.number(box.id, value)
+                                        onStepped: (by, typed) => root.step(box.id, by, typed)
                                         Binding on value {
-                                            value: modelData.number ? modelData.number.value : 0
-                                            when: modelData.number !== null
+                                            value: box.number ? box.number.value : 0
+                                            when: box.number !== null
                                             restoreMode: Binding.RestoreNone
                                         }
                                     }
@@ -1359,7 +1437,7 @@ QQC2.ScrollView {
 
                                     RatioSlider {
                                         objectName: "layout-knob-session.main-pane-ratio-slider"
-                                        fill: root.drawn ? root.drawn.palette[root.dark ? "dark" : "light"].accent : Kirigami.Theme.highlightColor
+                                        fill: root.pictureStroke
                                         Layout.fillWidth: true
                                         Layout.minimumWidth: 0
                                         enabled: modelData.enabled
@@ -1699,7 +1777,7 @@ QQC2.ScrollView {
                                 text: Ui.text(modelData)
                                 body: Ui.text(Ui.part(modelData, "error")) || Ui.text(statusNode)
                                 // The valid status draws the core's tag pill; an error keeps the muted label.
-                                tagPill: statusNode && statusNode.tag ? statusNode.tag : null
+                                tagPill: statusNode?.tag?.brand ? statusNode.tag : null
                                 Accessible.name: text
                                 Accessible.description: body
                             }

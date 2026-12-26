@@ -57,11 +57,11 @@ fn the_channel_reports_the_backend_limits_the_extension_enforces() {
     assert_eq!(limits.max_text, tessera_backend::limits::MAX_INDICATOR_TEXT);
     assert_eq!(
         limits.image_width,
-        tessera_backend::limits::INDICATOR_IMAGE_WIDTH
+        tessera_core::shell::INDICATOR_IMAGE_WIDTH
     );
     assert_eq!(
         limits.image_height,
-        tessera_backend::limits::INDICATOR_IMAGE_HEIGHT
+        tessera_core::shell::INDICATOR_IMAGE_HEIGHT
     );
     let policy = &extension_policy()["indicator"];
     let number = |name: &str| policy[name].as_u64().expect(name) as usize;

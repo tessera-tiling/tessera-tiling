@@ -72,6 +72,7 @@ impl PreferencesWindow {
                                 (compact, 600),
                                 None,
                                 resolved.map(|id| (id, &self.page_item)),
+                                None,
                             ),
                         );
                     }
@@ -539,6 +540,7 @@ impl PreferencesWindow {
                 (compact, room),
                 None,
                 focus_button,
+                self.typed.as_ref(),
             ),
         )];
         let side = f64::from(if compact {
