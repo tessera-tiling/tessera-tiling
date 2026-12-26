@@ -127,15 +127,29 @@ impl Painter<'_, '_> {
         } else {
             card.background(ThemeBrush::CardBackground)
         };
+        let area_card = node.look == Look::AreaCard;
         let card = card.corner_radius(f64::from(drawn.card.radius)).content({
-            let outer = self.in_area_card.replace(node.look == Look::AreaCard);
+            let outer = self.in_area_card.replace(area_card);
             let under = self.on_card.replace(true);
             let content = self.in_card_group(node);
             self.on_card.set(under);
             self.in_area_card.set(outer);
             content
         });
-        if matches!(node.look, Look::CatalogCard) {
+        let pressable = node.look.pressable_card();
+        let card = if node.id.key("card").is_some() && (area_card || !pressable) {
+            let id = node.id.clone();
+            card.drop_policy(
+                DragDropPolicy::new().text(DragDropAction::new(DragDropOperation::Move)),
+            )
+            .on_drop(self.context.callback(move |data: DroppedData| match data {
+                DroppedData::Text(text) => Message::Drop(id.clone(), text),
+                _ => Message::Drop(id.clone(), String::new()),
+            }))
+        } else {
+            card
+        };
+        if pressable {
             let button = Button::new()
                 .style(ButtonStyle::Subtle)
                 .is_enabled(node.enabled)
@@ -149,17 +163,7 @@ impl Painter<'_, '_> {
                 _ => button.into(),
             };
         }
-        if node.id.key("card").is_none() {
-            return card.into();
-        }
-        // An area card takes a dropped window: the drop is the move of the row's pop-up.
-        let id = node.id.clone();
-        card.drop_policy(DragDropPolicy::new().text(DragDropAction::new(DragDropOperation::Move)))
-            .on_drop(self.context.callback(move |data: DroppedData| match data {
-                DroppedData::Text(text) => Message::Drop(id.clone(), text),
-                _ => Message::Drop(id.clone(), String::new()),
-            }))
-            .into()
+        card.into()
     }
 
     pub(super) fn fold(&self, node: &TreeNode) -> View {
