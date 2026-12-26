@@ -297,19 +297,20 @@ impl GeometryRequest for Driver {
             .ok()
             .and_then(|inventory| inventory.window(window).map(|info| info.frame));
         let ceiling = self.0.max_widths.lock().unwrap().get(&window).copied();
-        let (status, effective) = match ceiling {
-            Some(ceiling) if target.width() > ceiling => (
+        let min_width = self.0.min_widths.lock().unwrap().get(&window).copied();
+        let min_height = self.0.min_heights.lock().unwrap().get(&window).copied();
+        let width = target.width().max(min_width.unwrap_or(0));
+        let width = ceiling.map_or(width, |max| width.min(max));
+        let height = target.height().max(min_height.unwrap_or(0));
+        let (status, effective) = if width != target.width() || height != target.height() {
+            (
                 GeometryStatus::Clamped,
-                Rect::new(target.x(), target.y(), ceiling, target.height()).unwrap(),
-            ),
-            _ => match self.0.min_widths.lock().unwrap().get(&window).copied() {
-                Some(minimum) if target.width() < minimum => (
-                    GeometryStatus::Clamped,
-                    Rect::new(target.x(), target.y(), minimum, target.height()).unwrap(),
-                ),
-                Some(_) => (GeometryStatus::Applied, target),
-                None => (status, answered_frame(status, target, current)),
-            },
+                Rect::new(target.x(), target.y(), width, height).unwrap(),
+            )
+        } else if min_width.is_some() || min_height.is_some() {
+            (GeometryStatus::Applied, target)
+        } else {
+            (status, answered_frame(status, target, current))
         };
         if *self.0.apply_frames.lock().unwrap() {
             let delay = self.0.apply_delay.lock().unwrap().get(&window).copied();
