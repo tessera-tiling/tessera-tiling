@@ -8,9 +8,10 @@ use std::time::{Duration, Instant};
 use tessera_core::geometry::Rect;
 use tessera_core::layout::WindowId;
 
-use super::{FirstRead, FrameTransport, Observation, ObservedFrame};
+use super::{FirstRead, FrameReply, FrameRequest, FrameTransport, Observation, ObservedFrame};
 use crate::events::BackendEvent;
 use crate::facets::{FrameExtents, GeometryOutcome, GeometryStatus, RefusalMemory};
+use crate::operation::TraceInstant;
 use crate::registry::BackendError;
 use crate::timing::BackendTimings;
 
@@ -81,6 +82,8 @@ pub enum Submission {
     Send,
     /// Waits for the client's extents to settle; a later [`settle_pending`] releases it.
     Held,
+    /// The peer did not accept the write, so the ledger did not track it.
+    Unanswered(crate::Unanswered),
     /// An identical request is already in flight or held: nothing was sent and nothing replaced.
     Pending,
     /// Answered without a send: `Suppressed` (an identical request was refused and nothing
@@ -100,6 +103,7 @@ impl Submission {
                 })
             }
             Self::Answered(outcome) => RequestDecision::ShortCircuit(Judgment::Applied(outcome)),
+            Self::Unanswered(why) => RequestDecision::ShortCircuit(why.into_result().into()),
             Self::Send | Self::Held | Self::Pending => RequestDecision::Continue(()),
         }
     }
@@ -119,10 +123,12 @@ pub(super) enum Phase {
 
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Entry {
+    pub(super) requested: Rect,
     pub(super) target: Rect,
-    /// The frame read when the request was submitted (or released): the refusal baseline.
-    pub(super) before: Rect,
+    /// The frame read when the request was submitted or released.
+    pub(super) before: Option<Rect>,
     pub(super) on_replace: OnReplace,
+    pub(super) signalled_at: Option<TraceInstant>,
     pub(super) phase: Phase,
 }
 
@@ -202,12 +208,10 @@ impl FrameRequestLedger {
         let Some(entry) = self.entries.get(&window).copied() else {
             return;
         };
-        let resize = (entry.before.width(), entry.before.height())
-            != (entry.target.width(), entry.target.height());
-        if frame != entry.target {
-            return;
-        }
-        if !resize {
+        let resize = entry.before.is_none_or(|before| {
+            (before.width(), before.height()) != (entry.target.width(), entry.target.height())
+        });
+        if frame == entry.target && !resize {
             self.observe(window, entry, frame, now);
         } else if let Some(Entry {
             phase:
@@ -220,7 +224,7 @@ impl FrameRequestLedger {
         }) = self.entries.get_mut(&window)
         {
             *last_look = Some(now);
-            *quiet_until = Some(now + self.timings.settle);
+            *quiet_until = (frame == entry.target).then_some(now + self.timings.settle);
         }
     }
 
@@ -278,10 +282,27 @@ impl FrameRequestLedger {
         }
     }
 
+    /// Invalidate every window and request from the previous session.
+    pub fn clear(&mut self) {
+        self.entries.clear();
+        self.refusals = RefusalMemory::default();
+        self.sent.clear();
+        self.notes.clear();
+        self.outbox.clear();
+        self.dragged = None;
+    }
+
     /// Takes the lifecycle facts out of the event stream: a window that disappeared is forgotten.
     pub fn on_event(&mut self, event: &BackendEvent) {
         if let BackendEvent::WindowDisappeared(window) = event {
             self.forget(*window);
+        }
+    }
+
+    /// Records when the peer signalled the frame of an outstanding request.
+    pub fn signal_at(&mut self, window: WindowId, at: TraceInstant) {
+        if let Some(entry) = self.entries.get_mut(&window) {
+            entry.signalled_at = Some(at);
         }
     }
 
@@ -371,51 +392,62 @@ impl FrameRequestLedger {
     pub(super) fn admit(
         &mut self,
         window: WindowId,
-        target: Rect,
-        seen: ObservedFrame,
-        on_replace: OnReplace,
+        request: FrameRequest,
         now: Instant,
     ) -> Submission {
-        let answer =
-            |status| Submission::Answered(GeometryOutcome::new(window, target, seen.frame, status));
+        let FrameRequest {
+            requested,
+            target,
+            before: seen,
+            on_replace,
+        } = request;
+        let answer = |seen: ObservedFrame, status| {
+            Submission::Answered(GeometryOutcome::new(window, requested, seen.frame, status))
+        };
         if self.dragged == Some(window) {
-            return answer(GeometryStatus::Suppressed);
+            return seen.map_or(
+                Submission::Unanswered(crate::Unanswered::OtherObservation),
+                |seen| answer(seen, GeometryStatus::Suppressed),
+            );
         }
         if let Some(entry) = self.entries.get_mut(&window)
             && entry.target == target
+            && entry.requested == requested
         {
             if on_replace == OnReplace::Confirm {
                 entry.on_replace = OnReplace::Confirm;
             }
             return Submission::Pending;
         }
-        if self.refusals.repeats(window, target, seen.frame, now) {
-            return answer(GeometryStatus::Suppressed);
+        if let Some(seen) = seen {
+            if self.refusals.repeats(window, requested, seen.frame, now) {
+                return answer(seen, GeometryStatus::Suppressed);
+            }
+            if seen.frame == target && self.first_read == FirstRead::Authoritative {
+                let status = if target == requested {
+                    GeometryStatus::Applied
+                } else {
+                    GeometryStatus::Clamped
+                };
+                return answer(seen, status);
+            }
+            if self.holds(window, seen.extents, now) {
+                return Submission::Held;
+            }
         }
-        if seen.frame == target {
-            return answer(GeometryStatus::Applied);
-        }
-        if self.holds(window, seen.extents, now) {
-            Submission::Held
-        } else {
-            Submission::Send
-        }
+        Submission::Send
     }
 
     /// Tracks an admitted request. The one it replaces is answered when it was owed an answer.
-    pub(super) fn track(&mut self, window: WindowId, entry: Entry, seen: Rect) {
+    pub(super) fn track(&mut self, window: WindowId, entry: Entry, seen: Option<Rect>) {
         if let Phase::Sent { sent_at, .. } = entry.phase {
             self.sent.insert(window, (entry.target, sent_at));
         }
         if let Some(old) = self.entries.insert(window, entry)
             && old.on_replace == OnReplace::Confirm
+            && let Some(seen) = seen.or(old.before)
         {
-            self.outbox.push(GeometryOutcome::classify(
-                window,
-                old.target,
-                seen,
-                Some(old.before),
-            ));
+            self.outbox.push(old.outcome(window, seen));
         }
     }
 
@@ -449,6 +481,17 @@ impl FrameRequestLedger {
             .collect();
         due.sort_by_key(|window| window.raw());
         due
+    }
+    pub(super) fn should_read(&self, window: WindowId, signalled: bool) -> bool {
+        self.first_read == FirstRead::Authoritative
+            || signalled
+            || !matches!(
+                self.entries[&window].phase,
+                Phase::Sent {
+                    last_look: None,
+                    ..
+                }
+            )
     }
 
     /// Applies what one read said about `window`.
@@ -499,7 +542,7 @@ impl FrameRequestLedger {
             return;
         };
         let first_read_clamp =
-            self.first_read_clamp && last_look.is_none() && frame != entry.before;
+            self.first_read_clamp && last_look.is_none() && Some(frame) != entry.before;
         if frame == entry.target && quiet_until.is_some_and(|quiet| now < quiet) {
             return;
         }
@@ -520,7 +563,7 @@ impl FrameRequestLedger {
             return;
         }
         self.entries.remove(&window);
-        let outcome = GeometryOutcome::classify(window, entry.target, frame, Some(entry.before));
+        let outcome = entry.outcome(window, frame);
         self.refusals.record(&outcome, now);
         self.outbox.push(outcome);
     }
@@ -551,27 +594,56 @@ impl FrameRequestLedger {
             self.notes.remove(&window);
             self.outbox.push(GeometryOutcome::new(
                 window,
-                entry.target,
+                entry.requested,
                 seen.frame,
                 status,
             ));
             return Ok(());
         }
-        transport.send(window, entry.target)?;
-        self.sent.insert(window, (entry.target, now));
+        let (sent_at, first) = match transport.send(window, entry.target)? {
+            FrameReply::Sent => (now, None),
+            FrameReply::Accepted { frame, at } => (at, frame),
+            FrameReply::Unanswered(_) => {
+                self.entries.remove(&window);
+                self.notes.remove(&window);
+                self.outbox.push(GeometryOutcome::new(
+                    window,
+                    entry.requested,
+                    seen.frame,
+                    GeometryStatus::Rejected,
+                ));
+                return Ok(());
+            }
+        };
+        self.sent.insert(window, (entry.target, sent_at));
         self.notes.remove(&window);
         self.entries.insert(
             window,
             Entry {
-                before: seen.frame,
+                before: Some(seen.frame),
                 phase: Phase::Sent {
-                    sent_at: now,
+                    sent_at,
                     last_look: None,
                     quiet_until: None,
                 },
                 ..entry
             },
         );
+        if let Some(frame) = first {
+            self.observe_first_reply(window, frame, sent_at);
+        }
         Ok(())
+    }
+}
+
+impl Entry {
+    fn outcome(self, window: WindowId, frame: Rect) -> GeometryOutcome {
+        let mut outcome = GeometryOutcome::classify(window, self.target, frame, self.before);
+        if outcome.status == GeometryStatus::Applied && self.target != self.requested {
+            outcome.status = GeometryStatus::Clamped;
+        }
+        outcome.requested = self.requested;
+        outcome.signalled_at = self.signalled_at;
+        outcome
     }
 }

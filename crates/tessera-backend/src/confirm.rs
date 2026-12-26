@@ -78,7 +78,24 @@ pub struct ObservedFrame {
 pub trait FrameTransport {
     /// # Errors
     /// The platform call failed; nothing was sent.
-    fn send(&self, window: WindowId, target: Rect) -> Result<(), BackendError>;
+    fn send(&self, window: WindowId, target: Rect) -> Result<FrameReply, BackendError>;
+}
+
+/// The transport's immediate answer to a frame write.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum FrameReply {
+    Sent,
+    Accepted { frame: Option<Rect>, at: Instant },
+    Unanswered(crate::Unanswered),
+}
+
+/// The frames requested and sent after size limits, and any known baseline.
+#[derive(Clone, Copy, Debug)]
+pub struct FrameRequest {
+    pub requested: Rect,
+    pub target: Rect,
+    pub before: Option<ObservedFrame>,
+    pub on_replace: OnReplace,
 }
 
 /// Reads the effective frame of a window.
@@ -145,29 +162,68 @@ pub fn request_frame(
     on_replace: OnReplace,
     now: Instant,
 ) -> Result<Submission, BackendError> {
-    let submission = ledger.admit(window, target, seen, on_replace, now);
+    submit_frame(
+        ledger,
+        transport,
+        window,
+        FrameRequest {
+            requested: target,
+            target,
+            before: Some(seen),
+            on_replace,
+        },
+        now,
+    )
+}
+
+/// Tracks a frame request only after the transport accepts it.
+///
+/// # Errors
+/// The platform call failed. An earlier request remains in flight.
+pub fn submit_frame(
+    ledger: &mut FrameRequestLedger,
+    transport: &dyn FrameTransport,
+    window: WindowId,
+    request: FrameRequest,
+    now: Instant,
+) -> Result<Submission, BackendError> {
+    let submission = ledger.admit(window, request, now);
+    let mut first = None;
     let phase = match submission {
         Submission::Send => {
-            transport.send(window, target)?;
+            let sent_at = match transport.send(window, request.target)? {
+                FrameReply::Sent => now,
+                FrameReply::Accepted { frame, at } => {
+                    first = frame.map(|frame| (frame, at));
+                    at
+                }
+                FrameReply::Unanswered(why) => return Ok(Submission::Unanswered(why)),
+            };
             Phase::Sent {
-                sent_at: now,
+                sent_at,
                 last_look: None,
                 quiet_until: None,
             }
         }
         Submission::Held => Phase::Held { held_at: now },
-        Submission::Pending | Submission::Answered(_) => return Ok(submission),
+        _ => return Ok(submission),
     };
+    let before = request.before.map(|seen| seen.frame);
     ledger.track(
         window,
         Entry {
-            target,
-            before: seen.frame,
-            on_replace,
+            requested: request.requested,
+            target: request.target,
+            before,
+            on_replace: request.on_replace,
+            signalled_at: None,
             phase,
         },
-        seen.frame,
+        before,
     );
+    if let Some((frame, at)) = first {
+        ledger.observe_first_reply(window, frame, at);
+    }
     Ok(submission)
 }
 
@@ -191,7 +247,13 @@ pub fn settle_pending(
 ) -> Result<Vec<GeometryOutcome>, BackendError> {
     let mut failure = None;
     for window in ledger.looks(observation, signalled, now) {
-        if let Err(error) = ledger.apply(window, reader.read(window), transport, now) {
+        let signalled = observation.accepts_signal() && signalled.contains(&window);
+        let read = if ledger.should_read(window, signalled) {
+            reader.read(window)
+        } else {
+            Ok(None)
+        };
+        if let Err(error) = ledger.apply(window, read, transport, now) {
             failure.get_or_insert(error);
         }
     }

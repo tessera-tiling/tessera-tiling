@@ -52,9 +52,9 @@ impl FrameReader for Reader {
 struct Transport(RefCell<Vec<Rect>>);
 
 impl FrameTransport for Transport {
-    fn send(&self, _: WindowId, target: Rect) -> Result<(), BackendError> {
+    fn send(&self, _: WindowId, target: Rect) -> Result<FrameReply, BackendError> {
         self.0.borrow_mut().push(target);
-        Ok(())
+        Ok(FrameReply::Sent)
     }
 }
 
@@ -445,7 +445,7 @@ fn a_client_decorated_window_that_just_left_fullscreen_is_held_until_quiet_or_th
 fn a_failed_send_is_forgotten_and_never_reported_as_in_flight() {
     struct Failing;
     impl FrameTransport for Failing {
-        fn send(&self, _: WindowId, _: Rect) -> Result<(), BackendError> {
+        fn send(&self, _: WindowId, _: Rect) -> Result<FrameReply, BackendError> {
             Err(BackendError::protocol(
                 tessera_backend::BackendOperation::WindowMove,
                 "refused",
