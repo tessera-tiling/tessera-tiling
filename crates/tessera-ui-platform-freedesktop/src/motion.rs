@@ -1,21 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The session motion preference exposed by the settings portal.
 
-use dbus::{
-    arg::{RefArg, Variant, cast},
-    blocking::Connection,
-    message::MatchRule,
-};
+use crate::settings::{APPEARANCE, Setting, listen};
+use dbus::arg::{RefArg, cast};
 use std::sync::{
     Arc, Weak,
     atomic::{AtomicBool, Ordering},
 };
-use std::time::Duration;
 
-const PORTAL: &str = "org.freedesktop.portal.Desktop";
-const PATH: &str = "/org/freedesktop/portal/desktop";
-const SETTINGS: &str = "org.freedesktop.portal.Settings";
-const APPEARANCE: &str = "org.freedesktop.appearance";
 const MOTION: &str = "reduced-motion";
 const GNOME: &str = "org.gnome.desktop.interface";
 const ANIMATIONS: &str = "enable-animations";
@@ -23,7 +15,14 @@ const ANIMATIONS: &str = "enable-animations";
 /// Start one observer for the runtime. Every card samples the last known value.
 pub fn watch_reduced_motion() -> impl Fn() -> bool {
     observe(|state| {
-        let _ = listen(state);
+        let _ = listen(
+            |read| state.initialize(read),
+            {
+                let state = state.clone();
+                move |group, key, value| state.apply(group, key, value)
+            },
+            || state.current.strong_count() != 0,
+        );
     })
 }
 
@@ -82,38 +81,11 @@ impl Preference {
     }
 }
 
-type Setting = Variant<Box<dyn RefArg>>;
-
-fn listen(state: Preference) -> Result<(), dbus::Error> {
-    // The tray and notifier own private transports. Keep one session connection
-    // here for both the initial query and all subsequent changes.
-    let bus = Connection::new_session()?;
-    let rule = MatchRule::new_signal(SETTINGS, "SettingChanged")
-        .with_sender(PORTAL)
-        .with_path(PATH);
-    let changes = state.clone();
-    bus.add_match::<(String, String, Setting), _>(rule, move |(group, key, value), _, _| {
-        changes.apply(&group, &key, value.0.as_ref());
-        true
-    })?;
-
-    // Subscribe first so a change during ReadOne is queued for process().
-    // The first call can start the portal, and nobody waits for this thread.
-    let portal = bus.with_proxy(PORTAL, PATH, Duration::from_secs(25));
-    state.initialize(|group, key| {
-        let reply: Result<(Setting,), _> = portal.method_call(SETTINGS, "ReadOne", (group, key));
-        reply.ok().map(|(value,)| value)
-    });
-    while state.current.strong_count() != 0 {
-        bus.process(Duration::from_secs(1))?;
-    }
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::mpsc;
+    use dbus::arg::Variant;
+    use std::{sync::mpsc, time::Duration};
 
     #[test]
     fn two_shows_share_one_initial_read() {

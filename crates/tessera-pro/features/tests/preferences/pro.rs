@@ -582,7 +582,13 @@ fn only_the_free_mode_asks_for_the_text_ink() {
     for (model, ink) in [(free(), Some(Color::Text)), (licensed(Some("Ada")), None)] {
         let tree = tree_of(&model);
         let status = node(&tree, &pro::status_id(&page_id())).expect("the status line");
-        assert_eq!(status.layout.ink, ink);
+        use tessera_ui::toolkit::component::{Look, TagTone};
+        let tone = if ink.is_some() {
+            TagTone::Muted
+        } else {
+            TagTone::Brand
+        };
+        assert_eq!((status.look, status.layout.ink), (Look::Tag(tone), ink));
     }
 }
 
@@ -645,6 +651,23 @@ fn the_glyph_of_a_feature_takes_the_square_of_an_application_icon() {
         .map(|node| node.layout.size)
         .collect();
     assert_eq!(glyphs, [SizeRule::Metric(Measure::AppTileSize); 6]);
+}
+
+#[test]
+fn activate_feature_rows_reserve_space_for_their_copy() {
+    let tree = tree_of(&free());
+    let card = at(&tree, &page_id().child("features").child("card"));
+    assert_eq!(card.children.len(), 6);
+    for row in &card.children {
+        let height = row
+            .layout
+            .min_height
+            .expect("each feature has a minimum height");
+        assert_eq!(
+            tessera_ui::toolkit::design_values::DesignValues::metric(height),
+            Some(72)
+        );
+    }
 }
 
 #[test]

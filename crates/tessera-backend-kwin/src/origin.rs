@@ -6,6 +6,7 @@
 use std::io;
 use std::os::fd::{AsFd, OwnedFd};
 use std::sync::Arc;
+use tessera_backend::ipc_trust::{PeerRefusal, attest_kwin_binary, attest_kwin_capability};
 
 use rustix::event::{PollFd, PollFlags, Timespec};
 
@@ -48,13 +49,6 @@ impl PeerOrigin for UnverifiableOrigin {
     }
 }
 
-/// Absolute paths of the executables accepted as the compositor (`/proc/<pid>/exe` target). This
-/// backend is Wayland-only: Plasma 6.8 ships no `kwin_x11`.
-const KWIN_EXECUTABLES: [&str; 1] = ["/usr/bin/kwin_wayland"];
-
-/// What the kernel appends to the `exe` link of a process whose binary was replaced or removed.
-const DELETED_SUFFIX: &str = " (deleted)";
-
 /// Owner and permission bits of an executable.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ExeStat {
@@ -77,12 +71,6 @@ pub type PidResolver = Arc<dyn Fn(&str) -> Result<PeerProcess, KWinIpcError> + S
 
 /// Reads the target of a `/proc/<pid>/exe` link (injected so tests can make it unreadable).
 type ExeReader = Arc<dyn Fn(&std::path::Path) -> io::Result<std::path::PathBuf> + Send + Sync>;
-
-/// Capability number 23 (`CAP_SYS_NICE`), the file capability `kwin_wayland` is installed with.
-const CAP_SYS_NICE_BIT: u64 = 1 << 23;
-
-/// `comm` of the compositor, as `/proc/<pid>/status` reports it.
-const KWIN_COMM: &str = "kwin_wayland";
 
 /// Admits the owner of `org.kde.KWin` only when its process is a KWin binary run by the
 /// caller's own user. Everything it cannot read or resolve refuses (fail-closed).
@@ -341,119 +329,35 @@ impl OwnerProcessOrigin {
         self
     }
 
-    /// The `exe` target must be a root-owned, non-group/other-writable KWin binary.
     fn attest_binary(&self, pid: u32, exe: &std::path::Path) -> Result<(), KWinIpcError> {
-        let exe = exe.to_str().unwrap_or_default();
-        if exe.ends_with(DELETED_SUFFIX) {
-            return Err(KWinIpcError::ProcessAttestation(format!(
-                "pid {pid} runs a KWin binary that was replaced or removed ({exe}): restart the session"
-            )));
-        }
-        if !KWIN_EXECUTABLES.contains(&exe) {
-            return Err(KWinIpcError::ProcessAttestation(format!(
-                "pid {pid} runs {exe:?}, not KWin"
-            )));
-        }
-        let binary = (self.stat)(std::path::Path::new(exe)).map_err(|error| {
-            KWinIpcError::ProcessAttestation(format!("cannot stat {exe}: {error}"))
-        })?;
-        if binary.uid != 0 || binary.mode & 0o022 != 0 {
-            return Err(KWinIpcError::ProcessAttestation(format!(
-                "{exe} is not a root-owned, non-group/other-writable binary"
-            )));
-        }
-        Ok(())
+        attest_kwin_binary(pid, exe, |path| {
+            (self.stat)(path).map(|stat| (stat.uid, stat.mode))
+        })
+        .map_err(origin_error)
     }
 
-    /// The capability proves a binary only when this daemon does not hold it where a child
-    /// would get it: refuses on `CapPrm` or `CapAmb` with `CAP_SYS_NICE`, or when any of the
-    /// two lines cannot be read. `CapInh` is not checked: `capabilities(7)` gives
-    /// `pP' = (pI & fI) | (fP & bset) | pA`, so an inheritable bit alone grants an arbitrary
-    /// binary nothing (it only matters for files that set `fI`) and cannot raise the ambient set.
-    fn require_capability_to_be_scarce(&self) -> Result<(), KWinIpcError> {
-        let own = std::fs::read_to_string(&self.own_status).map_err(|error| {
-            KWinIpcError::ProcessAttestation(format!(
-                "cannot read this daemon's capabilities: {error}"
-            ))
-        })?;
-        for key in ["CapPrm", "CapAmb"] {
-            let caps = own
-                .lines()
-                .find_map(|line| line.strip_prefix(key)?.strip_prefix(':'))
-                .and_then(|hex| u64::from_str_radix(hex.trim(), 16).ok())
-                .ok_or_else(|| {
-                    KWinIpcError::ProcessAttestation(format!("cannot read this daemon's {key}"))
-                })?;
-            if caps & CAP_SYS_NICE_BIT != 0 {
-                return Err(KWinIpcError::ProcessAttestation(format!(
-                    "is not attestable by CAP_SYS_NICE: this session grants the capability to the daemon itself ({key})"
-                )));
-            }
-        }
-        Ok(())
-    }
-
-    /// The weaker proof for a process whose `exe` link is unreadable. `status`, `uid_map` and
-    /// `gid_map` stay world-readable for a non-dumpable process. It must carry `CAP_SYS_NICE`
-    /// as permitted and effective capability, which an unprivileged same-user process obtains
-    /// only by executing a file that root gave that file capability, and no user namespace may
-    /// stand between us (there `unshare -Ur` would grant every capability). It must also run
-    /// as our uid and be named `kwin_wayland` (a name any process can set, so it only
-    /// complements the capability). It does not prove which capable binary runs.
     fn attest_file_capability(&self, dir: &std::path::Path) -> Result<(), KWinIpcError> {
-        self.require_capability_to_be_scarce()?;
-        let status = std::fs::read_to_string(dir.join("status")).map_err(|error| {
-            KWinIpcError::ProcessAttestation(format!("cannot be inspected: {error}"))
-        })?;
-        let field = |key: &str| {
-            status
-                .lines()
-                .find_map(|line| line.strip_prefix(key)?.strip_prefix(':'))
-                .map(str::trim)
-        };
-        if field("Name") != Some(KWIN_COMM) {
-            return Err(KWinIpcError::ProcessAttestation(format!(
-                "is not named {KWIN_COMM}"
-            )));
-        }
-        let uids: Vec<u32> = field("Uid")
-            .unwrap_or_default()
-            .split_whitespace()
-            .map_while(|uid| uid.parse().ok())
-            .collect();
-        if uids.len() != 4 || uids.iter().any(|uid| *uid != self.uid) {
-            return Err(KWinIpcError::ProcessAttestation(format!(
-                "does not run as uid {} (Uid: {uids:?})",
-                self.uid
-            )));
-        }
-        for key in ["CapPrm", "CapEff"] {
-            let caps = field(key).and_then(|hex| u64::from_str_radix(hex, 16).ok());
-            if caps.is_none_or(|caps| caps & CAP_SYS_NICE_BIT == 0) {
-                return Err(KWinIpcError::ProcessAttestation(format!(
-                    "does not hold CAP_SYS_NICE ({key})"
-                )));
-            }
-        }
-        for map in ["uid_map", "gid_map"] {
-            let theirs = std::fs::read_to_string(dir.join(map));
-            let ours = std::fs::read_to_string(std::path::Path::new("/proc/self").join(map));
-            match (theirs, ours) {
-                (Ok(theirs), Ok(ours)) if theirs == ours => {}
-                (Ok(_), Ok(_)) => {
-                    return Err(KWinIpcError::ProcessAttestation(
-                        "runs in another user namespace".to_owned(),
-                    ));
-                }
-                (Err(error), _) | (_, Err(error)) => {
-                    return Err(KWinIpcError::ProcessAttestation(format!(
-                        "user namespace cannot be compared ({map}): {error}"
-                    )));
-                }
-            }
-        }
-        Ok(())
+        attest_kwin_capability(
+            self.uid,
+            || std::fs::read_to_string(&self.own_status),
+            || std::fs::read_to_string(dir.join("status")),
+            |map| {
+                (
+                    std::fs::read_to_string(dir.join(map)),
+                    std::fs::read_to_string(std::path::Path::new("/proc/self").join(map)),
+                )
+            },
+        )
+        .map_err(origin_error)
     }
+}
+
+fn origin_error(refusal: PeerRefusal) -> KWinIpcError {
+    let detail = match refusal {
+        PeerRefusal::UnverifiableProcess(detail) => detail,
+        other => other.to_string(),
+    };
+    KWinIpcError::ProcessAttestation(detail)
 }
 
 #[cfg(test)]

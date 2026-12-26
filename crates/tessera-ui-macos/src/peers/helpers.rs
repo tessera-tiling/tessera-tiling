@@ -7,7 +7,8 @@ use std::ptr::NonNull;
 use block2::{RcBlock, StackBlock};
 use objc2::rc::Retained;
 use objc2_app_kit::{
-    NSAppearance, NSColor, NSLayoutPriority, NSLayoutPriorityDefaultHigh, NSLayoutPriorityRequired,
+    NSAppearance, NSColor, NSLayoutConstraintOrientation, NSLayoutPriority,
+    NSLayoutPriorityDefaultHigh, NSLayoutPriorityRequired, NSView,
 };
 use tessera_ui::toolkit::component::NodeState;
 use tessera_ui::toolkit::factory::ResolvedNode;
@@ -39,6 +40,17 @@ pub(crate) fn give_way(rule: GiveWay) -> NSLayoutPriority {
     }
 }
 
+/// Lets a whole container that gives way early yield its width as soon as the text of a row does.
+pub(super) fn yield_width(view: &NSView, rule: GiveWay) {
+    if rule != GiveWay::Early {
+        return;
+    }
+    view.setContentCompressionResistancePriority_forOrientation(
+        priority(&AppKitTable, Measure::RowTextCompressionResistance),
+        NSLayoutConstraintOrientation::Horizontal,
+    );
+}
+
 /// A layout priority the table names, in the unit AppKit takes.
 pub(super) fn priority(table: &AppKitTable, name: Measure) -> f32 {
     table.metric(name) as f32
@@ -54,14 +66,46 @@ pub(crate) fn text_color(color: Color) -> Retained<NSColor> {
     }
 }
 
+fn native_ink(role: Color, native: fn() -> Retained<NSColor>) -> Retained<NSColor> {
+    use objc2_app_kit::{NSColorSpace, NSWorkspace};
+    use tessera_ui::wcag::{composite, minimum_contrast, readable};
+
+    let high = NSWorkspace::sharedWorkspace().accessibilityDisplayShouldIncreaseContrast();
+    if minimum_contrast(role, high).is_none() {
+        return native();
+    }
+    appearance_color(move |dark| {
+        let ground = super::controls::card_rgb(dark);
+        if let Some(srgb) = native().colorUsingColorSpace(&NSColorSpace::sRGBColorSpace()) {
+            let ink = [
+                srgb.redComponent(),
+                srgb.greenComponent(),
+                srgb.blueComponent(),
+            ]
+            .map(|channel| (channel * 255.0).round() as u8);
+            let original = composite(ink, ground, srgb.alphaComponent());
+            let adjusted = readable(role, original, &[ground], high);
+            if adjusted == original {
+                srgb
+            } else {
+                crate::thumbnail::srgb(adjusted, 1.0)
+            }
+        } else {
+            let adjusted = readable(role, role.srgb(dark), &[ground], high);
+            crate::thumbnail::srgb(adjusted, 1.0)
+        }
+    })
+}
+
 /// The system colour a name stands for: the one table from the core's names to AppKit's.
 pub(crate) fn system_color(color: Color) -> Retained<NSColor> {
     match color {
         Color::WindowBackground => NSColor::windowBackgroundColor(),
         Color::Text => NSColor::labelColor(),
-        Color::SecondaryText => NSColor::secondaryLabelColor(),
-        Color::Outline => NSColor::quaternaryLabelColor(),
-        Color::Separator => NSColor::separatorColor(),
+        Color::SecondaryText => native_ink(color, NSColor::secondaryLabelColor),
+        Color::Outline => native_ink(color, NSColor::quaternaryLabelColor),
+        Color::Separator => native_ink(color, NSColor::separatorColor),
+        Color::DisabledText => native_ink(color, NSColor::disabledControlTextColor),
         Color::Accent => declared_color(super::accent_rgb),
         Color::Danger => declared_color(|dark| Color::Danger.srgb(dark)),
         Color::OnAccent => NSColor::alternateSelectedControlTextColor(),
@@ -69,12 +113,13 @@ pub(crate) fn system_color(color: Color) -> Retained<NSColor> {
         Color::Card => NSColor::controlBackgroundColor(),
         Color::Sidebar => NSColor::underPageBackgroundColor(),
         Color::Inset => declared_color(|dark| Color::Inset.srgb(dark)),
-        Color::Selection => NSColor::selectedContentBackgroundColor(),
+        Color::Selection => {
+            declared_color(|dark| tessera_ui::accent::accent_fill(super::accent_rgb(dark)).0)
+        }
         Color::OnSelection => NSColor::alternateSelectedControlTextColor(),
         Color::Surface => NSColor::controlBackgroundColor(),
         Color::Hover => NSColor::tertiarySystemFillColor(),
         Color::Focus => NSColor::keyboardFocusIndicatorColor(),
-        Color::DisabledText => NSColor::disabledControlTextColor(),
         Color::Success => NSColor::systemGreenColor(),
         Color::Warning => declared_color(|dark| Color::Warning.srgb(dark)),
         Color::OnDanger => NSColor::alternateSelectedControlTextColor(),
@@ -94,6 +139,23 @@ pub(crate) fn declared_color(pick: impl Fn(bool) -> [u8; 3] + 'static) -> Retain
         // SAFETY: AppKit passes a live appearance for the duration of the call.
         let dark = crate::thumbnail::is_dark(unsafe { appearance.as_ref() });
         let made = crate::thumbnail::srgb(pick(dark), 1.0);
+        // SAFETY: the provider returns an autoreleased color, which the caller retains.
+        unsafe { NonNull::new_unchecked(Retained::autorelease_ptr(made)) }
+    });
+    // SAFETY: the block returns a valid color pointer, as the method requires.
+    unsafe { NSColor::colorWithName_dynamicProvider(None, &provider) }
+}
+
+fn appearance_color(pick: impl Fn(bool) -> Retained<NSColor> + 'static) -> Retained<NSColor> {
+    let provider = RcBlock::new(move |appearance: NonNull<NSAppearance>| {
+        // SAFETY: AppKit passes a live appearance for the duration of the call.
+        let appearance = unsafe { appearance.as_ref() };
+        let dark = crate::thumbnail::is_dark(appearance);
+        let made = RefCell::new(None);
+        appearance.performAsCurrentDrawingAppearance(&StackBlock::new(|| {
+            *made.borrow_mut() = Some(pick(dark));
+        }));
+        let made = made.into_inner().expect("the colour was resolved");
         // SAFETY: the provider returns an autoreleased color, which the caller retains.
         unsafe { NonNull::new_unchecked(Retained::autorelease_ptr(made)) }
     });
@@ -122,20 +184,7 @@ pub fn spec_color(spec: ColorSpec) -> Retained<NSColor> {
 
 /// [`spec_color`] that follows the appearance it is drawn in, so a theme switch needs no rebuild.
 pub(crate) fn dynamic_spec_color(pick: impl Fn(bool) -> ColorSpec + 'static) -> Retained<NSColor> {
-    let provider = RcBlock::new(move |appearance: NonNull<NSAppearance>| {
-        let made = RefCell::new(None);
-        // SAFETY: AppKit passes a live appearance for the duration of the call.
-        let dark = crate::thumbnail::is_dark(unsafe { appearance.as_ref() });
-        // SAFETY: AppKit passes a live appearance for the duration of the call.
-        unsafe { appearance.as_ref() }.performAsCurrentDrawingAppearance(&StackBlock::new(|| {
-            *made.borrow_mut() = Some(spec_color(pick(dark)));
-        }));
-        let made = made.into_inner().expect("the spec was resolved");
-        // SAFETY: the provider returns an autoreleased color, which the caller retains.
-        unsafe { NonNull::new_unchecked(Retained::autorelease_ptr(made)) }
-    });
-    // SAFETY: the block returns a valid color pointer, as the method requires.
-    unsafe { NSColor::colorWithName_dynamicProvider(None, &provider) }
+    appearance_color(move |dark| spec_color(pick(dark)))
 }
 
 /// The system colour a name stands for, at `percent` of its strength. Whole, it is the system

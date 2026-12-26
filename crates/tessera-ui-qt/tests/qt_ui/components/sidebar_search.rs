@@ -2,7 +2,7 @@
 use super::common::Scheme;
 use crate::support;
 use crate::support::colour::{MUTED_TEXT_RATIO, read_contrast};
-use crate::support::fixtures::{OpenWindow, Probe};
+use crate::support::fixtures::{KEY_A, KEY_K, OpenWindow, Probe};
 use tessera_ui::SectionId;
 use tessera_ui::toolkit::component::NodeKind;
 use tessera_ui::view_model::UiModel;
@@ -207,6 +207,42 @@ crate::support::qt_tests! {
         assert_eq!(open.text("search-hint", "visible"), "true");
         assert_eq!(open.text("search-popup", "visible"), "false");
         assert!(open.root.type_of("search-result-0").is_none());
+    }
+
+    /// A reload of the window while the reader types keeps the text, the cursor and the focus,
+    /// so the next letter lands where the reader left off.
+    fn a_reload_between_two_letters_keeps_the_typed_search() {
+        let open = OpenWindow::open();
+        assert!(open.root.emit("search", "forceActiveFocus"));
+        support::settle();
+        assert!(open.root.press_key("", KEY_A, 0, "a"));
+        support::settle();
+        assert!(open.root.invoke("reload"));
+        support::settle();
+        assert_eq!(open.text("search", "text"), "a");
+        assert_eq!(open.text("search", "cursorPosition"), "1");
+        assert_eq!(open.text("search", "activeFocus"), "true");
+        assert!(open.root.press_key("", KEY_K, 0, "k"));
+        support::settle();
+        assert_eq!(open.text("search", "text"), "ak");
+    }
+
+    /// A result that opens empties the field, on a page of rows and on the Areas page, so the
+    /// next search is not typed after the old one.
+    fn an_opened_result_empties_the_search_field() {
+        let open = OpenWindow::open();
+        for section in [SectionId::Spacing, SectionId::Session] {
+            let entry = tessera_ui::build_search_index(&tessera_i18n::Localizer::with_locale("en"))
+                .offered(&open.app().model())
+                .entries_for(section)[0]
+                .label
+                .clone();
+            assert!(open.root.set_text("search", "text", &entry));
+            support::settle();
+            assert!(open.root.emit("search-result-0", "clicked"));
+            support::settle();
+            assert_eq!(open.text("search", "text"), "", "after {entry:?} of {section:?}");
+        }
     }
 
     /// The two grey paragraphs of an empty answer read at WCAG AA over the popup that holds

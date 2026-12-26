@@ -41,11 +41,11 @@ impl Profile for AdwProfile {
             NodeKind::Header => "GtkHeaderBar",
             NodeKind::Footer | NodeKind::Note | NodeKind::Feedback | NodeKind::Info => "GtkLabel",
             NodeKind::Sidebar
-            | NodeKind::Card
             | NodeKind::ListRow
             | NodeKind::Sheet
             | NodeKind::AreaBoard
             | NodeKind::Banner => "GtkBox",
+            NodeKind::Card => tessera_ui_gtk_toolkit::CARD_BOX_TYPE,
             NodeKind::Toast => "AdwToast",
             NodeKind::Question => "AdwAlertDialog",
             NodeKind::NavItem => "GtkListBoxRow",

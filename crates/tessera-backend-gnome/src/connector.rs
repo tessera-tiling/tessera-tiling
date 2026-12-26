@@ -8,10 +8,11 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
+use tessera_backend::IpcFault;
+use tessera_backend::link::{DialFailure, redial_at_accepted_version};
 
 use tessera_backend::facets::Snapshot;
-use tessera_backend_bridge::IpcFault;
-use tessera_core::backoff::{Backoff, BackoffPolicy, MAX_COOLDOWN};
+use tessera_core::backoff::Backoff;
 
 use crate::client::GnomeIpcClient;
 use crate::error::GnomeIpcError;
@@ -31,11 +32,6 @@ fn retry_in(backoff: &Backoff, now: Instant) -> Duration {
     backoff
         .next_at()
         .map_or(Duration::ZERO, |at| at.saturating_duration_since(now))
-}
-
-/// The pace of a refusal, which waiting will not change.
-fn refused_backoff() -> Backoff {
-    Backoff::with_policy(BackoffPolicy::fixed(MAX_COOLDOWN))
 }
 
 /// What a dial ended in; never a silent success.
@@ -96,24 +92,28 @@ impl GnomeConnector {
             return Err(GnomeIpcError::InsecureSocket { mode });
         }
         let stream = UnixStream::connect(&self.path).map_err(unavailable)?;
-        match client.connect(UnixTransport::new(stream), verifier, self.expected_uid) {
+        let first = client.connect(UnixTransport::new(stream), verifier, self.expected_uid);
+        redial_at_accepted_version(
+            first,
+            &ACCEPTED_PROTOCOL_VERSIONS,
+            |error| match error {
+                GnomeIpcError::Fault(IpcFault::IncompatibleVersion { expected, .. }) => {
+                    Some(*expected)
+                }
+                _ => None,
+            },
             // The extension of another release names its version and closes: it is dialed once
             // more, in that version.
-            Err(GnomeIpcError::Fault(IpcFault::IncompatibleVersion { expected, .. }))
-                if ACCEPTED_PROTOCOL_VERSIONS.contains(&expected) =>
-            {
+            |version| {
                 let retry = UnixStream::connect(&self.path).map_err(unavailable)?;
                 client.connect_as(
-                    expected,
+                    version,
                     UnixTransport::new(retry),
                     verifier,
                     self.expected_uid,
-                )?;
-            }
-            other => {
-                other?;
-            }
-        }
+                )
+            },
+        )?;
         let snapshot = client.fetch_snapshot()?;
         Ok((client.epoch(), snapshot))
     }
@@ -185,10 +185,7 @@ impl Redialer {
             }
             Err(error) => {
                 client.disconnect();
-                if !retryable(&error) {
-                    pace.backoff = refused_backoff();
-                }
-                pace.backoff.record_failure(now);
+                dial_failure(&error).record(&mut pace.backoff, now);
                 pace.last_error = error.to_string();
                 Redial::Down {
                     detail: pace.last_error.clone(),
@@ -199,23 +196,24 @@ impl Redialer {
     }
 }
 
-/// Only an absent or dropped peer (EOF, or a socket failing mid-exchange) is worth another dial,
-/// and so is an extension whose one controller slot is taken (a daemon that died frees it);
-/// any other refusal will not change by waiting.
-fn retryable(error: &GnomeIpcError) -> bool {
-    matches!(
-        error,
-        GnomeIpcError::SocketUnavailable(_)
-            | GnomeIpcError::Fault(IpcFault::Disconnected)
-            | GnomeIpcError::Io(_)
-            | GnomeIpcError::Timeout
-            | GnomeIpcError::ControllerBusy
-    )
+fn dial_failure(error: &GnomeIpcError) -> DialFailure {
+    match error {
+        GnomeIpcError::SocketUnavailable(_) => DialFailure::SocketAbsent,
+        GnomeIpcError::Fault(IpcFault::Disconnected) => DialFailure::Disconnected,
+        GnomeIpcError::Io(_) => DialFailure::Io,
+        GnomeIpcError::Timeout => DialFailure::Timeout,
+        GnomeIpcError::ControllerBusy => DialFailure::Contended,
+        _ => DialFailure::Refused,
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn is_refusal(error: &GnomeIpcError) -> bool {
+        dial_failure(error) == DialFailure::Refused
+    }
     use crate::client::GnomeWakePipe;
     use crate::transport::DefaultPeerVerifier;
     use std::os::unix::fs::PermissionsExt;
@@ -298,17 +296,17 @@ mod tests {
 
     #[test]
     fn only_an_absent_or_dropped_or_slow_peer_is_worth_another_dial() {
-        assert!(retryable(&GnomeIpcError::SocketUnavailable(
+        assert!(!is_refusal(&GnomeIpcError::SocketUnavailable(
             "gone".to_owned()
         )));
-        assert!(retryable(&GnomeIpcError::Fault(IpcFault::Disconnected)));
-        assert!(retryable(&GnomeIpcError::Io("reset".to_owned())));
-        assert!(retryable(&GnomeIpcError::Timeout));
-        assert!(retryable(&GnomeIpcError::ControllerBusy));
-        assert!(!retryable(&GnomeIpcError::MissingSessionToken));
-        assert!(!retryable(&GnomeIpcError::InsecureSocket { mode: 0o666 }));
-        assert!(!retryable(&GnomeIpcError::NoValidMonitor));
-        assert!(!retryable(&GnomeIpcError::UnauthorizedPeer {
+        assert!(!is_refusal(&GnomeIpcError::Fault(IpcFault::Disconnected)));
+        assert!(!is_refusal(&GnomeIpcError::Io("reset".to_owned())));
+        assert!(!is_refusal(&GnomeIpcError::Timeout));
+        assert!(!is_refusal(&GnomeIpcError::ControllerBusy));
+        assert!(is_refusal(&GnomeIpcError::MissingSessionToken));
+        assert!(is_refusal(&GnomeIpcError::InsecureSocket { mode: 0o666 }));
+        assert!(is_refusal(&GnomeIpcError::NoValidMonitor));
+        assert!(is_refusal(&GnomeIpcError::UnauthorizedPeer {
             peer_uid: 1,
             expected_uid: 2,
         }));

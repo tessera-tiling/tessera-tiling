@@ -27,7 +27,7 @@ use tessera_ui::toolkit::factory::ResolvedNode;
 use tessera_ui::toolkit::names::Color;
 
 use super::factory::AppKitFactory;
-use super::helpers::{dynamic_spec_color, system_color};
+use super::helpers::{declared_color, dynamic_spec_color, system_color};
 use super::native::{Built, Slot};
 use super::peer::AppKitPeer;
 use crate::preferences::widgets::stack;
@@ -112,19 +112,25 @@ define_class!(
     }
 );
 
+pub(super) fn permission_colors(dark: bool, chosen: bool, text: [u8; 3]) -> ([u8; 3], [u8; 3]) {
+    super::controls::accent_paint(dark, super::controls::card_rgb(dark)).permission(chosen, text)
+}
+
 impl Segments {
     fn new(mtm: MainThreadMarker, drawn: &DrawnValues, levels: bool) -> Retained<Self> {
         let store = stack::stack(mtm, stack::Axis::Horizontal, 0.0);
         let fill = drawn.card.fill;
         let look = Look {
-            selected_ink: levels.then(|| system_color(drawn.levels().2)),
+            selected_ink: levels.then(|| {
+                declared_color(|dark| permission_colors(dark, true, Color::Text.srgb(dark)).1)
+            }),
             tray: system_color(if levels {
                 drawn.levels().0
             } else {
                 Color::Inset
             }),
             pill: if levels {
-                system_color(drawn.levels().1)
+                declared_color(|dark| permission_colors(dark, true, Color::Text.srgb(dark)).0)
             } else {
                 dynamic_spec_color(move |dark| if dark { fill.dark } else { fill.light })
             },

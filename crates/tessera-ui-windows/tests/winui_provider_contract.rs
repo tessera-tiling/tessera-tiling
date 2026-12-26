@@ -3,6 +3,7 @@
 //! runtime is missing or its loop is not there, and measured by the Fluent table.
 
 use std::cell::RefCell;
+use tessera_ui::toolkit::component::Level;
 
 use tessera_i18n::Localizer;
 use tessera_ui::preferences::{OpenWindows, PreferencesChange, PreferencesModel};
@@ -236,7 +237,10 @@ fn winui_switch_change_reaches_configured_callback() {
 }
 #[test]
 fn app_notification_payload_uses_the_core_notification_text() {
-    let tree = tessera_ui::toolkit::tray::notification_of("Tessera", "Window moved");
+    let tree = tessera_ui::toolkit::tray::notification_of(
+        "Tessera",
+        tessera_ui::hud::HudNotice::told(Level::Info, "Window moved"),
+    );
     let localizer = Localizer::with_locale("ja");
 
     let payload = tessera_ui_platform_windows::notification::AppNotificationPayload::from_tree(
@@ -334,7 +338,10 @@ fn winui_notification_card_round_trips_title_and_body() {
     use tessera_ui::tray::TrayMenuModel;
 
     let localizer = Localizer::with_locale("en");
-    let card = notification_of("Tessera", "Window moved");
+    let card = notification_of(
+        "Tessera",
+        tessera_ui::hud::HudNotice::told(Level::Info, "Window moved"),
+    );
     assert_eq!(
         notification_text(&card, &localizer),
         Some(("Tessera".to_owned(), "Window moved".to_owned()))
@@ -462,7 +469,10 @@ fn winui_notification_uses_app_notification_manager_when_available() {
     }
 
     let localizer = Localizer::with_locale("en");
-    let card = tessera_ui::toolkit::tray::notification_of("Tessera", "Window moved");
+    let card = tessera_ui::toolkit::tray::notification_of(
+        "Tessera",
+        tessera_ui::hud::HudNotice::told(Level::Info, "Window moved"),
+    );
     let payload = tessera_ui_platform_windows::notification::AppNotificationPayload::from_tree(
         &card, &localizer,
     )
@@ -479,7 +489,7 @@ fn winui_notification_uses_app_notification_manager_when_available() {
         seen: RefCell::new(Vec::new()),
     });
     let outcome = Notifier::with_strategies(NotificationStyle::System, system.clone(), hud.clone())
-        .try_notify(payload.title(), payload.body(), &localizer);
+        .try_notify(Level::Info, payload.title(), payload.body(), &localizer);
 
     assert!(
         matches!(outcome, Ok(None)),
@@ -527,7 +537,10 @@ fn winui_notification_falls_back_to_hud_with_identical_payload() {
     }
 
     let localizer = Localizer::with_locale("en");
-    let card = tessera_ui::toolkit::tray::notification_of("Tessera", "Window moved");
+    let card = tessera_ui::toolkit::tray::notification_of(
+        "Tessera",
+        tessera_ui::hud::HudNotice::told(Level::Info, "Window moved"),
+    );
     let payload = tessera_ui_platform_windows::notification::AppNotificationPayload::from_tree(
         &card, &localizer,
     )
@@ -544,7 +557,7 @@ fn winui_notification_falls_back_to_hud_with_identical_payload() {
         seen: RefCell::new(Vec::new()),
     });
     let outcome = Notifier::with_strategies(NotificationStyle::System, system.clone(), hud.clone())
-        .try_notify(payload.title(), payload.body(), &localizer);
+        .try_notify(Level::Info, payload.title(), payload.body(), &localizer);
     assert!(
         matches!(outcome, Ok(Some(_))),
         "a caught fallback still reports the toast failure, got {outcome:?}"
@@ -575,7 +588,7 @@ fn winui_notification_falls_back_to_hud_with_identical_payload() {
         seen: RefCell::new(Vec::new()),
     });
     let outcome = Notifier::with_strategies(NotificationStyle::System, system_down, hud_down)
-        .try_notify(payload.title(), payload.body(), &localizer);
+        .try_notify(Level::Info, payload.title(), payload.body(), &localizer);
     assert!(
         outcome.is_err(),
         "a double failure must not become silent success, got {outcome:?}"

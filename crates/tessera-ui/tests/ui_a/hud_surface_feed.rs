@@ -6,6 +6,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
+use tessera_ui::toolkit::component::Level;
 
 use tessera_core::layout::LayoutId;
 use tessera_i18n::Localizer;
@@ -96,7 +97,7 @@ fn a_layout_notice_reaches_the_surface_as_its_tree() {
 #[test]
 fn a_plain_notice_reaches_the_surface_as_a_card_without_thumbnail() {
     let en = Localizer::with_locale("en");
-    let notice = HudNotice::from("Saved".to_owned());
+    let notice = HudNotice::told(Level::Info, "Saved");
 
     let shown = deliver(&notice);
 
@@ -144,7 +145,7 @@ fn a_press_takes_the_card_away_for_good() {
         }
     }
 
-    let notice = HudNotice::from("Problem".to_owned()).with_actions(
+    let notice = HudNotice::told(Level::Info, "Problem").with_actions(
         NoticeAction {
             label: TextRef::verbatim("Open"),
             action: TrayAction::OpenPreferences,

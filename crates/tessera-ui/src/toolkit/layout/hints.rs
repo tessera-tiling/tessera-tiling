@@ -99,6 +99,8 @@ pub struct ChildHint {
     pub buttons_beside: bool,
     /// The width of the bar the child draws at its start ([`LayoutSpec::bar`]).
     pub bar: Option<Measure>,
+    /// When the child yields its width to its siblings ([`LayoutSpec::give_way`]).
+    pub give_way: GiveWay,
     /// The child keeps the width of its widest option ([`LayoutSpec::keeps_widest`]).
     pub keeps_widest: bool,
     /// How the header of the child, a fold, is laid out ([`LayoutSpec::header`]).

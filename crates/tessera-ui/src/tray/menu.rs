@@ -29,6 +29,8 @@ pub enum TrayAction {
     /// Open the Preferences window on this page; one already open comes
     /// forward on it.
     OpenPage(SectionId),
+    /// Ask for consent to install the missing integration.
+    AskIntegrationInstall,
     /// Ask the system for the permission tiling needs, without a window of Tessera between.
     AskPermission,
     /// Open the release advertised by a notification, even after another check.

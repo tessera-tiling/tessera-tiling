@@ -46,7 +46,7 @@ package_tessera-tiling-bin() {
     # No UI provider and no window manager is required: each provider is its own package
     # the app finds at run time, and xfwm4 is the window manager of Xfce sessions
     # only, so a KDE or GNOME install does not pull it. pacman only lists them as optional.
-    depends=('gcc-libs' 'glibc' 'libdbus')
+    depends=('gcc-libs' 'glibc' 'libdbus' 'libxkbcommon')
     provides=("tessera-tiling=$pkgver")
     replaces=('tessera' 'tessera-tiling')
     conflicts=('tessera' 'tessera-tiling')

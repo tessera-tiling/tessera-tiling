@@ -17,6 +17,14 @@ pub enum ChangeFailure {
     /// platform withholds; the localized reason is shown like a rejection, and
     /// what helps is the permission, not a retry.
     NeedsPermission(String),
+    /// The windows of a monitor do not fit with the value; the localized reason is shown like a
+    /// rejection.
+    NoRoom {
+        /// The localized reason.
+        message: String,
+        /// The name the monitor is listed by.
+        output: String,
+    },
     /// The value was valid but the configuration could not be written.
     NotSaved {
         /// A short localized sentence the window shows; it names no path and
@@ -35,9 +43,10 @@ impl ChangeFailure {
     /// A write failure is shown by the window, not under the control.
     pub fn rejection(&self) -> Option<&str> {
         match self {
-            Self::Rejected(message) | Self::NeedsPermission(message) | Self::NoAnswer(message) => {
-                Some(message)
-            }
+            Self::Rejected(message)
+            | Self::NeedsPermission(message)
+            | Self::NoRoom { message, .. }
+            | Self::NoAnswer(message) => Some(message),
             Self::NotSaved { .. } => None,
         }
     }
@@ -48,6 +57,7 @@ impl ChangeFailure {
             Self::Rejected(message)
             | Self::NeedsPermission(message)
             | Self::NoAnswer(message)
+            | Self::NoRoom { message, .. }
             | Self::NotSaved { message, .. } => message,
         }
     }

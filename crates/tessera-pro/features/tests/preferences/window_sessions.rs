@@ -216,6 +216,7 @@ fn the_buttons_of_a_saved_session_go_under_its_name_in_the_narrow_window() {
     let tree = tree_of(&pro());
     let row = node(&tree, &window_sessions::row_id(&page(), "work")).expect("the session row");
     assert_eq!(row.layout.compact, Compact::Stack);
+    assert!(row.layout.wrap, "the saved row wraps in the wide form");
     let [_, buttons] = row.children.as_slice() else {
         panic!("the row is its text and one group of buttons: {row:?}");
     };

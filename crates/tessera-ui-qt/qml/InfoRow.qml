@@ -17,7 +17,7 @@ FieldRow {
     // the end of the row.
     property var tagPill: null
     property string tagText: body
-    readonly property color tagInk: tagPill && tagPill.muted ? Ui.mutedText : Ui.accentColor
+    readonly property color tagInk: tagPill && tagPill.muted ? Ui.mutedText : Ui.tagInk
 
     label: body !== "" ? text : ""
     fillField: true

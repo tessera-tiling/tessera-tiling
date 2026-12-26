@@ -7,6 +7,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use tessera_ui::toolkit::component::Level;
 
 use tessera_i18n::Localizer;
 use tessera_settings::NotificationStyle;
@@ -99,13 +100,13 @@ fn assert_localized(error: &NotificationError, reason: Option<&str>) {
 fn system_success_reaches_only_the_system_channel() {
     let (notifier, system, hud) = notifier(NotificationStyle::System, Ok(()), Ok(()));
 
-    assert_eq!(notifier.try_notify("t", "b", &en()), Ok(None));
+    assert_eq!(notifier.try_notify(Level::Info, "t", "b", &en()), Ok(None));
     assert!(
         notifier
-            .try_notify_content("t", &HudNotice::from(String::from("b")), &en())
+            .try_notify_content("t", &HudNotice::told(Level::Info, String::from("b")), &en())
             .is_ok()
     );
-    notifier.notify("t", "b", &en());
+    notifier.notify(Level::Info, "t", "b", &en());
 
     assert_eq!(system.get(), 3, "every attempt goes to the system");
     assert_eq!(
@@ -118,25 +119,25 @@ fn system_success_reaches_only_the_system_channel() {
 #[test]
 fn hud_style_never_calls_the_system_whatever_the_hud_outcome() {
     let (notifier, system, hud) = notifier(NotificationStyle::Hud, Ok(()), Ok(()));
-    assert_eq!(notifier.try_notify("t", "b", &en()), Ok(None));
+    assert_eq!(notifier.try_notify(Level::Info, "t", "b", &en()), Ok(None));
     assert!(
         notifier
-            .try_notify_content("t", &HudNotice::from(String::from("b")), &en())
+            .try_notify_content("t", &HudNotice::told(Level::Info, String::from("b")), &en())
             .is_ok()
     );
-    notifier.notify("t", "b", &en());
+    notifier.notify(Level::Info, "t", "b", &en());
     assert_eq!(system.get(), 0);
     assert_eq!(hud.get(), 3);
 
     let (notifier, system, hud) = notifier_hud_down();
     assert_eq!(
-        notifier.try_notify("t", "b", &en()),
+        notifier.try_notify(Level::Info, "t", "b", &en()),
         Err(NotificationError::HudUnavailable),
         "a dead HUD is reported, not rescued by the system channel"
     );
     assert!(
         notifier
-            .try_notify_content("t", &HudNotice::from(String::from("b")), &en())
+            .try_notify_content("t", &HudNotice::told(Level::Info, String::from("b")), &en())
             .is_err()
     );
     assert_eq!(system.get(), 0, "Hud must never fall back to the system");
@@ -165,7 +166,7 @@ fn a_failing_or_absent_system_falls_back_to_the_hud_with_a_localized_error() {
         let (notifier, system, hud) =
             notifier(NotificationStyle::System, Err(failure.clone()), Ok(()));
 
-        let surfaced = notifier.try_notify("t", "b", &en());
+        let surfaced = notifier.try_notify(Level::Info, "t", "b", &en());
         assert_eq!(
             surfaced,
             Ok(Some(failure.clone())),
@@ -188,7 +189,7 @@ fn deliver_falls_back_once_when_the_system_fails() {
 
     assert!(
         notifier
-            .try_notify_content("t", &HudNotice::from(String::from("b")), &en())
+            .try_notify_content("t", &HudNotice::told(Level::Info, String::from("b")), &en())
             .is_ok(),
         "the HUD reached the user"
     );
@@ -205,7 +206,7 @@ fn both_channels_down_surface_the_system_error_localized() {
     );
 
     assert_eq!(
-        notifier.try_notify("t", "b", &en()),
+        notifier.try_notify(Level::Info, "t", "b", &en()),
         Err(system_error.clone())
     );
     assert_eq!((system.get(), hud.get()), (1, 1));
@@ -217,12 +218,12 @@ fn set_style_moves_the_dispatch_target_and_reports_it() {
     let (mut notifier, system, hud) = notifier(NotificationStyle::System, Ok(()), Ok(()));
     assert_eq!(notifier.style(), NotificationStyle::System);
 
-    notifier.notify("t", "b", &en());
+    notifier.notify(Level::Info, "t", "b", &en());
     assert_eq!((system.get(), hud.get()), (1, 0));
 
     notifier.set_style(NotificationStyle::Hud);
     assert_eq!(notifier.style(), NotificationStyle::Hud);
-    notifier.notify("t", "b", &en());
+    notifier.notify(Level::Info, "t", "b", &en());
     assert_eq!(
         (system.get(), hud.get()),
         (1, 1),
@@ -230,7 +231,7 @@ fn set_style_moves_the_dispatch_target_and_reports_it() {
     );
 
     notifier.set_style(NotificationStyle::System);
-    notifier.notify("t", "b", &en());
+    notifier.notify(Level::Info, "t", "b", &en());
     assert_eq!((system.get(), hud.get()), (2, 1));
 }
 
@@ -242,7 +243,7 @@ fn a_refusal_reaches_the_hud_in_the_language_of_the_caller() {
     let notifier = Notifier::with_strategies(NotificationStyle::System, system, hud.clone());
 
     assert_eq!(
-        notifier.try_notify("t", "b", &portuguese),
+        notifier.try_notify(Level::Info, "t", "b", &portuguese),
         Ok(Some(NotificationError::PermissionDenied))
     );
 
@@ -270,7 +271,7 @@ fn notice_actions_survive_a_system_refusal() {
         Err(NotificationError::PermissionDenied),
     ));
     let hud = Rc::new(Capture(RefCell::default(), Ok(())));
-    let notice = HudNotice::from("Problem".to_owned()).with_actions(
+    let notice = HudNotice::told(Level::Info, "Problem").with_actions(
         NoticeAction {
             label: TextRef::verbatim("Open"),
             action: OpenPreferences,
@@ -341,7 +342,7 @@ fn a_card_with_an_action_stays_long_enough_to_press() {
     })))));
     let strategy = HudNotificationStrategy::new(Rc::clone(&hud), || Rect::new(0, 0, 1920, 1080))
         .with_callback(Arc::new(|_| {}));
-    let plain = HudNotice::from("Layout: Tall".to_owned());
+    let plain = HudNotice::told(Level::Info, "Layout: Tall");
     let action = plain.clone().with_actions(
         NoticeAction {
             label: TextRef::verbatim("View issues"),
@@ -390,7 +391,7 @@ fn problem_notice_does_not_prompt() {
     let hud = Rc::new(SummaryRecorder::default());
     let notifier =
         Notifier::with_strategies(NotificationStyle::System, Rc::new(Unasked), hud.clone());
-    let mut content = HudNotice::from("problem");
+    let mut content = HudNotice::told(Level::Info, "problem");
     content.unasked = true;
     notifier
         .try_notify_content("", &content, &Localizer::with_locale("en"))
@@ -469,7 +470,7 @@ fn the_system_takes_a_problem_notice_only_once_it_may_show_it(
     let card = Rc::new(SummaryRecorder::default());
     let notifier =
         Notifier::with_strategies(NotificationStyle::System, Rc::new(system), card.clone());
-    let mut notice = HudNotice::from("words");
+    let mut notice = HudNotice::told(Level::Info, "words");
     notice.unasked = unasked;
     assert_eq!(notifier.try_notify_content("App", &notice, &en()), Ok(None));
     assert_eq!(posted.load(std::sync::atomic::Ordering::SeqCst), posts);
@@ -487,7 +488,7 @@ fn a_notice_names_the_way_to_each_command_that_a_host_cannot_draw() {
             label: TextRef::verbatim("button"),
             action,
         };
-        let notice = HudNotice::from("words").with_actions(button, None, &en());
+        let notice = HudNotice::told(Level::Info, "words").with_actions(button, None, &en());
         let tree = notification_of("App", notice);
         notification_text_without_buttons(&tree, &en()).unwrap().1
     };

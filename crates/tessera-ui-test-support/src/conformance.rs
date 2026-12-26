@@ -32,6 +32,7 @@ mod undo;
 mod window;
 pub use accent::{
     RealizedAccent, assert_accent_ceiling, assert_accent_paint, assert_accent_refresh_conforms,
+    assert_permission_paint,
 };
 pub use announcements::RecordedAnnouncements;
 pub use chord::{NativeRecorder, RECORDED_PRESSES, RecorderOutcome, assert_recorder_follows_core};
@@ -54,10 +55,10 @@ pub use peers::{
 };
 pub use reorder_hint::assert_reorder_hint_keycaps;
 pub use rows::{
-    BuiltAnchors, PreferenceRow, RowAction, RowInput, RowOutcome, anchors_match,
-    operate_through_state, page_conditions, preference_rows, preference_rows_cover_the_sections,
-    preference_rows_dispatch, provider_rows_conform, searchable_anchors, section_control_ids,
-    state_built_anchors,
+    BuiltAnchors, MainPaneArrowCase, PreferenceRow, RowAction, RowInput, RowOutcome, anchors_match,
+    main_pane_arrow_cases, operate_through_state, page_conditions, preference_rows,
+    preference_rows_cover_the_sections, preference_rows_dispatch, provider_rows_conform,
+    searchable_anchors, section_control_ids, state_built_anchors,
 };
 pub use sweep::{
     SWEPT_SCHEMES, SWEPT_WIDTHS, SessionState, SweptPage, Transition, assert_patched_equals_fresh,
@@ -66,7 +67,8 @@ pub use sweep::{
 };
 pub use undo::assert_undo_conforms;
 pub use window::{
-    ReferenceHost, WindowHarness, assert_tiling_search_hits_header, assert_window_conforms,
+    BackgroundProjection, ReferenceHost, WindowHarness, assert_pro_withdrawal_in_background,
+    assert_tiling_search_hits_header, assert_window_conforms,
 };
 
 use std::rc::Rc;
@@ -84,6 +86,7 @@ use crate::autostart::{AutostartError, AutostartProvider, AutostartState};
 use crate::hud::HudNotice;
 use crate::notification::{NotificationError, NotificationStrategy};
 use crate::preferences::{OpenWindows, WindowPicker};
+use crate::toolkit::component::Level;
 use crate::toolkit::drawn::DrawnValues;
 use crate::toolkit::tray::tray_menu;
 use crate::tray::{
@@ -212,11 +215,11 @@ pub fn notification_delivers(
     delivered: &dyn Fn() -> Vec<(String, String)>,
 ) {
     assert_eq!(
-        strategy.try_deliver("Tessera", &HudNotice::from(String::from("one"))),
+        strategy.try_deliver("Tessera", &HudNotice::told(Level::Info, "one")),
         Ok(())
     );
     assert_eq!(
-        strategy.try_deliver("Tessera", &HudNotice::from(String::from("two"))),
+        strategy.try_deliver("Tessera", &HudNotice::told(Level::Info, "two")),
         Ok(())
     );
     assert_eq!(
@@ -229,7 +232,7 @@ pub fn notification_delivers(
 /// localized reason (so the notifier falls back to the HUD).
 pub fn notification_refuses(strategy: &dyn NotificationStrategy) -> NotificationError {
     let error = strategy
-        .try_deliver("Tessera", &HudNotice::from(String::from("lost")))
+        .try_deliver("Tessera", &HudNotice::told(Level::Info, "lost"))
         .expect_err("an undeliverable notification must not succeed");
     assert_localized(error.message_id(), |localizer| error.text(localizer));
     error
@@ -402,7 +405,7 @@ fn check_notice_press(
     let input = surface.input().expect("the card accepts actions");
     let (tx, rx) = std::sync::mpsc::channel();
     input.bind(std::sync::Arc::new(move |action| tx.send(action).unwrap()));
-    let plain = HudNotice::from("Done".to_owned());
+    let plain = HudNotice::told(Level::Info, "Done");
     let localizer = tessera_i18n::Localizer::with_locale("en");
     let longest = longest_notice_label();
     let primary = NoticeAction {

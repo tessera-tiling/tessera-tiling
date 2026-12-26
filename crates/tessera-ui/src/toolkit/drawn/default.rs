@@ -299,7 +299,7 @@ impl DrawnValues {
             badge_text_size: 8.0,
             badge_text_weight: Weight::Semibold,
             thumbnail_radius: 3.0,
-            thumbnail_width: 30.0,
+            thumbnail_width: tessera_core::shell::INDICATOR_IMAGE_WIDTH as f64,
             tile_border_width: 1.0,
         },
         notice: NoticeValues {
@@ -315,6 +315,7 @@ impl DrawnValues {
         choice_row_min_height: 32,
         // `.btn { min-height: 32px }`, the shared block.
         button_min_height: 32,
+        primary_button_fill_alpha: 0,
         // `.btn { padding: 5px 13px }`, the shared block. KDE does not override it.
         button_padding_inline: 13,
         // `.btn { gap: 7px }`, the shared block.

@@ -654,7 +654,8 @@ fn a_card_a_chip_a_button_and_a_radio_report_the_press_or_the_choice_they_read()
         };
         let board = TreeNode::new(page.child("board"), NodeKind::AreaBoard).with_child(
             TreeNode::new(page.child("board").child("card"), NodeKind::Card)
-                .with_text(TextRef::new(tessera_i18n::ids::UI_AREAS_SEARCH)),
+                .with_text(TextRef::new(tessera_i18n::ids::UI_AREAS_SEARCH))
+                .with_look(tessera_ui::toolkit::component::Look::AreaCard),
         );
         let nodes = [
             board,
@@ -1476,8 +1477,13 @@ fn the_tray_and_the_notification_are_realized_by_the_freedesktop_renderer() {
         let model = TrayMenuModel::new(true, LayoutId::Tall, vec![LayoutId::Tall, LayoutId::Wide]);
 
         let tray: SniTrayBackend = factory.tray_menu(&node_of(&tray_menu(&model)));
-        let notifier: SystemNotificationBackend =
-            factory.notification(&node_of(&notification_of("Tessera", "Layout: Tall")));
+        let notifier: SystemNotificationBackend = factory.notification(&node_of(&notification_of(
+            "Tessera",
+            tessera_ui::hud::HudNotice::told(
+                tessera_ui::toolkit::component::Level::Info,
+                "Layout: Tall",
+            ),
+        )));
 
         assert!(matches!(
             NativeTrayBackend::availability(&tray),

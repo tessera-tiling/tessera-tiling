@@ -4,8 +4,8 @@
 //! The backend carries the indicator payload as opaque JSON and reports what the extension
 //! answered (`indicator_publish`, `indicator_remove`, `indicator_activated`). The meaning of the
 //! payload, its menu model and its limits belong to the UI service that draws through the
-//! channel; the constants here are only the limits the shipped extension enforces
-//! (`extension/policy.js`).
+//! channel; the limits the shipped extension enforces (`extension/policy.js`) come from
+//! `tessera-backend`.
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -18,27 +18,6 @@ use crate::error::GnomeIpcError;
 /// The operation name the extension announces when it can draw the indicator.
 pub const INDICATOR_OPERATION: &str = "indicator_publish";
 
-/// Most entries one indicator carries, submenu entries included.
-pub const MAX_INDICATOR_ITEMS: usize = 64;
-/// Deepest nesting of submenus.
-pub const MAX_INDICATOR_DEPTH: usize = 2;
-/// Longest label, tooltip or hint, in characters.
-pub const MAX_INDICATOR_TEXT: usize = 256;
-/// Width, in pixels, of the panel icon and of a layout thumbnail.
-pub const INDICATOR_IMAGE_WIDTH: usize = 30;
-/// Height, in pixels, of the panel icon and of a layout thumbnail.
-pub const INDICATOR_IMAGE_HEIGHT: usize = 19;
-/// Bytes of one raw RGBA image (the panel icon or a layout thumbnail).
-pub const INDICATOR_IMAGE_BYTES: usize = INDICATOR_IMAGE_WIDTH * INDICATOR_IMAGE_HEIGHT * 4;
-
-/// Opacity (0..=255) of the panel icon while windows are not organized.
-pub const INDICATOR_DIMMED_OPACITY: u8 = 110;
-/// The theme icon shown when the publication carries no pixels.
-pub const INDICATOR_FALLBACK_ICON: &str = "view-grid-symbolic";
-/// Opacity (0..=255) of the shortcut hint beside an entry, in the text colour of the Shell theme.
-pub const INDICATOR_HINT_OPACITY: u8 = 178;
-/// Left padding of the shortcut hint, in pixels.
-pub const INDICATOR_HINT_PADDING_PX: u32 = 24;
 /// Every entry kind the extension can draw, as it is spelled on the wire.
 pub const INDICATOR_KINDS: [&str; 6] =
     ["action", "check", "radio", "separator", "header", "submenu"];
@@ -113,9 +92,9 @@ impl GnomeIndicatorChannel {
 
     /// Takes the indicator off the panel. Nothing to remove is not an error.
     pub fn remove(&self) -> Result<(), IndicatorChannelError> {
-        match self.client().remove_indicator() {
-            Err(IndicatorChannelError::Unsupported) => Ok(()),
-            other => other,
-        }
+        tessera_backend::operation::removal_of_optional_feature(
+            self.client().remove_indicator(),
+            |error| matches!(error, IndicatorChannelError::Unsupported),
+        )
     }
 }

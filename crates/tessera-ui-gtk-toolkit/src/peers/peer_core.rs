@@ -215,7 +215,7 @@ impl Core {
         {
             control.set_tooltip_text(Some(reason));
         }
-        mind_row_stop(&control);
+        watch_stops(&control);
         if let Some(dropdown) = control.downcast_ref::<gtk4::DropDown>() {
             // A drop-down cannot show "none chosen": its first entry then says what the
             // control does, and picking it reports nothing.
@@ -324,6 +324,17 @@ impl Core {
                         &spin,
                         number,
                     );
+                    // The box of a stepper: also when the number in use did not change, as after
+                    // a refused text.
+                    if let Some(value_box) = spin
+                        .parent()
+                        .and_then(|stepper| stepper.first_child())
+                        .and_then(|minus| minus.next_sibling())
+                        .and_downcast::<gtk4::Entry>()
+                        && value_box.text() != number.shown_text()
+                    {
+                        value_box.set_text(&number.shown_text());
+                    }
                     // The slider and the box beside it carry the title of the row: the slider
                     // tells its travel, so a reader tells the two apart.
                     if let Some(scale) = scale {

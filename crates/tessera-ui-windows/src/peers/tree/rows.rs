@@ -15,6 +15,10 @@ impl Painter<'_, '_> {
             }))
             .automation_name(name)
             .automation_help_text(self.help(node));
+        let boxed = match &self.focus_button {
+            Some((target, reference)) if *target == node.id => boxed.element_ref(*reference),
+            _ => boxed,
+        };
         if matches!(node.look, Look::CaptionedCheckbox) {
             boxed.content(TextBlock::new().text(self.text(node))).into()
         } else {

@@ -128,7 +128,9 @@ Kirigami.ShadowedRectangle {
             anchors.verticalCenter: parent.verticalCenter
             // Decorative: the name beside it already says which layout.
             Accessible.ignored: true
-            onFramesChanged: requestPaint()
+            readonly property var paintInputs: [frames, card.thumbnailBackground, card.mainTile,
+                                                card.tileFill, card.tileBorder, card.tileBorderWidth]
+            onPaintInputsChanged: requestPaint()
             onPaint: {
                 const ctx = getContext("2d");
                 ctx.reset();

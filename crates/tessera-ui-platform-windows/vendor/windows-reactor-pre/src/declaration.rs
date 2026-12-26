@@ -2696,6 +2696,30 @@ pub(crate) mod generated_declarations {
     impl TextBlock {
         reference_methods!(TextBlock);
     }
+    // Tessera patch: a drop-down button takes one too, so the search can move the focus to it.
+    impl Sealed for DropDownButton {}
+    impl ReferenceElement for DropDownButton {}
+    impl DropDownButton {
+        reference_methods!(DropDownButton);
+    }
+
+    // Tessera patch: a repeat button can leave the keyboard focus where it is, as the buttons of
+    // a number box do.
+    impl RepeatButton {
+        pub fn is_tab_stop(mut self, is_tab_stop: bool) -> Self {
+            self.0 = self
+                .0
+                .property(PropertyId::IsTabStop, PropertyValue::Bool(is_tab_stop));
+            self
+        }
+        pub fn allow_focus_on_interaction(mut self, allow_focus_on_interaction: bool) -> Self {
+            self.0 = self.0.property(
+                PropertyId::AllowFocusOnInteraction,
+                PropertyValue::Bool(allow_focus_on_interaction),
+            );
+            self
+        }
+    }
 
     // Tessera patch: a navigation view takes resource overrides, as a button does, so an
     // application can restyle the parts its template draws.

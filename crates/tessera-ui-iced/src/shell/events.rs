@@ -3,14 +3,16 @@
 
 use super::*;
 use iced::{Subscription, time};
+use tessera_ui::preferences::chord::{ChordKey, ChordMods};
 
 pub(super) fn subscription() -> Subscription<Message> {
     Subscription::batch([
-        time::every(TICK).map(|_| Message::Tick),
+        time::every(TICK).map(Message::Tick),
         window::open_events().map(Message::Opened),
         window::close_events().map(Message::Closed),
         window::resize_events().map(|(id, size)| Message::Resized(id, size)),
         window::events().filter_map(|(id, event)| match event {
+            window::Event::Rescaled(scale) => Some(Message::Rescaled(id, scale)),
             window::Event::Focused => Some(Message::Focused(id)),
             window::Event::Unfocused => Some(Message::Blur(id)),
             window::Event::Moved(origin) => Some(Message::Moved(id, origin)),
@@ -77,6 +79,22 @@ pub(super) fn subscription() -> Subscription<Message> {
                 key: iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape),
                 ..
             } => Some(Message::Escape),
+            iced::keyboard::Event::KeyPressed {
+                key: iced::keyboard::Key::Character(c),
+                modifiers,
+                ..
+            } if modifiers.control() || modifiers.logo() => c.chars().next().map(|c| {
+                Message::Chord(RawKeyStroke {
+                    key: ChordKey::Char(c.to_ascii_lowercase()),
+                    mods: ChordMods {
+                        control: modifiers.control(),
+                        alt: modifiers.alt(),
+                        shift: modifiers.shift(),
+                        super_key: modifiers.logo(),
+                    },
+                    pressed: true,
+                })
+            }),
             iced::keyboard::Event::KeyPressed { key, .. } => {
                 guide::GuideKey::of(&key).map(Message::GuideKey)
             }

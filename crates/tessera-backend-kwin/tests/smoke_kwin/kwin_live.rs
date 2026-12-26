@@ -72,7 +72,7 @@ app.run([])
 "#;
 
 /// A client window with a minimum size, so KWin has something to clamp against.
-pub struct Client(pub Child, std::path::PathBuf);
+pub struct Client(pub Child, pub std::path::PathBuf);
 
 impl Client {
     /// A window that also clamps itself to the minimum size from QML, as the contracts that do

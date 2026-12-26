@@ -46,12 +46,33 @@ pub const SESSION_LIVENESS: Duration = Duration::from_secs(30);
 pub const SCRIPT_POLL_WAIT: Duration = Duration::from_secs(20);
 /// How long one whole compositor snapshot walk may take, however quickly each page is answered.
 pub const SNAPSHOT_WALK_LIMIT: Duration = Duration::from_secs(60);
+/// How long a quit waits for a compositor script to hear of it, and then for the last answers to
+/// go out.
+pub const SCRIPT_FAREWELL: Duration = Duration::from_millis(250);
+/// Whether a paged snapshot walk spent its whole budget: the reader then asks for a new snapshot
+/// and reports a timeout.
+#[must_use]
+pub fn walk_overran(elapsed: Duration, budget: Duration) -> bool {
+    elapsed > budget
+}
+/// The pause between two looks at a list a compositor writes back while a component is removed.
+pub const REMOVAL_SETTLE_PAUSE: Duration = Duration::from_millis(50);
 /// How long KWin may take to describe its own D-Bus interface.
 pub const INTROSPECT_LIMIT: Duration = Duration::from_secs(2);
 /// Initial and minimum delay before retrying a KWin script `Hello`.
 pub const HELLO_BACKOFF_MIN: Duration = Duration::from_secs(5);
 /// Maximum delay before retrying a KWin script `Hello`.
 pub const HELLO_BACKOFF_MAX: Duration = Duration::from_secs(60);
+
+/// The delays between `Hello` retries, in the order a script uses them: each refusal moves to the
+/// next, the last one repeats, and an accepted `Hello` starts over.
+#[must_use]
+pub fn hello_backoff_schedule() -> Vec<Duration> {
+    std::iter::successors(Some(HELLO_BACKOFF_MIN), |delay| {
+        (*delay < HELLO_BACKOFF_MAX).then(|| (*delay * 2).min(HELLO_BACKOFF_MAX))
+    })
+    .collect()
+}
 
 /// Every backend-semantic duration, as one value.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -123,5 +144,28 @@ mod tests {
         assert_eq!(timings.script_poll, Duration::from_secs(20));
         assert_eq!(PICK_TICK, Duration::from_millis(50));
         assert_eq!(INTROSPECT_LIMIT, Duration::from_secs(2));
+    }
+}
+
+#[cfg(test)]
+mod walk_tests {
+    use super::{Duration, walk_overran};
+
+    #[test]
+    fn a_walk_overruns_only_past_its_budget() {
+        let budget = Duration::from_secs(60);
+        assert!(!walk_overran(budget, budget));
+        assert!(walk_overran(budget + Duration::from_millis(1), budget));
+    }
+}
+
+#[cfg(test)]
+mod hello_tests {
+    use super::{Duration, hello_backoff_schedule};
+
+    #[test]
+    fn the_greeting_interval_doubles_up_to_its_ceiling() {
+        let secs = [5, 10, 20, 40, 60];
+        assert_eq!(hello_backoff_schedule(), secs.map(Duration::from_secs));
     }
 }

@@ -209,7 +209,7 @@ mod native {
         );
         let mut found = Vec::new();
         for notice in [
-            HudNotice::from("Wide".to_owned()),
+            HudNotice::told(tessera_ui::toolkit::component::Level::Info, "Wide"),
             HudNotice::layout_card(LayoutId::Wide, None, None, &english),
         ] {
             hud.place_within(main_screen_area());

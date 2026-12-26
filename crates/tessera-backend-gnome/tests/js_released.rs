@@ -139,5 +139,11 @@ fn speaks_with_this_build(release: &str) {
         })),
         "the window goes where it is told: {answers:?}"
     );
+    assert!(
+        answers
+            .iter()
+            .any(|answer| matches!(answer, GnomeResponse::IndicatorPublished(published) if published.seq == 1)),
+        "the panel menu is drawn, with a field the release does not know: {answers:?}"
+    );
     assert!(events > 0, "a moved window is announced");
 }

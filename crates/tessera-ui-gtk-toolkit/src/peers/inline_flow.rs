@@ -265,6 +265,16 @@ impl InlineFlow {
         }
     }
 
+    /// Gives `line` its box layout back, running along `orientation`, where this layout has it.
+    pub fn release(line: &gtk4::Box, orientation: gtk4::Orientation) {
+        if line
+            .layout_manager()
+            .is_some_and(|manager| manager.is::<Self>())
+        {
+            line.set_layout_manager(Some(gtk4::BoxLayout::new(orientation)));
+        }
+    }
+
     pub fn set_column_gap(line: &gtk4::Box, gap: i32) {
         if let Some(manager) = line.layout_manager().and_downcast::<Self>() {
             manager.imp().column_gap.set(gap);
@@ -529,9 +539,15 @@ mod compact_keys {
             for width in [150, 180, 210, 240, 270] {
                 let height = flow.measure(gtk4::Orientation::Vertical, width).1;
                 flow.size_allocate(&gtk4::Allocation::new(0, 0, width, height), -1);
-                let top = |label: &gtk4::Label| label.compute_bounds(&flow).unwrap().y();
-                assert!(top(&keys[0]) >= top(&text) + text.height() as f32);
-                assert!(keys.iter().all(|key| top(key) == top(&keys[0])));
+                // The layout places the slot around a label; the theme may give the label itself
+                // a margin inside its slot.
+                let slot = |label: &gtk4::Label| {
+                    let slot = label.parent().expect("a slot");
+                    slot.compute_bounds(&flow).expect("allocated")
+                };
+                let first = slot(&keys[0]);
+                assert!(first.y() >= slot(&text).y() + slot(&text).height());
+                assert!(keys.iter().all(|key| slot(key).y() == first.y()));
             }
         });
     }

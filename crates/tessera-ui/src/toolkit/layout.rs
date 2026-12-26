@@ -17,7 +17,7 @@ use std::ops::Range;
 
 use tessera_core::geometry::{Point, Rect as ScreenRect};
 
-use super::component::{Look, NodeKind, NodeState, Tree, TreeNode};
+use super::component::{Look, NodeKind, NodeState, Symbol, Tree, TreeNode};
 use super::design_values::DesignValues;
 use super::drawn::{CardValues, DrawnValues};
 use super::id::{NodeId, Surface};

@@ -23,7 +23,7 @@ mod native {
     use tessera_ui_macos::{AppKitHudSurface, AppKitRuntimeAdapter};
 
     fn notice(text: &str) -> HudNotice {
-        HudNotice::from(text.to_owned())
+        HudNotice::told(tessera_ui::toolkit::component::Level::Info, text.to_owned())
     }
 
     fn surface(timeout: Duration) -> AppKitHudSurface {

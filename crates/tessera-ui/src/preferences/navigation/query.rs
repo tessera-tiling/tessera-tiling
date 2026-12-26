@@ -24,7 +24,7 @@ pub fn search_clear_node() -> NodeId {
 }
 
 /// The keys that start the search in `design`, in accelerator syntax.
-const fn search_accelerator(design: Design) -> &'static str {
+pub const fn search_accelerator(design: Design) -> &'static str {
     match design {
         Design::MacOs => "<Super>k",
         Design::Windows | Design::Gnome | Design::Kde | Design::Xfce => "<Control>k",
@@ -36,12 +36,19 @@ pub fn search_shortcut(design: Design) -> Option<TrayShortcut> {
     TrayShortcut::parse(search_accelerator(design))
 }
 
+/// Whether the search key is live: not while a shortcut is `recorded` or a question `asks`.
+/// A toolkit that matches the key by itself asks this; one that reports the press asks
+/// [`starts_search`].
+#[must_use]
+pub const fn search_listens(recorded: bool, asks: bool) -> bool {
+    !recorded && !asks
+}
+
 /// Whether the press `stroke` puts the focus into the search field: the keys of the hint and no
-/// other modifier, and not while a shortcut is `recorded` or a question `asks`.
+/// other modifier, while [`search_listens`].
 pub fn starts_search(design: Design, stroke: &RawKeyStroke, recorded: bool, asks: bool) -> bool {
     stroke.pressed
-        && !recorded
-        && !asks
+        && search_listens(recorded, asks)
         && accelerator_of(stroke.mods, stroke.key).as_deref() == Some(search_accelerator(design))
 }
 

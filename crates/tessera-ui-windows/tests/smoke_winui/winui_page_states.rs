@@ -21,10 +21,9 @@ use tessera_ui_windows::{WinUiRuntimeAdapter, platform};
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::UI::Accessibility::{
     IUIAutomation, IUIAutomationElement, IUIAutomationExpandCollapsePattern,
-    IUIAutomationInvokePattern, IUIAutomationRangeValuePattern, IUIAutomationSelectionItemPattern,
-    IUIAutomationTogglePattern, IUIAutomationValuePattern, TreeScope_Descendants,
-    UIA_ExpandCollapsePatternId, UIA_InvokePatternId, UIA_RangeValuePatternId,
-    UIA_SelectionItemPatternId, UIA_TogglePatternId, UIA_ValuePatternId,
+    IUIAutomationInvokePattern, IUIAutomationSelectionItemPattern, IUIAutomationTogglePattern,
+    IUIAutomationValuePattern, TreeScope_Descendants, UIA_ExpandCollapsePatternId,
+    UIA_InvokePatternId, UIA_SelectionItemPatternId, UIA_TogglePatternId, UIA_ValuePatternId,
 };
 use windows::Win32::UI::WindowsAndMessaging::{GetDesktopWindow, GetWindowRect};
 use windows::core::Interface;
@@ -711,53 +710,77 @@ fn assert_reorder_hint_is_whole(narrow: bool) {
     );
 }
 
-/// The number box named `name`: its value and the buttons it shows, by automation id. `press` is
-/// the button to invoke first.
-fn number_box(window: HWND, name: &str, press: Option<&str>) -> Option<(f64, Vec<String>)> {
+/// The stepper named `name`: the text in its box and its buttons, each with whether it is on.
+/// `text` is written into the box first, and then the button `press` is invoked.
+fn stepper(
+    window: HWND,
+    name: &str,
+    text: Option<&str>,
+    press: Option<&str>,
+) -> Option<(String, Vec<(String, bool)>)> {
     with_uia(window, |automation, root| {
-        // SAFETY: plain queries and one press over the live UI Automation tree.
+        // SAFETY: plain queries, one value set and one press over the live UI Automation tree.
         unsafe {
-            let all = root.FindAll(
-                TreeScope_Descendants,
-                &common::uia::named_condition(automation, name)?,
-            )?;
+            let all = root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
+            let mut shown = None;
+            let mut buttons = Vec::new();
             for index in 0..all.Length()? {
-                let element = all.GetElement(index)?;
-                if !String::from_utf16_lossy(&element.CurrentClassName()?).ends_with("NumberBox") {
-                    continue;
-                }
-                let parts =
-                    element.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
-                let mut buttons = Vec::new();
-                for index in 0..parts.Length()? {
-                    let part = parts.GetElement(index)?;
-                    if part.CurrentControlType()?.0 != BUTTON {
-                        continue;
+                let part = all.GetElement(index)?;
+                let kind = part.CurrentControlType()?.0;
+                let called = String::from_utf16_lossy(&part.CurrentName()?);
+                if kind == EDIT && called == name {
+                    let value = part
+                        .GetCurrentPattern(UIA_ValuePatternId)?
+                        .cast::<IUIAutomationValuePattern>()?;
+                    if let Some(text) = text {
+                        value.SetValue(&windows::core::BSTR::from(text))?;
                     }
-                    let id = String::from_utf16_lossy(&part.CurrentAutomationId()?);
-                    if press == Some(id.as_str()) {
+                    shown = Some(String::from_utf16_lossy(&value.CurrentValue()?));
+                } else if kind == BUTTON
+                    && String::from_utf16_lossy(&part.CurrentHelpText()?) == name
+                {
+                    if press == Some(called.as_str()) {
                         part.GetCurrentPattern(UIA_InvokePatternId)?
                             .cast::<IUIAutomationInvokePattern>()?
                             .Invoke()?;
                     }
                     let rect = part.CurrentBoundingRectangle()?;
                     if rect.right > rect.left && rect.bottom > rect.top {
-                        buttons.push(id);
+                        buttons.push((called, part.CurrentIsEnabled()?.as_bool()));
                     }
                 }
-                let value = element
-                    .GetCurrentPattern(UIA_RangeValuePatternId)?
-                    .cast::<IUIAutomationRangeValuePattern>()?
-                    .CurrentValue()?;
-                return Ok((value, buttons));
             }
-            Err(windows::core::Error::empty())
+            shown
+                .map(|shown| (shown, buttons))
+                .ok_or_else(windows::core::Error::empty)
         }
     })
 }
 
-/// The two numbers the core declares steppers show the buttons that step them, a press steps the
-/// value by one, and a plain number shows none.
+/// How many buttons show inside the element named `name`.
+fn buttons_in(window: HWND, name: &str) -> Option<usize> {
+    with_uia(window, |automation, root| {
+        // SAFETY: plain queries over the live UI Automation tree.
+        unsafe {
+            let named = root.FindFirst(
+                TreeScope_Descendants,
+                &common::uia::named_condition(automation, name)?,
+            )?;
+            let parts = named.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
+            let mut shown = 0;
+            for index in 0..parts.Length()? {
+                let part = parts.GetElement(index)?;
+                let rect = part.CurrentBoundingRectangle()?;
+                shown +=
+                    usize::from(part.CurrentControlType()?.0 == BUTTON && rect.right > rect.left);
+            }
+            Ok(shown)
+        }
+    })
+}
+
+/// The two numbers the core declares steppers stand between minus and plus; a press steps from
+/// the text in the box, confirmed or not, and a plain number shows no button.
 #[test]
 #[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
 fn the_steppers_of_the_layouts_page_show_their_buttons() {
@@ -769,32 +792,32 @@ fn the_steppers_of_the_layouts_page_show_their_buttons() {
     );
     let window = open_section(&adapter, SectionId::Layouts);
     let sample = localizer.text("ui-layouts-sample-windows");
-    let (before, _) = wait_until(TIMEOUT, || number_box(window, &sample, None))
-        .unwrap_or_else(|| panic!("the number {sample:?} shows"));
-    for name in [
-        sample.clone(),
-        localizer.text("ui-label-main-pane-count"),
-        localizer.text("ui-label-window-resize-interval"),
-    ] {
-        let (value, mut buttons) = wait_until(TIMEOUT, || number_box(window, &name, None))
+    for name in [sample.clone(), localizer.text("ui-label-main-pane-count")] {
+        let (text, buttons) = wait_until(TIMEOUT, || stepper(window, &name, None, None))
             .unwrap_or_else(|| panic!("the number {name:?} shows"));
-        buttons.sort();
-        eprintln!("stepper raw: {name:?} value {value}, buttons {buttons:?}");
-        if name == localizer.text("ui-label-window-resize-interval") {
-            assert!(buttons.is_empty(), "the plain number {name:?}: {buttons:?}");
-        } else {
-            assert_eq!(buttons, ["DownSpinButton", "UpSpinButton"], "{name:?}");
-        }
+        eprintln!("stepper raw: {name:?} text {text:?}, buttons {buttons:?}");
+        let signs: Vec<_> = buttons.iter().map(|(sign, _)| sign.as_str()).collect();
+        assert_eq!(signs, ["\u{2212}", "+"], "{name:?}");
     }
-    number_box(window, &sample, Some("UpSpinButton")).expect("the up button takes a press");
-    let after = wait_until(TIMEOUT, || {
-        number_box(window, &sample, None).filter(|(value, _)| *value > before)
-    });
-    assert_eq!(
-        after.map(|(value, _)| value),
-        Some(before + 1.0),
-        "one press adds one sample window"
-    );
+    let plain = localizer.text("ui-label-window-resize-interval");
+    let buttons = wait_until(TIMEOUT, || buttons_in(window, &plain))
+        .unwrap_or_else(|| panic!("the number {plain:?} shows"));
+    assert_eq!(buttons, 0, "a plain number has no button");
+
+    let becomes = |text: &str| {
+        wait_until(TIMEOUT, || {
+            stepper(window, &sample, None, None).filter(|(shown, _)| shown == text)
+        })
+        .unwrap_or_else(|| panic!("the box shows {text}"))
+    };
+    stepper(window, &sample, Some("3"), None).expect("the box takes a text");
+    becomes("3");
+    stepper(window, &sample, None, Some("+")).expect("plus takes a press");
+    becomes("4");
+    stepper(window, &sample, Some("3"), None).expect("the box takes a text");
+    becomes("3");
+    stepper(window, &sample, None, Some("\u{2212}")).expect("minus takes a press");
+    becomes("2");
 }
 
 /// The search box's text, set through its value pattern.
@@ -811,6 +834,7 @@ fn search(window: HWND, placeholder: &str, text: &str) -> bool {
                         .map(|name| String::from_utf16_lossy(&name))?
                         == placeholder
                 {
+                    let _ = element.SetFocus();
                     element
                         .GetCurrentPattern(UIA_ValuePatternId)?
                         .cast::<IUIAutomationValuePattern>()?
@@ -822,6 +846,39 @@ fn search(window: HWND, placeholder: &str, text: &str) -> bool {
         }
     })
     .unwrap_or(false)
+}
+
+/// Presses Return in the foreground window so `AutoSuggestBox` submits the marked hit.
+fn press_return(window: HWND) -> bool {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VK_RETURN,
+    };
+    if !common::uia::bring_to_foreground(window) {
+        return false;
+    }
+    let inputs = [
+        INPUT {
+            r#type: INPUT_KEYBOARD,
+            Anonymous: INPUT_0 {
+                ki: KEYBDINPUT {
+                    wVk: VK_RETURN,
+                    ..Default::default()
+                },
+            },
+        },
+        INPUT {
+            r#type: INPUT_KEYBOARD,
+            Anonymous: INPUT_0 {
+                ki: KEYBDINPUT {
+                    wVk: VK_RETURN,
+                    dwFlags: KEYEVENTF_KEYUP,
+                    ..Default::default()
+                },
+            },
+        },
+    ];
+    // SAFETY: `inputs` lives for the synchronous call.
+    unsafe { SendInput(&inputs, size_of::<INPUT>() as i32) as usize == inputs.len() }
 }
 
 /// The names of the open list items that contain `part`.
@@ -918,6 +975,7 @@ fn two_monitors_show_the_note_whole_one_where_to_use_and_find_the_arrangement() 
             })
             .unwrap_or_else(|| panic!("the search suggests {arrangement:?}"));
             assert!(search(window, &placeholder, &hit), "choose {hit:?}");
+            assert!(press_return(window), "submit {hit:?}");
             let focused = || {
                 with_uia(window, |automation, _| {
                     // SAFETY: reads the element that has the keyboard focus.

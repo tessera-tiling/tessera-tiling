@@ -32,6 +32,7 @@ use crate::preferences::widgets::{
 };
 use tessera_core::geometry::Rect as ScreenRect;
 use tessera_ui::UnsupportedOpener;
+use tessera_ui::preferences::navigation::result_to_open;
 use tessera_ui::toolkit::component::{NodeKind, Tree, TreeNode};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::event::EventSink;
@@ -322,14 +323,14 @@ impl Results {
         self.forget();
     }
 
-    /// What opening the first hit does; `None` when the list has none or is not on screen.
+    /// What Return opens, as the core says; `None` when the list has no hit or is not on screen.
     /// Returned, not run, so the caller runs it with nothing of its own borrowed. The hits
     /// stay after [`Results::hide`]: opening one hides the list while its action runs.
     pub fn first_run(&self) -> Option<Rc<dyn Fn()>> {
         if !self.panel.isVisible() {
             return None;
         }
-        self.runs.borrow().first().cloned()
+        result_to_open(&self.runs.borrow(), None).cloned()
     }
 
     /// Gives the keyboard to the first hit; `false` when the list has none, is not on screen

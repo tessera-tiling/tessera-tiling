@@ -14,6 +14,8 @@ use crate::mirror::{IcedPeer, MirrorStore};
 
 mod shortcut;
 
+mod permission_paint;
+
 fn put(
     store: &MirrorStore,
     surface: Surface,

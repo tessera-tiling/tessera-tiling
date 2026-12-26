@@ -69,6 +69,8 @@ termnal = "termnal"
 workspce = "workspce"
 # Prototype `tessera.medida` extension key for measured-token metadata (pt-BR).
 seletor = "seletor"
+# Prototype `comparativo.json` key (pt-BR) queried by `drawn_kde_look.rs`.
+itens = "itens"
 # Technical tokens, identifiers, and non-English words in comments/tests.
 PN = "PN"
 nd = "nd"

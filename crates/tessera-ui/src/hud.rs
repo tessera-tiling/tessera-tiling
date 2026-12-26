@@ -15,6 +15,7 @@ use tessera_i18n::Localizer;
 use crate::toolkit::component::{TextRef, Tree, TreeNode};
 use crate::toolkit::drawn::DrawnValues;
 
+mod bad_news;
 mod card;
 mod message;
 mod notice;
@@ -130,6 +131,12 @@ pub fn spoken_text(tree: &Tree, localizer: &Localizer) -> String {
         .clone()
         .unwrap_or_else(|| TextRef::new(tessera_i18n::ids::HUD_WINDOW_TITLE))
         .resolve(localizer)
+}
+
+/// Whether a card may be activated or take the keyboard focus. A press with the pointer never
+/// does that. A request with the pointer elsewhere, as a screen reader makes it, may.
+pub const fn card_may_take_focus(pointer_on_card: bool) -> bool {
+    !pointer_on_card
 }
 
 /// Toolkit-independent surface required by the application HUD facade.

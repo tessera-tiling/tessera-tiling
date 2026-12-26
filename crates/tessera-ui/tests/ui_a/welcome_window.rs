@@ -19,6 +19,18 @@ fn caps(node: &TreeNode, l: &Localizer) -> Vec<String> {
         .collect()
 }
 
+/// The one name a reader hears for `node`: its declared name or its text, and nothing for a
+/// part the row only draws (a key cap or a label folded into the shortcut's own name).
+fn spoken(node: &TreeNode, l: &Localizer) -> Option<String> {
+    if node.decorative {
+        return None;
+    }
+    node.accessible_name
+        .as_ref()
+        .or(node.text.as_ref())
+        .map(|text| text.resolve(l))
+}
+
 #[test]
 fn welcome_window_draws_each_key_as_a_key_cap() {
     let l = Localizer::with_locale("en");
@@ -34,6 +46,37 @@ fn welcome_window_draws_each_key_as_a_key_cap() {
         .find(|node| node.id == welcome::id().child("all"))
         .unwrap();
     assert_eq!(caps(all, &l), ["Alt", "Shift", "S"]);
+}
+
+#[test]
+fn welcome_window_speaks_one_name_per_shortcut_and_keeps_the_key_caps_quiet() {
+    let l = Localizer::with_locale("en");
+    let mut model = pending("en");
+    let keys = &mut model.shortcuts.command_accelerators;
+    keys.insert("cycle-layout".into(), "<Alt><Shift>space".into());
+    keys.insert("focus-cw".into(), "<Alt><Shift>k".into());
+    keys.insert("swap-main".into(), "<Alt><Shift>Return".into());
+    keys.insert("toggle-float".into(), "<Alt><Shift>t".into());
+    keys.insert("toggle-tiling".into(), "<Ctrl><Alt><Shift>t".into());
+    let tree = welcome::tree(&model).unwrap();
+    for row in shortcut_rows(&tree) {
+        let names: Vec<String> = row
+            .nodes()
+            .filter_map(|node| spoken(node, &l))
+            .filter(|name| !name.is_empty())
+            .collect();
+        assert_eq!(
+            names.len(),
+            1,
+            "the shortcut speaks one name that carries its command and its key, got {names:?}"
+        );
+        for cap in caps(row, &l) {
+            assert!(
+                !names.contains(&cap),
+                "a key cap is read on its own instead of inside the shortcut's name: {cap}"
+            );
+        }
+    }
 }
 
 #[test]
@@ -65,7 +108,12 @@ fn welcome_window_has_five_named_commands_in_every_language() {
         let rows = shortcut_rows(&tree);
         assert_eq!(rows.len(), 5);
         for row in rows {
-            assert!(row.accessible_name.is_some());
+            // The shortcut speaks one name that carries the command and its key; the label and
+            // the key caps are the parts it draws, so the name rides the row's keys group.
+            assert!(
+                row.nodes().any(|node| node.accessible_name.is_some()),
+                "each shortcut names its command and its key"
+            );
         }
         let footer = &tree.children.last().unwrap().children[1];
         assert_eq!(footer.children.len(), 2);
@@ -298,7 +346,10 @@ fn welcome_window_keys_follow_platform_rebinding_and_removal() {
                 assert_eq!(rows[i].id, row_id(cmd));
                 let key = format!("F{}", i + 1);
                 assert_eq!(caps(&rows[i], &l).last(), Some(&key));
-                let spoken = rows[i].accessible_name.as_ref().unwrap().resolve(&l);
+                let spoken = rows[i]
+                    .nodes()
+                    .find_map(|node| node.accessible_name.as_ref().map(|name| name.resolve(&l)))
+                    .expect("the shortcut names its command and its key");
                 assert!(spoken.contains(&key), "{spoken}");
             }
             let login = &root.children[3].children[0];
@@ -330,7 +381,10 @@ fn welcome_window_keys_follow_platform_rebinding_and_removal() {
             let rows = shortcut_rows(&unbound);
             assert_eq!(rows.len(), 4);
             assert_eq!(rows[0].id, row_id(cmd::FOCUS_CW));
-            let spoken = rows[0].accessible_name.as_ref().unwrap().resolve(&l);
+            let spoken = rows[0]
+                .nodes()
+                .find_map(|node| node.accessible_name.as_ref().map(|name| name.resolve(&l)))
+                .expect("the shortcut names its command and its key");
             assert!(!spoken.contains("F1") && !spoken.is_empty());
             let waiting = &unbound.children.last().unwrap().children[1].children[1];
             assert!(!waiting.enabled && waiting.disabled_reason.is_some());

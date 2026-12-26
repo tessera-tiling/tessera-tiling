@@ -10,7 +10,9 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use crate::support::fixtures::{OpenWindow, Probe, keep_both_schemes};
+use crate::support::fixtures::{
+    KEY_DOWN, KEY_RETURN, KEY_UP, OpenWindow, Probe, keep_both_schemes,
+};
 use crate::support::{self, rerun};
 use tessera_i18n::ids;
 use tessera_ui::SectionId;
@@ -106,7 +108,28 @@ fn tree(content: &NodeId, model: &PreferencesModel) -> Tree {
             TreeNode::new(copy_id.child("status"), NodeKind::Info)
                 .with_text(TextRef::new(ids::UI_SECTION_ACTIONS))
                 .with_look(Look::Tag(TagTone::Muted))
+                .with_layout(LayoutSpec {
+                    ink: Some(tessera_ui::toolkit::names::Color::Text),
+                    ..LayoutSpec::of(NodeKind::Info)
+                })
                 .with_live(Live::Polite),
+        )
+        .with_child(
+            TreeNode::new(copy_id.child("long-status"), NodeKind::Info)
+                .with_text(TextRef::verbatim(
+                    "The session could not be restored because its original display is unavailable. Connect the display and try restoring the session again.",
+                ))
+                .with_look(Look::Tag(TagTone::Muted))
+                .with_live(Live::Polite),
+        )
+        .with_child(
+            TreeNode::new(copy_id.child("buy"), NodeKind::Button)
+                .with_text(TextRef::new(ids::UI_SECTION_ACTIONS))
+                .with_prominent(),
+        )
+        .with_child(
+            TreeNode::new(copy_id.child("secondary"), NodeKind::Button)
+                .with_text(TextRef::new(ids::UI_SECTION_ACTIONS)),
         );
     let artwork = TreeNode::new(id.child("artwork"), NodeKind::Diagram)
         .with_decorative(true)
@@ -151,6 +174,24 @@ fn tree(content: &NodeId, model: &PreferencesModel) -> Tree {
         .with_child(features)
         .with_child(foot)
         .with_children(lists(&content.child("tree-panel")))
+        .with_child({
+            let group = content.child("tree-panel").child("listener");
+            let card = group.child("card");
+            let row = card.keyed("row", "listener");
+            let switch = TreeNode::new(row.child("control"), NodeKind::Switch)
+                .with_state(NodeState::Checked(true));
+            TreeNode::new(group, NodeKind::Group).with_child(
+                card_at(
+                    card,
+                    vec![
+                        TreeNode::new(row, NodeKind::ListRow)
+                            .with_text(TextRef::new(ids::UI_SECTION_ACTIONS))
+                            .with_child(switch),
+                    ],
+                )
+                .with_look(Look::Boxed),
+            )
+        })
         .with_children(loose(&content.child("tree-panel")))
         .with_child({
             let group = content.child("tree-panel").child("group");
@@ -224,7 +265,8 @@ fn lists(page: &NodeId) -> [TreeNode; 3] {
                     .with_heading(HeadingLevel::Two),
             )
             .with_child(card_at(list.child("card"), lines.into()).with_look(Look::RowList)),
-        card_at(access, vec![levels]),
+        TreeNode::new(access.clone(), NodeKind::Group)
+            .with_child(card_at(access.child("card"), vec![levels]).with_look(Look::Boxed)),
     ]
 }
 
@@ -293,6 +335,7 @@ fn features(page: &NodeId) -> TreeNode {
                 ],
                 [],
             );
+            node.layout.min_height = Some(Measure::LicenseFeatureMinHeight);
             node.children.insert(
                 0,
                 TreeNode::new(row.child("glyph"), NodeKind::Diagram)
@@ -462,7 +505,11 @@ fn in_the_child(test: &str) -> bool {
 fn open(width: &str, height: &str) -> OpenWindow {
     tessera_ui::register_sections(&SECTIONS).expect("the child registers the section once");
     let sections: Vec<Arc<dyn SectionContribution>> = vec![Arc::new(Section)];
-    let open = OpenWindow::builder().sections(sections).open();
+    let (r, g, b) = tessera_ui_qt::platform::shim::highlight();
+    let drawn =
+        tessera_ui::toolkit::drawn::DrawnValues::for_design(tessera_ui::provider::Design::Kde)
+            .with_accent(tessera_ui::preview::PreviewColor(r, g, b));
+    let open = OpenWindow::builder().sections(sections).drawn(drawn).open();
     assert!(open.root.set_text("preferences", "fixedWidth", width));
     assert!(open.root.set_text("preferences", "compactWidth", "680"));
     assert!(open.root.set_text("preferences", "openHeight", height));
@@ -495,29 +542,121 @@ fn point_size(open: &OpenWindow, path: &[&'static str]) -> f64 {
 }
 
 crate::support::qt_tests! {
-    fn a_wide_window_puts_the_copy_beside_the_picture_and_a_compact_one_stacks_them() {
-        if !in_the_child("a_wide_window_puts_the_copy_beside_the_picture_and_a_compact_one_stacks_them") {
+    fn the_arrows_and_enter_open_a_contributed_page_from_the_sidebar() {
+        if !in_the_child("the_arrows_and_enter_open_a_contributed_page_from_the_sidebar") {
             return;
         }
         let open = open("1120", "780");
-        let (copy, art) = (rect(&open, &["panel", "copy"]), rect(&open, &["panel", "artwork"]));
-        assert!(
-            art[0] >= copy[0] + copy[2] && art[1] < copy[1] + copy[3],
-            "1120 px: the picture sits beside the copy: copy {copy:?}, picture {art:?}"
-        );
-        assert!(open.root.set_text("preferences", "fixedWidth", "430"));
-        support::settle();
-        let stacked = support::until(|| {
-            let (copy, art) = (rect(&open, &["panel", "copy"]), rect(&open, &["panel", "artwork"]));
-            art[1] >= copy[1] + copy[3]
-        });
-        assert!(
-            stacked,
-            "compact: the picture sits under the copy: copy {:?}, picture {:?}",
-            rect(&open, &["panel", "copy"]),
-            rect(&open, &["panel", "artwork"])
-        );
+        let pages = open.state.pages();
+        let target = pages.iter().position(|page| page.section == SECTION).expect("the page has a row");
+        // From the first and from the last row, so both arrows are used.
+        for start in [0, pages.len() - 1].into_iter().filter(|start| *start != target) {
+            open.show(pages[start].section);
+            support::settle();
+            assert!(open.root.emit("sections", "forceActiveFocus"));
+            support::settle();
+            let key = if start < target { KEY_DOWN } else { KEY_UP };
+            for _ in 0..start.abs_diff(target) {
+                assert!(open.root.press_key("sections", key, 0, ""));
+            }
+            assert!(open.root.press_key("sections", KEY_RETURN, 0, ""));
+            support::settle();
+            assert_eq!(open.text("page-title", "text"), pages[target].title, "from row {start}");
+        }
     }
+
+    fn feature_rows_keep_their_height_at_both_widths() {
+        if !in_the_child("feature_rows_keep_their_height_at_both_widths") {
+            return;
+        }
+        let open = open("1120", "780");
+        for width in ["1120", "430"] {
+            assert!(open.root.set_text("preferences", "fixedWidth", width));
+            support::settle();
+            for (key, _) in FEATURES {
+                let name = format!("settings-row-{key}");
+                let [_, _, _, height] = open.root.item_rect(&name).expect("the feature row is drawn");
+                assert!(height >= 72.0, "{width} px: {key} is only {height} px high");
+            }
+        }
+    }
+
+    fn a_primary_action_paints_an_accent_face() {
+        if !in_the_child("a_primary_action_paints_an_accent_face") {
+            return;
+        }
+        let open = open("1120", "780");
+        let face = |part| {
+            let name = object(&["panel", "copy", part]);
+            let [_, _, _, height] = open.root.item_rect(&name).expect("the button is drawn");
+            open.root.item_pixel(&name, 5.0, height / 2.0).expect("the face is painted")
+        };
+        assert_ne!(face("buy"), face("secondary"));
+    }
+
+    fn agent_permissions_have_a_card_face() {
+        if !in_the_child("agent_permissions_have_a_card_face") {
+            return;
+        }
+        let open = open("1120", "1080");
+        for group in ["access", "listener"] {
+            let name = object(&[group, "card"]);
+            let [_, _, width, height] = open.root.item_rect(&name).expect("the card is laid out");
+            let pixel = open.root.item_pixel(&name, width - 8.0, height / 2.0).expect("the card is drawn");
+            assert_eq!(pixel[0], 255, "{group} paints an opaque card face");
+        }
+    }
+
+    fn free_mode_paints_a_tag_outline() {
+        if !in_the_child("free_mode_paints_a_tag_outline") {
+            return;
+        }
+        let open = open("1120", "780");
+        let name = object(&["panel", "copy", "status"]);
+        let [_, _, width, _] = open.root.item_rect(&name).expect("the status is drawn");
+        let pixel = open.root.item_pixel(&name, width / 2.0, 0.0).expect("the tag is drawn");
+        assert!(pixel[0] > 0, "the status has a painted outline above its text");
+    }
+    fn a_long_status_tag_wraps_inside_the_contributed_panel() {
+        if !in_the_child("a_long_status_tag_wraps_inside_the_contributed_panel") {
+            return;
+        }
+        let open = open("430", "900");
+        let rect = |path: &[&'static str]| {
+            let name = object(path);
+            open.root.item_rect(&name).unwrap_or_else(|| panic!("{name} is not drawn"))
+        };
+        let [copy_x, _, copy_width, _] = rect(&["panel", "copy"]);
+        let [short_x, _, short_width, short_height] = rect(&["panel", "copy", "status"]);
+        let [long_x, _, long_width, long_height] = rect(&["panel", "copy", "long-status"]);
+        assert!(short_x >= copy_x && short_x + short_width < copy_x + copy_width);
+        assert!(long_x >= copy_x && long_x + long_width <= copy_x + copy_width);
+        assert!(long_width > short_width && long_height > short_height);
+    }
+
+    fn a_wide_window_puts_the_copy_beside_the_picture_and_a_compact_one_stacks_them() {
+    if !in_the_child("a_wide_window_puts_the_copy_beside_the_picture_and_a_compact_one_stacks_them") {
+        return;
+    }
+    let open = open("1120", "780");
+    let (copy, art) = (rect(&open, &["panel", "copy"]), rect(&open, &["panel", "artwork"]));
+    assert!(
+        art[0] >= copy[0] + copy[2] && art[1] < copy[1] + copy[3],
+        "1120 px: the picture sits beside the copy: copy {copy:?}, picture {art:?}"
+    );
+    assert!(open.root.set_text("preferences", "fixedWidth", "430"));
+    support::settle();
+    let stacked = support::until(|| {
+        let (copy, art) = (rect(&open, &["panel", "copy"]), rect(&open, &["panel", "artwork"]));
+        art[1] >= copy[1] + copy[3]
+    });
+    assert!(
+        stacked,
+        "compact: the picture sits under the copy: copy {:?}, picture {:?}",
+        rect(&open, &["panel", "copy"]),
+        rect(&open, &["panel", "artwork"])
+    );
+}
 
     fn the_status_is_a_status_the_name_is_brand_sized_and_the_note_is_muted() {
         if !in_the_child("the_status_is_a_status_the_name_is_brand_sized_and_the_note_is_muted") {

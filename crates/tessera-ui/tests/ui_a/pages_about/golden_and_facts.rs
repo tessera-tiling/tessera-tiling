@@ -506,6 +506,10 @@ fn the_identity_tags_wrap_by_their_content_and_take_no_share_of_the_column() {
     let chips = find(texts, &texts.id.child("chips"));
     assert!(chips.layout.wrap);
     assert_eq!(chips.layout.size, SizeRule::Intrinsic);
+    assert_eq!(
+        chips.layout.give_way,
+        tessera_ui::toolkit::layout::GiveWay::Early
+    );
 }
 
 /// The rows of what the system does not offer stand in a card that adds no padding to theirs, and

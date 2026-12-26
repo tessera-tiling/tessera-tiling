@@ -12,6 +12,7 @@ Parts of the daemon loop (`../shell.rs`).
 | `view.rs` | What each window of the daemon shows, and its theme. |
 | `shared.rs` | `Shared`: command queue, reported events and timer and wake scheduler. |
 | `drag.rs` | A cycle row dragged in a pane window: grab, carry, drop or cancel. |
+| `stepper.rs` | The text in the box of a stepper, held by the window until it counts or a step starts from it |
 | `tests.rs` | Tests of pane windows, dialogs, theme and the HUD window settings. |
 
 ## For AI Agents

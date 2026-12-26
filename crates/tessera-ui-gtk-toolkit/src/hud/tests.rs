@@ -260,9 +260,8 @@ fn assert_pixel_near(pixel: [u8; 4], rgb: [u8; 3], what: &str) {
     );
 }
 
-/// The middle of a thumbnail whose whole canvas is one main tile: the theme
-/// accent the tile reads.
-fn thumbnail_centre(drawn: &DrawnValues) -> [u8; 4] {
+/// Sample the edge and centre of a thumbnail whose whole canvas is one main tile.
+fn thumbnail_pixels(drawn: &DrawnValues) -> ([u8; 4], [u8; 4]) {
     use gtk4::cairo::{Context, Format, ImageSurface};
 
     let (width, height) = (
@@ -289,8 +288,24 @@ fn thumbnail_centre(drawn: &DrawnValues) -> [u8; 4] {
     let data = surface.data().expect("the pixels").to_vec();
     let stride = surface.stride() as usize;
     let (x, y) = (width as usize / 2, height as usize / 2);
-    let at = y * stride + x * 4;
-    [data[at], data[at + 1], data[at + 2], data[at + 3]]
+    let pixel = |x| {
+        let at = y * stride + x * 4;
+        [data[at], data[at + 1], data[at + 2], data[at + 3]]
+    };
+    (pixel(0), pixel(x))
+}
+
+#[test]
+fn the_main_thumbnail_tile_draws_its_declared_outline() {
+    use tessera_ui::toolkit::names::{Color, ColorSpec};
+
+    let mut drawn = DrawnValues::DEFAULT;
+    drawn.hud.tile_border = ColorSpec::role(Color::Warning);
+    let (edge, centre) = thumbnail_pixels(&drawn);
+    for (pixel, spec) in [(edge, drawn.hud.tile_border), (centre, drawn.hud.main_tile)] {
+        let color = spec.resolve(true);
+        assert_pixel_near(pixel, [color.red, color.green, color.blue], "main tile");
+    }
 }
 
 #[test]
@@ -340,7 +355,7 @@ fn hud_thumbnail_follows_the_theme_accent() {
             },
         );
         assert_pixel_near(
-            thumbnail_centre(&DrawnValues::DEFAULT),
+            thumbnail_pixels(&DrawnValues::DEFAULT).1,
             [0x00, 0xaa, 0x55],
             "the thumbnail reads the theme accent under the first theme",
         );
@@ -357,7 +372,7 @@ fn hud_thumbnail_follows_the_theme_accent() {
             "the card text does not follow the theme"
         );
         assert_pixel_near(
-            thumbnail_centre(&DrawnValues::DEFAULT),
+            thumbnail_pixels(&DrawnValues::DEFAULT).1,
             [0xaa, 0x00, 0x55],
             "the thumbnail reads the theme accent under the second theme",
         );
@@ -523,7 +538,10 @@ fn gtk_hud_applies_custom_drawn_values_and_alternates_entrance_classes() {
         );
         let work = Rect::new(0, 0, 1280, 720).expect("valid work area");
         hud.place_within(work);
-        let tree = Hud::tree(&HudNotice::from("Layout: Tall".to_owned()));
+        let tree = Hud::tree(&HudNotice::told(
+            tessera_ui::toolkit::component::Level::Info,
+            "Layout: Tall",
+        ));
         hud.show(&tree);
         let context = gtk4::glib::MainContext::default();
         while context.pending() {
@@ -594,7 +612,10 @@ fn a_notice_opens_with_the_contrast_that_is_asked_for() {
         hud.place_within(Rect::new(0, 0, 1280, 720).expect("a work area"));
         let outlined = |asked: bool| {
             set_provider_high_contrast(asked);
-            hud.show(&Hud::tree(&HudNotice::from("Layout: Tall".to_owned())));
+            hud.show(&Hud::tree(&HudNotice::told(
+                tessera_ui::toolkit::component::Level::Info,
+                "Layout: Tall",
+            )));
             display_style_of(&hud).1.to_str().contains("inset")
         };
         assert!(!outlined(false), "no request, no outline");
@@ -687,8 +708,9 @@ fn a_show_with_no_area_named_shows_nothing() {
     }
     gtk4::test_synced(|| {
         let hud = hud_on("no_area");
-        let tree = tessera_ui::hud::Hud::tree(&tessera_ui::hud::HudNotice::from(
-            "Layout: Tall".to_owned(),
+        let tree = tessera_ui::hud::Hud::tree(&tessera_ui::hud::HudNotice::told(
+            tessera_ui::toolkit::component::Level::Info,
+            "Layout: Tall",
         ));
 
         hud.show(&tree);
@@ -813,7 +835,7 @@ fn a_failure_shows_the_mark_and_a_sign_before_its_first_word() {
         hud.place_within(Rect::new(0, 0, 420, 720).expect("a work area"));
         let text = "Tessera could not save the sizes of the windows of this workspace";
         let show = |level| {
-            let tree = Hud::tree(&HudNotice::from(text.to_owned()).with_level(level));
+            let tree = Hud::tree(&HudNotice::told(level, text.to_owned()));
             hud.show(&tree);
             pump_until("the card to have its size", || {
                 hud.window.card.is_mapped() && hud.window.card.width() > 1

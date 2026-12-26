@@ -8,7 +8,7 @@
 use super::*;
 use tessera_backend::facets::{RequestStatus, WindowStateOutcome};
 use tessera_backend::operation::OperationResult;
-use tessera_backend_macos::adapter::{MacOsFeatures, macos_supported_operations};
+use tessera_backend::registry::{MacOsFeatures, macos_supported_operations};
 
 fn trusted_features(trusted: bool) -> MacOsFeatures {
     MacOsFeatures {

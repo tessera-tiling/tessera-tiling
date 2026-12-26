@@ -145,6 +145,13 @@ impl Preferences {
         }
     }
 
+    pub(super) fn ask_integration_install(&self) {
+        self.open(Some(SectionId::Session));
+        if let Some(app) = bridge::app() {
+            app.post(WindowInput::AskIntegrationInstall);
+        }
+    }
+
     /// Kirigami's catalog follows `tag`; the open window is rebuilt in it (`language_changed`).
     pub(super) fn set_language(self: &Rc<Self>, tag: &str) {
         self.set_localizer(tessera_i18n::Localizer::with_locale(tag));
@@ -331,6 +338,11 @@ impl PreferencesHost for QtRuntime {
             tessera_ui::RESET_LAYOUTS_ACTION,
             Rc::new(move || asking.ask_reset_layouts()),
         );
+        let asking = Rc::clone(&self.preferences);
+        self.add_action(
+            tessera_ui::ASK_INTEGRATION_INSTALL_ACTION,
+            Rc::new(move || asking.ask_integration_install()),
+        );
         let reloaded = Rc::clone(&self.preferences);
         self.add_action(
             tessera_ui::PREFERENCES_RELOADED_ACTION,
@@ -352,7 +364,8 @@ mod accent_paint {
             let ground = tessera_ui::toolkit::names::Color::WindowBackground.srgb(dark);
             tessera_ui_test_support::conformance::assert_accent_paint(dark, ground, |paint| {
                 let ((r, g, b), (ir, ig, ib)) = super::highlight_pair(dark, ground).unwrap();
-                assert_eq!([ir, ig, ib], paint.action(true).1);
+                let text = tessera_ui::toolkit::names::Color::Text.srgb(dark);
+                assert_eq!(([r, g, b], [ir, ig, ib]), paint.permission(true, text));
                 [r, g, b]
             });
         }

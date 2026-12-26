@@ -152,6 +152,17 @@ pub fn describes_row(row: &NodeId, id: &NodeId, kind: NodeKind) -> bool {
             .any(|name| *id == row.child(name))
 }
 
+/// The room before the words of a node of `kind` with `symbol` for the sign of its severity and the gap after it: a note
+/// with a level's symbol says why something was refused, and the sign stands before its first
+/// word. 0 for any other node. [`solve`] wraps the words in what is left.
+pub fn sign_room(kind: NodeKind, symbol: Option<Symbol>, table: &impl TranslationTable) -> u32 {
+    if kind == NodeKind::Note && matches!(symbol, Some(Symbol::Level(_))) {
+        table.metric(Measure::IconSide) + table.spacing(Spacing::Tight)
+    } else {
+        0
+    }
+}
+
 /// The size rule of `node` once it is known whether a description stands under its title: a
 /// `ListRow` with none is one line, [`Measure::SingleRowHeight`], where the rule of the kind
 /// holds the title and the description. A row that carries a description is as tall as the
@@ -332,6 +343,7 @@ pub const fn child_form(layout: &LayoutSpec, compact: bool) -> ChildHint {
         title_inset: layout.title_inset,
         buttons_beside: layout.buttons_beside,
         bar: layout.bar,
+        give_way: layout.give_way,
         keeps_widest: layout.keeps_widest,
         header: layout.header,
         one_line: matches!(layout.lines, Some(NonZeroU8::MIN)),

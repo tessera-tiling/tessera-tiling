@@ -28,6 +28,7 @@ use super::{Core, RECORDING_CLASS, px};
 use tessera_ui_tables::gtk::GnomeHig;
 
 mod keys;
+pub(crate) use keys::press_of;
 use keys::*;
 
 /// Whether the system granted the request to leave every key to the window.

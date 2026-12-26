@@ -27,7 +27,7 @@ use tessera_ui::toolkit::layout::{
 use super::factory::AppKitFactory;
 use super::native::{Built, Slot};
 use super::peer::AppKitPeer;
-use crate::peers::helpers::{child, container};
+use crate::peers::helpers::{child, container, yield_width};
 use crate::preferences::widgets::CardPress;
 use tessera_ui::toolkit::names::{Measure, Spacing, Tint};
 use tessera_ui_tables::macos::AppKitTable;
@@ -575,6 +575,7 @@ impl WrapBoard {
         if let Some(hint) = hint_of(node) {
             self.ivars().hint.set(hint);
         }
+        yield_width(self, child(node).give_way);
         // A board that fills its line takes the room it is given and asks for none.
         if child(node).size == SizeRule::Intrinsic {
             self.ask_line();

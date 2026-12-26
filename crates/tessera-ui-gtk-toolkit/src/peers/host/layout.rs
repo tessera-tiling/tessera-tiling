@@ -85,14 +85,20 @@ impl Host {
             group.set_orientation(orientation);
         }
         if let Some(flow) = self.slots.flow() {
-            // A group that wraps in the compact form lays its children on lines.
-            if hint.wrap && matches!(self.slots, Slots::Flow(_) | Slots::Row { .. }) {
+            // A group that wraps lays its children on lines while its form runs across; a form
+            // that stacks them has the box's own layout back.
+            if hint.wrap
+                && hint.axis == Axis::Horizontal
+                && matches!(self.slots, Slots::Flow(_) | Slots::Row { .. })
+            {
                 let gap = hint
                     .drawn_gap
                     .unwrap_or_else(|| hint.gap.map_or(0, |g| table.spacing(g)));
                 let line = hint.line_gap.map_or(gap, |g| table.spacing(g));
                 inline_flow::InlineFlow::ensure_row(flow, px(line));
                 inline_flow::InlineFlow::set_column_gap(flow, px(gap));
+            } else {
+                inline_flow::InlineFlow::release(flow, orientation);
             }
             for entry in self.entries.borrow().iter() {
                 self.mark_flow(entry, &hint);
@@ -256,19 +262,19 @@ impl Host {
         self.lay_out();
     }
 
-    /// A row that wraps now (`Compact::Wrap`, compact): its children that span the line take
-    /// one of their own.
+    /// A row that wraps now (`hint.wrap`): its children that span the compact line take
+    /// one of their own when in the compact form.
     pub(in crate::peers) fn mark_flow(&self, entry: &Entry, hint: &ContainerHint) {
         let Some(flow) = self.slots.flow() else {
             return;
         };
-        let flowing = hint.wrap && self.compact.get();
+        let flowing = hint.wrap;
         if flowing {
             flow.add_css_class(inline_flow::FLOWING);
         } else {
             flow.remove_css_class(inline_flow::FLOWING);
         }
-        if flowing && entry.own_line {
+        if flowing && self.compact.get() && entry.own_line {
             entry.widget.add_css_class(inline_flow::FULL);
         } else {
             entry.widget.remove_css_class(inline_flow::FULL);
@@ -339,9 +345,7 @@ impl Host {
             let (start, top) = match axis {
                 // InlineFlow puts the column gap between neighbors, never before a new line.
                 Axis::Horizontal
-                    if hint.wrap
-                        && self.compact.get()
-                        && matches!(self.slots, Slots::Flow(_) | Slots::Row { .. }) =>
+                    if hint.wrap && matches!(self.slots, Slots::Flow(_) | Slots::Row { .. }) =>
                 {
                     let gap = hint.drawn_gap.map_or_else(|| hint.gap.map_or(0, space), px);
                     ((before - gap).max(0), 0)

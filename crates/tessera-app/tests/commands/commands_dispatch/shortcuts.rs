@@ -659,8 +659,10 @@ fn a_failing_reregister_after_a_layout_change_keeps_the_old_shortcuts() {
 }
 
 fn failure(text: &str) -> tessera_ui::hud::HudNotice {
-    tessera_ui::hud::HudNotice::from(text.to_owned())
-        .with_level(tessera_ui::toolkit::component::Level::Failure)
+    tessera_ui::hud::HudNotice::told(
+        tessera_ui::toolkit::component::Level::Failure,
+        text.to_owned(),
+    )
 }
 
 #[test]

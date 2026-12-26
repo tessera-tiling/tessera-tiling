@@ -275,7 +275,7 @@ fn panel(page: &NodeId, access: &FeatureAccess) -> TreeNode {
                 } else {
                     TagTone::Muted
                 }))
-                // The free mode reads as text, not as a muted fact (`.pro-status`).
+                // The free-mode tag uses the normal text ink (`.pro-status`).
                 .with_layout(LayoutSpec {
                     ink: (!licensed).then_some(Color::Text),
                     ..LayoutSpec::of(NodeKind::Info)
@@ -378,6 +378,7 @@ fn features(page: &NodeId, access: &FeatureAccess) -> TreeNode {
             )
             .with_described_by([detail_id]);
             node.layout.gap = Some(Spacing::IconTileGap);
+            node.layout.min_height = Some(Measure::LicenseFeatureMinHeight);
             // The glyph leads the row (`.row.pro-feature`), before its copy.
             node.children.insert(
                 0,

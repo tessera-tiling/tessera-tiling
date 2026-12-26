@@ -16,6 +16,7 @@ use std::time::Instant;
 use tessera_core::backoff::{BACKEND_FAILURE_LIMIT, FailureStreak};
 use tessera_i18n::Localizer;
 use tessera_ui::hud::HudNotice;
+use tessera_ui::toolkit::component::Level;
 use tessera_ui::toolkit::component::Tree;
 use tessera_ui::tray::{TrayAction, TrayIcon};
 use tessera_ui::{ApplicationHandle, Notifier};
@@ -166,6 +167,7 @@ pub fn apply_reload(
             | Reply::Ticked { .. }
             | Reply::Announce(_)
             | Reply::OpenPage(_)
+            | Reply::AskIntegrationInstall
             | Reply::AskPermission
             | Reply::ConfirmResetLayouts
             | Reply::CopyReport(_)
@@ -343,6 +345,7 @@ pub(crate) fn install(context: PollContext) {
         .extensions()
         .mcp_listener(mcp_waker.clone());
     let mut state = TickState {
+        redraw_tray: false,
         working_set: WorkingSetSurface::new(mcp_waker.clone().ok()),
         panel: Default::default(),
         session,
@@ -397,6 +400,21 @@ fn show_page(
     }
 }
 
+fn show_integration_install(
+    control: &crate::platform::ControlPort,
+    application: &ApplicationHandle,
+) {
+    let actions = application.actions();
+    let local = actions.has_action(tessera_ui::ASK_INTEGRATION_INSTALL_ACTION);
+    if !control.activate_integration_install(!local) {
+        if local {
+            actions.activate_action(tessera_ui::ASK_INTEGRATION_INSTALL_ACTION);
+        } else {
+            actions.activate_action(PREFERENCES_ACTION);
+        }
+    }
+}
+
 /// Presents the preferences window on `section`. A provider without per-page
 /// actions opens its window on the page its snapshot names.
 fn open_page(application: &ApplicationHandle, section: SectionId) {
@@ -436,7 +454,7 @@ fn copy_report(
     application.copy_to_clipboard(report, move |result| {
         let localizer = Localizer::with_locale(locale);
         let feedback = copy_feedback(result, &localizer);
-        show_feedback(&notifier.borrow(), &localizer, vec![feedback.into()]);
+        show_feedback(&notifier.borrow(), &localizer, vec![feedback]);
     });
 }
 
@@ -444,10 +462,10 @@ fn copy_report(
 fn copy_feedback(
     result: Result<(), tessera_ui::UiRuntimeFailure>,
     localizer: &Localizer,
-) -> String {
+) -> HudNotice {
     match result {
-        Ok(()) => localizer.text("ui-debug-copy-confirmed"),
-        Err(failure) => failure.text(localizer),
+        Ok(()) => HudNotice::told(Level::Info, localizer.text("ui-debug-copy-confirmed")),
+        Err(failure) => HudNotice::runtime_failed(&failure, localizer),
     }
 }
 

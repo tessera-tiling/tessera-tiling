@@ -14,18 +14,21 @@ use crate::session::{DesktopsSeen, session_epoch};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 use tessera_backend::HeldDrags;
+use tessera_backend::IpcFault;
+use tessera_backend::Unanswered;
 use tessera_backend::capabilities::BackendOperation;
 use tessera_backend::facets::{Decorations, Snapshot};
 use tessera_backend::operation::{Clock, DiagnosticCode, OperationId, SettlePolicy};
 use tessera_backend::registry::{BackendError, BackendEvent};
 use tessera_backend::timing::BackendTimings;
+use tessera_backend::timing::walk_overran;
 use tessera_backend::{
     EnvironmentDebugInfo, InspectionRequest, SessionInvalidation, WindowDebugInfo,
 };
 use tessera_backend_bridge::{
-    BridgeCommand, BridgeMutationTransport, BridgeSignal, CompositorBridgeClient, Unanswered,
+    BridgeCommand, BridgeMutationTransport, BridgeSignal, CompositorBridgeClient,
 };
-use tessera_backend_bridge::{BridgeEventRouter, IpcFault, Page};
+use tessera_backend_bridge::{BridgeEventRouter, Page};
 use tessera_core::geometry::Rect;
 use tessera_core::handle::SessionEpoch;
 use tessera_core::layout::WindowId;
@@ -219,7 +222,7 @@ impl CompositorBridgeClient for KwinBridgeClient {
         };
 
         if let Some((_, started)) = self.snapshot_walk_started
-            && started.elapsed() > self.ipc.snapshot_walk_budget()
+            && walk_overran(started.elapsed(), self.ipc.snapshot_walk_budget())
         {
             self.ipc.mark_resnapshot_required();
             return Err(KWinIpcError::Timeout);
