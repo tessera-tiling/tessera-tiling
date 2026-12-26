@@ -127,7 +127,9 @@ fn drag_modifier_keys_share_a_line(locale: &str) {
         "modifier keys clipped: {rects:?}"
     );
     assert!(
-        (rects[0].top - rects[2].top).abs() <= TOLERANCE,
+        rects[1..]
+            .iter()
+            .all(|rect| (rects[0].top - rect.top).abs() <= TOLERANCE),
         "modifier keys wrap: {rects:?}"
     );
 }
