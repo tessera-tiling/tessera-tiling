@@ -92,6 +92,18 @@ impl HudCard {
         self
     }
 
+    /// The clear room `(top, side, bottom)` around the card that its shadow and its badge reach, for
+    /// a library that draws both in a window of their own.
+    pub const fn shadow_room(&self) -> (u32, u32, u32) {
+        let above = self.shadow_blur.saturating_sub(self.shadow_offset_y);
+        let badge = self.badge_room();
+        (
+            if above > badge { above } else { badge },
+            self.shadow_blur,
+            self.shadow_blur + self.shadow_offset_y,
+        )
+    }
+
     /// The rectangle of the badge's image for the card `card`, in the same coordinates.
     pub fn badge(&self, card: Rect, direction: TextDirection) -> Option<Rect> {
         let margin = (BADGE.image - BADGE.side) / 2;
@@ -145,6 +157,14 @@ mod tests {
         assert_eq!(HUD_CARD.padding_top, BADGE.side / 2 + BADGE.space);
         assert_eq!(HUD_CARD.padding_bottom, 16);
         assert_eq!(HUD_CARD.badge_room(), 23);
+    }
+
+    #[test]
+    fn the_room_around_a_card_holds_its_shadow_and_its_badge() {
+        assert_eq!(crate::hud::HUD_CARD.shadow_room(), (26, 40, 54));
+        let mut flat = crate::hud::HUD_CARD;
+        (flat.shadow_blur, flat.shadow_offset_y) = (4, 14);
+        assert_eq!(flat.shadow_room(), (flat.badge_room(), 4, 18));
     }
 
     #[test]

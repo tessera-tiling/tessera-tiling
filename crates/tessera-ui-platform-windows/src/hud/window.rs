@@ -87,6 +87,16 @@ fn button_look(card: &HudCard, contrast: Option<ContrastTheme>) -> ResourceOverr
     })
 }
 
+/// The window around a card, which the card stands in.
+pub(super) struct Around {
+    /// On the desktop, as the bounds of the card are written.
+    pub(super) bounds: (i32, i32, i32, i32),
+    /// The size of the card in logical pixels.
+    pub(super) card: (u32, u32),
+    /// The badge in this window, in logical pixels; `None` when the card has no place for it.
+    pub(super) badge: Option<Rect>,
+}
+
 /// What one card shows and where it goes, resolved on the owner thread.
 pub(crate) struct HudShow {
     pub(crate) press: tessera_ui::hud::HudPress,
@@ -95,9 +105,8 @@ pub(crate) struct HudShow {
     detail: Option<String>,
     /// The miniature of the layout the card shows, drawn as an SVG image.
     thumbnail: Option<String>,
-    /// The window of the badge on the desktop, as [`Self::bounds`] is written; `None` when the
-    /// card has no place for it.
-    pub(super) badge: Option<(i32, i32, i32, i32)>,
+    /// The window of the shadow and the badge around the card.
+    pub(super) around: Option<Around>,
     /// The sign of a warning or a failure, drawn as an SVG image before the title, and how far it
     /// stands below the top of the title: in the middle of its first line.
     sign: Option<(Level, String, f64)>,
@@ -107,7 +116,7 @@ pub(crate) struct HudShow {
     gap: u32,
     /// The width the text wraps at, in logical pixels.
     text_width: u32,
-    card: HudCard,
+    pub(super) card: HudCard,
     /// The contrast theme that was on when the card opened.
     contrast: Option<ContrastTheme>,
     /// The card's window on the desktop: left, top, width, height in device pixels.
@@ -226,34 +235,27 @@ pub(crate) fn plan_show(
         ),
     )?;
     let inside = |device: i32| to_logical(device.unsigned_abs(), stage.dpi);
-    let within = Rect::new(
-        0,
-        0,
+    let size = (
         inside(frame.right - frame.left),
         inside(frame.bottom - frame.top),
     );
-    let badge = within
-        .and_then(|within| card.badge(within, localizer.text_direction()))
-        .map(|place| {
-            // A negative coordinate scales as its distance does.
-            let along = |from: i32, at: i32| {
-                let at = at - super::badge_window::EDGE as i32;
-                from + at.signum() * device(at.unsigned_abs())
-            };
-            let side = device(super::badge_window::WINDOW);
-            (
-                along(frame.left, place.x()),
-                along(frame.top, place.y()),
-                side,
-                side,
-            )
-        });
+    let (top, side, bottom) = card.shadow_room();
+    let around = Rect::new(side as i32, top as i32, size.0, size.1).map(|place| Around {
+        bounds: (
+            frame.left - device(side),
+            frame.top - device(top),
+            frame.right - frame.left + 2 * device(side),
+            frame.bottom - frame.top + device(top) + device(bottom),
+        ),
+        card: size,
+        badge: card.badge(place, localizer.text_direction()),
+    });
     Some(HudShow {
         name,
         title,
         detail,
         thumbnail,
-        badge,
+        around,
         sign,
         lead,
         gap,
