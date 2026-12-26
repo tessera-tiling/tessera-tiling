@@ -362,15 +362,15 @@ QQC2.ScrollView {
                     required property string key
                     readonly property var node: root.specs[key]?.node ?? null
                     readonly property var lines: Ui.parts(Ui.part(node, "text"), "line")
-                    readonly property var action: node?.children.find(child => child.kind === "Button") ?? null
+                    readonly property var bannerAction: node?.children.find(child => child.kind === "Button") ?? null
                     readonly property string nodeId: node?.id ?? ""
                     objectName: "about-banner-" + (node?.key ?? "")
                     Layout.fillWidth: true
                     text: Ui.text(lines[0] ?? null)
                     detail: lines.slice(1).map(line => Ui.text(line)).join("\n")
                     symbol: node?.symbol ?? ""
-                    actionText: Ui.text(action)
-                    onActionClicked: if (action) about.press(action.id)
+                    actionText: Ui.text(bannerAction)
+                    onActionClicked: if (bannerAction) about.press(bannerAction.id)
                 }
             }
 
