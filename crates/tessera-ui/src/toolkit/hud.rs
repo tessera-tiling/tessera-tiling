@@ -21,7 +21,7 @@ use crate::toolkit::component::{
 };
 use crate::toolkit::id::{NodeId, Surface};
 use crate::toolkit::layout::{Align, Axis, LayoutSpec, Region};
-use crate::toolkit::names::{DrawnText, Spacing};
+use crate::toolkit::names::DrawnText;
 use tessera_core::layout::LayoutId;
 
 /// What the thumbnail of `layout` draws: the `thumb(layoutId, 4)`, four windows
@@ -130,7 +130,7 @@ pub(crate) fn build(notice: &HudNotice, speak: bool, progress: Option<Miniature>
     let lines = TreeNode::new(lines_id.clone(), NodeKind::Group)
         .with_layout(LayoutSpec {
             align: Align::Start,
-            gap: Some(Spacing::Tight),
+            gap: Some(crate::hud::LINES_GAP),
             ..LayoutSpec::of(NodeKind::Group)
         })
         .with_child(title)
