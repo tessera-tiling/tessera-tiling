@@ -4,6 +4,7 @@
 //! before the command goes out, so a signal pushed between the answer and the wait is kept.
 
 use tessera_backend_bridge::BridgeSignal;
+#[cfg(feature = "test-doubles")]
 use tessera_core::layout::WindowId;
 
 use super::KWinIpcClient;
@@ -55,11 +56,11 @@ impl KWinIpcClient {
         }
     }
 
-    /// The next signal of the watched command, in the app's ids: a frame signal is for the
-    /// watched window.
+    /// The next state signal of the watched command. Direct IPC tests also watch frames.
     pub(super) fn next_signal(&self, until: std::time::Instant) -> Option<BridgeSignal> {
         Some(match self.next_heard(until)? {
             Heard::State(observed) => BridgeSignal::State(observation_from_wire(observed)),
+            #[cfg(feature = "test-doubles")]
             Heard::Frame(frame) => {
                 let watched = self.shared.state().watch.as_ref().map(|watch| watch.on);
                 let Some(Watched::Frame { window_id }) = watched else {

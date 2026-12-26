@@ -25,7 +25,8 @@ pub(crate) struct Watch {
 /// The signals one settling command waits on.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Watched {
-    /// The frame signals of one window.
+    /// The frame signals of one window in direct IPC tests.
+    #[cfg(feature = "test-doubles")]
     Frame { window_id: u64 },
     /// The observations the script reports for one state command.
     Operation { operation_id: u64 },
@@ -34,6 +35,7 @@ pub(crate) enum Watched {
 /// One signal a settling command heard.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum Heard {
+    #[cfg(feature = "test-doubles")]
     Frame(tessera_core::geometry::Rect),
     State(crate::protocol::Observation),
 }
@@ -49,6 +51,7 @@ impl Watch {
     /// Keeps `event` when it is a signal this watch listens for; whether it did.
     pub(crate) fn offer(&mut self, event: &KWinEvent) -> bool {
         let heard = match (self.on, event) {
+            #[cfg(feature = "test-doubles")]
             (
                 Watched::Frame { window_id },
                 KWinEvent::WindowFrameChanged {

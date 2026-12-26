@@ -53,10 +53,11 @@ impl GnomeIpcClient {
         }
     }
 
-    /// The next frame or state the Shell reports before `until`, if any; every event read on the
+    /// The next state the Shell reports before `until`, if any. Every event read on the
     /// way is ingested for the session driver.
     pub(super) fn next_bridge_signal(&mut self, until: Instant) -> Option<BridgeSignal> {
         self.next_signal(until, |event| match event {
+            #[cfg(feature = "test-doubles")]
             GnomeEvent::WindowFrameChanged {
                 window_id, frame, ..
             } => frame.to_rect().map(|frame| BridgeSignal::Frame {
