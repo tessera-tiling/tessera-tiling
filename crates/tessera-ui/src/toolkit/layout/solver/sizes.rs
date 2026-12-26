@@ -114,6 +114,7 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
                     {
                         SizeRule::AtLeast(least)
                     }
+                    (SizeRule::Fill, _) if wrap && axis == Axis::Horizontal => SizeRule::Fill,
                     (SizeRule::Fill | SizeRule::Fraction(..), _)
                         if !shares || main_space.is_none() =>
                     {
