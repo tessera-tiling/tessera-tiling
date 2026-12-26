@@ -124,6 +124,23 @@ fn header(prefs: &tessera_ui::preferences::PreferencesModel) -> Tree {
 }
 
 crate::support::qt_tests! {
+    fn application_switch_cell_matches_the_drawn_row() {
+        let open = OpenWindow::builder().locale("en").open();
+        open.show(SectionId::Application);
+        let anchor = "application.autostart";
+        let cell = format!("settings-item-{anchor}");
+        let row = format!("settings-row-{anchor}");
+        let switch = format!("{row}-switch");
+        let cell_height = open.root.item_rect(&cell).expect("switch cell")[3];
+        let row_height = open.root.item_rect(&row).expect("switch row")[3];
+        let switch_height = open.root.item_rect(&switch).expect("switch target")[3];
+        assert!(switch_height >= 24.0, "switch target is {switch_height}");
+        assert!(
+            (cell_height - row_height).abs() <= 1.0,
+            "cell {cell_height}, row {row_height}, switch {switch_height}"
+        );
+    }
+
     /// The window realizes the rows `tessera_ui` declares for a page (`rows()`) through its Qt
     /// factory, one peer per control, and a peer reports what the reader did as
     /// `UiEvent::Control`: the window turns it into the change through `control_change` and
