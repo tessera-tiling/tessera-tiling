@@ -514,7 +514,7 @@ fn tall_mouse_resize_preserves_observed_minimums() {
     let area = rect(0, 40, 1800, 1129);
     let windows = vec![
         window(1, SCREEN, rect(5, 45, 822, 1119)),
-        window(2, SCREEN, rect(832, 45, 963, 557)),
+        window(2, SCREEN, rect(832, 45, 963, 600)),
     ];
     let desk = common::single_output_snapshot(area, windows, 1);
     let mut fx = common::fixture_with(
@@ -522,6 +522,11 @@ fn tall_mouse_resize_preserves_observed_minimums() {
         Some(desk),
     );
     *fx.shared.apply_frames.lock().unwrap() = true;
+    fx.shared
+        .min_heights
+        .lock()
+        .unwrap()
+        .insert(WindowId::new(2), 600);
     fx.shared
         .min_widths
         .lock()
@@ -532,7 +537,7 @@ fn tall_mouse_resize_preserves_observed_minimums() {
         .lock()
         .unwrap()
         .insert(WindowId::new(3), 600);
-    fx.handle(Input::Command(Command::SetMainPaneRatio(0.461)))
+    fx.handle(Input::Command(Command::SetMainPaneRatio(0.55)))
         .unwrap();
     fx.shared
         .inventory
@@ -547,18 +552,27 @@ fn tall_mouse_resize_preserves_observed_minimums() {
         for window in &inventory.as_ref().unwrap().windows {
             let id = window.window;
             eprintln!(
-                "{label}: window={} frame={:?} minimum={:?} maximum={:?} verdict={:?}",
+                "{label}: window={} frame={:?} minimum={:?} maximum={:?} verdict={:?} waits={:?}",
                 id.raw(),
                 window.frame,
                 fx.session.state().minimum_floor(id),
                 fx.session.state().maximum_ceiling(id),
-                fx.session.state().placement_class(id)
+                fx.session.state().placement_class(id),
+                fx.session
+                    .state()
+                    .window(id)
+                    .map(|window| window.waits_for_space())
             );
         }
     };
     fx.handle(Input::Tick).unwrap();
     report(&fx, "arrival");
-    for (label, width) in [("drag-right", 1137), ("drag-back", 822)] {
+    for (label, width) in [
+        ("drag-865", 865),
+        ("drag-945", 945),
+        ("drag-941", 941),
+        ("drag-772", 772),
+    ] {
         {
             let mut inventory = fx.shared.inventory.lock().unwrap();
             let window = &mut inventory.as_mut().unwrap().windows[0];
@@ -658,6 +672,23 @@ fn tall_window_that_grows_after_an_applied_frame_keeps_neighbours_disjoint() {
     });
     fx.handle(Input::Tick).unwrap();
     print(&fx, "grew");
+    eprintln!(
+        "after first tick: calls={:?}, reconciliation={:?}, orders={:?}",
+        fx.shared.take(),
+        fx.session.last_reconciliation(),
+        fx.session.orders_view()
+    );
+    for step in 2..=3 {
+        clock.advance(std::time::Duration::from_millis(500));
+        fx.handle(Input::Tick).unwrap();
+        print(&fx, &format!("tick-{step}"));
+        eprintln!(
+            "tick-{step}: calls={:?}, reconciliation={:?}, orders={:?}",
+            fx.shared.take(),
+            fx.session.last_reconciliation(),
+            fx.session.orders_view()
+        );
+    }
     let inventory = fx.shared.inventory.lock().unwrap();
     let windows = &inventory.as_ref().unwrap().windows;
     assert!(
