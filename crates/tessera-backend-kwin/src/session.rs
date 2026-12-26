@@ -92,6 +92,7 @@ impl KwinPlatform {
             core.snapshot_cache(),
         );
         if first_loss {
+            self.hotkeys.clear_hotkeys();
             tessera_backend::trace::log_lost_integration(
                 crate::adapter::KWIN_WAYLAND_SLUG,
                 &format_args!("the KWin script is gone; waiting for its Hello"),
