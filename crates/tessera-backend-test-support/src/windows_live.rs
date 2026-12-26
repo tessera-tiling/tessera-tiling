@@ -3,16 +3,18 @@
 
 use std::time::{Duration, Instant};
 
-use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM};
+use windows::Win32::Foundation::{CloseHandle, HWND, POINT, RECT};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows::Win32::System::Threading::{
     OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
 };
+use windows::Win32::UI::HiDpi::GetDpiForSystem;
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GetClassNameW, GetForegroundWindow, GetWindowTextW, GetWindowThreadProcessId,
-    IsWindowVisible,
+    GA_ROOT, GetAncestor, GetClassNameW, GetForegroundWindow, GetWindowTextW,
+    GetWindowThreadProcessId, IsWindowVisible, SPI_GETWORKAREA,
+    SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW, WindowFromPoint,
 };
-use windows::core::{BOOL, PWSTR};
+use windows::core::PWSTR;
 
 const CORE: &str = "Windows.UI.Core.CoreWindow";
 
@@ -47,47 +49,54 @@ fn process_image(window: HWND) -> Option<String> {
     }
 }
 
-pub fn banner_visible() -> bool {
-    unsafe extern "system" fn inspect(window: HWND, data: LPARAM) -> BOOL {
-        let mut class = [0u16; 256];
-        let mut cloak = 0u32;
-        // SAFETY: EnumWindows calls synchronously with a live bool pointer.
-        // The class buffer and cloak out-parameter have the advertised sizes.
-        unsafe {
-            let visible = IsWindowVisible(window).as_bool();
-            if !visible {
-                return BOOL(1);
-            }
-            let len = GetClassNameW(window, &mut class) as usize;
-            let class = String::from_utf16_lossy(&class[..len]);
-            // Avoid opening unrelated processes during a desktop scan.
-            if class == CORE
-                && DwmGetWindowAttribute(
-                    window,
-                    DWMWA_CLOAKED,
-                    std::ptr::from_mut(&mut cloak).cast(),
-                    size_of::<u32>() as u32,
-                )
-                .is_ok()
-                && let Some(image) = process_image(window)
-                && is_banner(visible, cloak, &class, &image)
-            {
-                *(data.0 as *mut bool) = true;
-            }
-        }
-        BOOL(1)
-    }
+fn notification_points(area: RECT, dpi: u32) -> impl Iterator<Item = POINT> {
+    (0..10).flat_map(move |row| {
+        (0..10).filter_map(move |column| {
+            let x = area.right - ((20 + 40 * column) * dpi as i32 / 96);
+            let y = area.bottom - ((20 + 40 * row) * dpi as i32 / 96);
+            (x >= area.left && y >= area.top).then_some(POINT { x, y })
+        })
+    })
+}
 
-    let mut found = false;
-    // SAFETY: inspect only writes found during this synchronous enumeration.
+pub fn banner_visible() -> bool {
+    let mut area = RECT::default();
+    // SAFETY: SPI_GETWORKAREA writes one RECT to the provided pointer.
     unsafe {
-        EnumWindows(
-            Some(inspect),
-            LPARAM(std::ptr::from_mut(&mut found) as isize),
+        SystemParametersInfoW(
+            SPI_GETWORKAREA,
+            0,
+            Some(std::ptr::from_mut(&mut area).cast()),
+            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
         )
     }
-    .expect("enumerate desktop windows");
-    found
+    .expect("read the primary work area");
+    // This test helper checks the primary monitor's default notification corner only.
+    let dpi = unsafe { GetDpiForSystem() };
+    notification_points(area, dpi).any(|point| {
+        // SAFETY: these APIs read desktop window state and write to local buffers.
+        unsafe {
+            let window = GetAncestor(WindowFromPoint(point), GA_ROOT);
+            if window.is_invalid() || !IsWindowVisible(window).as_bool() {
+                return false;
+            }
+            let mut class = [0u16; 256];
+            let len = GetClassNameW(window, &mut class) as usize;
+            let class = String::from_utf16_lossy(&class[..len]);
+            if class != CORE {
+                return false;
+            }
+            let mut cloak = 0u32;
+            DwmGetWindowAttribute(
+                window,
+                DWMWA_CLOAKED,
+                std::ptr::from_mut(&mut cloak).cast(),
+                size_of::<u32>() as u32,
+            )
+            .is_ok()
+                && process_image(window).is_some_and(|image| is_banner(true, cloak, &class, &image))
+        }
+    })
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -125,5 +134,25 @@ pub fn wait_for_clear_desktop() {
                 );
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn notification_grid_covers_the_work_area_corner_at_each_scale() {
+        let area = RECT {
+            left: 100,
+            top: 50,
+            right: 2100,
+            bottom: 1250,
+        };
+        let points: Vec<_> = notification_points(area, 144).collect();
+        assert_eq!(points.len(), 100);
+        assert_eq!(points.first().map(|p| (p.x, p.y)), Some((2070, 1220)));
+        assert_eq!(points.last().map(|p| (p.x, p.y)), Some((1530, 680)));
+        assert!(points.iter().all(|p| p.x >= area.left && p.y >= area.top));
     }
 }
