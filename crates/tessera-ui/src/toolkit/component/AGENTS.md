@@ -11,6 +11,7 @@ Parts of the node tree (`../component.rs`).
 |---|---|
 | `tree.rs` | `Tree`: the declared tree, its validation and queries |
 | `node.rs` | `TreeNode` and its builder methods |
+| `focus.rs` | `TreeNode::focus_target`: which node takes the keyboard when the core asks for one |
 | `kinds.rs` | What a node is: `NodeKind`, `Role`, `Level`, `Live`, text arguments and card position |
 | `look.rs` | How a node looks: heading level, `Symbol`, tag tone, `Look` and group frame |
 | `text.rs` | `TextRef`, `NodeState` and the state of a number field |

@@ -129,8 +129,10 @@ pub fn plan_shortcut_registration<K: ProtocolKeymap>(
     let mut seen = HashSet::new();
 
     for (index, binding) in bindings.iter().enumerate() {
-        let refused = if keymap.is_printable_key(&binding.chord.key)
-            && !binding.chord.modifiers.guards_text_key()
+        let refused = if binding
+            .chord
+            .modifiers
+            .refuses_text_key(keymap.is_printable_key(&binding.chord.key))
         {
             Some(BindingOwner::Unresolved {
                 reason: UnresolvedReason::UnmodifiedTextKey,

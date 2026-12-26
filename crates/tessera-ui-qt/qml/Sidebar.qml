@@ -63,14 +63,13 @@ Rectangle {
         list.currentIndex = position;
     }
 
-    // Opens the answer the arrows stopped on, or the first one.
+    // Return: the core says which answer opens.
     function openAnswer() {
-        if (!searching || results.count === 0) {
+        const row = results.answerToOpen(resultList.currentIndex);
+        if (row < 0) {
             return;
         }
-        if (resultList.currentIndex < 0) {
-            resultList.currentIndex = 0;
-        }
+        resultList.currentIndex = row;
         resultList.currentItem.clicked();
     }
 
@@ -146,6 +145,13 @@ Rectangle {
                     if (answer) {
                         lastStatus = "";
                         Accessible.announce(answer.Accessible.name + ". " + answer.Accessible.description, Accessible.Polite);
+                    }
+                }
+                Connections {
+                    target: Bus
+                    // The core emptied the query: the field shows it, and the answers with it.
+                    function onClearSearch() {
+                        field.text = "";
                     }
                 }
                 onTextChanged: {

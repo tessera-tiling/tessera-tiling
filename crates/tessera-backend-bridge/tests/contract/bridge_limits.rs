@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+use tessera_backend::IpcFault;
 use tessera_backend::{BackendError, BackendOperation, OperationSet};
-use tessera_backend_bridge::{BRIDGE_OPERATIONS, CommandKind, IpcFault};
+use tessera_backend_bridge::{BRIDGE_OPERATIONS, CommandKind};
 
 #[test]
 fn the_bridges_implement_the_tiling_minimum_and_every_shared_command() {

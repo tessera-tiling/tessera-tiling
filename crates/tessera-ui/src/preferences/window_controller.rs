@@ -125,6 +125,8 @@ pub enum WindowInput {
         request: DialogRequest,
         focus_return: Option<NodeId>,
     },
+    /// Ask for consent to install the currently absent integration.
+    AskIntegrationInstall,
     /// The open question was dismissed by the toolkit (its native surface closed).
     QuestionClosed,
     /// A timer the controller armed fired.
@@ -461,6 +463,19 @@ impl WindowController {
     #[must_use]
     pub fn question(&self) -> Option<&Tree> {
         self.dialogs.as_ref()?.tree()
+    }
+
+    /// Whether a shortcut recorder of the page is recording.
+    #[must_use]
+    pub fn recording(&self) -> bool {
+        self.page()
+            .is_some_and(|page| page.tree().nodes().any(|node| node.recording))
+    }
+
+    /// Whether a question, of the window or of its page, stands over the page.
+    #[must_use]
+    pub fn asks(&self) -> bool {
+        super::pages::driver::active_sheet(self.question(), self.page()).is_some()
     }
 
     /// Identifies the active page notice to which an Undo hold event applies.

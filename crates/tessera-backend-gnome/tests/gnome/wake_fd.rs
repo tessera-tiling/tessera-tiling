@@ -5,10 +5,10 @@ use std::os::fd::{AsRawFd, OwnedFd};
 use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
+use tessera_backend::IpcFault;
 
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use tessera_backend::registry::{BackendEvent, BackendFactory};
-use tessera_backend_bridge::IpcFault;
 use tessera_core::layout::WindowId;
 
 use crate::support::scripted_peer::ScriptedPeer;

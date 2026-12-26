@@ -9,6 +9,7 @@ use tessera_core::{
     actions::chord::{ModifierGroup, parse_shortcut_accelerator},
     saved_session::SessionName,
 };
+use tessera_ui::hud::HudNotice;
 
 impl App {
     pub(super) fn add_session_keys(&self, bindings: &mut Vec<KeyBinding>) -> Vec<String> {
@@ -123,7 +124,7 @@ impl App {
             .require(crate::extensions::Feature::WINDOW_SESSIONS)
             .is_err()
         {
-            self.push_feedback(self.localizer.text(tessera_i18n::ids::UI_WORKING_LICENSE));
+            self.push_feedback(HudNotice::session_needs_pro(&self.localizer));
         } else if self.opening_name() == Some(&name) {
             self.cancel_opening();
         } else if let Err(error) = self.restore_session_named(&name) {

@@ -22,6 +22,7 @@ import { wireFact, wireSizeLimit, wireState } from './prelude.js';
 const REASON_HANDSHAKE_REQUIRED = POLICY.reasons.handshake_required;
 const REASON_POINTER_UNAVAILABLE = POLICY.reasons.pointer_unavailable;
 const MAX_WINDOWS_PER_PAGE = POLICY.limits.max_windows_per_page;
+const UNLIMITED_WINDOW_EXTENT = POLICY.limits.unlimited_window_extent;
 // The wire name of each Meta window type: the snapshot carries the windows of POLICY.snapshot_window_types
 // (DESKTOP, DOCK, UTILITY, SPLASHSCREEN and the like stay out), the inspection names every type.
 const WINDOW_TYPE_NAMES = [
@@ -134,7 +135,7 @@ export function sizeLimit(win, method, isMax) {
         if (!Array.isArray(r) || (r.length >= 3 && r[0] === false)) return null;
         const [width, height] = r.length >= 3 ? r.slice(1) : r;
         const frame = win.client_rect_to_frame_rect(Object.assign(win.get_frame_rect(), { width, height }));
-        return wireSizeLimit(width > 0 ? frame.width : 0, height > 0 ? frame.height : 0, isMax);
+        return wireSizeLimit(width > 0 ? frame.width : 0, height > 0 ? frame.height : 0, isMax, UNLIMITED_WINDOW_EXTENT);
     } catch (e) {
         return null;
     }

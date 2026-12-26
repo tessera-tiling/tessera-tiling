@@ -77,13 +77,13 @@ const Extension = await gnome.load(
 );
 
 // A fresh extension and a handshaked connection per case; `main` is what ui/main.js provides.
-async function boot({ main = { wm: { allowKeybinding: (name, modes) => shell.allowed.push([name, modes]) } } } = {}) {
+async function boot({ main = { wm: { allowKeybinding: (name, modes) => shell.allowed.push([name, modes]) } }, Type = Extension } = {}) {
     Object.assign(shell, { next: 100, ungrabbed: [], allowed: [], lastFlags: undefined });
     shell.grabs.clear();
     shell.refused.clear();
     gnome.resetTimers();
     globalThis.__main = main;
-    const ext = new Extension();
+    const ext = new Type();
     ext.enable();
     const peer = () => {
         const conn = new FakeConnection();
@@ -314,6 +314,18 @@ if (process.env.TESSERA_HOTKEY_VECTORS) {
         );
         assert.equal(shell.grabs.size, expectedRegistered.length);
     }
+}
+
+// The cap on active grabs holds on its own: an extension that takes a longer request still stops at 256.
+{
+    const Roomy = await gnome.load(process.argv[2], src => src
+        .replace("import('resource:///org/gnome/shell/ui/main.js')", 'Promise.resolve(globalThis.__main)')
+        .replace('"max_hotkeys": 256', '"max_hotkeys": 257'));
+    const h = await boot({ Type: Roomy });
+    await h.first.command('register_hotkeys', { hotkeys: Array.from({ length: 257 }, (_, i) => hotkey(i, `<Super><Alt>x${i}`)) });
+    assert.equal(shell.grabs.size, 256);
+    const [{ payload }] = h.first.frames('hotkeys_registered');
+    assert.deepEqual(payload.collisions.map(c => [c.id, c.reason]), [[256, 'grabbed']]);
 }
 
 console.log('hotkeys: ok');

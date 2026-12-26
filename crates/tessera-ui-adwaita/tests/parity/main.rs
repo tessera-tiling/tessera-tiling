@@ -5,6 +5,8 @@
 //!
 //! the `x11` live session runs `cargo test -p tessera-ui-adwaita --test parity -- --test-threads=1`.
 
+#[path = "../narrow_width/room.rs"]
+mod room;
 #[path = "../support/parity.rs"]
 mod support;
 

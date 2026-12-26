@@ -18,7 +18,7 @@ pub mod widgets;
 
 mod chrome;
 mod sheet;
-pub(crate) use sheet::work_area;
+pub use sheet::work_area;
 pub use sheet::{NativeDialog, UnsupportedDialog};
 pub mod navigation;
 pub use navigation::NavigationShell;
@@ -49,4 +49,5 @@ pub use chrome::{
 pub use window::{
     AREAS_ROOT_NAME, BARE_END_CLASS, CONSENT_DIALOG_NAME, NativeWindow, PreferencesServices,
     bare_page, present_preferences, present_preferences_with_services, press_escape, show_section,
+    starts_search,
 };

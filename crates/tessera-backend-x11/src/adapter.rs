@@ -5,11 +5,12 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicU64;
 use std::{cell::RefCell, collections::HashMap};
 
-use tessera_backend::capabilities::{OutputEnumerationGate, output_enumeration_gate};
+use tessera_backend::capabilities::output_enumeration_gate;
 use tessera_backend::operation::{OperationId, OperationTrace};
+use tessera_backend::registry::x11_capability_probe;
 use tessera_backend::{
-    BackendError, BackendFactory, BackendOperation, BackendRegistry, BackendSlug, DegradedReason,
-    Probe, SessionDriver, SessionFacts, UnavailableReason,
+    BackendError, BackendFactory, BackendRegistry, BackendSlug, DegradedReason, Probe,
+    SessionDriver, SessionFacts, UnavailableReason,
 };
 use x11rb::connection::Connection;
 use x11rb::protocol::randr::ConnectionExt as RandrExt;
@@ -50,9 +51,7 @@ impl BackendFactory for Xfwm4BackendFactory {
     }
 
     fn serves(&self, session: &SessionFacts<'_>) -> bool {
-        let desktop_is_xfce = session.desktop.is_none_or(|desktop| desktop.is_empty())
-            || session.names_desktop("xfce");
-        desktop_is_xfce && session.is_x11()
+        session.serves_xfwm()
     }
 
     fn probe(&self) -> Probe {
@@ -78,50 +77,17 @@ impl BackendFactory for Xfwm4BackendFactory {
                 // `WindowFullscreen` stays advertised: `Xfwm4Session::set_fullscreen`
                 // performs it natively through `_NET_WM_STATE_FULLSCREEN`, which
                 // xfwm4 honors. No output or input gate above removes it.
-                let mut operations = crate::session::driver::xfwm4_operations();
-                let mut degraded = Vec::new();
-                let version = randr_version(&connection).ok();
-                match output_enumeration_gate(
-                    version,
+                let outputs = output_enumeration_gate(
+                    randr_version(&connection).ok(),
                     LOGICAL_MONITORS_RANDR,
                     PHYSICAL_OUTPUTS_RANDR,
-                ) {
-                    OutputEnumerationGate::Logical => {}
-                    OutputEnumerationGate::Fallback(reason) => {
-                        degraded.push((BackendOperation::OutputEnumerate, reason.clone()));
-                        degraded.push((BackendOperation::OutputGeometryRead, reason.clone()));
-                        degraded.push((BackendOperation::OutputObserve, reason));
-                    }
-                    OutputEnumerationGate::Refused => {
-                        operations = operations
-                            .without(BackendOperation::OutputEnumerate)
-                            .without(BackendOperation::OutputGeometryRead)
-                            .without(BackendOperation::OutputObserve);
-                    }
-                }
-                if !binary_available("xfconf-query") {
-                    degraded.push((
-                        BackendOperation::GlobalHotkeyRegister,
-                        DegradedReason::ShortcutInventoryUnreadable,
-                    ));
-                }
-                // XInput 2 raw releases end a drag; without them the drop is polled.
-                if !xinput_raw_release_available(&connection) {
-                    degraded.push((BackendOperation::WindowMove, DegradedReason::DragDropPolled));
-                    degraded.push((
-                        BackendOperation::WindowResize,
-                        DegradedReason::DragDropPolled,
-                    ));
-                }
-                // Shortcuts are declared: the session grabs them on the root
-                // window (`XGrabKey`) and reads the XFCE shortcut inventory
-                // (`xfconf-query`, channel `xfce4-keyboard-shortcuts`) so an
-                // occupied chord is reported, never stolen.
-                if degraded.is_empty() {
-                    Probe::available(operations)
-                } else {
-                    Probe::available_degraded(operations, degraded)
-                }
+                );
+                x11_capability_probe(
+                    crate::session::driver::xfwm4_operations(),
+                    outputs,
+                    binary_available("xfconf-query"),
+                    xinput_raw_release_available(&connection),
+                )
             }
             Ok(Some(name)) => Probe::unavailable(UnavailableReason::WrongWindowManager {
                 expected: "Xfwm4",
@@ -320,7 +286,7 @@ pub(crate) fn open_session(
         clock,
         outputs_enabled: probe
             .operations()
-            .contains(BackendOperation::OutputEnumerate),
+            .contains(tessera_backend::BackendOperation::OutputEnumerate),
         atom_names: RefCell::new(HashMap::new()),
         peeked: RefCell::new(None),
         operation_trace: RefCell::new(OperationTrace::new()),

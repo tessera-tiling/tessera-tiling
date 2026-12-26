@@ -1038,6 +1038,14 @@ crate::support::qt_tests! {
         assert_eq!(root.text("areas-monitor-band", "visible"), "true");
     }
 
+    fn area_tags_have_semicircular_ends() {
+        let (open, _) = open_at(PANEL_URL, model, windows(), &[]);
+        let tag = "areas-state-1";
+        let [_, _, width, height] = open.item_rect(tag).expect("the window state tag is drawn");
+        let radius: f64 = open.text(tag, "radius").parse().expect("the radius is numeric");
+        assert!(radius >= height.min(width) / 2.0, "{width}×{height} tag has radius {radius}");
+    }
+
     /// The state and mark pills take the tone of the prototype: the brand stroke of the scheme
     /// when the tree's mode is brand (organized, zoomed), the muted ink otherwise (floating,
     /// sticky), in both schemes. The app icon's ink and the monitor selector's `brand` binding

@@ -122,6 +122,7 @@ fn chrome_leaves(values: &DrawnValues, out: &mut Vec<(&'static str, String)>) {
         nav_badge,
         control_radius: _,
         checkbox_radius: _,
+        primary_button_fill_alpha: _,
         dark: _,
         light: _,
     } = *values;

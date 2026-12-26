@@ -8,7 +8,7 @@
 use std::pin::Pin;
 
 use cxx_qt_lib::QString;
-use serde_json::{Value, json};
+use serde_json::json;
 use tessera_ui::SectionId;
 use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::pages::areas::{dragged_window, drop_edit};
@@ -83,7 +83,7 @@ impl qobject::AreasController {
         let factory = app.factory();
         let data = json!({
             "tree": node_json(&factory, tree.root()),
-            "drawn": factory.drawn().map_or(Value::Null, |drawn| drawn_json(&drawn)),
+            "drawn": drawn_json(&factory.picture_values()),
             "notice": app.page_notice(),
             "dialog": app.question_json(),
         });

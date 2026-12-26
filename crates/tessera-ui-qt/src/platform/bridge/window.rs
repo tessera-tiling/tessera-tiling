@@ -89,6 +89,8 @@ pub enum Announcement {
     ToastHidden,
     /// The controller closed the window.
     Close,
+    /// The core emptied the search query (an opened result).
+    ClearSearch,
 }
 
 /// Tells the open window `announcement`; a window that is not open ignores it.
@@ -118,6 +120,7 @@ pub fn announce(announcement: Announcement) {
                 }
                 Announcement::Rendered => bus.as_mut().rendered(),
                 Announcement::Close => bus.as_mut().close_window(),
+                Announcement::ClearSearch => bus.as_mut().clear_search(),
                 Announcement::Alert(words) => bus.as_mut().alert(&QString::from(words.as_str())),
                 Announcement::ToastHidden => bus.as_mut().toast_hidden(),
                 Announcement::Toast { message, error } => {

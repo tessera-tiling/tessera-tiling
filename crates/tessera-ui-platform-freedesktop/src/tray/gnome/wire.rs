@@ -34,6 +34,11 @@ pub(super) fn build(
         seq,
         button_name: localizer.text(tessera_i18n::ids::UI_NAV_BRAND),
         tooltip: tooltip_text(tree, localizer),
+        attention: tree
+            .root()
+            .attention
+            .as_ref()
+            .map(|reason| reason.resolve(localizer)),
         icon_rgba: tree
             .root()
             .miniature
@@ -144,6 +149,29 @@ mod tests {
             kinds,
             [IndicatorKind::Action, IndicatorKind::Action],
             "only the layouts, none of them radios while greyed"
+        );
+    }
+
+    /// The panel has no status of its own: the publication says why the icon warns.
+    #[test]
+    fn the_reason_the_tree_gives_for_the_whole_item_reaches_the_publication() {
+        let localizer = Localizer::with_locale("en");
+        let model = TrayMenuModel::new(true, LayoutId::Grid, [LayoutId::Grid]);
+        let publish = |model: &TrayMenuModel| {
+            build(
+                model.icon(),
+                &tray_menu(model),
+                &DrawnValues::DEFAULT,
+                &localizer,
+                1,
+            )
+            .0
+        };
+        assert_eq!(publish(&model).attention, None);
+        let broken = model.with_configuration(Some("error on line 2".to_owned()), false);
+        assert_eq!(
+            publish(&broken).attention.as_deref(),
+            Some("error on line 2")
         );
     }
 

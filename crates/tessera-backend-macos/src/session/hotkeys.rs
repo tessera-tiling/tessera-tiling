@@ -104,11 +104,8 @@ impl<C: AxClient> GlobalHotkeyRegister for MacOsAxSession<C> {
         let result = register_hotkeys(&mut registrar, bindings, self.clock.as_ref())?;
         let installed = registrar.pending;
         let result = match result {
-            OperationResult::Applied {
-                observed: HotkeyRegisterOutcome::Executed { collisions },
-                at,
-            } if installed.is_empty() && !collisions.is_empty() => OperationResult::Applied {
-                observed: HotkeyRegisterOutcome::NoOp { collisions },
+            OperationResult::Applied { observed, at } => OperationResult::Applied {
+                observed: observed.with_installed_count(installed.len()),
                 at,
             },
             other => other,

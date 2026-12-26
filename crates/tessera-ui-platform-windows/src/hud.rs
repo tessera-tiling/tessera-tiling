@@ -10,6 +10,8 @@ mod badge_window;
 #[cfg(windows)]
 mod colors;
 #[cfg(windows)]
+pub mod focus_guard;
+#[cfg(windows)]
 mod overlay;
 pub(crate) mod stage;
 #[cfg(windows)]

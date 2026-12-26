@@ -336,7 +336,7 @@ fn show_twice(fx: Fixture) -> (Vec<Told>, Vec<Result<(), NotificationError>>) {
         Rc::new(RefCell::new(Some(hud))),
         tessera_app::wiring::App::hud_area_source(&session),
     );
-    let notice = HudNotice::from("Tall".to_owned());
+    let notice = HudNotice::told(tessera_ui::toolkit::component::Level::Info, "Tall");
     let results = vec![
         strategy.try_deliver("Tessera", &notice),
         strategy.try_deliver("Tessera", &notice),
@@ -425,4 +425,21 @@ fn a_fullscreen_focused_window_moves_hud_notifications_to_the_free_output() {
     let (told, results) = show_twice(fx);
     assert_eq!(told, placed_then_shown_twice(OUTPUT_B_FRAME));
     assert!(results.iter().all(Result::is_ok));
+}
+
+/// The panel stands in the middle of the area, where a card sits above it, and shrinks to it.
+#[test]
+fn the_shortcuts_panel_goes_to_the_middle_of_the_area() {
+    let fx = fixture_with("layouts:\n  - tall\n", Some(snapshot()));
+    fx.shared.take();
+    let area = rect(0, 0, 1000, 800);
+    assert!(fx.session.place_panel(HUD, area));
+    assert_eq!(placed(&fx), [hud_geometry(300, 350)]);
+    let tall = NativeWindow { height: 900, ..HUD };
+    assert!(fx.session.place_panel(tall, area));
+    assert_eq!(
+        placed(&fx).len(),
+        1,
+        "a panel higher than the area is placed too"
+    );
 }

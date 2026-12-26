@@ -384,7 +384,7 @@ fn with_button(localizer: &Localizer) -> HudNotice {
         label: TextRef::verbatim("Open"),
         action: TrayAction::OpenPreferences,
     };
-    HudNotice::from("A card with a button".to_owned()).with_actions(open, None, localizer)
+    HudNotice::told(Level::Info, "A card with a button").with_actions(open, None, localizer)
 }
 
 #[test]
@@ -399,15 +399,19 @@ fn what_is_behind_a_card_shows_beside_its_badge_and_takes_the_clicks_there() {
             let en = language(direction);
             let hud = cards(&en);
             let button = with_button(&en);
-            let warning = HudNotice::from("The settings file has a problem".to_owned());
+            let warning = HudNotice::told(Level::Warning, "The settings file has a problem");
             for (kind, notice, takes_click) in [
                 (
                     "layout",
                     HudNotice::layout_card(LayoutId::Grid, Some("DP-1"), Some(3), &en),
                     false,
                 ),
-                ("notice", HudNotice::from("Tiling is on".to_owned()), false),
-                ("warning", warning.with_level(Level::Warning), false),
+                (
+                    "notice",
+                    HudNotice::told(Level::Info, "Tiling is on"),
+                    false,
+                ),
+                ("warning", warning, false),
                 ("button", button, true),
             ] {
                 let tree = Hud::tree(&notice);
@@ -745,8 +749,8 @@ fn a_card_cuts_no_line_of_its_text() {
         last - first
     };
     let text = "gjpqy";
-    let alone = depth(text, HudNotice::from(text.to_owned()), "line-alone");
-    let more = HudNotice::from(text.to_owned()).with_line("aeo");
+    let alone = depth(text, HudNotice::told(Level::Info, text), "line-alone");
+    let more = HudNotice::told(Level::Info, text).with_line("aeo");
     let above = depth(text, more, "line-above");
     assert_eq!(alone, above, "the height of the letters of one line");
     hud.destroy();

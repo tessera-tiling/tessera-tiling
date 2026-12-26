@@ -6,12 +6,18 @@ use tessera_backend::WakeDescriptor;
 use super::*;
 
 impl App {
-    /// The backend's readiness descriptor, when its adapter has one.
+    /// The backend's readiness descriptor, when its adapter has one; once stopped, only the
+    /// one that still has something to say ([`tessera_backend::BackendSession::surface_wake_fd`]).
     pub fn wake_fd(&self) -> Option<WakeDescriptor<'_>> {
         if self.stopped() {
-            return None;
+            return self.backend.surface_wake_fd();
         }
         self.backend.wake_fd()
+    }
+
+    /// What a stopped session still does with its connection.
+    pub(crate) fn deliver_surface_presses(&self) -> bool {
+        self.backend.deliver_surface_presses()
     }
 
     /// Whether the backend was re-opened since the last call. A re-opened
@@ -32,7 +38,10 @@ impl App {
     /// evaluator has no waker.
     pub fn next_deadline(&self) -> Option<Instant> {
         if self.stopped() {
-            return self.store.save_due();
+            return [self.store.save_due(), self.backend.surface_deadline()]
+                .into_iter()
+                .flatten()
+                .min();
         }
         let running = self.layouts.pending_jobs() > 0 || self.layouts.checking_scripts();
         let layouts = (running && !self.layouts.has_waker())

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+use tessera_backend::Unanswered;
 use tessera_backend::facets::{
     DecorationFacet, DecorationRefusal, Decorations, GeometryRequest, GeometryStatus,
     MinimumClientSize, WindowFocusRequest, WindowFullscreen, WindowMaximize, WindowMinimize,
@@ -8,9 +9,7 @@ use tessera_backend::operation::DiagnosticCode;
 use tessera_backend::{
     BackendError, OperationResult, SessionDriver, Snapshot, WindowId, WindowInfo, WindowMetadata,
 };
-use tessera_backend_bridge::{
-    BridgeCommand, BridgeSignal, Observation, OperationReply, Unanswered, WireRect,
-};
+use tessera_backend_bridge::{BridgeCommand, BridgeSignal, Observation, OperationReply, WireRect};
 use tessera_backend_test_support::{assert_eq, ordinary};
 use tessera_core::WorkspaceId;
 use tessera_core::geometry::Rect;
@@ -375,5 +374,15 @@ fn preapply_sends_a_window_the_snapshot_did_not_carry_as_asked() {
             window: WINDOW,
             target
         }
+    );
+}
+
+#[test]
+fn a_reply_that_observes_something_else_confirms_nothing() {
+    let (driver, peer) = open(&[]);
+    script(&peer, [applied_frame(Some(rect(0, 0, 100, 100)))]);
+    assert_eq!(
+        driver.set_window_sticky(WINDOW, true).unwrap(),
+        OperationResult::unconfirmed()
     );
 }

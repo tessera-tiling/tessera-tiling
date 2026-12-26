@@ -12,8 +12,8 @@ use tessera_core::layout::LayoutId;
 use tessera_i18n::Localizer;
 use tessera_ui::toolkit::tray::{tooltip_text, tray_items, tray_menu};
 use tessera_ui::tray::{
-    ActivationSink, ShellChannelError, ShellIndicatorChannel, TrayAction, TrayActionCallback,
-    TrayError, TrayHandle, TrayMenuModel, TrayProvider, TrayShortcut,
+    ActivationSink, IndicatorLimits, ShellChannelError, ShellIndicatorChannel, TrayAction,
+    TrayActionCallback, TrayError, TrayHandle, TrayMenuModel, TrayProvider, TrayShortcut,
 };
 use tessera_ui_platform_freedesktop::gnome::{
     GnomeIndicatorProvider, IndicatorItem, IndicatorKind, IndicatorPublish,
@@ -50,6 +50,15 @@ impl FakePanel {
 impl ShellIndicatorChannel for FakePanel {
     fn available(&self) -> bool {
         self.available
+    }
+    fn limits(&self) -> IndicatorLimits {
+        IndicatorLimits {
+            max_items: 64,
+            max_depth: 2,
+            max_text: 256,
+            image_width: 30,
+            image_height: 19,
+        }
     }
     fn set_sink(&self, sink: ActivationSink) {
         self.log.lock().unwrap().sink = Some(sink);

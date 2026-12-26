@@ -15,6 +15,7 @@ use std::rc::Rc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use tessera_ui::toolkit::component::Level;
 
 use futures_lite::future::block_on;
 use tessera_i18n::Localizer;
@@ -226,7 +227,7 @@ fn press(from: &zbus::Connection, id: u32, key: &str) {
 /// A notice with the buttons "Open" and "Copy".
 fn notice_with_buttons() -> HudNotice {
     use tessera_ui::{hud::NoticeAction, toolkit::component::TextRef, tray::TrayAction::*};
-    HudNotice::from("Content".to_owned()).with_actions(
+    HudNotice::told(Level::Info, "Content").with_actions(
         NoticeAction {
             label: TextRef::verbatim("Open"),
             action: OpenPreferences,
@@ -269,6 +270,7 @@ fn fake_daemon_child_case() {
     let hud = Rc::new(Hud::default());
     assert_eq!(
         notifier(NotificationStyle::System, &hud).try_notify(
+            Level::Info,
             "via-fake",
             "a < b",
             &Localizer::with_locale("en")

@@ -184,7 +184,7 @@ mod tests {
             super::NotificationStrategy::try_deliver(
                 &strategy,
                 "Tessera",
-                &HudNotice::from("Tall".to_owned())
+                &HudNotice::told(crate::toolkit::component::Level::Info, "Tall")
             )
             .is_ok()
         );
@@ -192,7 +192,7 @@ mod tests {
             super::NotificationStrategy::try_deliver(
                 &strategy,
                 "",
-                &HudNotice::from("Wide".to_owned())
+                &HudNotice::told(crate::toolkit::component::Level::Info, "Wide")
             )
             .is_ok()
         );

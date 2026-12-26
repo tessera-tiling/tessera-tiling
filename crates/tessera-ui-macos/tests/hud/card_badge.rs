@@ -87,7 +87,10 @@ mod native {
         picture("notice", &[&card, &badge]);
 
         // The next card has another width: the same badge moves with it.
-        hud.show(&Hud::tree(&HudNotice::from("A".to_owned())));
+        hud.show(&Hud::tree(&HudNotice::told(
+            tessera_ui::toolkit::component::Level::Info,
+            "A",
+        )));
         assert_eq!(badge_of(&hud.card()), badge);
         let drawn = hud.drawn_badge();
         assert_eq!(

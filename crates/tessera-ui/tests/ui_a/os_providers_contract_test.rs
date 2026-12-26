@@ -6,6 +6,7 @@
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use tessera_ui::toolkit::component::Level;
 
 use tessera_core::layout::LayoutId;
 use tessera_i18n::Localizer;
@@ -167,7 +168,10 @@ fn failed_notification_delivery_reports_the_typed_error() {
     assert!(provider.availability().is_available());
 
     assert_eq!(
-        provider.try_deliver("Tessera", &HudNotice::from(String::from("Layout: Tall"))),
+        provider.try_deliver(
+            "Tessera",
+            &HudNotice::told(Level::Info, String::from("Layout: Tall"))
+        ),
         Ok(())
     );
     assert_eq!(
@@ -182,7 +186,10 @@ fn failed_notification_delivery_reports_the_typed_error() {
     assert!(unavailable_provider.availability().is_unavailable());
 
     let err = unavailable_provider
-        .try_deliver("Tessera", &HudNotice::from(String::from("Layout: Wide")))
+        .try_deliver(
+            "Tessera",
+            &HudNotice::told(Level::Info, String::from("Layout: Wide")),
+        )
         .expect_err("must report DeliveryFailed");
     assert!(matches!(err, NotificationError::DeliveryFailed(_)));
 }
@@ -210,7 +217,12 @@ fn notifier_delivers_through_the_system_provider_and_falls_back_to_the_hud() {
         std::rc::Rc::new(system_strategy),
         std::rc::Rc::new(StubHud(Arc::clone(&hud_log))),
     );
-    system_notifier.notify("Tessera", "System Alert", &Localizer::with_locale("en"));
+    system_notifier.notify(
+        Level::Info,
+        "Tessera",
+        "System Alert",
+        &Localizer::with_locale("en"),
+    );
     assert_eq!(
         system_backend.delivered(),
         vec![("Tessera".to_owned(), "System Alert".to_owned())]
@@ -228,7 +240,12 @@ fn notifier_delivers_through_the_system_provider_and_falls_back_to_the_hud() {
         std::rc::Rc::new(failing_system),
         std::rc::Rc::new(StubHud(Arc::clone(&hud_log))),
     );
-    fallback_notifier.notify("Tessera", "Fallback alert", &Localizer::with_locale("en"));
+    fallback_notifier.notify(
+        Level::Info,
+        "Tessera",
+        "Fallback alert",
+        &Localizer::with_locale("en"),
+    );
     assert_eq!(
         *hud_log.lock().unwrap(),
         vec!["Tessera: Fallback alert".to_owned()]

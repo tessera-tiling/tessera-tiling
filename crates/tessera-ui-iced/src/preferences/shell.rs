@@ -2,12 +2,11 @@
 //! What stands around the page of the iced window.
 
 use super::*;
-use tessera_ui::preferences::navigation::{NavigationSearch, build_search_index};
+use tessera_ui::preferences::navigation::search_shortcut;
 use tessera_ui::preferences::pages::shell::{
     ShellOptions, ShellSearch, section_badges, shell_with,
 };
 use tessera_ui::toolkit::component::Symbol;
-use tessera_ui::tray::TrayShortcut;
 
 impl Host {
     /// The shell the core declares around the page: the header with the organization switch,
@@ -23,7 +22,7 @@ impl Host {
             waiting_for_answer: model.welcome.is_some(),
             integration_reason: model.debug.integration_reason(),
             badges: section_badges(&model),
-            search: TrayShortcut::parse("<Control>k").map(|shortcut| ShellSearch {
+            search: search_shortcut(SEARCH_KEYS).map(|shortcut| ShellSearch {
                 query: &query,
                 index: &index,
                 shortcut,

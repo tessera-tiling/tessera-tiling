@@ -19,6 +19,11 @@ pub fn home_executables(home: &Path) -> impl Iterator<Item = PathBuf> + '_ {
 /// a shell that decides what gets the keyboard focus knows the card by it.
 pub const CARD_APPLICATION_ID: &str = "app.tesseratiling.Tessera.Card";
 
+/// Width in pixels of the image a shell indicator draws for its icon and for a menu entry.
+pub const INDICATOR_IMAGE_WIDTH: usize = 30;
+/// Height in pixels of that image.
+pub const INDICATOR_IMAGE_HEIGHT: usize = 19;
+
 /// Whether a window belongs to an XFCE panel plugin, not a user application.
 pub fn is_panel_plugin_window(class: Option<&str>) -> bool {
     matches!(class, Some("Xfce4-panel"))

@@ -2,7 +2,8 @@
 //! Operation submission: the extension command of a bridge command, its exchange, and the signals
 //! the Shell reports while the bridge settles it.
 
-use tessera_backend_bridge::{BridgeCommand, BridgeSignal, Unanswered};
+use tessera_backend::Unanswered;
+use tessera_backend_bridge::{BridgeCommand, BridgeSignal};
 
 use super::*;
 

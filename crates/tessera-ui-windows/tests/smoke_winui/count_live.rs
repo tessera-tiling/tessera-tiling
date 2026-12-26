@@ -9,7 +9,6 @@ use tessera_app_test_support::undo_live::{Desk, TITLES};
 use tessera_i18n::Localizer;
 use tessera_ui_windows::Win32RuntimeAdapter;
 use windows::Win32::Foundation::HWND;
-use windows::Win32::UI::Accessibility::TreeScope_Descendants;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY, VK_A,
     VK_CONTROL, VK_RETURN, VK_TAB,
@@ -18,10 +17,10 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 use super::undo_live::{frame, open_form};
 use crate::common::uia;
 
-/// The parts of a WinUI number box, by their automation ids.
-const UP: &str = "UpSpinButton";
-const DOWN: &str = "DownSpinButton";
-const TEXT: &str = "InputBox";
+/// The signs of the two buttons of the stepper; the box has no sign.
+const UP: Option<&str> = Some("+");
+const DOWN: Option<&str> = Some("\u{2212}");
+const TEXT: Option<&str> = None;
 
 struct WinUiCount {
     name: String,
@@ -30,25 +29,26 @@ struct WinUiCount {
 }
 
 impl WinUiCount {
-    /// The middle of a part of the number box and whether it has the keyboard focus. A part that
+    /// The middle of a part of the stepper and whether it has the keyboard focus. A part that
     /// is off screen scrolls the page for the next look.
-    fn part(&mut self, window: HWND, id: &str) -> Option<((i32, i32), bool)> {
+    fn part(&mut self, window: HWND, sign: Option<&str>) -> Option<((i32, i32), bool)> {
         let found = uia::with_uia(window, |automation, root| {
-            let number = uia::number_element(automation, root, &self.name)?;
+            let part = uia::stepper_part(automation, root, &self.name, sign)?;
             // SAFETY: plain reads of the live UI Automation tree.
             unsafe {
-                let parts =
-                    number.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
-                for index in 0..parts.Length()? {
-                    let part = parts.GetElement(index)?;
-                    if part.CurrentAutomationId()? == *id && !part.CurrentIsOffscreen()?.as_bool() {
-                        let rect = part.CurrentBoundingRectangle()?;
-                        let middle = ((rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2);
-                        return Ok((middle, part.CurrentHasKeyboardFocus()?.as_bool()));
-                    }
+                if part.CurrentIsOffscreen()?.as_bool() {
+                    return Err(windows::core::Error::empty());
                 }
+                let rect = part.CurrentBoundingRectangle()?;
+                let x = if sign == TEXT {
+                    let inset = ((rect.right - rect.left) / 4).clamp(1, 12);
+                    rect.left + inset
+                } else {
+                    (rect.left + rect.right) / 2
+                };
+                let target = (x, (rect.top + rect.bottom) / 2);
+                Ok((target, part.CurrentHasKeyboardFocus()?.as_bool()))
             }
-            Err(windows::core::Error::empty())
         });
         if found.is_none() {
             let place = self.places.next()?;
@@ -59,11 +59,11 @@ impl WinUiCount {
         found
     }
 
-    fn click(&mut self, id: &str) -> bool {
+    fn click(&mut self, sign: Option<&str>) -> bool {
         let Some(window) = uia::process_window() else {
             return false;
         };
-        let Some(((x, y), _)) = self.part(window, id) else {
+        let Some(((x, y), _)) = self.part(window, sign) else {
             return false;
         };
         uia::bring_to_foreground(window) && uia::click_at(x, y)
@@ -95,8 +95,7 @@ fn send_keys(events: &[(VIRTUAL_KEY, bool)]) -> bool {
 
 impl CountPage for WinUiCount {
     fn shown_count(&self) -> Option<u32> {
-        uia::named_number(uia::process_window()?, &self.name, false)
-            .map(|value| value.round() as u32)
+        uia::stepper_number(uia::process_window()?, &self.name).map(|value| value.round() as u32)
     }
 
     fn press(&mut self, more: bool, _: Option<(i32, i32)>) -> bool {

@@ -29,7 +29,7 @@
 | `controls.rs` | Buttons, links, text entries. |
 | `choice.rs` | Pop-up choices and radio buttons. |
 | `switch.rs` | Switch and its caption. |
-| `number.rs` | Slider with box, or box alone. |
+| `number.rs` | Slider with box, box alone, or the box between minus and plus (`Stepper`). |
 | `segmented.rs` | `NSSegmentedControl` for `Look::Segmented`. |
 | `chip.rs, face.rs` | Chip button and the push-button face. |
 | `card.rs, containers.rs, board.rs, band.rs, pill.rs` | Cards, folds, stacks, flow board, banner band, toast pill. |

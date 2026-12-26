@@ -580,10 +580,118 @@ fn preview_palette_follows_theme_roles() {
         }
         .with_accent(orange);
         assert_eq!(palette.accent.fill, orange);
-        assert_eq!(palette.accent.stroke, orange);
-        assert_eq!(palette.window.stroke, orange);
+        assert_eq!(palette.accent.stroke, palette.window.stroke);
+        assert!(contrast(palette.accent.stroke, palette.canvas) >= GRAPHIC_CONTRAST);
         assert_ne!(palette.window.fill, orange);
         let readable = contrast(palette.accent.dots, palette.accent.fill) >= 3.0;
         assert!(readable, "dots on the accent window");
     }
+}
+
+#[test]
+fn a_mid_blue_tile_moves_when_neither_canvas_nor_ink_reads() {
+    let blue = PreviewColor(53, 132, 228);
+    let mut palette = DrawnValues::DEFAULT.light.preview;
+    palette.canvas = PreviewColor(250, 250, 250);
+    palette.ink = PreviewColor(48, 48, 48);
+    for ink in [palette.canvas, palette.ink] {
+        assert!(contrast(blue, ink) < 4.5);
+    }
+    let tile = palette.with_accent(blue).accent;
+    assert_ne!(tile.fill, blue);
+    assert!(contrast(tile.fill, tile.dots) >= 4.5);
+    assert_ne!(tile.fill, tile.stroke);
+}
+
+#[test]
+fn every_layout_replaces_the_old_tile_and_keeps_its_edge() {
+    use tessera_ui::accent::{accent_fill, accent_in_force, report_system_accent};
+    use tessera_ui::plugin::notify_accent;
+
+    report_system_accent([53, 132, 228]);
+    let blue = DrawnValues::DEFAULT.with_accent_in_force();
+    for choice in [Some([255, 128, 0]), Some([1, 2, 3]), Some([255; 3]), None] {
+        notify_accent(choice);
+        let drawn = blue.with_accent_in_force();
+        for (dark, scheme) in [(false, drawn.light), (true, drawn.dark)] {
+            let palette = scheme.preview;
+            let (fill, ink) = accent_fill(accent_in_force(dark).unwrap());
+            assert_eq!(rgb(palette.accent.fill), fill.map(f64::from));
+            assert_eq!(rgb(palette.accent.dots), ink.map(f64::from));
+            assert!(contrast(palette.accent.fill, palette.accent.dots) >= 4.5);
+            let canvas = rgb(palette.canvas);
+            let ink = rgb(palette.ink);
+            let wash = std::array::from_fn(|i| {
+                (canvas[i] + (ink[i] - canvas[i]) * drawn.picture.canvas_ink).round()
+            });
+            for window in [palette.accent, palette.window] {
+                assert!(contrast_ratio(rgb(window.stroke), wash) >= GRAPHIC_CONTRAST);
+                assert!(contrast(window.stroke, palette.canvas) >= GRAPHIC_CONTRAST);
+            }
+            for layout in LayoutId::ALL {
+                let scene = build_scene(layout, &LayoutOptions::default()).unwrap();
+                let image = render_svg_with(&scene, &drawn, dark);
+                assert!(
+                    image.contains(&format!(
+                        ".accent>rect{{fill:{};stroke:{}}}",
+                        palette.accent.fill.hex(),
+                        palette.accent.stroke.hex()
+                    )),
+                    "{layout:?}"
+                );
+                let original = render_svg_with(&scene, &blue, dark);
+                if choice.is_some() {
+                    assert_ne!(image, original, "{layout:?}");
+                } else {
+                    assert_eq!(image, original, "{layout:?}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_notice_uses_the_current_gallery_pair_after_an_accent_change() {
+    use tessera_ui::toolkit::appearance::EnvironmentAppearance;
+    use tessera_ui::toolkit::names::ColorScheme;
+    struct Dark;
+    impl EnvironmentAppearance for Dark {
+        fn color_scheme(&self) -> ColorScheme {
+            ColorScheme::Dark
+        }
+    }
+
+    let mut notice = DrawnValues::DEFAULT;
+    for accent in [[53, 132, 228], [255, 128, 0]] {
+        tessera_ui::plugin::notify_accent(Some(accent));
+        notice = notice.for_notice(&Dark);
+        let gallery = DrawnValues::DEFAULT.with_accent_in_force().dark.preview;
+        assert_eq!(notice.dark.preview, gallery);
+        let fill = notice.hud.main_tile.resolve(true);
+        assert_eq!(
+            PreviewColor(fill.red, fill.green, fill.blue),
+            gallery.accent.fill
+        );
+        assert!(notice.hud.tile_border_width > 0.0);
+    }
+    tessera_ui::plugin::notify_accent(None);
+}
+
+#[test]
+fn dropping_the_supplied_palette_repaints_the_card_in_the_current_accent() {
+    use tessera_ui::plugin::notify_accent;
+    notify_accent(Some([53, 132, 228]));
+    let supplied = DrawnValues::DEFAULT.with_accent_in_force();
+    notify_accent(Some([255, 128, 0]));
+    let gallery = DrawnValues::DEFAULT.with_accent_in_force();
+    for source in [Some(&supplied), None] {
+        let card = DrawnValues::for_pictures(source);
+        assert_eq!(card.light.preview, gallery.light.preview);
+        assert_eq!(card.dark.preview, gallery.dark.preview);
+        assert_ne!(
+            card.light.preview.accent.fill,
+            supplied.light.preview.accent.fill
+        );
+    }
+    notify_accent(None);
 }

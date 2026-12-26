@@ -49,6 +49,10 @@ impl QtFactory {
         }
     }
 
+    pub(crate) fn picture_values(&self) -> DrawnValues {
+        DrawnValues::for_pictures(self.drawn().as_deref())
+    }
+
     /// The drawn values of the realization the peers came from; `None` before any node.
     pub fn drawn(&self) -> Option<std::rc::Rc<DrawnValues>> {
         locked(&self.inventory)

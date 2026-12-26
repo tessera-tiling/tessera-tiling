@@ -277,11 +277,12 @@ fn main() {
                         .find(|r| r.id == node.id)
                         .expect("levels peer");
                     let actual = segment_colors(peer).expect("painted permission segments");
-                    let (track, fill, ink) = DrawnValues::DEFAULT.levels();
-                    let expected = [track, fill, ink].map(|c| spec_color(ColorSpec::role(c)));
+                    let track = spec_color(ColorSpec::role(DrawnValues::DEFAULT.levels().0));
+                    let accent = srgb_of(&tessera_ui_macos::peers::accent_color());
+                    let (fill, ink) = tessera_ui::accent::accent_fill(accent);
                     assert_eq!(
                         actual.each_ref().map(|c| srgb_of(c)),
-                        expected.each_ref().map(|c| srgb_of(c))
+                        [srgb_of(&track), fill, ink]
                     );
                 }
                 let peer_of = |button: &NSButton| {
