@@ -491,6 +491,14 @@ fn layouts_command_and_copy_button_share_the_430_pixel_page_row() {
         let command = command.compute_bounds(&root).expect("command bounds");
         let copy = copy.compute_bounds(&root).expect("copy bounds");
         assert!(
+            command.width() >= 160.0,
+            "command is narrower than its minimum: {command:?}"
+        );
+        assert!(
+            command.x() + command.width() <= copy.x(),
+            "command overlaps copy: {command:?}, {copy:?}"
+        );
+        assert!(
             (copy.y() - command.y()).abs() <= 1.0 && copy.x() > command.x(),
             "command and copy must share a line: command {command:?}, copy {copy:?}"
         );

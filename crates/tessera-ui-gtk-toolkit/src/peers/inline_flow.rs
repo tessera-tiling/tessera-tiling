@@ -221,7 +221,9 @@ mod imp {
                     .collect();
                 let mut left = (width - widths.iter().sum::<i32>() - gaps).max(0);
                 let growing: Vec<usize> = (0..part.len())
-                    .filter(|at| part[*at].grow && part[*at].give_way != GiveWay::Never)
+                    .filter(|at| {
+                        part[*at].grow && (!wrapping || part[*at].give_way != GiveWay::Never)
+                    })
                     .collect();
                 if wrapping {
                     for give_way in [GiveWay::Late, GiveWay::Early] {
@@ -581,6 +583,24 @@ mod tests {
                 label.width() > expanding.width(),
                 "label {label:?}, peer {expanding:?}"
             );
+        });
+    }
+
+    #[test]
+    #[ignore = "live session: requires a GTK display"]
+    fn never_yielding_child_expands_in_a_non_wrapping_row() {
+        gtk4::test_synced(|| {
+            gtk4::init().expect("GTK display required");
+            let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
+            InlineFlow::apply_row(&row);
+            let child = gtk4::Label::new(Some("expanding"));
+            child.set_hexpand(true);
+            mark_give_way(child.upcast_ref(), GiveWay::Never);
+            row.append(&child);
+            let height = row.measure(gtk4::Orientation::Vertical, 300).1;
+            row.size_allocate(&gtk4::Allocation::new(0, 0, 300, height), -1);
+            let bounds = child.compute_bounds(&row).expect("child bounds");
+            assert_eq!(bounds.width(), 300.0);
         });
     }
     #[test]
