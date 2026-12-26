@@ -53,6 +53,10 @@ fn every_control_of_the_card_sends_its_change_and_shows_the_answer() {
         );
     };
     let shows = |name: &str, value: f64| uia::named_number(window, name, false) == Some(value);
+    let stepper_shows = |name: &str, value: f64| uia::stepper_number(window, name) == Some(value);
+    let set_stepper = |name: &str, value: u32| {
+        until(name, &|| uia::set_stepper(window, name, value));
+    };
     let set = |name: &str, value: f64| {
         until(name, &|| uia::set_named_number(window, name, value));
     };
@@ -68,13 +72,13 @@ fn every_control_of_the_card_sends_its_change_and_shows_the_answer() {
             held.model().main_pane_ratio_percent == size && shows(&names.size, f64::from(size))
         });
     }
-    set(&names.count, 2.0);
+    set_stepper(&names.count, 2);
     until(&names.count, &|| {
-        held.model().main_pane_count == 2 && shows(&names.count, 2.0)
+        held.model().main_pane_count == 2 && stepper_shows(&names.count, 2.0)
     });
     let before = held.saved();
-    set(&names.sample, 5.0);
-    until(&names.sample, &|| shows(&names.sample, 5.0));
+    set_stepper(&names.sample, 5);
+    until(&names.sample, &|| stepper_shows(&names.sample, 5.0));
     assert_eq!(held.saved(), before);
     set(&names.step, 12.0);
     until(&names.step, &|| {

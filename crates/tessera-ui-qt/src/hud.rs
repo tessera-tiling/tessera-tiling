@@ -74,7 +74,7 @@ impl Timers for QtTimers {
 /// The Qt HUD surface.
 pub struct QtHud {
     input: tessera_ui::hud::HudInput,
-    root: Cell<Option<Root>>,
+    root: Rc<Cell<Option<Root>>>,
     /// The window failed to load once; the HUD stays silent after that, as the failure
     /// was recorded.
     broken: Cell<bool>,
@@ -101,7 +101,7 @@ impl QtHud {
     ) -> Self {
         Self {
             input: Default::default(),
-            root: Cell::new(None),
+            root: Rc::new(Cell::new(None)),
             broken: Cell::new(false),
             timeout: RefCell::new(timeout),
             driver: HudDriver::new(QtHudLayer::headless(), drawn.hud, timeout),
@@ -150,6 +150,15 @@ impl QtHud {
         match root {
             Some(root) => {
                 self.root.set(Some(root));
+                let window = Rc::downgrade(&self.root);
+                let card = self.drawn.hud;
+                tessera_ui::plugin::connect_accent_changed(move |_| {
+                    if let Some(root) = window.upgrade().and_then(|window| window.get()) {
+                        for (property, color) in tile_colors(card) {
+                            root.set_text(CARD_OBJECT_NAME, property, &qml_color(color));
+                        }
+                    }
+                });
                 self.driver.with_layer_mut(|layer| layer.attach(root));
             }
             None => {

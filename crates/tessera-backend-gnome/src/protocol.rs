@@ -105,14 +105,6 @@ pub const OBSERVER_OPERATIONS: [BackendOperation; 10] = [
     BackendOperation::OutputObserve,
 ];
 
-/// Concurrent peers the extension tracks; beyond it the oldest peer that has not handshaken makes room.
-pub const MAX_CONNECTIONS: usize = 8;
-/// Seconds from accept to a completed handshake before the extension drops the peer.
-pub const HANDSHAKE_DEADLINE_S: u32 = 8;
-/// Seconds a handshaken peer may stay silent: the protocol has no keepalive, so a daemon that only
-/// listens is dropped too and the connector redials under a new epoch.
-pub const IDLE_DEADLINE_S: u32 = 600;
-
 /// The extension metadata identifier.
 pub const EXTENSION_UUID: &str = "tessera-integration@tesseratiling.app";
 

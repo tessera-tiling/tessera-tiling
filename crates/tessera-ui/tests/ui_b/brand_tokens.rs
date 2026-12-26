@@ -33,7 +33,7 @@ fn brand_is_not_used_for_surfaces() {
     // D1: the brand teal is for the application icon and the brand mark only. Badges, selection,
     // HUD tiles and the tray thumbnail read the accent role; the HUD card reads the overlay roles.
     // The fixed preview palettes (`PALETTE_*`) keep the brand tokens for the icon artwork.
-    assert_eq!(HUD_CARD.main_tile.role, Color::Accent);
+    assert_eq!(HUD_CARD.main_tile.role, Color::Selection);
     assert_eq!(HUD_CARD.background.role, Color::Overlay);
     for scheme in [DrawnValues::DEFAULT.dark, DrawnValues::DEFAULT.light] {
         assert_eq!(scheme.accent_soft.role, Color::Accent);

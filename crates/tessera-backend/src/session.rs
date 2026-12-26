@@ -229,6 +229,14 @@ pub trait SessionDriver {
             .map_or_else(WindowFactSet::all, SessionDriver::observable_facts)
     }
 
+    /// Whether the presses on a menu that the system draws for Tessera arrive over this
+    /// connection. The caller then reads the connection also after it gave up on the windows
+    /// ([`BackendSession::deliver_surface_presses`]).
+    fn carries_surface_presses(&self) -> bool {
+        self.wrapped()
+            .is_some_and(SessionDriver::carries_surface_presses)
+    }
+
     /// The session this one decorates, when it is a wrapper.
     ///
     /// Every facet accessor below answers this session's own facet, or else

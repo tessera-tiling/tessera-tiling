@@ -141,6 +141,7 @@ impl LookFactory for GtkFactory {
     }
     fn mounted(&mut self) {
         self.relate();
+        self.show_pending_grids();
     }
 }
 
@@ -180,6 +181,8 @@ pub trait TreeRealizer {
     ) -> bool;
     /// See [`LookFactory::show_miniatures`].
     fn show_miniatures(&self, tree: &Tree);
+    /// Re-measures the rooted peers after the desktop changes text or style.
+    fn remeasure(&self, _tree: &Tree) {}
     /// The page root was attached to its frame.
     fn mounted(&mut self) {}
 }
@@ -227,6 +230,10 @@ impl<F: LookFactory> TreeRealizer for Realizer<F> {
 
     fn show_miniatures(&self, tree: &Tree) {
         self.factory().show_miniatures(tree);
+    }
+    fn remeasure(&self, tree: &Tree) {
+        self.factory().realized(tree);
+        LookFactory::show_miniatures(self.factory(), tree);
     }
     fn mounted(&mut self) {
         self.factory_mut().mounted();

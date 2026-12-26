@@ -185,6 +185,10 @@ fn main() -> ExitCode {
             return ExitCode::from(3);
         }
     };
+    #[cfg(target_os = "linux")]
+    if std::env::args().any(|arg| arg == "--scale-geometry") {
+        return platform::geometry_run(client);
+    }
     let localizer = Localizer::with_locale("en");
     let steps = steps(&localizer);
     let mut model = PreferencesModel::new(&localizer);
@@ -426,6 +430,117 @@ mod platform {
                     },
                     handle: node,
                 });
+            }
+        }
+    }
+
+    pub fn geometry_run(client: Atspi) -> ExitCode {
+        use tessera_ui::HudHost;
+        use tessera_ui::hud::{HudPlacement, NativeWindow};
+        use tessera_ui_iced::runtime::IcedRenderer;
+
+        if !std::env::var("TESSERA_TEST_ENV")
+            .is_ok_and(|profile| profile.starts_with("wayland-scale2:"))
+        {
+            eprintln!("UNRUN scale_geometry: requires the private wayland-scale2 session");
+            client.finish();
+            return ExitCode::from(3);
+        }
+        let localizer = super::Localizer::with_locale("en");
+        let model = super::PreferencesModel::new(&localizer);
+        let mut panel =
+            tessera_ui::panel::Panel::build(&model, &localizer, 2, 3, "tall", [10, 132, 255]);
+        panel.change = "Geometry before".into();
+        let before = panel
+            .scene(&[])
+            .cells
+            .into_iter()
+            .find(|cell| cell.edit)
+            .expect("edit control");
+        let mut after_panel = panel.clone();
+        after_panel.change = "Geometry after".into();
+        let after = after_panel
+            .scene(&[])
+            .cells
+            .into_iter()
+            .find(|cell| cell.edit)
+            .expect("edit control");
+        let runtime = Rc::new(IcedRuntime::new(
+            IcedRenderer::Wgpu,
+            HudPlacement::WindowManager(NativeWindow {
+                id: 0,
+                width: 0,
+                height: 0,
+            }),
+        ));
+        let mut surface = runtime.create_panel().expect("guide surface");
+        surface.show(&panel);
+        let (send, receive) = std::sync::mpsc::channel();
+        runtime.every(
+            POLL,
+            Box::new(move || {
+                if receive.try_recv().is_ok() {
+                    surface.show(&after_panel);
+                    false
+                } else {
+                    true
+                }
+            }),
+        );
+        let dispatch = super::Dispatch::new(&runtime);
+        let worker = std::thread::spawn(move || {
+            let result = (|| {
+                let first = client.wait_geometry(&before, &dispatch)?;
+                println!("PASS scale_geometry: initial button has logical bounds");
+                send.send(())
+                    .map_err(|_| "guide update channel closed".to_owned())?;
+                let second = client.wait_geometry(&after, &dispatch)?;
+                if first != second {
+                    return Err("the guide button was replaced rather than updated".to_owned());
+                }
+                println!("PASS scale_geometry: active reader sees the updated button");
+                Ok::<(), String>(())
+            })();
+            client.finish();
+            if let Err(error) = result {
+                eprintln!("FAIL scale_geometry: {error}");
+                1
+            } else {
+                0
+            }
+        });
+        run(&runtime, worker)
+    }
+
+    impl Atspi {
+        fn wait_geometry(
+            &self,
+            expected: &tessera_ui::panel::Cell,
+            dispatch: &super::Dispatch,
+        ) -> Result<Node, String> {
+            let deadline = std::time::Instant::now() + super::STEP;
+            loop {
+                if let Some(found) = self
+                    .nodes()
+                    .into_iter()
+                    .find(|found| found.name == expected.name)
+                {
+                    let rect: Option<((i32, i32, i32, i32),)> = block_on(self.call(
+                        &found.handle,
+                        "org.a11y.atspi.Component",
+                        "GetExtents",
+                        &(1_u32,),
+                    ));
+                    if rect == Some(((expected.x, expected.y, expected.width, expected.height),)) {
+                        return Ok(found.handle);
+                    }
+                }
+                if !dispatch.wait(deadline) {
+                    return Err(format!(
+                        "button {:?} did not report its logical rectangle",
+                        expected.name
+                    ));
+                }
             }
         }
     }

@@ -125,7 +125,9 @@ fn check_controls(bench: &mut Bench) -> CardNames {
     let mut expected = vec![
         card.child("prev-bar").child("sample-windows"),
         use_id.clone(),
-        knobs.keyed("row", ControlId::MainPaneCount.id()),
+        knobs
+            .keyed("row", ControlId::MainPaneCount.id())
+            .child("control"),
         knobs.keyed("row", ControlId::MainPaneRatio.id()),
         layouts::move_id(&page),
         layouts::remove_id(&page),
@@ -185,7 +187,11 @@ fn check_controls(bench: &mut Bench) -> CardNames {
         move_layout: name(&layouts::move_id(&page)),
         remove: name(&layouts::remove_id(&page)),
         size: name(&knobs.keyed("row", ControlId::MainPaneRatio.id())),
-        count: name(&knobs.keyed("row", ControlId::MainPaneCount.id())),
+        count: name(
+            &knobs
+                .keyed("row", ControlId::MainPaneCount.id())
+                .child("control"),
+        ),
         sample: name(&card.child("prev-bar").child("sample-windows")),
         step: name(&step.id),
     }

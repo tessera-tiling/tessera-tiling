@@ -92,6 +92,9 @@ int tessera_qt_unnamed_controls(void *root, char *out, int capacity);
 int tessera_qt_tree_dump(void *root, char *out, int capacity);
 // Scrolls every visible flickable of the window `root` to its end; 0 when `root` is no window.
 int tessera_qt_scroll_to_end(void *root);
+// Scrolls the views above the item `name` until its centre is in their viewport; 0 when there is
+// no such item.
+int tessera_qt_scroll_to_item(void *root, const char *name);
 // Renders the window `root` to a PNG file at `path` (what the reader would see). Returns 0
 // when `root` is no window or the file cannot be written.
 int tessera_qt_grab_png(void *root, const char *path);

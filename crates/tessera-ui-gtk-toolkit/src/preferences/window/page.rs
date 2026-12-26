@@ -50,6 +50,8 @@ use names::*;
 
 mod editor;
 mod keys;
+mod text_style;
+use text_style::follow_text_style;
 
 /// Where the page sends what its peers report: the window's input funnel.
 pub(super) type Post = Rc<dyn Fn(WindowInput)>;
@@ -256,6 +258,7 @@ impl PageView {
             me: me.clone(),
         });
         follow_width(&view);
+        follow_text_style(&view);
         view
     }
 

@@ -1040,3 +1040,25 @@ fn agents_monitors_only_offer_actions_available_without_workspaces() {
         );
     }
 }
+
+#[test]
+fn agent_switch_and_permissions_declare_card_faces() {
+    let tree = tree_in(McpMode::ReadOnly, &[]);
+    let page = agents::page_id(&content());
+    for key in ["ui-mcp-permission-title", "ui-mcp-tools-title"] {
+        let id = page.keyed("group", key).child("card");
+        let card = tree.nodes().find(|node| node.id == id).expect("the card");
+        assert_eq!((card.kind, card.look), (NodeKind::Card, Look::Boxed));
+    }
+    // The Activity card carries the same face once there is an activity to report.
+    let mut m = model("en", McpMode::ReadOnly, &[]);
+    m.general.agent_undo = AgentUndo::Ready(Some(7));
+    let state = state_of(m);
+    let id = page.keyed("group", "ui-mcp-activity-title").child("card");
+    let card = state
+        .tree()
+        .nodes()
+        .find(|node| node.id == id)
+        .expect("the activity card");
+    assert_eq!((card.kind, card.look), (NodeKind::Card, Look::Boxed));
+}

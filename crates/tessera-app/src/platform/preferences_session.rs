@@ -64,6 +64,21 @@ struct Job {
     reply: Sender<Answer>,
 }
 
+#[derive(Clone, Copy)]
+enum ActivationTarget {
+    Page(SectionId),
+    IntegrationInstall,
+}
+
+impl ActivationTarget {
+    fn line(self) -> String {
+        match self {
+            Self::Page(page) => PreferencesService::activate_line(Some(page)),
+            Self::IntegrationInstall => PreferencesService::activate_integration_install_line(),
+        }
+    }
+}
+
 /// The windows that hear the controller.
 #[derive(Default)]
 struct Windows {
@@ -72,7 +87,7 @@ struct Windows {
     subscribed: Vec<Connection>,
     /// The last page asked while no window was subscribed, and when: the window process may be
     /// starting, and hears it as it subscribes.
-    awaited: Option<(Instant, SectionId)>,
+    awaited: Option<(Instant, ActivationTarget)>,
 }
 type Subscribers = Arc<Mutex<Windows>>;
 /// The lines of one connection, under the id of its session.
@@ -207,7 +222,20 @@ impl PreferencesHub {
         windows.push(&PreferencesService::activate_line(page), &self.closers);
         let heard = !windows.subscribed.is_empty();
         if !heard && let Some(page) = page {
-            windows.awaited = Some((Instant::now(), page));
+            windows.awaited = Some((Instant::now(), ActivationTarget::Page(page)));
+        }
+        heard
+    }
+
+    /// Asks one subscribed window for the integration consent: the newest one that still takes
+    /// lines, so one click opens one question. `false` when none does.
+    pub(crate) fn activate_integration_install(&self, await_window: bool) -> bool {
+        let Ok(mut windows) = self.subscribers.lock() else {
+            return false;
+        };
+        let heard = windows.send_one(&ActivationTarget::IntegrationInstall.line(), &self.closers);
+        if !heard && await_window {
+            windows.awaited = Some((Instant::now(), ActivationTarget::IntegrationInstall));
         }
         heard
     }
@@ -215,8 +243,8 @@ impl PreferencesHub {
     /// The line that takes the window that just subscribed to the page that waited for it, if one
     /// did.
     fn awaited_line(&self) -> Option<String> {
-        let (asked, page) = self.subscribers.lock().ok()?.awaited.take()?;
-        (asked.elapsed() < AWAITED_FOR).then(|| PreferencesService::activate_line(Some(page)))
+        let (asked, target) = self.subscribers.lock().ok()?.awaited.take()?;
+        (asked.elapsed() < AWAITED_FOR).then(|| target.line())
     }
 
     fn push(&self, line: &str) {
@@ -236,6 +264,20 @@ impl Windows {
             }
             heard
         });
+    }
+
+    /// Sends `line` to the newest subscribed window that still takes it: one consent, one
+    /// window. A window whose lines no longer go out has left and is ended; `false` when none
+    /// is left.
+    fn send_one(&mut self, line: &str, closers: &Closers) -> bool {
+        while let Some((id, subscriber)) = self.subscribed.pop() {
+            if subscriber.try_send(line.to_owned()).is_ok() {
+                self.subscribed.push((id, subscriber));
+                return true;
+            }
+            end(closers, id);
+        }
+        false
     }
 }
 
@@ -585,6 +627,115 @@ mod tests {
         controller.hub.publish(&controller.service);
         assert!(controller.hub.activate(Some(SectionId::Shortcuts)));
         serve(&controller, window);
+    }
+
+    #[test]
+    fn tray_integration_target_reaches_a_starting_preferences_window() {
+        let controller = controller();
+        assert!(!controller.hub.activate_integration_install(true));
+        let window = window(&controller, |mut session| {
+            session.subscribe().expect("subscribes");
+            session.subscribe().expect("receives the pending target");
+            assert_eq!(
+                session.poll().unwrap(),
+                vec![Push::ActivateIntegrationInstall]
+            );
+        });
+        serve(&controller, window);
+    }
+
+    #[test]
+    fn tray_integration_target_reaches_a_connected_preferences_window() {
+        let controller = controller();
+        let (ready, wait) = channel();
+        let window = window(&controller, move |mut session| {
+            session.subscribe().expect("subscribes");
+            wait.recv().expect("activation sent");
+            session.subscribe().expect("receives the target");
+            assert_eq!(
+                session.poll().unwrap(),
+                vec![Push::ActivateIntegrationInstall]
+            );
+        });
+        while !controller.hub.has_window() {
+            controller.hub.run(&controller.service);
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        assert!(controller.hub.activate_integration_install(true));
+        ready.send(()).unwrap();
+        serve(&controller, window);
+    }
+
+    #[test]
+    fn tray_integration_target_is_not_queued_for_a_local_window() {
+        let controller = controller();
+        assert!(!controller.hub.activate_integration_install(false));
+        assert!(controller.hub.awaited_line().is_none());
+    }
+
+    #[test]
+    fn tray_integration_target_reaches_only_the_newest_of_two_windows() {
+        let controller = controller();
+        let (first_ready, first_asked) = channel();
+        let (second_ready, second_asked) = channel();
+        let (go_first, wait_first) = channel::<()>();
+        let (go_second, wait_second) = channel::<()>();
+        let (first_told, first_heard) = channel();
+        let (second_told, second_heard) = channel();
+        let first = window(&controller, move |mut session| {
+            session.subscribe().expect("subscribes");
+            first_ready.send(()).expect("the test listens");
+            wait_first.recv().expect("the request was sent");
+            session.subscribe().expect("reads what was pushed");
+            first_told
+                .send(session.poll().expect("the link holds"))
+                .expect("the test listens");
+        });
+        loop {
+            controller.hub.run(&controller.service);
+            match first_asked.recv_timeout(Duration::from_millis(2)) {
+                Ok(()) => break,
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+                Err(error) => panic!("the first window ended: {error}"),
+            }
+        }
+        let second = window(&controller, move |mut session| {
+            session.subscribe().expect("subscribes");
+            second_ready.send(()).expect("the test listens");
+            wait_second.recv().expect("the request was sent");
+            session.subscribe().expect("reads what was pushed");
+            second_told
+                .send(session.poll().expect("the link holds"))
+                .expect("the test listens");
+        });
+        loop {
+            controller.hub.run(&controller.service);
+            match second_asked.recv_timeout(Duration::from_millis(2)) {
+                Ok(()) => break,
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+                Err(error) => panic!("the second window ended: {error}"),
+            }
+        }
+        assert!(controller.hub.activate_integration_install(true));
+        go_first.send(()).expect("the first window waits");
+        go_second.send(()).expect("the second window waits");
+        while !first.is_finished() || !second.is_finished() {
+            controller.hub.run(&controller.service);
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        assert!(
+            first_heard
+                .recv()
+                .expect("the first window answered")
+                .is_empty(),
+            "the older window received a second question"
+        );
+        assert_eq!(
+            second_heard.recv().expect("the second window answered"),
+            [Push::ActivateIntegrationInstall]
+        );
+        first.join().expect("the first window thread");
+        second.join().expect("the second window thread");
     }
 
     /// The pages a window hears about once it subscribes, after the controller was asked for

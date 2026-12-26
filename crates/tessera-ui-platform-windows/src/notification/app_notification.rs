@@ -7,7 +7,6 @@ static PENDING: LazyLock<Mutex<super::Pending>> = LazyLock::new(Mutex::default);
 use std::sync::atomic::{AtomicU64, Ordering};
 use tessera_ui::notification::{NotificationAvailability, NotificationError};
 use winappsdk_notifications::{AppNotification, AppNotificationManager};
-use windows::Win32::System::Com::CoIncrementMTAUsage;
 use windows::core::HSTRING;
 
 /// Whether the service answers: activation fails when the App Runtime is not loaded or the
@@ -56,8 +55,7 @@ fn manager() -> Result<AppNotificationManager, NotificationError> {
     static REGISTERED: Mutex<bool> = Mutex::new(false);
     // Keeps the multithreaded apartment alive so activation works on whichever thread posts.
     MTA.call_once(|| {
-        // SAFETY: the cookie is deliberately never released; the apartment lives as the process does.
-        let _ = unsafe { CoIncrementMTAUsage() };
+        let _ = windows::core::init_mta();
     });
     if !AppNotificationManager::IsSupported().unwrap_or(false) {
         return Err(NotificationError::UnsupportedPlatform);

@@ -49,6 +49,11 @@ pub trait CompositorPlatform: Send + Sync + Sized + 'static {
         false
     }
 
+    /// Whether the peer draws a menu for Tessera whose presses arrive over the connection.
+    fn carries_surface_presses(&self) -> bool {
+        false
+    }
+
     /// The windows a pointer drag holds right now.
     fn held_windows(&self) -> HashSet<WindowId>;
 

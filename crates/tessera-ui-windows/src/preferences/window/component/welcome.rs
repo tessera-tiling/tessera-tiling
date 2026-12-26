@@ -15,11 +15,11 @@ impl PreferencesWindow {
         let padding = inset.map_or(0, |name| Win32Translation.spacing(name));
         let width = self.width.saturating_sub(2 * padding);
         let room = (self.width <= welcome::COMPACT_WIDTH, width);
-        let content = render_with_focus(&body, &localizer, context, room, None, None);
+        let content = render_with_focus(&body, &localizer, context, room, None, None, None);
         let target = self.page_item.clone();
         let action = welcome::initial_focus(&footer);
         let primary = Some((action.clone(), &self.page_item));
-        let buttons = render_with_focus(&footer, &localizer, context, room, None, primary);
+        let buttons = render_with_focus(&footer, &localizer, context, room, None, primary, None);
         context.use_effect("welcome-focus", 0_u64, move || {
             let _ = target.request_focus();
             None

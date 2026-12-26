@@ -74,7 +74,11 @@ impl RealizedHud for Realized {
     }
     fn show(&mut self, tree: &Tree) {
         self.surface.show(tree);
-        let _ = update(&mut self.state, Message::Tick, &self.runtime.shared);
+        let _ = update(
+            &mut self.state,
+            Message::Tick(std::time::Instant::now()),
+            &self.runtime.shared,
+        );
         let (_, size) = card_window::frame(self.slot()).expect("the card fits");
         let window = self.slot().window.expect("the card has a window");
         self.parts = parts(&self.state, window, &self.renderer, size);
@@ -139,7 +143,11 @@ fn the_card_keeps_its_place_on_the_screen() {
         "Work",
     )));
     let mut state = State::default();
-    let _ = update(&mut state, Message::Tick, &runtime.shared);
+    let _ = update(
+        &mut state,
+        Message::Tick(std::time::Instant::now()),
+        &runtime.shared,
+    );
     let slot = state.slots.values().next().expect("one card");
     let (origin, _) = card_window::frame(slot).expect("fits");
     let own = card_window::own_rect(slot).expect("fits");
@@ -180,7 +188,11 @@ fn the_badge_follows_the_direction_and_the_end_of_its_card() {
         "Work",
     )));
     let mut state = State::default();
-    let _ = update(&mut state, Message::Tick, &runtime.shared);
+    let _ = update(
+        &mut state,
+        Message::Tick(std::time::Instant::now()),
+        &runtime.shared,
+    );
     let slot = state.slots.values_mut().next().expect("one card");
     slot.view.direction = TextDirection::Rtl;
     let slot = state.slots.values().next().expect("one card");
@@ -193,7 +205,11 @@ fn the_badge_follows_the_direction_and_the_end_of_its_card() {
 
     let open: Vec<_> = slot.badge.into_iter().chain(slot.window).collect();
     surface.destroy();
-    let task = update(&mut state, Message::Tick, &runtime.shared);
+    let task = update(
+        &mut state,
+        Message::Tick(std::time::Instant::now()),
+        &runtime.shared,
+    );
     let actions = iced_runtime::task::into_stream(task).expect("a task");
     let closed = actions.filter_map(async |action| match action {
         iced_runtime::Action::Window(iced_runtime::window::Action::Close(id)) => Some(id),

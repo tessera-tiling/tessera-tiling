@@ -43,6 +43,17 @@ impl qobject::ShellActions {
         app().is_some_and(|app| app.model().tiling_enabled)
     }
 
+    pub fn search_sequence(&self) -> QString {
+        let keys = tessera_ui::preferences::navigation::search_accelerator(tessera_ui::Design::Kde);
+        QString::from(crate::peers::recorder::sequence_of(keys).as_str())
+    }
+
+    pub fn search_listens(&self, recording: bool) -> bool {
+        app().is_some_and(|app| {
+            tessera_ui::preferences::navigation::search_listens(recording, app.asks())
+        })
+    }
+
     /// The line beside the header's switch, in the shell's wording.
     pub fn tiling_state_text(&self) -> QString {
         QString::from(
@@ -110,6 +121,22 @@ impl qobject::ShellActions {
         if let Some(app) = super::app() {
             app.post(WindowInput::Edit(node.id.clone(), Edit::Toggle(on)));
         }
+    }
+
+    /// A search result opened on a page that reveals nothing (`Areas`): the core empties the
+    /// query and focuses the control its anchor names.
+    pub fn open_result(&self, section: i32, anchor: &QString) {
+        let Some(app) = super::app() else { return };
+        let sections = app.sections();
+        let Some(shown) = sections.get(usize::try_from(section).unwrap_or(usize::MAX)) else {
+            return;
+        };
+        app.post(
+            tessera_ui::preferences::window_controller::WindowInput::SearchHit {
+                section: *shown,
+                anchor: anchor.to_string(),
+            },
+        );
     }
 
     /// The window went off the screen.

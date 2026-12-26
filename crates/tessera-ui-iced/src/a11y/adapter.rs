@@ -8,7 +8,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use accesskit::{ActionHandler, ActionRequest, ActivationHandler, TreeUpdate};
+use accesskit::{ActionHandler, ActionRequest, ActivationHandler, Affine, TreeUpdate};
 use iced::window;
 
 use crate::shell::Shared;
@@ -107,8 +107,19 @@ pub(crate) fn expect(id: window::Id, tree: TreeUpdate) {
 }
 
 /// Attaches the adapter of the window `id` that [`expect`] named, before it is first shown, with
-/// its newest tree; runs inside `window::run`, on the event-loop thread.
-pub(crate) fn attach(handle: &dyn window::Window, id: window::Id, shared: Arc<Shared>) {
+/// its newest tree; scales it to the window before the adapter reads it.
+pub(crate) fn attach(id: window::Id, shared: Arc<Shared>) -> iced::Task<f32> {
+    window::scale_factor(id).then(move |scale| {
+        let shared = Arc::clone(&shared);
+        window::run(id, move |handle| {
+            rescale(id, scale);
+            attach_window(handle, id, shared);
+            scale
+        })
+    })
+}
+
+fn attach_window(handle: &dyn window::Window, id: window::Id, shared: Arc<Shared>) {
     let latest =
         ADAPTERS.with_borrow(|adapters| adapters.get(&id).map(|attached| attached.latest.clone()));
     let Some(latest) = latest else {
@@ -152,29 +163,65 @@ fn card_update(latest: &mut TreeUpdate, mut tree: TreeUpdate) -> TreeUpdate {
 }
 
 pub(crate) fn update_card(id: window::Id, tree: TreeUpdate) {
-    publish(id, tree, card_update);
+    repaint(id, tree, card_update);
 }
 
 /// Serves the repainted tree of window `id`, if an assistive technology listens.
 pub(crate) fn update(id: window::Id, tree: TreeUpdate) {
-    publish(id, tree, |latest, tree| {
+    repaint(id, tree, |latest, tree| {
         tree.clone_into(latest);
         tree
     });
 }
 
-fn publish(
+// Every builder puts the root first. Its transform is also the window's
+// current scale, so a logical repaint inherits it even for a card delta.
+fn repaint(
     id: window::Id,
-    tree: TreeUpdate,
+    mut tree: TreeUpdate,
     snapshot: fn(&mut TreeUpdate, TreeUpdate) -> TreeUpdate,
 ) {
+    publish(id, |latest| {
+        if let Some(transform) = latest.nodes[0].1.transform() {
+            tree.nodes[0].1.set_transform(*transform);
+        }
+        Some(snapshot(latest, tree))
+    });
+}
+
+pub(crate) fn rescale(id: window::Id, scale: f32) {
+    #[cfg(target_os = "linux")]
+    let scale = {
+        let _ = scale;
+        1.0
+    };
+    publish(id, |latest| rescaled(latest, scale));
+}
+
+fn rescaled(latest: &mut TreeUpdate, scale: f32) -> Option<TreeUpdate> {
+    let root = &mut latest.nodes[0].1;
+    let transform = Affine::scale(f64::from(scale));
+    if root.transform().copied().unwrap_or(Affine::IDENTITY) == transform {
+        return None;
+    }
+    if transform == Affine::IDENTITY {
+        root.clear_transform();
+    } else {
+        root.set_transform(transform);
+    }
+    Some(latest.clone())
+}
+
+fn publish(id: window::Id, snapshot: impl FnOnce(&mut TreeUpdate) -> Option<TreeUpdate>) {
     #[cfg(not(target_os = "linux"))]
     let mut raised = None;
     ADAPTERS.with_borrow_mut(|adapters| {
         let Some(attached) = adapters.get_mut(&id) else {
             return;
         };
-        let tree = snapshot(&mut attached.latest.0.lock().expect("tree"), tree);
+        let Some(tree) = snapshot(&mut attached.latest.0.lock().expect("tree")) else {
+            return;
+        };
         let Some(adapter) = &mut attached.adapter else {
             return;
         };
@@ -227,6 +274,64 @@ mod tests {
     use super::*;
     use crate::shell::Queued;
 
+    fn button_tree() -> TreeUpdate {
+        let mut tree = crate::a11y::tree(&[], "Settings", false, None);
+        let mut button = accesskit::Node::new(accesskit::Role::Button);
+        button.set_bounds(accesskit::Rect::new(5., 7., 25., 19.));
+        tree.nodes[0].1.set_children(vec![NodeId(1)]);
+        tree.nodes.push((NodeId(1), button));
+        tree
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    #[test]
+    fn window_scale_doubles_button_bounds_even_after_a_repaint() {
+        let id = window::Id::unique();
+        expect(id, button_tree());
+        rescale(id, 2.);
+        update(id, button_tree());
+        let tree = initial_tree(id).unwrap();
+        detach(id);
+        let transform = tree.nodes[0].1.transform().unwrap();
+        assert_eq!(*transform, accesskit::Affine::scale(2.));
+        assert_eq!(tree.nodes[1], button_tree().nodes[1]);
+        assert_eq!(
+            transform.transform_rect_bbox(tree.nodes[1].1.bounds().unwrap()),
+            accesskit::Rect::new(10., 14., 50., 38.)
+        );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn atspi_keeps_logical_bounds_on_a_scaled_window() {
+        let id = window::Id::unique();
+        expect(id, button_tree());
+        rescale(id, 2.0);
+        let tree = initial_tree(id).unwrap();
+        detach(id);
+        assert_eq!(tree.nodes[0].1.transform(), None);
+        assert_eq!(
+            tree.nodes[1].1.bounds(),
+            Some(accesskit::Rect::new(5., 7., 25., 19.))
+        );
+    }
+
+    #[test]
+    fn window_scale_change_republishes_the_complete_snapshot_only_on_change() {
+        let mut latest = button_tree();
+        assert_eq!(rescaled(&mut latest, 1.), None);
+        assert_eq!(latest, button_tree());
+        let published = rescaled(&mut latest, 2.).unwrap();
+        assert_eq!(published, latest);
+        assert_eq!(published.nodes[1], button_tree().nodes[1]);
+        assert_eq!(
+            published.nodes[0].1.transform(),
+            Some(&accesskit::Affine::scale(2.))
+        );
+        assert_eq!(rescaled(&mut latest, 2.), None);
+        let restored = rescaled(&mut latest, 1.).unwrap();
+        assert_eq!(restored.nodes[0].1.transform(), None);
+    }
     #[test]
     fn progress_only_publishes_the_changed_root_but_keeps_a_complete_initial_tree() {
         let mut latest = crate::a11y::tree(&[], "Starting", false, None);

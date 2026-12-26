@@ -426,12 +426,10 @@ fn the_two_switches_of_where_to_use_change_the_memory_and_the_arrangement() {
 }
 
 #[test]
-fn a_main_pane_value_goes_to_the_session_and_one_out_of_range_says_why_under_the_gallery() {
+fn a_main_pane_value_goes_to_the_session_and_one_out_of_range_says_why_in_its_row() {
     let session = Session::new();
     let mut state = session.state();
-    let count = detail()
-        .child("main-area")
-        .keyed("row", ControlId::MainPaneCount.id());
+    let count = count_row().child("control");
 
     assert!(shown_errors(&state.on_event(&count, Edit::Number(3))).is_empty());
     assert_eq!(session.sent(), vec![PreferencesChange::SetMainPaneCount(3)]);
@@ -442,8 +440,59 @@ fn a_main_pane_value_goes_to_the_session_and_one_out_of_range_says_why_under_the
 
     assert!(shown_errors(&state.on_event(&count, Edit::Number(0))).is_empty());
     assert_eq!(session.sent().len(), 1, "the session is not asked");
-    let reason = refusal(&state, &page().child("error")).expect("the reason");
+    let line = count_row().child("reason");
+    let reason = why(&state).expect("the reason");
     assert!(reason.id.starts_with("error-ui-"), "{reason:?}");
+    let described = |state: &LayoutsPageState<Plain>| {
+        node(state, &count).expect("the count").described_by.clone()
+    };
+    assert_eq!(described(&state), std::slice::from_ref(&line));
+
+    state.on_event(&count, Edit::Number(2));
+    assert_eq!(why(&state), None, "the next number ends it");
+}
+
+#[test]
+fn a_number_of_main_windows_without_room_names_the_monitor_only_among_several() {
+    let count = count_row().child("control");
+    let said = |monitors: &[&str]| {
+        let session = Session::new();
+        session.edit(|model| {
+            model.layout_suggestions = monitors
+                .iter()
+                .map(|name| tessera_ui::preferences::LayoutSuggestionRow {
+                    output: (*name).to_owned(),
+                    name: (*name).to_owned(),
+                    class: tessera_core::layout::OutputClass::Standard,
+                    width_mm: 600,
+                    measured: true,
+                    layout: None,
+                })
+                .collect();
+        });
+        let mut state = session.state();
+        session.refuse_with(ChangeFailure::NoRoom {
+            message: "no room".to_owned(),
+            output: "DP-2".to_owned(),
+        });
+        state.on_event(&count, Edit::Number(2));
+        assert!(
+            node(&state, &page().child("error")).is_none(),
+            "said once, in the row"
+        );
+        why(&state).expect("the reason")
+    };
+
+    assert_eq!(
+        said(&["DP-1", "DP-2"]),
+        TextRef::new(tessera_i18n::ids::UI_LAYOUTS_COUNT_NO_ROOM_ON)
+            .arg("count", TextArg::Count(2))
+            .arg("output", TextArg::Data("DP-2".to_owned()))
+    );
+    assert_eq!(
+        said(&["DP-2"]),
+        TextRef::new(tessera_i18n::ids::UI_LAYOUTS_COUNT_NO_ROOM).arg("count", TextArg::Count(2))
+    );
 }
 
 #[test]

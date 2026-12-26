@@ -4,11 +4,11 @@
 use crate::admitting_adapter;
 use crate::fake_script::{Daemon, QUICK, rect, serve_on_bus};
 use std::sync::Arc;
+use tessera_backend::IpcFault;
 use tessera_backend::capabilities::OperationSet;
 use tessera_backend::operation::{DiagnosticCode, OperationId, OperationResult};
 use tessera_backend::registry::BackendFactory;
 use tessera_backend::registry::{BackendError, UnavailableReason};
-use tessera_backend_bridge::IpcFault;
 use tessera_backend_bridge::{
     submit_activate_workspace, submit_decoration, submit_focus, submit_fullscreen, submit_geometry,
     submit_maximize, submit_minimize, submit_move_to_workspace, submit_sticky,

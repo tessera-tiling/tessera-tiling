@@ -161,6 +161,21 @@ impl GtkFactory {
             layout.set_start(true);
             holder.set_layout_manager(Some(layout));
             built.root = holder.upcast();
+            built.native = Some(label.clone().upcast());
+        }
+        // The sign of a reason stands before its first word, in the room the core keeps for it.
+        let room = tessera_ui::toolkit::layout::sign_room(node.kind, node.symbol, &self.table);
+        if room > 0
+            && let Some(sign) = icon_glyph(node.symbol)
+        {
+            let side = px(self.table.metric(Measure::IconSide));
+            sign.set_size_request(side, side);
+            sign.set_valign(gtk4::Align::Start);
+            sign.add_css_class("error");
+            let line = gtk4::Box::new(gtk4::Orientation::Horizontal, px(room) - side);
+            line.append(&sign);
+            line.append(&built.root);
+            built.root = line.upcast();
             built.native = Some(label.upcast());
         }
         self.control(node, built)

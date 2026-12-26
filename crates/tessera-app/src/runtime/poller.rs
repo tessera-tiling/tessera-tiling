@@ -167,6 +167,7 @@ pub fn apply_reload(
             | Reply::Ticked { .. }
             | Reply::Announce(_)
             | Reply::OpenPage(_)
+            | Reply::AskIntegrationInstall
             | Reply::AskPermission
             | Reply::ConfirmResetLayouts
             | Reply::CopyReport(_)
@@ -344,6 +345,7 @@ pub(crate) fn install(context: PollContext) {
         .extensions()
         .mcp_listener(mcp_waker.clone());
     let mut state = TickState {
+        redraw_tray: false,
         working_set: WorkingSetSurface::new(mcp_waker.clone().ok()),
         panel: Default::default(),
         session,
@@ -395,6 +397,21 @@ fn show_page(
 ) {
     if !control.activate_preferences(Some(section)) {
         open_page(application, section);
+    }
+}
+
+fn show_integration_install(
+    control: &crate::platform::ControlPort,
+    application: &ApplicationHandle,
+) {
+    let actions = application.actions();
+    let local = actions.has_action(tessera_ui::ASK_INTEGRATION_INSTALL_ACTION);
+    if !control.activate_integration_install(!local) {
+        if local {
+            actions.activate_action(tessera_ui::ASK_INTEGRATION_INSTALL_ACTION);
+        } else {
+            actions.activate_action(PREFERENCES_ACTION);
+        }
     }
 }
 

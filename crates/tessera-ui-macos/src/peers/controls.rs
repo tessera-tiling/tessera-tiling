@@ -408,6 +408,9 @@ mod accent_tests {
 
 #[cfg(test)]
 mod accent_paint {
+    use super::*;
+    use objc2_app_kit::{NSColor, NSColorSpace};
+
     #[test]
     fn accent_paints_the_supported_native_parts() {
         for dark in [false, true] {
@@ -416,6 +419,54 @@ mod accent_paint {
                 assert_eq!(super::super::number::track_rgb(dark, card), paint.mark());
                 super::accent_paint(dark, card).action(true).0
             });
+        }
+    }
+
+    #[test]
+    fn permission_and_secondary_paint() {
+        use super::super::{helpers::system_color, segmented::permission_colors};
+        use objc2_app_kit::{
+            NSAppearance, NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSWorkspace,
+        };
+        use tessera_ui::toolkit::names::Color;
+        use tessera_ui::wcag::composite;
+
+        let high = NSWorkspace::sharedWorkspace().accessibilityDisplayShouldIncreaseContrast();
+        let secondary = system_color(Color::SecondaryText);
+        let painted = |color: &NSColor, ground| {
+            let srgb = color
+                .colorUsingColorSpace(&NSColorSpace::sRGBColorSpace())
+                .expect("label in sRGB");
+            let bytes = [
+                srgb.redComponent(),
+                srgb.greenComponent(),
+                srgb.blueComponent(),
+            ]
+            .map(|value| (value * 255.0).round() as u8);
+            composite(bytes, ground, srgb.alphaComponent())
+        };
+
+        // SAFETY: AppKit defines both appearance names for the process lifetime.
+        let names = unsafe {
+            [
+                (false, NSAppearanceNameAqua),
+                (true, NSAppearanceNameDarkAqua),
+            ]
+        };
+        for (dark, name) in names {
+            let appearance = NSAppearance::appearanceNamed(name).expect("a system appearance");
+            appearance.performAsCurrentDrawingAppearance(&block2::StackBlock::new(|| {
+                let ground = card_rgb(dark);
+                let text = Color::Text.srgb(dark);
+                tessera_ui_test_support::conformance::assert_permission_paint(
+                    accent_paint(dark, ground),
+                    text,
+                    high,
+                    painted(&secondary, ground),
+                    &[ground],
+                    |chosen| permission_colors(dark, chosen, text),
+                );
+            }));
         }
     }
 }
