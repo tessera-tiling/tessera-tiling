@@ -294,6 +294,7 @@ impl Host {
             entries[at].hint = hint;
             mark_inline_run(&entries[at].widget, hint.inline_run);
             mark_keep_with_previous(&entries[at].widget, hint.keeps_with_previous);
+            inline_flow::mark_give_way(&entries[at].widget, hint.give_way);
             entries[at].own_line = child_form(&node.layout, true).own_line;
             entries[at].indent = Self::indent_name(node, &entries[at].hint);
             self.ensure_fraction_flow(&entries);
