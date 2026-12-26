@@ -116,6 +116,9 @@ fn add_drag_modifier_header(page: &NodeId, groups: &mut [TreeNode], model: &Pref
     if let Some(first) = caps.first_mut() {
         first.layout.lead = Some(Spacing::Tight);
     }
+    for part in caps.iter_mut().skip(1) {
+        part.layout.keeps_with_previous = true;
+    }
     keycaps.children.extend(caps);
     let link = TreeNode::new(header_id.child("shortcuts"), NodeKind::Link)
         .with_text(TextRef::new(tessera_i18n::ids::UI_MOUSE_SHORTCUTS_LINK))
@@ -277,6 +280,11 @@ mod tests {
         let keys = drag_keys();
         assert_eq!(keys.layout.gap, Some(Spacing::Keycap));
         assert_eq!(keys.children[1].layout.lead, Some(Spacing::Tight));
+        assert!(
+            keys.children[2..]
+                .iter()
+                .all(|part| part.layout.keeps_with_previous)
+        );
         // `.mouse-drag-head .copy { gap: 10px }`: the lines of a wrapped combination stand apart.
         assert_eq!(keys.layout.line_gap, Some(Spacing::Stacked));
     }
