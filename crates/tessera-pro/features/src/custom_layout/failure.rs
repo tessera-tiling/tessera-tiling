@@ -106,6 +106,9 @@ impl From<CustomLayoutError> for CustomLayoutFailure {
         let code = match &error {
             CustomLayoutError::ProtocolVersion { .. } => CustomLayoutErrorCode::ProtocolVersion,
             CustomLayoutError::InvalidRequest(_) => CustomLayoutErrorCode::InvalidRequest,
+            CustomLayoutError::DeadlineExceeded { deadline } if deadline.is_zero() => {
+                CustomLayoutErrorCode::InvalidRequest
+            }
             CustomLayoutError::DeadlineExceeded { .. } => CustomLayoutErrorCode::DeadlineExceeded,
             CustomLayoutError::Js { .. } => CustomLayoutErrorCode::JavaScript,
             CustomLayoutError::InvalidGeometry { .. } => CustomLayoutErrorCode::InvalidGeometry,
@@ -192,5 +195,18 @@ mod tests {
             custom_layout_error_message(&localizer, CustomLayoutErrorCode::JavaScript, &huge);
         let expected_suffix = format!("({})", "x".repeat(240) + "…");
         assert!(with_huge.ends_with(&expected_suffix));
+    }
+
+    #[test]
+    fn a_zero_deadline_maps_to_invalid_request_not_timeout() {
+        crate::i18n::register();
+        let localizer = Localizer::with_locale("en");
+        let failure = CustomLayoutFailure::from(CustomLayoutError::DeadlineExceeded {
+            deadline: std::time::Duration::ZERO,
+        });
+        assert_eq!(failure.code, CustomLayoutErrorCode::InvalidRequest);
+        let rendered = failure.render(&localizer);
+        assert!(rendered.contains("no execution time"), "{rendered}");
+        assert!(!rendered.contains("exceeded"), "{rendered}");
     }
 }

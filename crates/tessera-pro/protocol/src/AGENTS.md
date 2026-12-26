@@ -1,10 +1,10 @@
 # crates/tessera-pro/protocol/src
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
-The versioned wire DTOs between `tessera-app` and the layout worker sidecar, and the sidecar framing over the `tessera-frame` codec. Data shapes only.
+The versioned wire DTOs between the `tessera-worker` client and the layout worker sidecar, and the sidecar framing over the `tessera-frame` codec. Data shapes only.
 
 ## Key Files
 | File | Description |

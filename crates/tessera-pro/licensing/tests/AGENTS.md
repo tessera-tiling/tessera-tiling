@@ -1,7 +1,7 @@
 # crates/tessera-pro/licensing/tests
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-13
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 Integration tests of licence verification and holder-name sanitising. `Cargo.toml` sets no `autotests = false`, so each top-level file is its own test target.
@@ -20,12 +20,13 @@ Integration tests of licence verification and holder-name sanitising. `Cargo.tom
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
-| `common/` | Test signer and shared vectors (see `common/AGENTS.md`) |
+| `common/` | Test signer and shared vectors. Never a production key |
 
 ## For AI Agents
 
 ### Working In This Directory
-Sign test keys only with the `test1` seed or another fixed test seed from `common`; never a production key.
+- Sign test keys only with the `test1` seed or another fixed test seed from `common`; never a production key.
+- `common/`: Include with `mod common;` from a test file.
 
 ### Testing Requirements
 `cargo nextest run --locked -p tessera-license`; one target with `--test <name>`. Staging: `--test smoke_staging_key --run-ignored only` with both variables set.

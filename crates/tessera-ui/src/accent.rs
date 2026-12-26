@@ -181,6 +181,12 @@ pub fn on_accent(accent: [u8; 3]) -> [u8; 3] {
     if white >= black { [255; 3] } else { [0; 3] }
 }
 
+/// Fill for a main tile in a layout preview. Keeps 3:1 contrast on the ground.
+#[must_use]
+pub fn main_tile_fill(accent: [u8; 3], ground: [u8; 3]) -> [u8; 3] {
+    crate::wcag::adjust(accent, &[ground], 3.0, on_accent(accent) == [255; 3])
+}
+
 /// Fill and light label for a prominent action or chosen segment. Preserve bright
 /// accents with black text when shading would cost more than a quarter of the colour.
 #[must_use]

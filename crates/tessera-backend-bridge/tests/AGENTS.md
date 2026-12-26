@@ -1,7 +1,7 @@
 # crates/tessera-backend-bridge/tests
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 Contract and behaviour tests of the shared bridge driver.
@@ -16,13 +16,15 @@ Contract and behaviour tests of the shared bridge driver.
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
-| `contract/` | The `contract` target (see `contract/AGENTS.md`) |
-| `src_units/` | The `src_units` target: module behaviour through the public API (see `src_units/AGENTS.md`) |
+| `contract/` | The `contract` target: the backend conformance kit over `BridgeSessionDriver` and an in-memory compositor |
+| `src_units/` | The `src_units` target: behaviour of the crate modules through its public API |
 
 ## For AI Agents
 
 ### Working In This Directory
-Drive the shared code through a fake `CompositorPlatform`; no sockets, no compositor.
+- Drive the shared code through a fake `CompositorPlatform`; no sockets, no compositor.
+- `contract/`: No sockets and no compositor. The fake stays here: `tessera-backend-test-support` depends on the bridge crate.
+- `src_units/`: Use the hand-written doubles; open no socket.
 
 ### Testing Requirements
 `cargo nextest run --locked -p tessera-backend-bridge --test contract --test src_units`

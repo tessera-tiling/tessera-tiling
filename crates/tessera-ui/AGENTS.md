@@ -1,7 +1,7 @@
 # tessera-ui
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Responsibility
 
@@ -13,7 +13,7 @@
 
 |File|Responsibility|
 |---|---|
-|`src/lib.rs`|Module list, public re-exports, named application actions, and UI error enums.|
+|`src/lib.rs`|Module list, public re-exports, and named application actions.|
 |`src/extension.rs`|The UI ports an extension fills: `SectionContribution` (a page `PageSet` opens before the core one), `IconBundle` and its process registry (`register_icons`, `registered_icons`) the providers draw contributed section icons from.|
 |`src/preferences/model.rs`|`PreferencesModel`: the values the Preferences window renders.|
 |`src/preferences/change.rs`|`PreferencesChange`: the edits a window reports, and their mapping to application actions.|
@@ -36,10 +36,10 @@
 |`src/toolkit/native_exceptions.rs`, `src/toolkit/reference.rs`|The closed E1 to E5 list with `PEER_TOLERANCE_CEILING`, and the reference tree that peers are compared with.|
 |`src/hud/`|HUD display: `place.rs` placement and fit math, `card.rs`, `notice.rs`, `message.rs`.|
 |`src/tray/`, `src/tray.rs`|Tray model: menu (`menu.rs`), planned entries (`plan.rs`), shortcut hints, native backend contract, the shell-extension indicator port (`shell_channel.rs`), in-memory and unsupported backends.|
-|`src/accent.rs`, `src/system_appearance.rs`|The accent in force and its legible roles; the system appearance port (`SystemAppearanceSource`, `follow_system_appearance`): a provider supplies the platform accent and its change notification, the core re-resolves the accent and refreshes every open surface through the accent listeners (contract: `tests/system_appearance_contract.rs`).|
+|`src/accent.rs`, `src/system_appearance.rs`|The accent in force and its legible roles; the system appearance port (`SystemAppearanceSource`, `follow_system_appearance`): a provider supplies the platform accent and its change notification, the core re-resolves the accent and refreshes every open surface through the accent listeners (contract: `tests/ui_a/system_appearance_contract.rs`).|
 |`src/notification/`|Notification strategy, backend, notifier, body and errors.|
 |`src/autostart.rs`|`AutostartProvider`, `AutostartState`, `AutostartError`, and the unsupported provider.|
-|`src/provider/`|`UiProvider` and `UiProviderFactory` (`probe.rs`), `UiRegistry` (`registry.rs`), provider selection, platform and session facts, design.|
+|`src/provider/`|`UiProviderFactory` (`probe.rs`), `UiRegistry` (`registry.rs`), provider selection, platform and session facts, design.|
 |`src/application/`|Application duty traits and `ApplicationHandle` (`src/application.rs`), actions, clipboard, lifecycle, surfaces, timers.|
 |`src/plugin.rs`, `src/plugin/validate.rs`|Plugin ABI: header, entry symbol, `export_ui_plugin!`, and the header validation. Only place that may use `unsafe`.|
 |`Cargo.toml`|Package manifest: dependencies and features.|
@@ -47,21 +47,21 @@
 |`src/preview/`, `src/thumbnail.rs`|Layout preview scene model and the thumbnail raster.|
 |`src/brand.rs`, `src/wcag.rs`, `src/stacking.rs`, `src/trust.rs`, `src/redact.rs`, `src/integration.rs`|Brand colours (icon, tray and brand mark only), contrast math, surface stacking, plugin-trust judgement, report redaction, window-manager integration flow.|
 |`../tessera-ui-test-support/src/conformance/`, `../tessera-ui-test-support/src/test_support/`|Conformance suite for provider crates (`rows.rs`, `peers.rs`) and test fakes, in the dev-only `tessera-ui-test-support` crate; providers take it as a dev-dependency.|
-|`tests/provider_conformance.rs`, `tests/control_plan.rs`, `tests/os_providers_contract_test.rs`|The conformance tests named in the focal commands.|
+|`tests/ui_c/provider_conformance.rs`, `tests/ui_c/control_plan.rs`, `tests/ui_a/os_providers_contract_test.rs`|The conformance tests named in the focal commands.|
 |`examples/generate_layout_svgs.rs`|Generator for the layout preview SVGs.|
 
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
 | `assets/` | Tessera's own artwork: icons, layout SVGs, tray and menu-bar images (see `assets/AGENTS.md`) |
-| `examples/` | `generate_layout_svgs` example (see `examples/AGENTS.md`) |
+| `examples/` | Holds the single example binary of the crate |
 | `src/` | The crate source (see `src/AGENTS.md`) |
 | `tests/` | Integration tests, one target per top-level file or per directory with `main.rs` (see `tests/AGENTS.md`) |
 
 ## Owns
 
 - `src/preferences/` and `src/view_model/`: see `## Main files`.
-- `src/provider/` and `src/application/`: `UiProvider`, `UiProviderFactory`, `UiRegistry`, the application duty traits (`AppLifecycle`, `ActionBus`, `Timers`, `Clipboard`, `HudHost`, `PreferencesHost`, `TrayHost`), `ApplicationHandle`, and the named application actions (`PERMISSIONS_ACTION`, `RESET_LAYOUTS_ACTION`, `SET_LANGUAGE_ACTION` and the rest in `src/lib.rs`).
+- `src/provider/` and `src/application/`: `UiProviderFactory`, `UiRegistry`, the application duty traits (`AppLifecycle`, `ActionBus`, `Timers`, `Clipboard`, `HudHost`, `PreferencesHost`, `TrayHost`), `ApplicationHandle`, and the named application actions (`PERMISSIONS_ACTION`, `RESET_LAYOUTS_ACTION`, `SET_LANGUAGE_ACTION` and the rest in `src/lib.rs`).
 - `src/plugin.rs`, `src/plugin/` (`plugin.rs` the ABI header and exported entry, `validate.rs` the header checks): the C-ABI v5 plugin contract (`ABI_VERSION = 5`, `ENTRY_SYMBOL = b"tessera_ui_plugin\0"`, `PluginHeader` with the plugin's own `register_sections`, `register_icons` and `register_bundles`, which the loader calls with the sections, icons and message catalogs the binary registered, `ValidatedPlugin`, and `export_ui_plugin!`, which exports `tessera_ui_plugin` and the optional `tessera_ui_plugin_set_language`, `tessera_ui_plugin_set_scheme` and `tessera_ui_plugin_set_accent`). The loader calls the matching function on every loaded plugin after a language, colour scheme or accent change. A plugin without them still loads. This is the only module in the crate allowed to use `unsafe`.
 - `src/tray/`, `src/notification/`, and `src/autostart/`: neutral desktop service traits (`TrayProvider`, `ShellIndicatorChannel`, `NotificationStrategy`, `AutostartProvider`) and unsupported service backends such as `UnsupportedTrayBackend`.
 - `src/hud/`, `src/preview/`, `src/thumbnail.rs`, `src/wcag.rs`, `src/brand.rs`, `src/stacking.rs`, `src/trust.rs`, `src/redact.rs`, and `src/integration.rs`: HUD placement math, layout previews, thumbnail raster, WCAG contrast math, brand constants, window stacking contracts, file-trust rules, report redaction, and compositor integration flows.
@@ -97,11 +97,12 @@ Rule stated once in (`AGENTS.md`, *UI rules for `tessera-ui` and `tessera-ui-*`*
 - Any rule that decides what a user sees or edits (section order, offer rules, control validation, HUD tokens, layout previews, WCAG contrast): here, as a pure function of values.
 - OS or window-manager presentation facts: pass them in as capability values from `tessera-app`, never as platform branches in this crate.
 - Native widgets, styling, and platform mechanisms: place them in the provider crate (`tessera-ui-gtk`, `tessera-ui-gtk-toolkit`, `tessera-ui-adwaita`, `tessera-ui-qt`, `tessera-ui-macos`, `tessera-ui-windows`, or `tessera-ui-platform-freedesktop`).
+- `examples/`: The example only calls public `tessera_ui` items (`preview::build_scene`, `preview::svg::render_svg`, `preferences::layout_preview_slug`, `toolkit::drawn::DrawnValues`); keep it that way. It writes under `assets/layouts/`. Tests: `cargo run -p tessera-ui --example generate_layout_svgs`; the output is checked by `cargo nextest run --locked -p tessera-ui -E '(binary(=ui_c) and test(/^layout_svgs::/))'`.
 
 ## Allowed dependencies
 
 - Workspace: `tessera-core`, `tessera-i18n`, `tessera-settings`.
-- External: `percent-encoding`, `serde`, `serde_json`, `strum`, `thiserror`, `unicode-normalization`.
+- External: `percent-encoding`, `serde`, `serde_json`, `strum`, `thiserror`, `tracing`, `unicode-normalization`.
 - Dev-dependencies: `fluent-syntax`, `insta`, `rstest`, `tempfile`, `tessera-ui-tables`, `tessera-ui-test-support`.
 
 ## Testing & Focal Command

@@ -1,7 +1,7 @@
 # crates/tessera-app/src/extensions
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-23 · **Updated:** 2026-12-23
+**Generated:** 2026-12-23 · **Updated:** 2026-12-24
 
 ## Purpose
 The ports that `../extensions.rs` offers to an extension build. The core build fills each with a Null Object.
@@ -11,7 +11,7 @@ The ports that `../extensions.rs` offers to an extension build. The core build f
 |---|---|
 | `context_profiles.rs` | The follower that answers which context profile is in force (`ContextProfilePort`, `NoContextProfiles`). |
 | `custom_layouts.rs` | The user's scripts and their evaluations behind one engine that the session drives (`CustomLayoutPort`, `NoCustomLayouts`). |
-| `mcp_listener.rs` | The MCP listener of one session (`McpListenerPort`, `NoMcpListener`, `McpUnavailable`). |
+| `mcp_listener.rs` | The MCP listener of one session (`McpListenerPort`, `NoMcpListener`). |
 | `pages.rs` | The state and changes of the Preferences pages an extension contributes (`PagePort`, `PageHost`, `NoPages`). |
 
 ## For AI Agents

@@ -1,7 +1,7 @@
 # tessera-app
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Responsibility
 
@@ -21,7 +21,7 @@ Paths are relative to `crates/tessera-app/`.
 | `src/lib.rs` | Crate root: module wiring, `init_logging`, `start_gui`, `start_process`, `run_gui` and the configuration path rules. |
 | `src/cli.rs`, `src/cli/args.rs` | The parsed command line (`parse_args`, `Cli`) and the CLI grammar (`clap`, also compiled by `build.rs`). |
 | `src/cli/debug_cli/`, `src/cli/service_cli.rs`, `src/cli/gnome_extension.rs` | Handlers of the `debug`, service and `gnome-extension` commands. |
-| `build.rs` | Build-time shell completions, manpage and Windows resources, from `tessera-app-build-support`. |
+| `build.rs`, `build/cli_assets.rs` | Build-time shell completions, manpage and Windows resources. |
 | `src/error/` | `AppError` (`app_error.rs`), the `message_ids` constants (`ids.rs`), fatal messages (`src/error.rs`) and localized refusal text (`reason_text.rs`). |
 | `src/locale.rs`, `src/paths.rs` | Locale choice from the environment and the `language` preference. Lookup of configuration and shipped data files. |
 | `src/platform.rs`, `src/platform/` | The place for platform `cfg`, environment reads and OS seams: the compiled-in backend set (`NativePlatform::compiled_backends` in each OS file, used by `src/platform.rs` and `entry.rs`), `env.rs`, `dirs/` (base directories), `sync_folder.rs` (machine id bits and the check of the chosen sync folder), `ui.rs` and `ui_plugin.rs` (UI provider choice and plugin loading), `trust.rs`, `service_manager.rs`, `single_instance.rs`, `signals.rs`, `wake.rs`, and one file per OS (`linux.rs`, `macos.rs`, `windows.rs`, `other.rs`). |
@@ -35,23 +35,24 @@ Paths are relative to `crates/tessera-app/`.
 | `src/extensions/mcp_listener.rs` | The MCP listener port of one session (`McpListenerPort`) and its Null Object `NoMcpListener`, which shows an enabled listener as unavailable in the public build. The listener itself is in the Pro extension, which also contributes the MCP tools the preferences offer (`Extensions::with_mcp_tools`; the core build offers none). |
 | `src/control.rs`, `src/control/` | Session side of the daemon control channel: `ControlJob` and `PendingOps` (the jobs the session runs); `control/facts.rs` holds the `SessionFacts` the port reads. |
 | `tests/` | Integration tests, one file or directory per topic. The shared drivers and fixtures live in `tessera-app-test-support` (`harness`). |
+| `examples/generate_cli_assets.rs` | Writes the completions and manpage from `cli::CliArgs` into `crates/tessera-app/data/` using `build/cli_assets.rs`; run it from the repository root. |
 
 ## Subdirectories
 
 | Directory | Purpose |
 |---|---|
+| `build/` | Build-script helpers: CLI asset generation and Windows App Runtime staging (see `build/AGENTS.md`) |
 | `data/` | Shipped desktop, service, manifest, manpage and completion files (see `data/AGENTS.md`) |
-| `examples/` | The `generate_cli_assets` example (see `examples/AGENTS.md`) |
+| `examples/` | The `generate_cli_assets` example |
 | `src/` | Library and binary sources (see `src/AGENTS.md`) |
-| `tests/` | Integration tests and their shared harness (see `tests/AGENTS.md`) |
 
 ## Owns
 
 - The compiled-in backend set (`NativePlatform::compiled_backends`, used by `src/platform.rs` and `src/platform/entry.rs`), platform seam (`src/platform/`), base directory lookup (`platform::dirs()`) and runtime Linux UI plugin loading (`libloading` in `src/platform/ui_plugin.rs`). Which adapters are compiled in is decided in `tessera-app`, never in `tessera-backend`.
-- The only process environment reads (`std::env::var`, `var_os`, `vars`, `vars_os`, `home_dir`) and the only non-adapter platform `cfg` blocks, confined to `src/platform.rs` and `src/platform/`.
+- The only process environment reads (`std::env::var`, `var_os`, `vars`, `vars_os`, `home_dir`) and the non-adapter platform `cfg` blocks (the recorded exceptions are under Known deviations), confined to `src/platform.rs` and `src/platform/`.
 - CLI grammar, shell completions and manpage generation (`build.rs`, `src/cli.rs`, `src/cli/args.rs`, `src/cli/`), daemon lifecycle, signals, single-instance lock and panic hook (`src/runtime/daemon.rs`, `src/runtime/poller.rs`, `src/runtime/wakeup.rs`, `src/runtime.rs`, `src/platform/signals.rs`, `src/platform/single_instance.rs`).
 - Subsystem assembly (`src/wiring/`) and explicit user-consent mechanisms (`src/cli/gnome_extension.rs`, `src/platform/gnome.rs`).
-- Conversion of lower-level port and adapter errors into `AppError` (`src/error/app_error.rs`), choice of `tessera-i18n` message ids (`message_ids` in `src/error/ids.rs`) and mapping `tessera-config` into core values and neutral preferences.
+- Conversion of lower-level port and adapter errors into `AppError` (`src/error/conversions.rs`), choice of `tessera-i18n` message ids (`message_ids` in `src/error/ids.rs`) and mapping `tessera-config` into core values and neutral preferences.
 
 ## Must not
 
@@ -63,8 +64,8 @@ Paths are relative to `crates/tessera-app/`.
 
 ## Error model
 
-- Every error type derives `thiserror::Error`: `AppError` (`src/error/app_error.rs`), `UiRefusal` (`src/cli/debug_cli.rs`), `ShellError` (`src/platform/gnome.rs`), `WakeUnavailable` (`src/runtime/wakeup.rs`), `PlatformDirError` (`src/platform/dirs.rs`) and `OutputIdentitySpaceExhausted` (`src/wiring/observe/outputs.rs`).
-- Lower-level crates return their own `thiserror` enums and never name `AppError`. `tessera-app` converts them (`impl From<...> for AppError`) and binds each variant to a `tessera-i18n` catalog id in `src/error/`.
+- Every error type derives `thiserror::Error`: `AppError` (`src/error/app_error.rs`), `UiRefusal` (`src/cli/debug_cli.rs`), `WakeUnavailable` (`src/runtime/wakeup.rs`), `PlatformDirError` (`src/platform/dirs.rs`), `LinkIntoReplaced` (`src/platform/dirs/legacy.rs`) `OutputIdentitySpaceExhausted` (`src/wiring/observe/outputs.rs`), `SyncError` (`src/wiring/sync/error.rs`) and `ProfileChoiceError` (`src/wiring/profiles.rs`).
+- Lower-level crates return their own `thiserror` enums and never name `AppError`. `tessera-app` converts them (constructors in `src/error/conversions.rs`, or `impl From<...> for AppError` beside the caller) and binds each variant to a `tessera-i18n` catalog id in `src/error/`.
 - Never return `Result<_, String>` or hand-write `Display` or `Error` impls (the reviewer checks this in the diff; no test reads source code as text).
 
 ## Where new code goes
@@ -73,11 +74,12 @@ Paths are relative to `crates/tessera-app/`.
 - An OS or window-manager call: put it behind a trait in the adapter crate and select it here.
 - A new environment read: read it once in `src/platform.rs` into the session environment value and pass that value down.
 - A new CLI verb: add the `clap` grammar in `src/cli/args.rs`, a thin handler here and the logic in the owning crate.
-- A new error id: add the `From` conversion in `src/error/app_error.rs` and the `message_ids` constant in `src/error/ids.rs`, with a catalog entry in `tessera-i18n`.
+- A new error id: add the constructor in `src/error/conversions.rs` and the `message_ids` constant in `src/error/ids.rs`, with a catalog entry in `tessera-i18n`.
+- `examples/`: Includes `src/cli.rs` and `build/cli_assets.rs` with `#[path]`, so it compiles only the grammar, not the library. Tests: `cargo run -p tessera-app --example generate_cli_assets`.
 
 ## Session budget
 
-`App` (`src/wiring.rs`) holds at most 41 fields, and no file under `src/wiring/` holds more than 24 methods of `impl App` (the largest is `src/wiring/lifecycle/accessors.rs`). A new follower of the session is a `SessionComponent` (`src/wiring/session_component.rs`) held as a named field and listed in `App::components` in tick order; it reaches the session only through `SessionContext`, which carries no backend and no UI handle. A follower that needs the whole session (the seat, profile and window-session followers today) stays an `App` step in `TICK` (`src/wiring/input.rs`). Raising either number is a reviewed change to this section.
+`App` (`src/wiring.rs`) has a limit of 41 fields, and a file under `src/wiring/` a limit of 24 methods of `impl App`. The code is over both limits today, so do not add to either. A new follower of the session is a `SessionComponent` (`src/wiring/session_component.rs`) held as a named field and listed in `App::components` in tick order; it reaches the session only through `SessionContext`, which carries no backend and no UI handle. A follower that needs the whole session (the seat, profile and window-session followers today) stays an `App` step in `TICK` (`src/wiring/input.rs`). Raising either number is a reviewed change to this section.
 
 ## Testing and focal command
 - Workspace assignment, tray, and behavior preference scenarios run in the `tests/layouts/`, `tests/preferences/` and `tests/lifecycle/` domain targets. Private tray and workspace invariants remain in `src/`.
@@ -91,23 +93,23 @@ Paths are relative to `crates/tessera-app/`.
 
 - Workspace: `tessera-backend`, `tessera-backend-gnome`, `tessera-backend-kwin`, `tessera-backend-macos`, `tessera-backend-windows`, `tessera-backend-x11`
 - Workspace: `tessera-config`, `tessera-core`, `tessera-i18n`, `tessera-control`, `tessera-logfile`, `tessera-settings`
-- Workspace: `tessera-ui`, `tessera-ui-adwaita`, `tessera-ui-gtk`, `tessera-ui-gtk-toolkit`, `tessera-ui-macos`, `tessera-ui-platform-freedesktop`, `tessera-ui-platform-macos`, `tessera-ui-platform-windows`, `tessera-ui-windows`
-- External (composition root, CLI, OS and session mechanism): `clap`, `clap_complete`, `clap_mangen`, `ctrlc`, `etcetera`, `libc`, `libloading`, `open`, `rustix`, `sd-notify`, `signal-hook`, `sys-locale`, `thiserror`, `tokio`, `tracing`, `tracing-subscriber`, `winresource`, `zbus`
-- External (data and tests): `serde_json` (also production: debug report, service CLI), `tempfile`, `proptest`, `futures-lite`, `gdk4-x11`, `gtk4`, `x11rb`
+- Workspace: `tessera-ui`, `tessera-ui-iced` (optional, macOS and Windows), `tessera-ui-macos`, `tessera-ui-platform-freedesktop`, `tessera-ui-platform-macos`, `tessera-ui-platform-windows`, `tessera-ui-windows`
+- Workspace, tests only: `tessera-backend-bridge`, `tessera-ui-adwaita`, `tessera-ui-gtk`, `tessera-ui-gtk-toolkit`, `tessera-ui-tables` and the `*-test-support` crates; build script: `tessera-app-build-support`
+- External (composition root, CLI, OS and session mechanism): `clap`, `clap_complete`, `clap_mangen`, `ctrlc`, `etcetera`, `getrandom`, `libc`, `libloading`, `open`, `rustix`, `rustls`, `sd-notify`, `semver`, `signal-hook`, `sys-locale`, `thiserror`, `tokio`, `tracing`, `tracing-subscriber`, `ureq`, `windows`, `zbus`
+- External (data): `serde`, `serde_json`, `tempfile`; tests only: `assert_cmd`, `predicates`, `proptest`, `rstest`, `futures-lite`, `gdk4-x11`, `gtk4`, `x11rb`
 
 Why `tessera-ui-gtk`, `tessera-ui-gtk-toolkit`, `tessera-ui-adwaita`, `gtk4` and `gdk4-x11` are dev dependencies: the composition-root tests in `tests/` drive the real GTK and libadwaita windows (cross-provider parity, GNOME integration, rule retry). They share the GTK test support through `tessera-ui-linux-test-support`, which reads the X11 surface. Provider-only tests live in the provider crate.
 
 ## Known deviations
 
-- Backend-failure streak and limit (`src/runtime/poller.rs`): move to `tessera-backend`.
 - GNOME drift check (`src/platform/gnome.rs`): use `tessera-backend-gnome`.
 - Session classification (`src/platform/ui.rs`): move the classification to `tessera-backend`.
-- HUD and shortcut-collision text (`src/runtime/hud_controller.rs`): move to `tessera-ui`.
+- Shortcut-collision text (`src/runtime/hud_controller.rs`): move to `tessera-ui`.
 - Overflow rule (`src/wiring/overflow.rs`), float verdict, hide-tiled and natural-size memory (`src/wiring/`): move to `tessera-core`.
 - Availability matrix and macOS shortcut withholding (`src/wiring/`): move to `tessera-ui` and `tessera-backend-macos`.
 - Cross-provider parity tests in `tests/preferences/ui_and_parity/`: they drive the app session or its composition (backend ports, UI providers and platform services together), so no single provider crate can hold them.
 - Integration tests in `tests/` gate only Unix-only items with `#[cfg(unix)]`: SIGHUP handling, file modes and the Unix helpers of `tessera-app-test-support`. The `cfg` names this platform limit, not an app branch.
-- Platform `cfg` outside `src/platform*` that stays, each because the gated item cannot compile elsewhere (the reason is the platform, not an app branch): `src/cli.rs` module declarations of `gnome_extension`, `kwin_script` and `service_cli` (Linux-only mechanism); `src/wiring/language.rs` and `src/wiring/startup/ui_bridge.rs` plugin broadcasts (`platform::ui_plugin` exists only on Linux with the `ui-plugins` feature). Test-only gates (`src/paths.rs`, `src/wiring/shortcuts/tests.rs`, `src/wiring/layout_suggestions/tests/suggestion.rs`, `src/wiring/tray/tests/provider.rs`) are exempt.
+- Platform `cfg` outside `src/platform*` that stays, each because the gated item cannot compile elsewhere (the reason is the platform, not an app branch): `src/cli.rs` module declarations of `gnome_extension`, `kwin_script` and `service_cli` (Linux-only mechanism); `src/wiring/language.rs` and `src/wiring/live_settings.rs` plugin broadcasts (`platform::ui_plugin` exists only on Linux with the `ui-plugins` feature). Test-only gates (`src/paths.rs`, `src/wiring/shortcuts/tests.rs`, `src/wiring/layout_suggestions/tests/suggestion.rs`, `src/wiring/tray/tests/provider.rs`) are exempt.
 
 ## Manual Notes
 

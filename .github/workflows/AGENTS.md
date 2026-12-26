@@ -1,10 +1,10 @@
 # .github/workflows
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
-GitHub Actions workflows, plus the CI container image recipes (`containers/`) and the packaging recipes and scripts (`packages/`) that the workflows run. The repository-root `packages` is a symlink to `.github/workflows/packages`.
+GitHub Actions workflows, plus the CI container image recipes (`containers/`) and the packaging recipes and scripts (`packages/`) that the workflows run.
 
 ## Key Files
 | File | Description |
@@ -22,7 +22,7 @@ GitHub Actions workflows, plus the CI container image recipes (`containers/`) an
 ## For AI Agents
 
 ### Working In This Directory
-- Pin actions by commit SHA with a version comment. Keep `permissions` minimal (top-level `contents: read`, or `{}` where jobs declare their own).
+- Name actions by the moving tag of the latest major version, never by a commit SHA. Keep `permissions` minimal (top-level `contents: read`, or `{}` where jobs declare their own).
 - Base images are digest-pinned in the `FROM` lines of `containers/base-*/Containerfile`; the `images` job reads them from there so Dependabot updates them.
 - The release workflow is `release.yml` here. It runs on every push to `beta`, `rc` and `main`; a release is promoted by merging in this order. It builds the entire workspace at one commit and runs the scripts under `packages/release/`, `packages/linux/`, `packages/macos/` and `packages/windows/`. Those scripts assume the checkout root as the working directory. semantic-release, configured only by the repository-root `.releaserc.json`, computes the version and publishes the tag, the release, its notes and the assets; there is no release script.
 - `publish` needs the job `green`, and `green` needs every other job. A new job of `release.yml` goes into the `needs` of `green`, has no `if` of its own (a skipped job skips every job after it) and gets a concurrency group; `python3 .github/scripts/test_stages.py` checks this. The attestation of a release names the file `release.yml`, so `publish` stays in it.

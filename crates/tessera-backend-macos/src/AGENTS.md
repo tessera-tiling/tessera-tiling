@@ -1,7 +1,7 @@
 # crates/tessera-backend-macos/src
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 The macOS Accessibility and CoreGraphics adapter: factory with TCC revalidation, the session driver and its facets, the `AxClient` seam with a real system client and a mock, window id bookkeeping, hotkey chord translation and the error types.
@@ -37,7 +37,7 @@ The macOS Accessibility and CoreGraphics adapter: factory with TCC revalidation,
 `cargo nextest run --locked -p tessera-backend-macos` (mock-based, any host). Live Accessibility runs only in the signed `app.tesseratiling.Smoke` bundle (see `../AGENTS.md`).
 
 ### Common Patterns
-Trait seam (`AxClient`) with a system implementation under `cfg(target_os = "macos")` and a mock for tests; pure decisions kept free of AppKit so Linux tests them.
+Trait seam (`AxClient`) with a system implementation under `cfg(target_os = "macos")` and a mock for tests; protocol facts kept free of AppKit so Linux tests them; policy belongs in `tessera-backend`.
 
 ## Dependencies
 

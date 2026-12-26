@@ -1,7 +1,7 @@
 # crates/tessera-app/src/wiring/lifecycle
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 App lifecycle split by concern: reading the session and its cached autostart state, and the commands, saves and reloads that change the session after load.
@@ -10,7 +10,7 @@ App lifecycle split by concern: reading the session and its cached autostart sta
 | File | Description |
 |---|---|
 | `accessors.rs` | Reading the session, and the autostart state it caches. |
-| `commands.rs` | Commands, saves and reloads. |
+| `commands.rs` | Commands and saves; reading the file again is in `reload.rs`. |
 | `project.rs` | The projection of the configuration onto the session. |
 | `commands/tests/` | Unit tests of the save and projection paths (see `commands/tests/AGENTS.md`). |
 | `backend.rs` | Choosing the backend at load and reopening it after a failure. |
@@ -27,7 +27,7 @@ Configuration loading and persistence rules live in `tessera-config` and `tesser
 ## Dependencies
 
 ### Internal
-`tessera_core`, `tessera_config`, `tessera_settings`, `super`.
+`tessera_backend`, `tessera_core`, `tessera_i18n`, `tessera_settings`, `tessera_ui`, `super`.
 
 ## Manual Notes
 

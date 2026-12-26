@@ -381,7 +381,10 @@ export default class TesseraExtension {
             win.connect('notify::minimized', state),
             win.connect('notify::fullscreen', state),
             win.connect('notify::on-all-workspaces', state),
-            win.connect('notify::wm-class', () => this._keepFocusFromCard(win)),
+            win.connect('notify::wm-class', () => {
+                this._keepFocusFromCard(win);
+                this._keepPanelUnlisted(win);
+            }),
             win.connect('unmanaged', () => {
                 this._emitWindow(win, 'window_disappeared');
                 this._unwatchWindow(win);
@@ -398,6 +401,12 @@ export default class TesseraExtension {
         this._unwatchWindow(win);
         win.set_type(Meta.WindowType.SPLASHSCREEN);
         win.make_above();
+    }
+
+    // The shortcuts panel comes and goes with its keys: the overview and Alt+Tab leave it out. It stays a normal
+    // window, so it keeps the keyboard.
+    _keepPanelUnlisted(win) {
+        if (win.get_wm_class() === POLICY.panel_application_id) win.hide_from_window_list();
     }
 
     _unwatchWindow(win) {

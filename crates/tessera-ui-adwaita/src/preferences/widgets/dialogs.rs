@@ -85,7 +85,10 @@ pub struct AdwDialogHandle {
     foot: Option<gtk4::Box>,
     /// The wrapper at the top of the content's chain of parents, held for the life of the
     /// handle ([`held_root`]).
-    #[expect(dead_code, reason = "the reference it owns is its whole use")]
+    #[expect(
+        dead_code,
+        reason = "held only to keep the dialog content wrapper alive"
+    )]
     held: gtk4::Widget,
 }
 

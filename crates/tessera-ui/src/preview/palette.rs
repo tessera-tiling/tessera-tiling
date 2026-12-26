@@ -93,9 +93,9 @@ impl PreviewPalette {
         let canvas = rgb(self.canvas);
         let wash = std::array::from_fn(|i| blend(canvas[i], rgb(self.ink)[i], canvas_ink));
         let stroke = color(legible_accent(rgb(accent), &[canvas, wash], scheme));
-        let (fill, dots) = accent_fill(rgb(accent));
         let window_fill: [u8; 3] =
             std::array::from_fn(|i| blend(canvas[i], rgb(accent)[i], WINDOW_TINT));
+        let (fill, dots) = accent_fill(rgb(accent));
         self.window = WindowColors {
             fill: color(window_fill),
             stroke,
