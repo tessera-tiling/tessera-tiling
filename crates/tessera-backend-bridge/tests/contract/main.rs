@@ -16,17 +16,17 @@ use tessera_backend::{
     SupportProfile, WindowId,
 };
 use tessera_backend_bridge::BridgeSessionDriver;
+use tessera_backend_test_support::FakeClock;
 use tessera_backend_test_support::contract::conformance::{
-    ordinary_window_facts, run, ConformanceHarness, Fault, Injection, OpenedSession,
-    OutputTransition, ReservedEdge, Scenario, TombstoneSession, Unsupported, Waiver,
+    ConformanceHarness, Fault, Injection, OpenedSession, OutputTransition, ReservedEdge, Scenario,
+    TombstoneSession, Unsupported, Waiver, ordinary_window_facts, run,
 };
 use tessera_backend_test_support::contract::fakes::ReferenceInputs;
-use tessera_backend_test_support::contract::monitors::{listed_monitors, NativeMonitor};
-use tessera_backend_test_support::contract::{chord, ContractFixture, ContractSubject};
-use tessera_backend_test_support::FakeClock;
+use tessera_backend_test_support::contract::monitors::{NativeMonitor, listed_monitors};
+use tessera_backend_test_support::contract::{ContractFixture, ContractSubject, chord};
+use tessera_core::WorkspaceId;
 use tessera_core::geometry::Rotation;
 use tessera_core::rules::ManageabilityFacts;
-use tessera_core::WorkspaceId;
 
 use fake_compositor::{FakeCompositor, MANAGED, SERVED};
 
