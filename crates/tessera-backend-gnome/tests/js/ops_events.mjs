@@ -59,15 +59,20 @@ const events = conn => conn.frames().filter(f => f.event);
 }
 
 // The card of Tessera: once its id is known it is a splash screen above the others, which Mutter gives no focus, and
-// no window Tessera manages. Any other window keeps its type.
+// no window Tessera manages. The shortcuts panel only leaves the window lists. Any other window keeps its type.
 {
     const h = await boot();
-    const [card, other] = [makeWindow(8), makeWindow(9)];
-    for (const [w, id] of [[card, 'app.tesseratiling.Tessera.Card'], [other, 'app.tesseratiling.Tessera']]) {
+    const [card, other, panel] = [makeWindow(8), makeWindow(9), makeWindow(10)];
+    for (const [w, id] of [
+        [card, 'app.tesseratiling.Tessera.Card'],
+        [other, 'app.tesseratiling.Tessera'],
+        [panel, 'app.tesseratiling.Tessera.Shortcuts'],
+    ]) {
         w.wmClass = '';
         w.get_wm_class = () => w.wmClass;
         w.set_type = type => { w.type = type; };
         w.make_above = () => { w.above = true; };
+        w.hide_from_window_list = () => { w.unlisted = true; };
         display.emit('window-created', display, w);
         w.emit('notify::wm-class');
         assert.equal(w.type, 0, 'the id is not known yet');
@@ -76,13 +81,16 @@ const events = conn => conn.frames().filter(f => f.event);
         w.emit('position-changed');
     }
     assert.deepEqual([card.type, card.above, card.listeners()], [gi.Meta.WindowType.SPLASHSCREEN, true, 0]);
-    assert.deepEqual([other.type, other.above], [0, undefined]);
+    assert.deepEqual([other.type, other.above, other.unlisted], [0, undefined, undefined]);
+    assert.deepEqual([panel.type, panel.above, panel.unlisted], [0, undefined, true]);
     await tick();
     assert.deepEqual(events(h.conn).map(f => [f.event, f.payload.window_id]), [
         ['window_appeared', 8],
         ['window_disappeared', 8],
         ['window_appeared', 9],
         ['window_frame_changed', 9],
+        ['window_appeared', 10],
+        ['window_frame_changed', 10],
     ]);
 }
 

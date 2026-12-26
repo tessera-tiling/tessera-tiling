@@ -189,6 +189,7 @@ export const POLICY = {
       "indicator_publish"
     ]
   },
+  "panel_application_id": "app.tesseratiling.Tessera.Shortcuts",
   "protocol_version": 9,
   "reasons": {
     "controller_busy": "Controller already attached",

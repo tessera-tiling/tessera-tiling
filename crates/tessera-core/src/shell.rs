@@ -19,6 +19,8 @@ pub fn home_executables(home: &Path) -> impl Iterator<Item = PathBuf> + '_ {
 /// a shell that decides what gets the keyboard focus knows the card by it.
 pub const CARD_APPLICATION_ID: &str = "app.tesseratiling.Tessera.Card";
 
+/// The application id of the shortcuts panel: a shell that lists windows leaves the panel out by it.
+pub const PANEL_APPLICATION_ID: &str = "app.tesseratiling.Tessera.Shortcuts";
 /// Width in pixels of the image a shell indicator draws for its icon and for a menu entry.
 pub const INDICATOR_IMAGE_WIDTH: usize = 30;
 /// Height in pixels of that image.

@@ -41,6 +41,21 @@ impl Guide {
             .resizable(true)
             .accessible_role(gtk::AccessibleRole::Dialog)
             .build();
+        window.connect_realize(|window| {
+            if let Some(x11) = window.surface().and_downcast_ref() {
+                crate::hud::keep_unlisted(x11);
+            }
+        });
+        // Wayland gives a client no such request: the Shell extension of GNOME knows the panel by
+        // this id. GTK names the application when it maps the window, so this one follows it.
+        window.connect_map(|window| {
+            if let Some(toplevel) = window
+                .surface()
+                .and_downcast::<gdk4_wayland::WaylandToplevel>()
+            {
+                toplevel.set_application_id(tessera_core::shell::PANEL_APPLICATION_ID);
+            }
+        });
         let event = Rc::new(Cell::new(None));
         let out = event.clone();
         window.connect_is_active_notify(move |w| {
