@@ -2,19 +2,20 @@
 //! The mutation transport a bridge client implements, and the judging every bridge shares.
 //!
 //! A client only carries a [`BridgeCommand`] to its peer and hands back what the peer answered
-//! and signalled. Confirmation is decided here, once for both bridges: a geometry reply with no
-//! frame is pending, a frame the peer read right after the write is provisional, and a state
-//! reply that does not show the requested state is settled against the peer's signals.
+//! and signalled. Geometry settles in the session ledger. Other mutations settle from the
+//! reply or the peer's state signals.
 
+use std::cell::RefCell;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
-use tessera_backend::IpcFault;
+use std::time::Instant;
+use tessera_backend::{BackendError, IpcFault};
 
-use tessera_backend::confirm::{confirm_replied_frame, confirm_replied_state};
+use tessera_backend::confirm::{
+    FrameReader, FrameReply, FrameTransport, ObservedFrame, confirm_replied_state,
+};
 use tessera_backend::facets::{
-    DecorationOutcome, Decorations, FocusOutcome, GeometryOutcome, RequestStatus,
-    WindowStateOutcome, WindowStickyOutcome, WindowWorkspaceMoveOutcome,
-    WorkspaceActivationOutcome,
+    DecorationOutcome, Decorations, FocusOutcome, RequestStatus, WindowStateOutcome,
+    WindowStickyOutcome, WindowWorkspaceMoveOutcome, WorkspaceActivationOutcome,
 };
 use tessera_backend::operation::{Clock, DiagnosticCode};
 use tessera_backend::timing::BackendTimings;
@@ -103,11 +104,6 @@ pub trait BridgeMutationTransport: CompositorBridgeClient {
         BackendTimings::DEFAULT
     }
 
-    /// How long a geometry request the peer has not shown yet stays pending.
-    fn confirmation_timeout(&self) -> Duration {
-        tessera_backend::timing::DEFAULT_CONFIRMATION_TIMEOUT
-    }
-
     /// The last frame the peer reported for `window`.
     fn previous_frame(&self, window: WindowId) -> Option<Rect>;
 
@@ -132,59 +128,79 @@ pub fn not_applied<T>(
     Ok(verdict.into_result())
 }
 
-/// Moves and resizes `window` to `target` and judges the frame the peer shows.
-pub fn submit_geometry<C: BridgeMutationTransport>(
-    client: &mut C,
-    epoch: u64,
-    operation_id: OperationId,
-    window: WindowId,
-    target: Rect,
-) -> Result<OperationResult<GeometryOutcome>, C::Error> {
-    let previous = client.previous_frame(window);
-    let reply = client.send_command(
-        epoch,
-        operation_id,
-        BridgeCommand::SetGeometry { window, target },
-    );
-    let result = match reply {
-        Err(error) => Err(error),
-        Ok(Err(unanswered)) => Ok(unanswered.into_result()),
-        Ok(Ok(OperationReply::Applied { observed_frame, .. })) => {
-            let clock = client.clock();
-            let timings = client.timings();
-            let timeout = client.confirmation_timeout();
-            let (result, settled) = confirm_replied_frame(
-                &*clock,
-                &timings,
-                timeout,
-                operation_id,
-                window,
-                target,
-                previous,
-                observed_frame.and_then(|frame| frame.to_rect()),
-                |until| loop {
-                    if let BridgeSignal::Frame {
-                        window: changed,
-                        frame,
-                    } = client.next_signal(until)?
-                        && changed == window
-                    {
-                        return Some(frame);
-                    }
-                },
-            );
-            if let Some(frame) = settled {
-                client.record_frame(window, frame);
-            }
-            Ok(result)
+/// The frame transport sends only as far as the immediate peer reply. The session ledger
+/// settles geometry on later ticks through the reader, without another native request.
+pub(crate) struct FrameIo<'a, C> {
+    pub client: RefCell<&'a mut C>,
+    pub clock: &'a dyn Clock,
+    pub epoch: u64,
+    pub next_operation: &'a dyn Fn() -> OperationId,
+}
+
+impl<C: BridgeMutationTransport> FrameTransport for FrameIo<'_, C> {
+    fn send(&self, window: WindowId, target: Rect) -> Result<FrameReply, BackendError> {
+        let mut client = self.client.borrow_mut();
+        let reply = client.send_command(
+            self.epoch,
+            (self.next_operation)(),
+            BridgeCommand::SetGeometry { window, target },
+        );
+        client.end_watch();
+        let reply = reply.map_err(|error| -> BackendError { error.into() })?;
+        decode_frame_reply(&**client, reply, self.clock.now())
+            .map(|reply| {
+                if let FrameReply::Accepted {
+                    frame: Some(frame), ..
+                } = reply
+                {
+                    client.record_frame(window, frame);
+                }
+                reply
+            })
+            .map_err(Into::into)
+    }
+}
+
+impl<C: BridgeMutationTransport> FrameReader for FrameIo<'_, C> {
+    fn read(&self, window: WindowId) -> Result<Option<ObservedFrame>, BackendError> {
+        Ok(self
+            .client
+            .borrow()
+            .previous_frame(window)
+            .map(|frame| ObservedFrame {
+                frame,
+                extents: None,
+            }))
+    }
+}
+
+fn decode_frame_reply<C: BridgeMutationTransport>(
+    client: &C,
+    reply: Result<OperationReply, Unanswered>,
+    at: Instant,
+) -> Result<FrameReply, C::Error> {
+    let why = match reply {
+        Err(why) => why,
+        Ok(OperationReply::Applied { observed_frame, .. }) => {
+            return Ok(FrameReply::Accepted {
+                frame: observed_frame.and_then(|frame| frame.to_rect()),
+                at,
+            });
         }
-        Ok(Ok(other)) => {
-            not_applied(other, |reason| client.denial_code(reason)).map_err(C::Error::from)
+        Ok(OperationReply::AppliedState { .. }) => Unanswered::OtherObservation,
+        Ok(OperationReply::Denied { reason, .. }) => {
+            Unanswered::Refused(client.denial_code(&reason))
+        }
+        Ok(OperationReply::Unsupported { .. }) => Unanswered::Unavailable,
+        Ok(OperationReply::Error { message, .. }) => {
+            return Err(C::Error::from(IpcFault::Serialization(message)));
         }
     };
-    client.end_watch();
-    result
+    Ok(FrameReply::Unanswered(why))
 }
+
+#[cfg(feature = "test-doubles")]
+pub mod test_doubles;
 
 /// Sends a state command and settles it: the reply confirms it, or a later signal does.
 fn submit_state<C: BridgeMutationTransport, T>(

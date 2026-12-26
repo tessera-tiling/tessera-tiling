@@ -12,7 +12,7 @@ use crate::protocol::{
 use crate::service::Watched;
 use crate::session::{DesktopsSeen, session_epoch};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 use tessera_backend::HeldDrags;
 use tessera_backend::IpcFault;
 use tessera_backend::Unanswered;
@@ -318,10 +318,6 @@ impl BridgeMutationTransport for KwinBridgeClient {
 
     fn timings(&self) -> BackendTimings {
         KwinSettlePolicy.timings()
-    }
-
-    fn confirmation_timeout(&self) -> Duration {
-        self.ipc.shared.timeouts.command
     }
 
     fn previous_frame(&self, window: WindowId) -> Option<Rect> {

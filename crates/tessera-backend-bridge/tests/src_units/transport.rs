@@ -256,34 +256,69 @@ fn a_lost_session_does_not_reconcile_an_old_window_in_a_new_epoch() {
 fn settle_takes_a_matching_first_read_once_no_correction_follows() {
     let (driver, peer) = open(&[]);
     let target = rect(0, 0, 400, 300);
+    let initial = rect(0, 0, 500, 400);
+    peer.lock().unwrap().snapshot = Some(snapshot_with(initial, false, false));
+    driver.snapshot().unwrap();
     script(&peer, [applied_frame(Some(target))]);
-    let result = driver.request(WINDOW, target).unwrap();
-    assert_eq!(
-        result.observed().map(|o| o.status),
-        Some(GeometryStatus::Applied)
+    assert!(driver.request(WINDOW, target).unwrap().is_pending());
+    assert!(
+        driver
+            .tick()
+            .unwrap()
+            .events
+            .iter()
+            .all(|e| !matches!(e, tessera_backend::BackendEvent::GeometryReconciled(_)))
     );
-    assert!(result.is_applied());
+    peer.lock()
+        .unwrap()
+        .clock
+        .advance(tessera_backend::timing::BackendTimings::DEFAULT.settle);
+    assert!(driver.tick().unwrap().events.iter().any(|e| matches!(e, tessera_backend::BackendEvent::GeometryReconciled(outcome) if outcome.effective == target && outcome.status == GeometryStatus::Applied)));
 }
 
 #[test]
 fn settle_treats_the_first_read_as_provisional_and_takes_the_correction() {
+    use tessera_backend::{BackendEvent, timing::BackendTimings};
     let (driver, peer) = open(&[]);
     let target = rect(0, 0, 400, 300);
     let corrected = rect(0, 0, 420, 300);
+    let initial = rect(0, 0, 500, 400);
+    peer.lock().unwrap().snapshot = Some(snapshot_with(initial, false, false));
+    driver.snapshot().unwrap();
     script(&peer, [applied_frame(Some(target))]);
-    peer.lock().unwrap().signals.extend([
-        BridgeSignal::State(Observation::Focus { window_id: None }),
-        BridgeSignal::Frame {
+    assert!(driver.request(WINDOW, target).unwrap().is_pending());
+    peer.lock().unwrap().events.extend([
+        BackendEvent::WindowFrameChanged {
             window: WindowId::new(99),
             frame: target,
         },
-        BridgeSignal::Frame {
+        BackendEvent::WindowFrameChanged {
             window: WINDOW,
             frame: corrected,
         },
     ]);
-    let result = driver.request(WINDOW, target).unwrap();
-    let outcome = result.observed().copied().unwrap();
+    assert!(
+        driver
+            .tick()
+            .unwrap()
+            .events
+            .iter()
+            .all(|e| !matches!(e, BackendEvent::GeometryReconciled(_)))
+    );
+    peer.lock()
+        .unwrap()
+        .clock
+        .advance(BackendTimings::DEFAULT.frame_settle);
+    let outcome = driver
+        .tick()
+        .unwrap()
+        .events
+        .into_iter()
+        .find_map(|event| match event {
+            BackendEvent::GeometryReconciled(outcome) => Some(outcome),
+            _ => None,
+        })
+        .expect("deadline settled the corrected frame");
     assert_eq!(outcome.effective, corrected);
     assert_eq!(outcome.status, GeometryStatus::Clamped);
     assert!(outcome.signalled_at.is_some());
@@ -515,7 +550,7 @@ fn preapply_clamps_to_the_size_limits_and_reports_the_clamp() {
     let sent = rect(0, 0, 310, 320);
     script(&peer, [applied_frame(Some(sent))]);
     let requested = rect(0, 0, 100, 100);
-    let result = driver.request(WINDOW, requested).unwrap();
+    assert!(driver.request(WINDOW, requested).unwrap().is_pending());
     assert_eq!(
         peer.lock().unwrap().sent[0].0,
         BridgeCommand::SetGeometry {
@@ -523,12 +558,24 @@ fn preapply_clamps_to_the_size_limits_and_reports_the_clamp() {
             target: sent
         }
     );
-    let outcome = result.observed().copied().unwrap();
+    peer.lock()
+        .unwrap()
+        .clock
+        .advance(tessera_backend::timing::BackendTimings::DEFAULT.settle);
+    let outcome = driver
+        .tick()
+        .unwrap()
+        .events
+        .into_iter()
+        .find_map(|event| match event {
+            tessera_backend::BackendEvent::GeometryReconciled(outcome) => Some(outcome),
+            _ => None,
+        })
+        .expect("the bounded target settled");
     assert_eq!(
         (outcome.requested, outcome.effective, outcome.status),
         (requested, sent, GeometryStatus::Clamped)
     );
-    assert!(!result.is_applied());
 }
 
 #[test]

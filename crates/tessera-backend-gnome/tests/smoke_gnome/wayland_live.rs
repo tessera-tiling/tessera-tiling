@@ -11,7 +11,7 @@
 use std::fs;
 use std::os::unix::fs::{FileTypeExt, PermissionsExt};
 use std::process::Command;
-use tessera_backend_bridge::{submit_focus, submit_geometry, submit_maximize};
+use tessera_backend_bridge::{submit_and_observe_geometry, submit_focus, submit_maximize};
 use tessera_backend_gnome::doubles::transport::submitted;
 
 use tessera_backend::facets::{
@@ -87,7 +87,7 @@ fn shipped_extension_settles_geometry_and_keeps_epoch_and_seq_per_connection() {
     .unwrap();
     let outcome: GeometryOutcome = applied(
         submitted(&mut client, |t| {
-            submit_geometry(t, epoch, id(), first.window, moved)
+            submit_and_observe_geometry(t, epoch, id(), first.window, moved)
         })
         .unwrap(),
     );
@@ -110,7 +110,7 @@ fn shipped_extension_settles_geometry_and_keeps_epoch_and_seq_per_connection() {
     let sent = GnomeTraceClock.trace_now();
     let outcome: GeometryOutcome = applied(
         submitted(&mut client, |t| {
-            submit_geometry(t, epoch, id(), first.window, wider)
+            submit_and_observe_geometry(t, epoch, id(), first.window, wider)
         })
         .unwrap(),
     );
@@ -131,7 +131,7 @@ fn shipped_extension_settles_geometry_and_keeps_epoch_and_seq_per_connection() {
     // A size below the client's minimum is reported Clamped from the settled frame.
     let too_small = Rect::new(moved.x(), moved.y(), MIN_WIDTH / 2, MIN_HEIGHT / 2).unwrap();
     let result = submitted(&mut client, |t| {
-        submit_geometry(t, epoch, id(), first.window, too_small)
+        submit_and_observe_geometry(t, epoch, id(), first.window, too_small)
     })
     .unwrap();
     let outcome = result
@@ -200,7 +200,7 @@ fn shipped_extension_settles_geometry_and_keeps_epoch_and_seq_per_connection() {
     .unwrap();
     applied(
         submitted(&mut late, |t| {
-            submit_geometry(t, late_epoch, id(), first.window, back)
+            submit_and_observe_geometry(t, late_epoch, id(), first.window, back)
         })
         .unwrap(),
     );
@@ -419,7 +419,7 @@ fn goes_to_the_requested_place(
     let window = resting(client, title);
     let asked = Rect::new(window.frame.x() + 40, window.frame.y() + 30, 1, 1).unwrap();
     submitted(client, |t| {
-        submit_geometry(t, epoch, OperationId::FIRST, window.window, asked)
+        submit_and_observe_geometry(t, epoch, OperationId::FIRST, window.window, asked)
     })
     .unwrap();
     let frame = resting(client, title).frame;
@@ -483,7 +483,7 @@ fn an_xwayland_window_is_listed_and_settles_a_move() {
     .unwrap();
     let outcome: GeometryOutcome = applied(
         submitted(&mut client, |t| {
-            submit_geometry(t, epoch, OperationId::FIRST, window.window, moved)
+            submit_and_observe_geometry(t, epoch, OperationId::FIRST, window.window, moved)
         })
         .unwrap(),
     );

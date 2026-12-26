@@ -34,7 +34,7 @@ use tessera_core::geometry::Rect;
 use tessera_core::layout::WindowId;
 
 use crate::facets::{FrameExtents, GeometryOutcome};
-use crate::operation::{Clock, OperationId, OperationResult};
+use crate::operation::{Clock, OperationResult};
 use crate::registry::BackendError;
 use crate::timing::BackendTimings;
 
@@ -300,115 +300,6 @@ pub enum FirstRead {
     /// under a Wayland compositor): a resize that matches at once is confirmed only once no
     /// correction arrives within the state-settle budget.
     Provisional,
-}
-
-/// The frame a signalled request settled at.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct SettledFrame {
-    pub frame: Rect,
-    /// Whether a frame signal arrived after the first read.
-    pub signalled: bool,
-}
-
-/// Settles a frame request whose peer answers with one read and then reports every frame change
-/// as a signal (GNOME Shell, KWin). `first` is the frame the peer read right after the write and
-/// `next(until)` waits for the window's next frame signal, `None` once `until` passed without one
-/// or the peer is gone. The deadline (`timings.frame_settle`) and the classification stay here:
-/// the peer never decides that a request settled. A frame that matches ends the wait unless it is
-/// provisional; a correction after a provisional match is waited on like any other frame.
-pub fn settle_signalled_frame(
-    clock: &dyn Clock,
-    timings: &BackendTimings,
-    target: Rect,
-    previous: Option<Rect>,
-    first: Rect,
-    first_read: FirstRead,
-    mut next: impl FnMut(Instant) -> Option<Rect>,
-) -> SettledFrame {
-    let start = clock.now();
-    let deadline = start + timings.frame_settle;
-    let resize = previous.is_none_or(|previous| {
-        (previous.width(), previous.height()) != (target.width(), target.height())
-    });
-    let mut settled = SettledFrame {
-        frame: first,
-        signalled: false,
-    };
-    let mut quiet_until = None;
-    if first == target {
-        if first_read == FirstRead::Authoritative || !resize {
-            return settled;
-        }
-        quiet_until = Some(start + timings.settle);
-    }
-    loop {
-        let until = quiet_until.map_or(deadline, |quiet: Instant| quiet.min(deadline));
-        if clock.now() >= until {
-            return settled;
-        }
-        let Some(frame) = next(until) else {
-            return settled;
-        };
-        settled = SettledFrame {
-            frame,
-            signalled: true,
-        };
-        if frame != target {
-            // A correction: the provisional match is void, the request waits for the target.
-            quiet_until = None;
-        } else if quiet_until.is_none() {
-            return settled;
-        }
-    }
-}
-
-/// Judges the reply to a frame request. A reply with no frame in it, or with one that is no
-/// rectangle (`first` is `None`), leaves the request pending until `confirmation_timeout`. A
-/// frame is a provisional first read: the peer's signals settle it ([`settle_signalled_frame`]).
-/// Also returns the frame the window settled at, for the caller to record.
-#[allow(
-    clippy::too_many_arguments,
-    reason = "each value is one fact of the request the peer alone knows"
-)]
-pub fn confirm_replied_frame(
-    clock: &dyn Clock,
-    timings: &BackendTimings,
-    confirmation_timeout: Duration,
-    operation_id: OperationId,
-    window: WindowId,
-    target: Rect,
-    previous: Option<Rect>,
-    first: Option<Rect>,
-    mut next: impl FnMut(Instant) -> Option<Rect>,
-) -> (OperationResult<GeometryOutcome>, Option<Rect>) {
-    let Some(first) = first else {
-        let pending = OperationResult::PendingConfirmation {
-            operation_id,
-            deadline: clock.now() + confirmation_timeout,
-        };
-        return (pending, None);
-    };
-    // The signal is dated on receipt, so it reads as earlier than the re-read.
-    let mut signalled_at = None;
-    let settled = settle_signalled_frame(
-        clock,
-        timings,
-        target,
-        previous,
-        first,
-        FirstRead::Provisional,
-        |until| {
-            let frame = next(until)?;
-            signalled_at = Some(clock.trace_now());
-            Some(frame)
-        },
-    );
-    let outcome = GeometryOutcome::classify(window, target, settled.frame, previous)
-        .with_times(signalled_at, Some(clock.trace_now()));
-    (
-        GeometryOutcome::confirm_with(clock, outcome),
-        Some(settled.frame),
-    )
 }
 
 /// Judges a state command its peer answered with the state it read back: `first` confirms it, or
