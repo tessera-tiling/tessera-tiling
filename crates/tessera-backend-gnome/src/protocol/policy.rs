@@ -138,6 +138,7 @@ pub(super) fn policy() -> tessera_backend_bridge::ExtensionPolicy {
             }),
         )
         .with("card_application_id", tessera_core::shell::CARD_APPLICATION_ID)
+        .with("panel_application_id", tessera_core::shell::PANEL_APPLICATION_ID)
         .with("system_peer_executables", tessera_core::shell::SYSTEM_EXECUTABLES)
         .with("snapshot_window_types", snapshot_window_types)
         .with("hotkeys", hotkeys)

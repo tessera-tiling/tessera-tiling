@@ -302,8 +302,13 @@ fn the_taskbar_lists_neither_a_card_nor_the_panel_which_keeps_the_keyboard() {
             .status()
             .expect("xdotool presses a key");
         assert!(pressed.success());
+        // The panel hands an event out once.
+        let mut closed = false;
         assert!(
-            support::wait_until(|| matches!(panel.event(), Some(PanelEvent::Closed))),
+            support::wait_until(|| {
+                closed |= matches!(panel.event(), Some(PanelEvent::Closed));
+                closed
+            }),
             "Escape closes the panel"
         );
         panel.close();
