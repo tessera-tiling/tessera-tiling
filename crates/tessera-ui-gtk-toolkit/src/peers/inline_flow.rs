@@ -134,9 +134,8 @@ mod imp {
             let mut lines: Vec<Line> = Vec::new();
             let mut used = 0;
             for (at, child) in children.iter().enumerate() {
-                // An expanding child of a row asks only its least width to share a line: its
-                // words flow under their own start in what the line leaves.
-                let ask = if row && child.grow {
+                // An expanding child gives up its natural width before the group wraps.
+                let ask = if child.grow && wrapping {
                     child.min
                 } else {
                     child.natural
@@ -193,7 +192,7 @@ mod imp {
                     .map(|child| {
                         if row && wrapping && child.full && !child.widget.is::<gtk4::MenuButton>() {
                             width
-                        } else if row && child.grow {
+                        } else if wrapping && child.grow {
                             child.min
                         } else {
                             child.natural.min(width.max(child.min))
@@ -450,7 +449,32 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "live session: run with --ignored under the live-session harness"]
+    #[ignore = "live session: requires a GTK display"]
+    fn a_growing_command_shrinks_before_its_button_wraps() {
+        gtk4::test_synced(|| {
+            gtk4::init().expect("GTK display required");
+            let flow = gtk4::FlowBox::new();
+            InlineFlow::apply(&flow);
+            let command = gtk4::Label::new(Some(
+                "tessera layout reorder --target custom-layout --window 1 --monitor 2 --workspace 3",
+            ));
+            command.set_size_request(160, -1);
+            command.set_wrap(true);
+            flow.append(&command);
+            command.parent().expect("flow slot").set_hexpand(true);
+            let button = gtk4::Button::with_label("Copy command");
+            flow.append(&button);
+            let height = flow.measure(gtk4::Orientation::Vertical, 398).1;
+            flow.size_allocate(&gtk4::Allocation::new(0, 0, 398, height), -1);
+            let command = command.compute_bounds(&flow).expect("command bounds");
+            let button = button.compute_bounds(&flow).expect("button bounds");
+            assert!(
+                button.y() < command.y() + command.height(),
+                "command {command:?}, button {button:?}"
+            );
+        });
+    }
+    #[test]
     fn a_declared_inline_run_stands_in_the_last_line_of_the_sentence() {
         if !display_available("a_declared_inline_run_stands_in_the_last_line_of_the_sentence") {
             return;
