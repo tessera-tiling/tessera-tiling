@@ -25,7 +25,9 @@ use crate::input::IcedInput;
 use crate::picture::{Picture, PictureProgram};
 
 mod button_look;
-pub(crate) use button_look::{accent_button, button_style};
+#[cfg(test)]
+pub(crate) use button_look::accent_button;
+pub(crate) use button_look::button_style;
 mod icon;
 pub(crate) use icon::TabIcon;
 mod look;
