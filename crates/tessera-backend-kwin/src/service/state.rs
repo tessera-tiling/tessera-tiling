@@ -89,6 +89,11 @@ impl Session {
     }
 }
 
+pub(crate) enum Awaiting {
+    Other,
+    Frame { window_id: u64, operation_id: u64 },
+}
+
 pub(crate) struct State {
     /// Monotonic counter; bumped by every accepted `Hello`.
     pub(crate) epoch: u64,
@@ -108,7 +113,7 @@ pub(crate) struct State {
     /// pushed ones: what a move is compared against).
     pub(crate) gate: EventGate<KWinEvent>,
     /// A command was delivered to the script and its response is still outstanding.
-    pub(crate) awaiting: bool,
+    pub(crate) awaiting: Option<Awaiting>,
     pub(crate) last_seen: Option<Instant>,
     /// The signals the command now settling listens for; none between commands.
     pub(crate) watch: Option<Watch>,
@@ -144,7 +149,7 @@ impl State {
             latest_pages: Vec::new(),
             gate: EventGate::new(),
 
-            awaiting: false,
+            awaiting: None,
             last_seen: None,
             watch: None,
             last_refused_hello: None,
@@ -373,7 +378,7 @@ impl Shared {
     pub(crate) fn poison_for_test(&self) {
         let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let mut state = self.state.lock().expect("fresh lock");
-            state.awaiting = true;
+            state.awaiting = Some(Awaiting::Other);
             panic!("interrupt the exchange");
         }));
     }
@@ -400,7 +405,7 @@ pub(crate) fn close_session(state: &mut State) {
         old.response_tx.close();
     }
     state.gate.restart(true);
-    state.awaiting = false;
+    state.awaiting = None;
     state.watch = None;
     state.reports_mouse_resize = false;
     state.announced = OperationSet::empty();

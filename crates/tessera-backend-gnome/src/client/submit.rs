@@ -43,7 +43,20 @@ impl GnomeIpcClient {
             Err(err) => return Err(err),
         };
         match resp {
-            GnomeResponse::OperationOutcome(outcome) => Ok(Ok(outcome)),
+            GnomeResponse::OperationOutcome(outcome) => {
+                if let (
+                    BridgeCommand::SetGeometry { window, .. },
+                    OperationReply::Applied {
+                        observed_frame: Some(frame),
+                        ..
+                    },
+                ) = (command, &outcome)
+                    && let Some(frame) = frame.to_rect()
+                {
+                    self.gate.accept_frame_reply(window.raw(), frame);
+                }
+                Ok(Ok(outcome))
+            }
             GnomeResponse::Refused { reason, .. } => {
                 Ok(Err(Unanswered::Refused(denial_code(&reason))))
             }

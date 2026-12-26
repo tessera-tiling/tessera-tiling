@@ -147,15 +147,7 @@ impl<C: BridgeMutationTransport> FrameTransport for FrameIo<'_, C> {
         );
         client.end_watch();
         let reply = reply.map_err(|error| -> BackendError { error.into() })?;
-        let reply = decode_frame_reply(&**client, reply, self.clock.now())
-            .map_err(Into::<BackendError>::into)?;
-        if let FrameReply::Accepted {
-            frame: Some(frame), ..
-        } = reply
-        {
-            client.record_frame(window, frame);
-        }
-        Ok(reply)
+        decode_frame_reply(&**client, reply, self.clock.now()).map_err(Into::<BackendError>::into)
     }
 }
 

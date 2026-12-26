@@ -42,6 +42,7 @@ pub(crate) struct Peer {
     pub replies: VecDeque<Result<OperationReply, Unanswered>>,
     pub signals: VecDeque<BridgeSignal>,
     pub events: Vec<BackendEvent>,
+    pub already_ingested_events: Vec<BackendEvent>,
     pub disconnected: bool,
     /// The code every denial reason stands for.
     pub denial: Option<DiagnosticCode>,
@@ -73,6 +74,9 @@ impl CompositorBridgeClient for FakeClient {
                 self.frames.insert(*window, *frame);
             }
         }
+        events.extend(std::mem::take(
+            &mut self.peer.lock().unwrap().already_ingested_events,
+        ));
         Ok(events)
     }
 
@@ -122,13 +126,25 @@ impl BridgeMutationTransport for FakeClient {
         let mut peer = self.peer.lock().unwrap();
         peer.clock.advance(peer.delay);
         peer.sent.push((command, epoch, operation_id));
-        Ok(peer
+        let reply = peer
             .replies
             .pop_front()
             .unwrap_or(Ok(OperationReply::Unsupported {
                 operation_id: operation_id.0,
                 reason: "unsupported".to_owned(),
-            })))
+            }));
+        if let (
+            BridgeCommand::SetGeometry { window, .. },
+            Ok(OperationReply::Applied {
+                observed_frame: Some(frame),
+                ..
+            }),
+        ) = (command, &reply)
+            && let Some(frame) = frame.to_rect()
+        {
+            self.frames.insert(window, frame);
+        }
+        Ok(reply)
     }
 
     fn next_signal(&mut self, _until: Instant) -> Option<BridgeSignal> {

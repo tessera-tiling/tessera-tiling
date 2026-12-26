@@ -137,7 +137,7 @@ fn interleaved_event_before_move_outcome_is_queued() {
         let event = GnomeEvent::WindowFrameChanged {
             seq: 1,
             epoch,
-            window_id: 10,
+            window_id: 11,
             frame,
         };
         write_frame(&mut server_sock, &serde_json::to_vec(&event).unwrap()).unwrap();
@@ -174,7 +174,7 @@ fn interleaved_event_before_move_outcome_is_queued() {
         vec![GnomeEvent::WindowFrameChanged {
             seq: 1,
             epoch,
-            window_id: 10,
+            window_id: 11,
             frame: WireRect {
                 x: 0,
                 y: 0,

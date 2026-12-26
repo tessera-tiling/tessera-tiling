@@ -325,6 +325,31 @@ fn settle_treats_the_first_read_as_provisional_and_takes_the_correction() {
 }
 
 #[test]
+fn replaying_a_frame_received_before_the_reply_cannot_rewind_settlement() {
+    use tessera_backend::{BackendEvent, timing::BackendTimings};
+    let (driver, peer) = open(&[]);
+    let old = rect(0, 0, 500, 400);
+    let target = rect(10, 10, 300, 300);
+    peer.lock().unwrap().snapshot = Some(snapshot_with(old, false, false));
+    driver.snapshot().unwrap();
+    peer.lock()
+        .unwrap()
+        .already_ingested_events
+        .push(BackendEvent::WindowFrameChanged {
+            window: WINDOW,
+            frame: old,
+        });
+    script(&peer, [applied_frame(Some(target))]);
+    assert!(driver.request(WINDOW, target).unwrap().is_pending());
+    peer.lock()
+        .unwrap()
+        .clock
+        .advance(BackendTimings::DEFAULT.settle);
+    let events = driver.tick().unwrap().events;
+    assert!(events.into_iter().any(|event| matches!(event, BackendEvent::GeometryReconciled(outcome) if outcome.effective == target && outcome.status == GeometryStatus::Applied)));
+}
+
+#[test]
 fn settle_confirms_a_state_a_later_signal_shows() {
     let (driver, peer) = open(&[]);
     script(

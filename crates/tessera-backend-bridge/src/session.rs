@@ -306,12 +306,11 @@ impl<C: BridgeMutationTransport> BridgeSessionCore<C> {
         let mut signalled = Vec::new();
         for event in &*events {
             frames.ledger.on_event(event);
-            if let BackendEvent::WindowFrameChanged { window, frame } = *event
+            if let BackendEvent::WindowFrameChanged { window, .. } = *event
                 && frames.ledger.is_pending(window)
             {
                 signalled.push(window);
                 frames.ledger.signal_at(window, clock.trace_now());
-                client.record_frame(window, frame);
             }
         }
         if signalled.is_empty() && frames.ledger.next_deadline(now).is_none_or(|due| now < due) {
