@@ -179,7 +179,7 @@ QQC2.ApplicationWindow {
                 // The page root (ScrollView) reserves rightPadding for its scrollbar; its solved room is availableWidth.
                 const w = item === page ? (page.availableWidth ?? item.width) : item.width;
                 const h = item === page ? (page.availableHeight ?? item.height) : item.height;
-                found.push({ id: item.nodeId, whole: Ui.placesItself(item), wraps: !!item.wrapMode, step: item.numberStep, x: at.x, y: at.y, w: w, h: h, iw: item.implicitWidth, ih: item.implicitHeight });
+                found.push({ id: item.nodeId, whole: Ui.placesItself(item), nativeLayout: panelLayout.nativeLayoutOwns(item), wraps: !!item.wrapMode, step: item.numberStep, x: at.x, y: at.y, w: w, h: h, iw: item.implicitWidth, ih: item.implicitHeight });
             }
             if (Ui.placesItself(item))
                 return;
@@ -219,6 +219,7 @@ QQC2.ApplicationWindow {
     }
 
     PanelLayout {
+        id: panelLayout
         panel: panelHost.item
         compact: window.compact
     }

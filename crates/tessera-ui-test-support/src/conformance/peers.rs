@@ -31,6 +31,15 @@ pub use provided::{
     integration_page_tree, layout_suggestion_page_tree,
 };
 
+/// Which part of a provider owns a peer's position.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PositionOwner {
+    /// The provider places the peer at the frame resolved by `tessera-ui`.
+    Resolver,
+    /// A native parent layout places the peer according to its own layout rules.
+    NativeLayout,
+}
+
 /// What a native object reports about the node it realizes.
 #[derive(Clone, Debug)]
 pub struct PeerFacts<R> {
@@ -66,6 +75,12 @@ pub trait PeerInventory {
 
     /// The object realizing `id`, or `None` when there is none.
     fn peer(&self, id: &NodeId) -> Option<PeerFacts<Self::Role>>;
+
+    /// Who places the peer. Only resolver-owned positions are compared with the solved frame.
+    fn position_owner(&self, _id: &NodeId) -> PositionOwner {
+        PositionOwner::Resolver
+    }
+
     /// The room the tree was realized in.
     fn viewport(&self) -> Viewport;
     /// The way text and controls run. The core resolves it from the negotiated locale, so a
@@ -143,14 +158,11 @@ pub fn drawn_violations(
 }
 
 /// Every way `inventory` differs from what `tree` declares; empty when it conforms.
-/// A node the compact form hides has no frame and needs no peer. Every other node needs one,
-/// so a library that leaves out a row, a fold, the "Here" mark, an empty-list text or a
-/// follow switch is reported here, once for all libraries.
-/// A surface that opens on demand (a node in [`Region::Overlay`] and what is under it) has its
-/// peer, role, name and values held, but no place until a session shows it. A node
-/// [`Profile::placed_by_system`] names (the tray menu, the desktop notification) has its peer,
-/// role, name and values held too, but the operating system, not the library, places it: no
-/// frame and no position are compared.
+/// A node the compact form hides has no frame and needs no peer. Every other node needs one.
+/// A resolver-owned position must match the solved frame within tolerance. A native parent
+/// layout may place its child at native geometry; the inventory declares that owner explicitly.
+/// A surface that opens on demand has no place until a session shows it. A system-placed node
+/// is also exempt from position comparison.
 pub fn peer_violations<P>(
     tree: &Tree,
     table: &impl TranslationTable,
@@ -221,9 +233,9 @@ where
                 peer.enabled, node.enabled
             ));
         }
-        // The operating system places a system-placed node, so the library set no frame for
-        // it and there is no frame to compare; nor is there one for the part of a control.
+        // A native parent layout, not the provider, owns these positions.
         if let Some(rect) = rect
+            && inventory.position_owner(&id) == PositionOwner::Resolver
             && !P::placed_by_system(&site)
             && !on_demand.contains(&id)
             && !within(peer.rect, rect, tolerance)
@@ -292,10 +304,10 @@ fn shows(node: &TreeNode, shown: &NodeState) -> bool {
     }
 }
 
-/// Panics, naming every node that has no native peer, the wrong role, the wrong accessible
-/// name, the wrong value (a fold's openness, a switch, the "Here" mark), the wrong chosen
-/// option or enabled state, or a position outside the resolver's within the E3 tolerance
-/// (never for a node [`Profile::placed_by_system`] names: the system places it).
+/// Panics when a peer is missing or reports the wrong role, accessible name, value, option, or
+/// enabled state. Resolver-owned positions must also match the solved frame within tolerance.
+/// Native-layout-owned positions and positions placed by the system are not compared to solver
+/// frames.
 pub fn assert_peers_conform<P>(
     tree: &Tree,
     table: &impl TranslationTable,

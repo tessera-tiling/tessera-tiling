@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use crate::support;
-use crate::support::fixtures::{PinnedScheme, Probe, QmlProbe, wait_until_still};
+use crate::support::fixtures::{PinnedScheme, Probe, QmlProbe, logged_on_stderr, wait_until_still};
 use tessera_i18n::Localizer;
 use tessera_ui::preferences::edit::ControlId;
 use tessera_ui::preferences::{OpenWindows, PreferencesModel};
@@ -287,11 +287,15 @@ crate::support::qt_tests! {
     }
 
     fn the_rule_button_names_its_application() {
-        let (root, _) = open(windows(), &[]);
+        let ((root, _), logged) = logged_on_stderr(|| open(windows(), &[]));
         assert_eq!(root.text("areas-rule-1", "icon.name"), "app.tesseratiling.Tessera-rules-symbolic");
         assert_eq!(
             root.accessible_name("areas-rule-1").as_deref().map(plain),
             Some("Create rule for Firefox".to_owned())
+        );
+        assert!(
+            !(logged.contains("Binding loop detected") && logged.contains("AreaRow.qml")),
+            "AreaRow.qml logged a binding loop: {logged}"
         );
     }
 

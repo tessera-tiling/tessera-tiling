@@ -46,12 +46,12 @@ pub use invariants::{
 pub use keyboard::{AccessibleFacts, NativeKeyboard, assert_keyboard_conforms};
 pub use navigation::{RealizedNavRow, assert_navigation_rows_match, assert_only_selected};
 pub use peers::{
-    CONFORMANCE_COLOR, PeerFacts, PeerInventory, ProvidedNode, Realized, assert_names_follow_tree,
-    assert_peers_conform, assert_preferences_window_policy, assert_probe_follows,
-    assert_provider_repeats_no_core_value, assert_tolerance_ratchet, broken_configuration_tree,
-    contributed_page_tree, control_and_rule_form_tree, drawn_violations, draws_drawn_values,
-    integration_page_tree, layout_suggestion_page_tree, node_draws_drawn_values, peer_violations,
-    realized_from_inventory, unchanged_by_probe,
+    CONFORMANCE_COLOR, PeerFacts, PeerInventory, PositionOwner, ProvidedNode, Realized,
+    assert_names_follow_tree, assert_peers_conform, assert_preferences_window_policy,
+    assert_probe_follows, assert_provider_repeats_no_core_value, assert_tolerance_ratchet,
+    broken_configuration_tree, contributed_page_tree, control_and_rule_form_tree, drawn_violations,
+    draws_drawn_values, integration_page_tree, layout_suggestion_page_tree,
+    node_draws_drawn_values, peer_violations, realized_from_inventory, unchanged_by_probe,
 };
 pub use reorder_hint::assert_reorder_hint_keycaps;
 pub use rows::{
