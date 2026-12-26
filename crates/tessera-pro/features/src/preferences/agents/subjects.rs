@@ -241,7 +241,7 @@ pub(super) fn rows(
                 .with_live(Live::Polite),
         );
     }
-    let mut subjects = card_at(card, rows);
+    let mut subjects = card_at(card, rows).with_look(Look::Boxed);
     subjects.layout.lead = Some(Spacing::Related);
     let mut groups = vec![tools.with_child(subjects)];
     let unknown = unknown_names(general);

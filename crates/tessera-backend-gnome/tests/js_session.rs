@@ -78,7 +78,7 @@ fn seq_restarts_at_one_and_increments_per_connection() {
 fn at_the_cap_the_oldest_peer_that_has_not_handshaken_makes_room() {
     let out = &*OUT;
     let cap = &out["cap"];
-    // 12 silent peers against MAX_CONNECTIONS (8): the Shell never tracks more than 8, and each
+    // 12 silent peers against the cap of 8: the Shell never tracks more than 8, and each
     // newcomer evicts the oldest peer that has not handshaken, so the newest 8 remain.
     assert_eq!(cap["opened"].as_u64().unwrap(), 8, "{cap}");
     assert_eq!(cap["refused"].as_u64().unwrap(), 4, "{cap}");
@@ -331,5 +331,51 @@ fn the_extension_admit_equals_the_rust_admit_on_burst_refill_and_cap_vectors() {
             )
         });
         assert_eq!(got, want, "vector {tokens} {byte_tokens} {elapsed} {bytes}");
+    }
+}
+
+#[test]
+fn the_extension_admits_a_peer_as_the_backend_does() {
+    use tessera_backend::limits::{MAX_EXTENSION_CONNECTIONS, PeerAdmission, admit_peer};
+    let full = |pending: &[usize]| {
+        let mut peers = vec![true; MAX_EXTENSION_CONNECTIONS];
+        for &at in pending {
+            peers[at] = false;
+        }
+        peers
+    };
+    let vectors = [vec![], vec![false; 7], full(&[]), full(&[0, 3]), full(&[5])];
+    let manifest = crate::support::manifest_dir();
+    let script = r#"
+        const { loadModule } = await import(`file://${process.env.FAKE_GI}`);
+        globalThis.__gi = new Proxy({}, { get: () => ({ _promisify() {}, InputStream: { prototype: {} }, OutputStream: { prototype: {} } }) });
+        const { admitPeer } = await loadModule(process.env.EXTENSION, 'transport.js');
+        console.log(JSON.stringify(JSON.parse(process.env.VECTORS).map(v => admitPeer(v, Number(process.env.CAP)))));
+    "#;
+    let output = Command::new("node")
+        .args(["--input-type=module", "-e", script])
+        .env("FAKE_GI", manifest.join("tests/js/fake_gi.mjs"))
+        .env("EXTENSION", manifest.join("extension/extension.js"))
+        .env("CAP", MAX_EXTENSION_CONNECTIONS.to_string())
+        .env(
+            "TESSERA_PROTOCOL_VERSION",
+            tessera_backend_gnome::PROTOCOL_VERSION.to_string(),
+        )
+        .env("VECTORS", serde_json::to_string(&vectors).unwrap())
+        .output()
+        .expect("node is required for the GNOME admission contract test");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let got: Vec<serde_json::Value> = serde_json::from_slice(&output.stdout).expect("a JSON array");
+    for (peers, got) in vectors.iter().zip(got) {
+        let want = match admit_peer(peers) {
+            PeerAdmission::Accept => serde_json::json!(-1),
+            PeerAdmission::Evict(at) => serde_json::json!(at),
+            PeerAdmission::Refuse => serde_json::Value::Null,
+        };
+        assert_eq!(got, want, "{peers:?}");
     }
 }

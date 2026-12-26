@@ -21,7 +21,6 @@ mod events;
 mod hotkeys;
 mod kernel_edid;
 mod policy;
-mod preapply;
 mod prelude;
 mod session;
 mod transport;
@@ -32,8 +31,8 @@ mod wire;
 pub const POINTER_RESIZE_EVENT: &str = "window_resize_started";
 
 pub use bridge::{
-    BRIDGE_OPERATIONS, CommandKind, IpcFault, MAX_FRAME_BYTES, MAX_SNAPSHOT_PAGES,
-    MAX_WINDOWS_PER_PAGE, Page, read_pages,
+    BRIDGE_OPERATIONS, CommandKind, MAX_FRAME_BYTES, MAX_SNAPSHOT_PAGES, MAX_WINDOWS_PER_PAGE,
+    Page, read_pages,
 };
 pub use driver::{BridgeSessionDriver, CompositorPlatform};
 pub use events::BridgeEventRouter;
@@ -41,9 +40,9 @@ pub use hotkeys::BridgeHotkeyBook;
 pub use kernel_edid::{KERNEL_PORTS, kernel_edid};
 pub use policy::ExtensionPolicy;
 pub use prelude::{SCRIPT_PRELUDE, render_prelude_module};
-pub use session::{BridgeSessionCore, CompositorBridgeClient, bridge_event, fault_error};
+pub use session::{BridgeSessionCore, CompositorBridgeClient, bridge_event};
 pub use transport::{
-    BridgeCommand, BridgeMutationTransport, BridgeSignal, Unanswered, submit_activate_workspace,
+    BridgeCommand, BridgeMutationTransport, BridgeSignal, not_applied, submit_activate_workspace,
     submit_decoration, submit_focus, submit_fullscreen, submit_geometry, submit_maximize,
     submit_minimize, submit_move_to_workspace, submit_sticky,
 };

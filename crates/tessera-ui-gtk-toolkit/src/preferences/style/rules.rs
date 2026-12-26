@@ -46,6 +46,11 @@ fn row_ring(card_radius: f64) -> (String, String) {
 
 pub fn rules(scope: &str, window: &str, scheme: &SchemeValues, drawn: &DrawnValues) -> String {
     let row_padding = frame_row_padding();
+    // The ring of a stepper runs around its box and its buttons.
+    let (ring_width, ring_gap) = (
+        focus_ring::WIDTH,
+        Ringed::Control.outset() - focus_ring::WIDTH,
+    );
     let is_dark = !scope.is_empty();
     let p = Palette::new(scheme, is_dark);
     // The text-safe system accent: the plain accent reads 2.8:1 on the selected row in light.
@@ -229,7 +234,9 @@ padding: {TOAST_PADDING}; box-shadow: {toast_shadow}; }}
 {window} button.tessera-disclosure-button {{ background: none; border: none; box-shadow: none; \
  color: {ink}; font-weight: {WEIGHT_MEDIUM}; }}
 {window} button.tessera-disclosure-button:hover {{ background-color: {raised}; }}
-{window} .tessera-stepper-value {{ padding: {COMPACT_BUTTON_PADDING}; font-weight: {WEIGHT_SEMIBOLD}; }}
+{window} .tessera-stepper > entry.tessera-stepper-value {{ border: none; border-radius: {SQUARE_RADIUS}; box-shadow: none; outline: none; min-height: {NO_MIN_SIZE}; padding: {COMPACT_BUTTON_PADDING}; font-weight: {WEIGHT_SEMIBOLD}; }}
+{window} .tessera-stepper > entry.tessera-stepper-value > text {{ min-width: {STEPPER_VALUE_WIDTH}; outline: none; }}
+{window} .tessera-stepper.tessera-stepper-typing {{ outline: {ring_width}px solid {focus}; outline-offset: {ring_gap}px; }}
 {window} .tessera-stepper-button {{ min-width: {CONTROL_ICON_SIZE}; min-height: {CONTROL_ICON_SIZE}; }}
 {window} .tessera-catalog-card {{ border-radius: {card_radius}; }}
 {window} .tessera-catalog {{ border-radius: {card_radius}; }}
@@ -328,7 +335,9 @@ fn plain_level_marks(window: &str, dark: bool, band_percent: u8) -> String {
     // on the grey of Greybird the red alone reads 4.2:1: a fifth of the text colour takes it past
     // 4.5:1 in both schemes.
     let danger = to_hex(Color::Danger.srgb(dark));
-    css += &format!("{w} label.error {{ color: mix({danger}, @theme_fg_color, 0.2); }}\n");
+    css += &format!(
+        "{w} label.error, {w} image.error {{ color: mix({danger}, @theme_fg_color, 0.2); }}\n"
+    );
     // The theme lays a red veil under the text of a refused field, which takes more of that colour.
     css + &format!(
         "{w} entry.error, {w} spinbutton.error \
@@ -448,7 +457,7 @@ pub fn xfce_rules() -> String {
 {window} dropdown > button {{ min-height: {btn_height}; padding: {XFCE_DROPDOWN_PADDING}; }}
 {window} dropdown arrow, {window} menubutton arrow {{ min-width: {XFCE_ARROW_SIZE}; min-height: {XFCE_ARROW_SIZE}; color: {fg}; background: none; \
  -gtk-icon-source: -gtk-icontheme(\"pan-down-symbolic\"); }}
-{window} label.{SECONDARY_CLASS}, {window} label.dim-label {{ color: {dim}; opacity: 1; font-size: {XFCE_DESCRIPTION_FONT}; }}
+{window} label.{SECONDARY_CLASS}, {window} label.dim-label {{ font-size: {XFCE_DESCRIPTION_FONT}; }}
 {window} spinbutton {{ min-width: {entry_w}; min-height: {control_h}; border-radius: {radius}; }}
 {window} spinbutton > text {{ min-width: {XFCE_SPIN_TEXT_MIN_WIDTH}; min-height: {control_h}; padding: {XFCE_FIELD_PADDING}; }}
 {window} spinbutton > button {{ min-width: {XFCE_SPIN_BUTTON_WIDTH}; min-height: {control_h}; padding: {NO_PADDING}; }}
@@ -663,5 +672,38 @@ mod xfce_surfaces {
             });
             assert_eq!(painted, expected);
         }
+    }
+}
+
+#[cfg(test)]
+mod secondary_label_paint {
+    use super::xfce_rules;
+
+    /// The accent rule owns the colour and the opacity of a secondary label; the base sheet
+    /// keeps only its size. A base sheet that paints them too brings the theme's dim label back
+    /// over the readable one whenever it is re-installed at the accent's priority, in silence.
+    #[test]
+    fn the_base_sheet_leaves_the_secondary_colour_and_opacity_to_the_accent_rule() {
+        let css = xfce_rules();
+        let body = css
+            .split_once("label.tessera-secondary")
+            .expect("the base sheet sizes the secondary label")
+            .1
+            .split_once('{')
+            .expect("a rule body")
+            .1
+            .split_once('}')
+            .expect("the rule body ends")
+            .0;
+        for paint in ["color:", "opacity:"] {
+            assert!(
+                !body.contains(paint),
+                "the base sheet paints {paint} on a secondary label, one re-install away from unreadable text: {body}"
+            );
+        }
+        assert!(
+            body.contains("font-size:"),
+            "the base sheet keeps the size: {body}"
+        );
     }
 }

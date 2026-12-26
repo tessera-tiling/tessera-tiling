@@ -1534,6 +1534,14 @@ pub fn property_contract(kind: ObjectType, id: PropertyId) -> Option<PropertyCon
             id,
             value: ValueType::I32,
         }),
+        // Tessera patch: see `RepeatButton::allow_focus_on_interaction`.
+        (
+            ObjectType::RepeatButton,
+            PropertyId::IsTabStop | PropertyId::AllowFocusOnInteraction,
+        ) => Some(PropertyContract {
+            id,
+            value: ValueType::Bool,
+        }),
         (ObjectType::BreadcrumbBar, PropertyId::ItemsSource) => Some(PropertyContract {
             id,
             value: ValueType::StringList,
@@ -2579,6 +2587,8 @@ pub(crate) fn property_order(kind: ObjectType, id: PropertyId) -> usize {
         (ObjectType::RepeatButton, PropertyId::Delay) => 29,
         (ObjectType::RepeatButton, PropertyId::Interval) => 30,
         (ObjectType::RepeatButton, PropertyId::IsEnabled) => 31,
+        (ObjectType::RepeatButton, PropertyId::IsTabStop) => 32,
+        (ObjectType::RepeatButton, PropertyId::AllowFocusOnInteraction) => 33,
         (ObjectType::BreadcrumbBar, PropertyId::ItemsSource) => 29,
         (ObjectType::VariableSizedWrapGrid, PropertyId::Orientation) => 29,
         (ObjectType::VariableSizedWrapGrid, PropertyId::ItemWidth) => 30,

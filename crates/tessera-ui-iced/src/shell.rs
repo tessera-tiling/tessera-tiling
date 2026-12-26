@@ -23,6 +23,7 @@ use crate::hud_draw;
 use crate::platform;
 use crate::surface_draw::{self, Drag, Item, Msg, Report, RowDrag};
 use tessera_ui::toolkit::id::NodeId;
+use tessera_ui::toolkit::recorder::RawKeyStroke;
 
 /// The title of a pane window, and the name of its accessibility root when the core names none.
 pub(crate) const PANE_TITLE: &str = "Tessera";
@@ -92,6 +93,8 @@ pub(crate) enum PaneEvent {
     },
     Undo(Option<NodeId>),
     Escape,
+    /// A press with Control or Command.
+    Chord(RawKeyStroke),
     /// The reader closed the window of this pane key (title bar, window manager).
     Closed(u64),
     /// The system theme is dark.
@@ -121,7 +124,8 @@ enum Message {
     Held(iced::keyboard::Modifiers),
     ChangeKeys,
     Blur(window::Id),
-    Tick,
+    Rescaled(window::Id, f32),
+    Tick(Instant),
     Opened(window::Id),
     /// The accessibility adapter of a card's window is attached.
     Attached(window::Id),
@@ -130,6 +134,8 @@ enum Message {
     Sink,
     Hover(NodeId, bool),
     Control(window::Id, Msg),
+    /// The box of a stepper reads this text, which does not count yet.
+    Typing(window::Id, NodeId, String),
     Drag(window::Id, Drag),
     /// The primary button came up in the window.
     Released(window::Id),
@@ -138,6 +144,7 @@ enum Message {
     CheckUndo,
     Undo,
     Escape,
+    Chord(RawKeyStroke),
     Closed(window::Id),
     Moved(window::Id, iced::Point),
     Dark(bool),
@@ -154,6 +161,7 @@ pub(crate) use focus::next_focus;
 pub(crate) mod guide;
 mod pane;
 mod shared;
+mod stepper;
 mod view;
 mod welcome;
 use card_window::{Slot, apply, shape};
@@ -183,6 +191,9 @@ struct Panes {
 struct Scene {
     menu: Option<usize>,
     focus: Option<NodeId>,
+    /// The stepper whose box holds a text that does not count yet, and that text; a repaint
+    /// keeps it.
+    typed: Option<(NodeId, String)>,
     dark: bool,
     items: Vec<Item>,
     window: Option<window::Id>,
@@ -210,6 +221,7 @@ impl Panes {
         let window = open.and_then(|scene| scene.window);
         let origin = open.and_then(|scene| scene.origin);
         let drag = open.and_then(|scene| scene.drag.clone());
+        let typed = open.and_then(|scene| scene.typed.clone());
         let size = open.map_or(size, |scene| scene.size);
         self.scenes.insert(
             key,
@@ -223,8 +235,10 @@ impl Panes {
                 size,
                 origin,
                 drag,
+                typed: None,
             },
         );
+        self.keep_typed(key, typed);
         window
     }
 
@@ -243,27 +257,6 @@ impl Panes {
         if let Some(scene) = self.scene_of(window) {
             scene.size = size;
         }
-    }
-
-    /// Where a new window of `key` opens: centred over its parent's last known frame, or
-    /// `None` (the screen's centre) without a parent or while that frame is unknown.
-    fn origin_for(&self, key: u64) -> Option<iced::Point> {
-        let scene = self.scenes.get(&key)?;
-        let parent = self.scenes.get(&scene.parent?)?;
-        let origin = parent.origin?;
-        Some(iced::Point::new(
-            origin.x + (parent.size.width - scene.size.width) / 2.0,
-            origin.y + (parent.size.height - scene.size.height) / 2.0,
-        ))
-    }
-
-    /// The open dialog that takes the input of `window` away, if any.
-    fn modal_over(&self, window: window::Id) -> Option<window::Id> {
-        let key = self.windows.get(&window)?;
-        self.scenes
-            .values()
-            .filter(|scene| scene.parent == Some(*key))
-            .find_map(|scene| scene.window)
     }
 
     fn opened(&mut self, key: u64, window: window::Id) {
@@ -326,6 +319,15 @@ pub(crate) fn run(shared: Arc<Shared>) -> u8 {
 }
 
 fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Message> {
+    if let Message::Rescaled(id, scale) = message {
+        a11y::adapter::rescale(id, scale);
+        return Task::none();
+    }
+    if let Message::Tick(due) = message
+        && shared.stale(due)
+    {
+        return Task::none();
+    }
     if let Message::Press(window, press, index) = message {
         if let Some(id) = state.windows.get(&window).copied()
             && press.activate_button(index)
@@ -340,7 +342,7 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
             .scenes
             .values()
             .flat_map(|scene| scene.items.iter())
-            .filter(|item| matches!(item.widget, surface_draw::Widget::Entry { .. }))
+            .filter(|item| item.widget.takes_text())
             .map(|item| iced::widget::operation::is_focused(item.id.to_string()))
             .peekable();
         if checks.peek().is_none() {
@@ -376,7 +378,7 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
             && let Some(scene) = state.panes.scene_of(*window)
         {
             if let Message::EntryFocus(_, id) = &message {
-                scene.sync_entry(*window, id.as_ref());
+                return scene.sync_entry(*window, id.as_ref());
             } else {
                 return scene.check_entry(*window);
             }
@@ -443,13 +445,17 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
         state.panes.moved(window, origin);
         return Task::none();
     }
-    if let Message::Control(window, _) | Message::Drag(window, _) = &message
+    if let Message::Control(window, _) | Message::Typing(window, ..) | Message::Drag(window, _) =
+        &message
         && let Some(dialog) = state.panes.modal_over(*window)
     {
         // The window under an open dialog takes no input: the dialog comes forward instead.
         return window::gain_focus(dialog);
     }
-    if state.panes.dismiss_menu(&message) || drag::route(state, &message, shared) {
+    if state.panes.dismiss_menu(&message)
+        || state.panes.typing(&message)
+        || drag::route(state, &message, shared)
+    {
         return Task::none();
     }
     let reported = match &message {
@@ -459,6 +465,7 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
             Some(PaneEvent::Undo(scene.and_then(|s| s.focus.clone())))
         }
         Message::Escape => Some(PaneEvent::Escape),
+        Message::Chord(stroke) => Some(PaneEvent::Chord(*stroke)),
         Message::Control(_, msg) => Some(PaneEvent::Control(msg.clone())),
         Message::Dark(dark) => Some(PaneEvent::Dark(*dark)),
         _ => None,
@@ -481,11 +488,8 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
             .and_then(|id| state.slots.get(id))
         {
             a11y::adapter::expect(window, slot.view.accessibility(card_window::own_rect(slot)));
-            let shared = Arc::clone(shared);
-            return window::run(window, move |handle| {
-                a11y::adapter::attach(handle, window, shared)
-            })
-            .map(move |()| Message::Attached(window));
+            return a11y::adapter::attach(window, Arc::clone(shared))
+                .map(move |_| Message::Attached(window));
         }
         return Task::none();
     }
@@ -494,7 +498,7 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
     }
     let mut tasks = Vec::new();
     let mut batch = shared.take_queue();
-    if matches!(message, Message::Tick) {
+    if matches!(message, Message::Tick(_)) {
         shared.tick();
         batch.append(&mut shared.take_queue());
     }

@@ -222,7 +222,12 @@ fn build(model: &PreferencesModel, asked: bool) -> Option<TreeNode> {
     let l = model.localizer();
     let group = root.child("keys");
     let spoken = |label: &str, cmd| TextRef::verbatim(format!("{label}   {}", key(model, cmd)));
-    let caps = |id: &NodeId, cmd| key_caps(id, keys(model, cmd).into_iter().map(TextRef::verbatim));
+    let caps = |id: &NodeId, cmd| {
+        key_caps(id, keys(model, cmd).into_iter().map(TextRef::verbatim))
+            .into_iter()
+            .map(|cap| cap.with_decorative(true))
+            .collect::<Vec<_>>()
+    };
     let rows: Vec<_> = [
         command::CYCLE_LAYOUT,
         command::FOCUS_CW,
@@ -236,10 +241,12 @@ fn build(model: &PreferencesModel, asked: bool) -> Option<TreeNode> {
         let label = crate::preferences::commands::command_label(cmd, &l);
         let row = group.child("card").child(cmd);
         let name = TreeNode::new(row.child("copy").child("label"), Kind::Info)
-            .with_text(TextRef::verbatim(label.clone()));
+            .with_text(TextRef::verbatim(label.clone()))
+            .with_decorative(true);
         let line = row.child("keys");
         let line = TreeNode::new(line.clone(), Kind::Group)
             .with_layout(KEY_CAPS)
+            .with_accessible_name(spoken(&label, cmd))
             .with_children(caps(&line, cmd));
         form_row(row, [name], [line])
             .with_look(Look::ReadRow)
@@ -247,7 +254,6 @@ fn build(model: &PreferencesModel, asked: bool) -> Option<TreeNode> {
                 size: SizeRule::Intrinsic,
                 ..LINE_ROW
             })
-            .with_accessible_name(spoken(&label, cmd))
     })
     .collect();
     let heading = if rows.len() == 5 {
@@ -280,10 +286,12 @@ fn build(model: &PreferencesModel, asked: bool) -> Option<TreeNode> {
                 })
                 .with_accessible_name(spoken(&l.text(UI_WELCOME_ALL), command::SHOW_SHORTCUTS))
                 .with_child(
-                    TreeNode::new(line.child("label"), Kind::Note).with_text(
-                        TextRef::new(UI_FORM_LABEL)
-                            .arg("label", TextArg::Text(TextRef::new(UI_WELCOME_ALL))),
-                    ),
+                    TreeNode::new(line.child("label"), Kind::Note)
+                        .with_text(
+                            TextRef::new(UI_FORM_LABEL)
+                                .arg("label", TextArg::Text(TextRef::new(UI_WELCOME_ALL))),
+                        )
+                        .with_decorative(true),
                 )
                 .with_children(caps),
         );

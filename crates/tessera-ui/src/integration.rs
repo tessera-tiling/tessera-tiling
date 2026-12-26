@@ -197,60 +197,7 @@ impl IntegrationStatus {
     }
 }
 
-/// How an [`IntegrationHandle`] travels in the model of a remote window: its state only; the
-/// window binds the provider of its own connection after decoding.
-pub(crate) mod wire {
-    use std::sync::Arc;
-
-    use serde::{Deserialize, Deserializer, Serialize, Serializer};
-
-    use super::{
-        Confirmed, IntegrationError, IntegrationFault, IntegrationHandle, IntegrationOutcome,
-        IntegrationProvider, IntegrationStatus,
-    };
-
-    pub(crate) fn serialize<S: Serializer>(
-        handle: &Option<IntegrationHandle>,
-        serializer: S,
-    ) -> Result<S::Ok, S::Error> {
-        handle
-            .as_ref()
-            .map(IntegrationHandle::status)
-            .serialize(serializer)
-    }
-
-    pub(crate) fn deserialize<'de, D: Deserializer<'de>>(
-        deserializer: D,
-    ) -> Result<Option<IntegrationHandle>, D::Error> {
-        let status = Option::<IntegrationStatus>::deserialize(deserializer)?;
-        Ok(status.map(|status| {
-            IntegrationHandle::with_status(
-                Arc::new(Detached {
-                    status: status.clone(),
-                }),
-                status,
-            )
-        }))
-    }
-
-    /// The provider of a decoded handle nobody bound: it knows its state and changes nothing.
-    pub(crate) struct Detached {
-        pub(crate) status: IntegrationStatus,
-    }
-
-    impl IntegrationProvider for Detached {
-        fn status(&self) -> IntegrationStatus {
-            self.status.clone()
-        }
-
-        fn apply(&self, _confirmed: Confirmed) -> Result<IntegrationOutcome, IntegrationError> {
-            Err(IntegrationError {
-                fault: IntegrationFault::Interrupted,
-                detail: String::new(),
-            })
-        }
-    }
-}
+pub(crate) mod wire;
 
 /// A change to the integration.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -418,6 +365,13 @@ pub trait IntegrationProvider: Send + Sync {
     /// Reads the state now.
     fn status(&self) -> IntegrationStatus;
 
+    /// Reads the state now for a decision that must not act on an older one; `None` when the
+    /// provider could not answer. A provider whose [`status`](Self::status) is always live keeps
+    /// the default.
+    fn fresh_status(&self) -> Option<IntegrationStatus> {
+        Some(self.status())
+    }
+
     /// Runs the confirmed change. It may block: the UI calls it off its own thread.
     fn apply(&self, confirmed: Confirmed) -> Result<IntegrationOutcome, IntegrationError>;
 }
@@ -496,6 +450,11 @@ impl IntegrationHandle {
     /// Reads the state again, after a change.
     pub fn refresh(&self) -> IntegrationStatus {
         self.provider.status()
+    }
+
+    /// The state read now; `None` when the provider could not answer.
+    pub fn fresh_status(&self) -> Option<IntegrationStatus> {
+        self.provider.fresh_status()
     }
 
     /// Runs the confirmed change on a worker thread.

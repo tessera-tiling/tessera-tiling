@@ -392,6 +392,11 @@ impl QtApp {
         shell::search(&self.model(), &self.localizer.borrow(), query)
     }
 
+    /// Whether a question stands over the page.
+    pub fn asks(&self) -> bool {
+        self.controller.borrow().asks()
+    }
+
     /// The language the window speaks.
     pub fn localizer(&self) -> Rc<Localizer> {
         Rc::clone(&self.localizer.borrow())

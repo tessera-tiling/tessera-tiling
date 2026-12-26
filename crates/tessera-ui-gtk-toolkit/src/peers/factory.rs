@@ -181,6 +181,8 @@ pub struct GtkFactory {
     boards: RefCell<HashMap<NodeId, Boarded>>,
     /// The grids by node, whose columns follow the core's measure of their cards.
     grids: RefCell<HashMap<NodeId, Gridded>>,
+    /// The last tree realized while a grid had no window yet, measured once mounted.
+    pending_grids: RefCell<Option<Tree>>,
     /// The groups of widgets that share an extent, as the last tree declared them
     /// ([`Self::share_extents`]): each with its mode, and whether the compact form stacks its
     /// widgets, which then share nothing.
@@ -234,6 +236,7 @@ impl GtkFactory {
             miniatures: RefCell::new(HashMap::new()),
             boards: RefCell::new(HashMap::new()),
             grids: RefCell::new(HashMap::new()),
+            pending_grids: RefCell::new(None),
             shared: RefCell::new(Vec::new()),
             moves: Rc::default(),
             compact: Cell::new(false),

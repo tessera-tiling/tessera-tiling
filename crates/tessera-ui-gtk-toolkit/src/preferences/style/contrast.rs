@@ -26,6 +26,7 @@ fn sync() {
     let Some(display) = gtk4::gdk::Display::default() else {
         return;
     };
+    super::legible_accent::sync();
     let asked = GtkEnvironmentAppearance.prefers_high_contrast();
     STATE.with_borrow_mut(|state| {
         let provider = state.get_or_insert_with(|| {

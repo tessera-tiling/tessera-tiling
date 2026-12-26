@@ -15,7 +15,11 @@ fn unwritable() -> Session {
 }
 
 fn number(control: ControlId) -> NodeId {
-    detail().child("main-area").keyed("row", control.id())
+    let row = detail().child("main-area").keyed("row", control.id());
+    match control {
+        ControlId::MainPaneCount => row.child("control"),
+        _ => row,
+    }
 }
 
 fn switch(control: ControlId) -> NodeId {

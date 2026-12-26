@@ -16,6 +16,7 @@ use tessera_i18n::Localizer;
 use tessera_ui::Design;
 use tessera_ui::preferences::navigation::{
     NavRow, NavigationSearch, SearchEntry, SearchIndex, SearchMatch, SectionId, navigation_rows,
+    result_to_open,
 };
 use tessera_ui::preferences::pages::shell::NavBadge;
 use tessera_ui::preferences::pages::state::Escape;
@@ -62,6 +63,8 @@ pub struct NavigationShell {
     /// The section the window shows: what the list highlights again when a search ends.
     active: Rc<Cell<SectionId>>,
     index: Rc<RefCell<SearchIndex>>,
+    /// The design of the look the shell was built for.
+    pub(super) design: Design,
 }
 
 impl NavigationShell {
@@ -184,6 +187,7 @@ impl NavigationShell {
             hint,
             active: Rc::new(Cell::new(initial)),
             index: Rc::new(RefCell::new(index)),
+            design,
         };
 
         // The handlers live in shared cells, so the redraws triggered by the
@@ -199,17 +203,12 @@ impl NavigationShell {
         let on_result: Rc<dyn Fn(&SearchEntry)> = Rc::new({
             let active = Rc::clone(&shell.active);
             let list = shell.list.downgrade();
-            let search = search.downgrade();
             move |entry| {
                 active.set(entry.section);
                 if let Some(list) = list.upgrade() {
                     select_section(&list, entry.section);
                 }
                 on_result(entry);
-                // The popover does not hide by itself, so it would stay over the opened page.
-                if let Some(search) = search.upgrade() {
-                    search.set_text("");
-                }
             }
         });
 
@@ -223,6 +222,20 @@ impl NavigationShell {
                 if let Some(section) = SectionId::all().iter().find(|s| s.id() == name) {
                     select_section(list, *section);
                     on_section(*section);
+                }
+            }
+        });
+
+        // Return opens the first result. The query is already the typed text, also when the list
+        // still waits for `search-changed`.
+        search.connect_activate({
+            let index = Rc::clone(&shell.index);
+            let state = Rc::clone(&shell.state);
+            let on_result = Rc::clone(&on_result);
+            move |_| {
+                let hits = state.borrow().results(&index.borrow());
+                if let Some(hit) = result_to_open(&hits, None) {
+                    on_result(&hit.entry);
                 }
             }
         });

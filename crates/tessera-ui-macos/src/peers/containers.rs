@@ -333,6 +333,26 @@ impl AppKitFactory {
                 stack.insertArrangedSubview_atIndex(&glyph, 0);
             }
         }
+        // The sign of a reason stands before its first word, in the room the core keeps for it.
+        if kind == NodeKind::Note
+            && let Some(symbol @ Symbol::Level(_)) = node.symbol
+        {
+            let sign = self.level_glyph(node, symbol);
+            sign.setTranslatesAutoresizingMaskIntoConstraints(false);
+            stack.addSubview(&sign);
+            let room = tessera_ui::toolkit::layout::sign_room(kind, node.symbol, &self.table);
+            widgets::activate(&[
+                sign.leadingAnchor()
+                    .constraintEqualToAnchor(&stack.leadingAnchor()),
+                sign.topAnchor().constraintEqualToAnchor(&label.topAnchor()),
+                stack
+                    .bottomAnchor()
+                    .constraintGreaterThanOrEqualToAnchor(&sign.bottomAnchor()),
+                label
+                    .leadingAnchor()
+                    .constraintEqualToAnchor_constant(&stack.leadingAnchor(), f64::from(room)),
+            ]);
+        }
         if let Some(inset) = child(node).title_inset {
             // The title of a group stands in from the cards under it.
             label

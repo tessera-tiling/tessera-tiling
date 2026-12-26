@@ -11,6 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use tessera_backend::HeldDrags;
+use tessera_backend::Unanswered;
 use tessera_backend::facets::Snapshot;
 use tessera_backend::operation::{Clock, DiagnosticCode, OperationId};
 use tessera_backend::registry::{BackendError, BackendEvent};
@@ -19,7 +20,7 @@ use tessera_backend::{
 };
 use tessera_backend_bridge::Page;
 use tessera_backend_bridge::{
-    BridgeCommand, BridgeMutationTransport, BridgeSignal, CompositorBridgeClient, Unanswered,
+    BridgeCommand, BridgeMutationTransport, BridgeSignal, CompositorBridgeClient,
 };
 use tessera_core::geometry::Rect;
 use tessera_core::handle::SessionEpoch;

@@ -6,6 +6,7 @@
 //! scripted fake of the extension; nothing here needs a Shell.
 
 use crate::support;
+use tessera_backend::IpcFault;
 use tessera_backend_bridge::submit_geometry;
 use tessera_backend_gnome::doubles::transport::submitted;
 
@@ -17,7 +18,6 @@ use tessera_backend::facets::{OutputId, WorkAreaSource};
 use tessera_backend::operation::OperationId;
 use tessera_backend::registry::{BackendFactory, SessionDriver};
 use tessera_backend::unknown_output;
-use tessera_backend_bridge::IpcFault;
 use tessera_backend_bridge::{WireRect, WireScale};
 use tessera_backend_gnome::adapter::GnomeWaylandAdapter;
 use tessera_backend_gnome::client::GnomeIpcClient;

@@ -6,6 +6,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
+use tessera_ui::toolkit::component::Level;
 
 use tessera_core::geometry::Rect;
 use tessera_ui::hud::{HudNotice, HudPlacement, NativeWindow};
@@ -59,7 +60,10 @@ fn announce(placement: HudPlacement) -> Outcome {
             move || unplaced.set(unplaced.get() + 1)
         });
     let delivered = strategy
-        .try_deliver("Tessera", &HudNotice::from(String::from("layout")))
+        .try_deliver(
+            "Tessera",
+            &HudNotice::told(Level::Info, String::from("layout")),
+        )
         .is_ok();
     Outcome {
         delivered,
@@ -116,7 +120,10 @@ fn without_a_screen_the_hud_is_not_shown_and_the_delivery_fails() {
     let hud = Hud::from_surface(Box::new(Shows(Rc::clone(&shown))));
     let strategy = HudNotificationStrategy::new(Rc::new(RefCell::new(Some(hud))), || None);
     assert_eq!(
-        strategy.try_deliver("Tessera", &HudNotice::from(String::from("layout"))),
+        strategy.try_deliver(
+            "Tessera",
+            &HudNotice::told(Level::Info, String::from("layout"))
+        ),
         Err(tessera_ui::NotificationError::HudUnavailable)
     );
     assert_eq!(shown.get(), 0);
@@ -164,7 +171,7 @@ fn only_the_latest_notice_places_the_window_in_either_map_report_order() {
             });
         for text in ["Wide", "Medium"] {
             strategy
-                .try_deliver("Tessera", &HudNotice::from(text.to_owned()))
+                .try_deliver("Tessera", &HudNotice::told(Level::Info, text.to_owned()))
                 .unwrap();
         }
         assert!(moves.borrow().is_empty());

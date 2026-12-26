@@ -5,7 +5,7 @@
 use std::fs::File;
 use std::os::unix::fs::FileExt;
 
-use tessera_backend::facets::LayoutKey;
+use tessera_backend::facets::{LayoutKey, latin_keys};
 use wayland_client::globals::{GlobalListContents, registry_queue_init};
 use wayland_client::protocol::{wl_keyboard, wl_registry, wl_seat};
 use wayland_client::{Connection, Dispatch, QueueHandle, delegate_noop};
@@ -49,8 +49,8 @@ impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Received {
 
 delegate_noop!(Received: ignore wl_seat::WlSeat);
 
-/// What the keys type in layout `index` of the keymap of the running compositor. Blocks until the
-/// compositor has answered.
+/// What the keys stand for in a shortcut in layout `index` of the keymap of the running
+/// compositor. Blocks until the compositor has answered.
 pub(crate) fn read(index: u32) -> Result<Vec<LayoutKey>, Box<dyn std::error::Error>> {
     let connection = Connection::connect_to_env()?;
     let (globals, mut queue) = registry_queue_init::<Received>(&connection)?;
@@ -66,27 +66,37 @@ pub(crate) fn read(index: u32) -> Result<Vec<LayoutKey>, Box<dyn std::error::Err
         xkb::KEYMAP_COMPILE_NO_FLAGS,
     )
     .ok_or("the keymap of the compositor cannot be read")?;
-    Ok(layout_keys(&keymap, index))
+    let index_in_keymap = usize::try_from(index)?;
+    Ok(latin_keys(&layouts(&keymap), index_in_keymap))
 }
 
-/// The keys of the main block; the ones of the number pad type the same signs from other keys.
-fn layout_keys(keymap: &xkb::Keymap, index: u32) -> Vec<LayoutKey> {
-    let mut keys = Vec::new();
+/// The keys of the main block of every layout, the same keys in the same order in each; the ones
+/// of the number pad type the same signs from other keys.
+fn layouts(keymap: &xkb::Keymap) -> Vec<Vec<LayoutKey>> {
+    let mut layouts = vec![Vec::new(); keymap.num_layouts() as usize];
     keymap.key_for_each(|keymap, code| {
-        let symbol = |level| {
+        let symbol = |index, level| {
             let symbols = keymap.key_get_syms_by_level(code, index, level);
             symbols.first().copied()
         };
-        let Some(plain) = symbol(0).filter(|symbol| !symbol.is_keypad_key()) else {
+        let plain: Vec<Option<xkb::Keysym>> = (0..keymap.num_layouts())
+            .map(|index| symbol(index, 0))
+            .collect();
+        if plain.iter().flatten().any(|symbol| symbol.is_keypad_key())
+            || plain.iter().all(Option::is_none)
+        {
             return;
-        };
-        keys.push(LayoutKey {
-            plain: typed(plain),
+        }
+        for (index, (keys, plain)) in (0..).zip(layouts.iter_mut().zip(plain)) {
             // A key with one level types the same with Shift.
-            shifted: typed(symbol(1).unwrap_or(plain)),
-        });
+            let shifted = symbol(index, 1).or(plain);
+            keys.push(LayoutKey {
+                plain: plain.map_or_else(String::new, typed),
+                shifted: shifted.map_or_else(String::new, typed),
+            });
+        }
     });
-    keys
+    layouts
 }
 
 fn typed(symbol: xkb::Keysym) -> String {
@@ -104,19 +114,34 @@ fn typed(symbol: xkb::Keysym) -> String {
 pub(crate) mod tests {
     use super::*;
 
-    /// What the keys type in `layout` of the keyboard data of the system.
+    /// What the keys type in the first of `layout` of the keyboard data of the system.
     pub(crate) fn system_layout(layout: &str) -> Vec<LayoutKey> {
+        system_layouts(layout, "").swap_remove(0)
+    }
+
+    fn system_layouts(layout: &str, variant: &str) -> Vec<Vec<LayoutKey>> {
         let keymap = xkb::Keymap::new_from_names(
             &xkb::Context::new(xkb::CONTEXT_NO_FLAGS),
             "evdev",
             "pc105",
             layout,
-            "",
+            variant,
             None,
             xkb::KEYMAP_COMPILE_NO_FLAGS,
         )
         .expect("the system has keyboard layouts");
-        layout_keys(&keymap, 0)
+        layouts(&keymap)
+    }
+
+    #[test]
+    fn every_layout_of_a_keymap_has_the_same_keys() {
+        let both = system_layouts("us,br", ",abnt2");
+        assert_eq!(both[0].len(), both[1].len());
+        let six = latin_keys(&both, 1)
+            .into_iter()
+            .find(|key| key.plain == "6")
+            .map(|key| key.shifted);
+        assert_eq!(six.as_deref(), Some("^"), "read from us");
     }
 
     #[test]

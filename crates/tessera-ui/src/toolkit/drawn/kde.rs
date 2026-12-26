@@ -89,6 +89,7 @@ impl DrawnValues {
             sidebar_caption_weight: Weight::Semibold,
             choice_row_min_height: 32,
             button_min_height: 32,
+            primary_button_fill_alpha: 0x4D,
             button_radius: 5,
             button_font_size: 13.5,
             // `body[data-platform=kde] .titlebar`: 34px, a line under it.

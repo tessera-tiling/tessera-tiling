@@ -5,6 +5,7 @@
 //! reported as drift, with both SHA-256 digests.
 
 use std::path::{Path, PathBuf};
+use tessera_backend::limits::MAX_INSTALLED_COMPONENT_BYTES;
 
 use sha2::{Digest, Sha256};
 use tessera_backend::DegradedReason;
@@ -19,10 +20,6 @@ fn sha256_hex(bytes: &[u8]) -> String {
         .map(|b| format!("{b:02x}"))
         .collect()
 }
-
-/// Largest installed `main.js` that is read: the shipped one is ~19 KiB, so 1 MiB leaves ~50x
-/// headroom for a locally edited copy while keeping a device or a huge file from growing memory.
-const MAX_INSTALLED_BYTES: usize = 1 << 20;
 
 /// Where KWin keeps the installed script's `main.js` under the user data directory
 /// (`$XDG_DATA_HOME`): `kwin/scripts/<id>/contents/code/main.js`.
@@ -74,7 +71,7 @@ pub fn inspect_installed(installed: &Path, shipped: &[u8]) -> ScriptInstall {
     }
 }
 
-/// Reads a regular file of at most [`MAX_INSTALLED_BYTES`]. `O_NONBLOCK` keeps a FIFO from parking
+/// Reads a regular file of at most [`MAX_INSTALLED_COMPONENT_BYTES`]. `O_NONBLOCK` keeps a FIFO from parking
 /// startup in `open`; the `fstat` then refuses it (and devices, directories). Symlinks are still
 /// followed, so a script installed through a link keeps working.
 fn read_installed(path: &Path) -> std::io::Result<Vec<u8>> {
@@ -92,9 +89,9 @@ fn read_installed(path: &Path) -> std::io::Result<Vec<u8>> {
         return Err(invalid("not a regular file"));
     }
     let mut bytes = Vec::new();
-    file.take(MAX_INSTALLED_BYTES as u64 + 1)
+    file.take(MAX_INSTALLED_COMPONENT_BYTES as u64 + 1)
         .read_to_end(&mut bytes)?;
-    if bytes.len() > MAX_INSTALLED_BYTES {
+    if bytes.len() > MAX_INSTALLED_COMPONENT_BYTES {
         return Err(invalid("larger than the size limit"));
     }
     Ok(bytes)
@@ -220,7 +217,7 @@ mod tests {
     #[test]
     fn an_oversized_script_is_unreadable_not_read_whole() {
         let dir = tempfile::tempdir().unwrap();
-        let path = installed(&dir, &vec![b'a'; MAX_INSTALLED_BYTES + 1]);
+        let path = installed(&dir, &vec![b'a'; MAX_INSTALLED_COMPONENT_BYTES + 1]);
         assert!(matches!(
             inspect_installed(&path, b"abc"),
             ScriptInstall::Unreadable { .. }

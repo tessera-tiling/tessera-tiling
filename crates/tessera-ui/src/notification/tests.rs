@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::{NativeNotificationProvider, NotificationError, NotificationStrategy, Notifier};
 use crate::hud::HudNotice;
+use crate::toolkit::component::Level;
 use std::cell::RefCell;
 use std::rc::Rc;
 use tessera_core::layout::LayoutId;
@@ -58,6 +59,7 @@ impl NotificationStrategy for FakeStrategy {
 fn hud_preference_never_calls_system_strategy() {
     let (system, hud) = (FakeStrategy::new(true), FakeStrategy::new(true));
     Notifier::with_strategies(NotificationStyle::Hud, system.clone(), hud.clone()).notify(
+        Level::Info,
         "Title",
         "Body",
         &Localizer::with_locale("en"),
@@ -75,6 +77,7 @@ fn hud_preference_never_calls_system_strategy() {
 fn system_preference_with_success_does_not_duplicate_to_hud() {
     let (system, hud) = (FakeStrategy::new(true), FakeStrategy::new(true));
     Notifier::with_strategies(NotificationStyle::System, system.clone(), hud.clone()).notify(
+        Level::Info,
         "Title",
         "Body",
         &Localizer::with_locale("en"),
@@ -132,7 +135,7 @@ fn a_failed_system_notice_is_shown_once_in_the_hud_with_the_refusal() {
         let hud = FakeStrategy::new(true);
         let notifier = Notifier::with_strategies(NotificationStyle::System, system, hud.clone());
 
-        let outcome = notifier.try_notify("Tessera", "Body", &en);
+        let outcome = notifier.try_notify(Level::Info, "Tessera", "Body", &en);
 
         assert_eq!(
             outcome,

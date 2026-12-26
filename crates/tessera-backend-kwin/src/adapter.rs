@@ -160,13 +160,7 @@ impl BackendFactory for KWinWaylandAdapter {
         let drift = self.data_home.as_ref().and_then(|home| {
             inspect_installed(&installed_main_js(home), crate::package::main_js()).degraded_reason()
         });
-        match drift {
-            Some(reason) => Probe::available_degraded(
-                operations,
-                operations.iter().map(|op| (op, reason.clone())),
-            ),
-            None => Probe::available(operations),
-        }
+        Probe::available_with(operations, drift)
     }
 
     /// What the dump reports: this process's own script session when it has one, else what the
@@ -177,17 +171,11 @@ impl BackendFactory for KWinWaylandAdapter {
         if own.is_available() {
             return own;
         }
-        match self.inspection_client().inspected_operations() {
-            Some(Ok(operations)) if !operations.is_empty() => {
-                let operations = if operations.contains(BackendOperation::WindowEnumerate) {
-                    operations.with(BackendOperation::WindowInspect)
-                } else {
-                    operations
-                };
-                Probe::available(operations)
-            }
-            _ => own,
-        }
+        self.inspection_client()
+            .inspected_operations()
+            .and_then(Result::ok)
+            .and_then(tessera_backend::registry::remote_inventory_probe)
+            .unwrap_or(own)
     }
 
     fn open(&self, probe: &Probe) -> Result<Box<dyn SessionDriver>, BackendError> {

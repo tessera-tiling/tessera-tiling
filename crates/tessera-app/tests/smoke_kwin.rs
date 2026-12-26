@@ -36,6 +36,14 @@ mod platform_integrations;
 
 #[path = "support/integration_window.rs"]
 mod integration_window;
+#[path = "smoke_shared/tray_integration.rs"]
+mod tray_integration;
+
+#[test]
+#[ignore = "requires a private KDE session without the integration"]
+fn tray_integration_install_live() {
+    tray_integration::run("kwin-wayland", "KDE");
+}
 #[path = "smoke_shared/restore.rs"]
 mod restore;
 #[path = "smoke_shared/restore_linux.rs"]

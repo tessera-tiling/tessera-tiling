@@ -6,6 +6,7 @@ use crate::platform::theme;
 use tessera_ui::color_scheme::SchemeChoice;
 use tessera_ui::toolkit::drawn::NavBadgeValues;
 use tessera_ui::toolkit::names::ColorSpec;
+use tessera_ui_tables::windows::ContrastTheme;
 
 /// The Segoe Fluent Icons glyph of a button's symbol; a symbol with no glyph of its own has none.
 pub(super) fn glyph(symbol: Option<Symbol>) -> Option<&'static str> {
@@ -122,12 +123,33 @@ pub(super) fn role(role: Role) -> Color {
     ink(ColorSpec::role(role), is_dark())
 }
 
-/// The colour of a text, a glyph or a line drawn with `spec`: that of the contrast theme when one
-/// is on, else of the light or the dark table.
+/// The colour of a text, a glyph or a line of `spec`: that of the contrast theme when one is
+/// on, else of the light or the dark table.
 pub(crate) fn ink(spec: ColorSpec, dark: bool) -> Color {
-    rgb(theme::contrast().map_or_else(
+    ink_with(spec, dark, theme::contrast().as_ref())
+}
+
+/// [`ink`] with the contrast theme as an argument: a test drives a plain machine and one with a
+/// contrast theme without the setting of the machine taking part.
+pub(crate) fn ink_with(spec: ColorSpec, dark: bool, contrast: Option<&ContrastTheme>) -> Color {
+    let bytes = |value: u32| {
+        let [r, g, b, _] = value.to_le_bytes();
+        [r, g, b]
+    };
+    let value = contrast.map_or_else(
         || Win32Translation::color(spec, dark),
-        |contrast| contrast.ink(spec.role),
+        |theme| theme.ink(spec.role),
+    );
+    native_color(tessera_ui::wcag::PreferencesPalette::Windows.ink(
+        spec.role,
+        bytes(value),
+        contrast.is_some(),
+        |role| {
+            bytes(contrast.map_or_else(
+                || Win32Translation::role(role, dark),
+                |theme| theme.fill(ColorSpec::role(role)),
+            ))
+        },
     ))
 }
 
@@ -170,10 +192,19 @@ fn accent_paint(dark: bool, role: Role) -> tessera_ui::accent::AccentPaint {
 }
 
 pub(super) fn primary_pair(enabled: bool) -> (Color, Color) {
-    if let Some(contrast) = theme::contrast() {
+    primary_pair_in(enabled, is_dark(), theme::contrast().as_ref())
+}
+
+/// [`primary_pair`] with the scheme and the contrast theme as arguments ([`ink_with`]).
+pub(super) fn primary_pair_in(
+    enabled: bool,
+    dark: bool,
+    contrast: Option<&ContrastTheme>,
+) -> (Color, Color) {
+    if let Some(contrast) = contrast {
         return (rgb(contrast.highlight), rgb(contrast.highlight_text));
     }
-    let (fill, ink) = accent_paint(is_dark(), Role::Card).action(enabled);
+    let (fill, ink) = accent_paint(dark, Role::Card).action(enabled);
     (native_color(fill), native_color(ink))
 }
 

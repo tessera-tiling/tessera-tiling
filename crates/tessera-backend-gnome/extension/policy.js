@@ -99,7 +99,10 @@ export const POLICY = {
     }
   },
   "indicator": {
-    "dimmed_opacity": 110,
+    "attention_icon": {
+      "false": null,
+      "true": "dialog-warning-symbolic"
+    },
     "fallback_icon": "view-grid-symbolic",
     "hint_opacity": 178,
     "hint_padding_px": 24,
@@ -116,7 +119,11 @@ export const POLICY = {
     ],
     "max_depth": 2,
     "max_items": 64,
-    "max_text": 256
+    "max_text": 256,
+    "organizing_opacity": {
+      "false": 110,
+      "true": 255
+    }
   },
   "limits": {
     "bytes_burst": 2097152.0,
@@ -129,7 +136,8 @@ export const POLICY = {
     "max_windows_per_page": 256,
     "primary_output_fallback_index": 0,
     "rate_burst": 256.0,
-    "rate_per_second": 128.0
+    "rate_per_second": 128.0,
+    "unlimited_window_extent": 16384
   },
   "operations": {
     "announced": [

@@ -399,4 +399,47 @@ mod capabilities {
             vec![IntegrationAction::Install, IntegrationAction::Remove]
         );
     }
+
+    /// A link that answers one request and fails every later one.
+    struct FailingLink {
+        provider: Arc<dyn IntegrationProvider>,
+        answered: bool,
+    }
+
+    impl tessera_ui::preferences::remote::Link for FailingLink {
+        fn call(&mut self, _id: u64, line: &str) -> std::io::Result<String> {
+            if self.answered {
+                return Err(std::io::Error::other("the controller went away"));
+            }
+            self.answered = true;
+            tessera_ui::preferences::remote::integration_reply(Some(self.provider.as_ref()), line)
+                .ok_or_else(|| {
+                    std::io::Error::new(
+                        std::io::ErrorKind::InvalidData,
+                        "not an integration request",
+                    )
+                })
+        }
+    }
+
+    #[test]
+    fn a_fresh_read_of_the_integration_answers_nothing_when_the_link_fails() {
+        let provider = Arc::new(Provider {
+            applied: Mutex::default(),
+        });
+        let remote = tessera_ui::preferences::remote::RemoteIntegration::new(FailingLink {
+            provider: Arc::clone(&provider) as Arc<dyn IntegrationProvider>,
+            answered: false,
+        });
+        assert_eq!(remote.status(), status(), "the first read answers");
+        assert_eq!(
+            remote.status().state,
+            IntegrationState::Absent,
+            "a later read still shows the last good state"
+        );
+        assert!(
+            remote.fresh_status().is_none(),
+            "a failed read has no fresh state"
+        );
+    }
 }

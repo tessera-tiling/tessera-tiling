@@ -522,7 +522,12 @@ mod tests {
     fn the_ui_model_drawn_values_take_the_system_accent() {
         let model = preferences_ui_model(PreferencesModel::new(&Localizer::with_locale("en")));
         let accent = system_accent();
-        assert_eq!(model.preferences.drawn.light.preview.accent.fill, accent);
-        assert_eq!(model.preferences.drawn.light.preview.window.stroke, accent);
+        assert_eq!(
+            model.preferences.drawn.light.preview,
+            tessera_ui::toolkit::drawn::DrawnValues::DEFAULT
+                .light
+                .preview
+                .with_accent(accent)
+        );
     }
 }

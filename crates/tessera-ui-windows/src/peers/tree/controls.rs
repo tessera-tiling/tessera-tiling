@@ -74,7 +74,12 @@ impl Painter<'_, '_> {
                     .on_selection_changed(self.context.callback(move |index: Option<usize>| {
                         Message::Control(id.clone(), Edit::Choice(index.unwrap_or_default()))
                     }));
-                combo.into()
+                match &self.focus_button {
+                    Some((target, reference)) if *target == node.id => {
+                        combo.element_ref(*reference).into()
+                    }
+                    _ => combo.into(),
+                }
             }
             // The toolkit's colour picker: the colour the core states, and a pick goes back as the
             // text `#rrggbb`. The row shows a swatch of the core's width at its end; pressing it
@@ -100,17 +105,27 @@ impl Painter<'_, '_> {
                             Edit::Text(tessera_ui::accent::to_hex([color.r, color.g, color.b])),
                         )
                     }));
-                Button::new()
+                let button = Button::new()
                     .is_enabled(node.enabled)
                     .automation_name(self.spoken(node))
                     .automation_help_text(self.help(node))
-                    .content(swatch)
-                    .flyout_with(Flyout::rich(picker).placement(FlyoutPlacement::Bottom))
+                    .content(swatch);
+                // The flyout makes a view of the button, which takes no reference any more.
+                let button = match &self.focus_button {
+                    Some((target, reference)) if *target == node.id => {
+                        button.element_ref(*reference)
+                    }
+                    _ => button,
+                };
+                button.flyout_with(Flyout::rich(picker).placement(FlyoutPlacement::Bottom))
             }
             NodeKind::Number => {
                 let NodeState::Number(number) = &node.state else {
                     return self.note(node);
                 };
+                if node.stepper {
+                    return self.stepper(node, number);
+                }
                 let slider = |id: NodeId| {
                     // `windows-reactor` gives a slider no text for its value: the help carries it.
                     let value = node.value_text.as_ref().map(|text| self.resolve(text));
@@ -147,15 +162,20 @@ impl Painter<'_, '_> {
                             )
                         })
                     });
-                // `.stepper`: the buttons that take one off and add one stand beside the value.
-                let number_box = if node.stepper {
-                    number_box
-                        .small_change(f64::from(number.step))
-                        .spin_button_placement_mode(NumberBoxSpinButtonPlacementMode::Inline)
+                let target_is_self = matches!(
+                    &self.focus_button,
+                    Some((target, _)) if *target == node.id
+                );
+                let number_box = if node.box_only
+                    && let Some((_, reference)) = self
+                        .focus_button
+                        .as_ref()
+                        .filter(|(target, _)| *target == node.id)
+                {
+                    self.editor(number_box.element_ref(*reference).into())
                 } else {
-                    number_box
+                    self.editor(number_box.into())
                 };
-                let number_box = self.editor(number_box.into());
                 let unit = || {
                     node.unit.as_ref().map(|unit| {
                         KeyedView::new(
@@ -166,32 +186,39 @@ impl Painter<'_, '_> {
                         )
                     })
                 };
-                // A box alone and a stepper have no knob; every other number is a knob and
-                // its box side by side (the prototype's `.knob` and GTK's pair).
-                if node.box_only || node.stepper {
+                // A box alone has no knob; every other number is a knob and its box side by side
+                // (the prototype's `.knob` and GTK's pair).
+                if node.box_only {
                     return number_box.into();
                 }
                 // `.knob-line`: the value stands as text above the row's slider, which fills the
                 // row; the number box and the unit are not drawn beside it.
                 if matches!(node.look, Look::KnobLine) {
-                    return slider(id)
-                        .horizontal_alignment(HorizontalAlignment::Stretch)
-                        .into();
+                    let s = slider(id).horizontal_alignment(HorizontalAlignment::Stretch);
+                    return match &self.focus_button {
+                        Some((target, reference)) if *target == node.id => {
+                            s.element_ref(*reference).into()
+                        }
+                        _ => s.into(),
+                    };
                 }
                 let width = if self.compact {
                     Measure::SliderNarrowWidth
                 } else {
                     Measure::SliderPreferredWidth
                 };
+                let s = slider(id).width(f64::from(self.table.metric(width)));
+                let s: View = if target_is_self && let Some((_, reference)) = &self.focus_button {
+                    s.element_ref(*reference).into()
+                } else {
+                    s.into()
+                };
                 StackPanel::new()
                     .orientation(Orientation::Horizontal)
                     .spacing(self.gap(node))
                     .keyed_children(
                         [
-                            KeyedView::new(
-                                "slider",
-                                slider(id).width(f64::from(self.table.metric(width))),
-                            ),
+                            KeyedView::new("slider", s),
                             KeyedView::new(
                                 "box",
                                 number_box.vertical_alignment(VerticalAlignment::Center),
@@ -393,7 +420,7 @@ impl Painter<'_, '_> {
                 .unwrap_or(keys.len());
             Message::Control(id.clone(), Edit::Choice(index))
         });
-        DropDownButton::new()
+        let button = DropDownButton::new()
             .horizontal_alignment(cross_horizontal(
                 Align::Start,
                 self.child_hint(node).form_span,
@@ -401,8 +428,13 @@ impl Painter<'_, '_> {
             .is_enabled(node.enabled)
             .automation_name(self.spoken(node))
             .automation_help_text(self.help(node))
-            .content(TextBlock::new().text(text))
-            .menu(Menu::new(items, picked))
+            .content(TextBlock::new().text(text));
+        // The menu makes a view of the button, which takes no reference any more.
+        let button = match &self.focus_button {
+            Some((target, reference)) if *target == node.id => button.element_ref(*reference),
+            _ => button,
+        };
+        button.menu(Menu::new(items, picked))
     }
 
     /// The recorder is a button that shows the combination it holds, a key cap per key joined by

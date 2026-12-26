@@ -421,4 +421,5 @@ pub const DRAWN_PROBE: DrawnValues = DrawnValues {
     sidebar_caption_percent: 215,
     control_radius: 340,
     checkbox_radius: 9341,
+    primary_button_fill_alpha: 244,
 };

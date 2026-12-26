@@ -225,6 +225,8 @@ pub fn tray_menu(model: &TrayMenuModel) -> Tree {
             }),
             if model.waiting_for_answer {
                 TrayAction::OpenWelcome
+            } else if status.state == crate::IntegrationState::Absent {
+                TrayAction::AskIntegrationInstall
             } else {
                 TrayAction::OpenPage(crate::preferences::navigation::SectionId::Session)
             },

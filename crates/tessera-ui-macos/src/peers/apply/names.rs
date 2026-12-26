@@ -33,6 +33,16 @@ impl AppKitPeer {
                 for control in self.native.number_controls() {
                     control.setAccessibilityLabel(Some(&name));
                 }
+                // A button of a stepper is named by its sign; its help says which number.
+                if let Native::Number {
+                    stepper: Some(stepper),
+                    ..
+                } = &self.native
+                {
+                    for button in [&stepper.less, &stepper.more] {
+                        button.setAccessibilityHelp(Some(&name));
+                    }
+                }
             } else {
                 self.native.name(name);
             }

@@ -254,6 +254,7 @@ fn dress_card(hwnd: windows::Win32::Foundation::HWND, interactive: bool) {
         WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU, WS_THICKFRAME, WS_VISIBLE,
     };
 
+    tessera_ui_platform_windows::hud::focus_guard::keep_inactive_under_pointer(hwnd);
     let frame = WS_CAPTION.0 | WS_THICKFRAME.0 | WS_SYSMENU.0 | WS_MINIMIZEBOX.0 | WS_MAXIMIZEBOX.0;
     // SAFETY: `hwnd` is a window of this process; style bits and placement flags are plain
     // integers, and a window that closed meanwhile only makes the calls fail.
@@ -359,6 +360,20 @@ fn find_hud(conn: &x11rb::rust_connection::RustConnection, root: u32) -> Option<
 
 #[cfg(target_os = "linux")]
 pub(crate) use tessera_ui_platform_freedesktop::motion::watch_reduced_motion;
+
+#[cfg(target_os = "linux")]
+pub(crate) use tessera_ui_platform_freedesktop::prefers_high_contrast;
+
+#[cfg(target_os = "macos")]
+pub(crate) fn prefers_high_contrast() -> bool {
+    objc2_app_kit::NSWorkspace::sharedWorkspace().accessibilityDisplayShouldIncreaseContrast()
+}
+
+#[cfg(target_os = "windows")]
+pub(crate) fn prefers_high_contrast() -> bool {
+    use tessera_ui::EnvironmentAppearance;
+    tessera_ui_platform_windows::WindowsEnvironmentAppearance::default().prefers_high_contrast()
+}
 
 #[cfg(target_os = "macos")]
 pub(crate) fn reduced_motion() -> bool {

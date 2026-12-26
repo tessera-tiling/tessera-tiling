@@ -391,7 +391,7 @@ fn card(notice: &str) -> ExitCode {
         super::DrawnValues::DEFAULT,
     );
     let notice = if notice == "button" {
-        HudNotice::from("Problem".to_owned()).with_actions(
+        HudNotice::told(tessera_ui::toolkit::component::Level::Info, "Problem").with_actions(
             NoticeAction {
                 label: TextRef::verbatim("Open"),
                 action: TrayAction::OpenPreferences,

@@ -169,7 +169,11 @@ fn what_is_behind_a_card_shows_beside_its_badge_and_takes_the_clicks_there() {
         ),
         (
             "button",
-            HudNotice::from("A card with a button".to_owned()).with_actions(open, None, &en),
+            HudNotice::told(
+                tessera_ui::toolkit::component::Level::Info,
+                "A card with a button",
+            )
+            .with_actions(open, None, &en),
         ),
     ] {
         let tree = Hud::tree(&notice);

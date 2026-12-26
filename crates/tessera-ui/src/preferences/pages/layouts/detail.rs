@@ -14,6 +14,7 @@ pub(super) fn detail(
     page: &NodeId,
     state: &CycleState,
     model: &PreferencesModel,
+    refused_count: Option<&TextRef>,
     step: Option<TreeNode>,
 ) -> TreeNode {
     let id = detail_id(page);
@@ -127,7 +128,13 @@ pub(super) fn detail(
             divider: true,
             ..LayoutSpec::of(NodeKind::Group)
         })
-        .with_children(main_pane(bindings, &knobs_id(page), layout, model))
+        .with_children(main_pane(
+            bindings,
+            &knobs_id(page),
+            layout,
+            model,
+            refused_count,
+        ))
         .with_children(step);
     // The button shows a short label; the sentence is what a reader speaks.
     let button = |bindings: &mut Bindings,
@@ -209,6 +216,7 @@ pub(super) fn split(
     page: &NodeId,
     state: &CycleState,
     model: &PreferencesModel,
+    refused_count: Option<&TextRef>,
     step: Option<TreeNode>,
 ) -> TreeNode {
     TreeNode::new(split_id(page), NodeKind::Group)
@@ -231,7 +239,7 @@ pub(super) fn split(
                     ..LayoutSpec::of(NodeKind::Group)
                 })
                 .with_child(reorder_hint(page, model))
-                .with_child(detail(bindings, page, state, model, step)),
+                .with_child(detail(bindings, page, state, model, refused_count, step)),
         )
 }
 

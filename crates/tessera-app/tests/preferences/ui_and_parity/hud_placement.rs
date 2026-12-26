@@ -336,7 +336,7 @@ fn show_twice(fx: Fixture) -> (Vec<Told>, Vec<Result<(), NotificationError>>) {
         Rc::new(RefCell::new(Some(hud))),
         tessera_app::wiring::App::hud_area_source(&session),
     );
-    let notice = HudNotice::from("Tall".to_owned());
+    let notice = HudNotice::told(tessera_ui::toolkit::component::Level::Info, "Tall");
     let results = vec![
         strategy.try_deliver("Tessera", &notice),
         strategy.try_deliver("Tessera", &notice),

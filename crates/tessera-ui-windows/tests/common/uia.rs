@@ -11,12 +11,13 @@ use windows::Win32::System::Variant::{VARIANT, VT_BOOL, VT_BSTR};
 use windows::Win32::UI::Accessibility::{
     IUIAutomation, IUIAutomationCondition, IUIAutomationElement, IUIAutomationInvokePattern,
     IUIAutomationRangeValuePattern, IUIAutomationScrollPattern, IUIAutomationTogglePattern,
-    PropertyConditionFlags, PropertyConditionFlags_MatchSubstring, PropertyConditionFlags_None,
-    ToggleState_On, TreeScope_Descendants, UIA_ButtonControlTypeId, UIA_ControlTypePropertyId,
-    UIA_InvokePatternId, UIA_IsRangeValuePatternAvailablePropertyId,
-    UIA_IsScrollPatternAvailablePropertyId, UIA_IsTogglePatternAvailablePropertyId,
-    UIA_MenuItemControlTypeId, UIA_NamePropertyId, UIA_RangeValuePatternId, UIA_ScrollPatternId,
-    UIA_ScrollPatternNoScroll, UIA_SelectionItemPatternId, UIA_TogglePatternId,
+    IUIAutomationValuePattern, PropertyConditionFlags, PropertyConditionFlags_MatchSubstring,
+    PropertyConditionFlags_None, ToggleState_On, TreeScope_Descendants, UIA_ButtonControlTypeId,
+    UIA_ControlTypePropertyId, UIA_EditControlTypeId, UIA_InvokePatternId,
+    UIA_IsRangeValuePatternAvailablePropertyId, UIA_IsScrollPatternAvailablePropertyId,
+    UIA_IsTogglePatternAvailablePropertyId, UIA_MenuItemControlTypeId, UIA_NamePropertyId,
+    UIA_RangeValuePatternId, UIA_ScrollPatternId, UIA_ScrollPatternNoScroll,
+    UIA_SelectionItemPatternId, UIA_TogglePatternId, UIA_ValuePatternId,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     DispatchMessageW, EnumWindows, GW_OWNER, GetDesktopWindow, GetWindow, GetWindowThreadProcessId,
@@ -884,6 +885,63 @@ pub fn number_element(
         )?;
         root.FindFirst(TreeScope_Descendants, &condition)
     }
+}
+
+/// The box of the stepper of the number `name`, or its button with the sign `sign`: the box has
+/// the name of the number, a button its sign as name and the name of the number as help.
+pub fn stepper_part(
+    automation: &IUIAutomation,
+    root: &IUIAutomationElement,
+    name: &str,
+    sign: Option<&str>,
+) -> windows::core::Result<IUIAutomationElement> {
+    let kind = sign.map_or(UIA_EditControlTypeId, |_| UIA_ButtonControlTypeId);
+    // SAFETY: plain queries over the live UI Automation tree.
+    unsafe {
+        let all = root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
+        for index in 0..all.Length()? {
+            let part = all.GetElement(index)?;
+            if part.CurrentControlType()? == kind
+                && part.CurrentName()? == *sign.unwrap_or(name)
+                && (sign.is_none() || part.CurrentHelpText()? == *name)
+            {
+                return Ok(part);
+            }
+        }
+    }
+    Err(windows::core::Error::empty())
+}
+
+/// The number in the box of the stepper `name`.
+pub fn stepper_number(window: HWND, name: &str) -> Option<f64> {
+    with_uia(window, |automation, root| {
+        let part = stepper_part(automation, root, name, None)?;
+        // SAFETY: a plain read of the value of a live element.
+        let text = unsafe {
+            part.GetCurrentPattern(UIA_ValuePatternId)?
+                .cast::<IUIAutomationValuePattern>()?
+                .CurrentValue()?
+        };
+        String::from_utf16_lossy(&text)
+            .parse()
+            .map_err(|_| windows::core::Error::empty())
+    })
+}
+
+/// Brings the stepper `name` to `value`, which is above its lowest number: writes one less into
+/// the box and presses plus, which steps from the text in the box.
+pub fn set_stepper(window: HWND, name: &str, value: u32) -> bool {
+    with_uia(window, |automation, root| {
+        let part = stepper_part(automation, root, name, None)?;
+        // SAFETY: one value set on a live element of the UIA tree.
+        unsafe {
+            part.GetCurrentPattern(UIA_ValuePatternId)?
+                .cast::<IUIAutomationValuePattern>()?
+                .SetValue(&windows::core::BSTR::from((value - 1).to_string()))?;
+        }
+        press_element(&stepper_part(automation, root, name, Some("+"))?)
+    })
+    .is_some()
 }
 
 /// The value of the number control named `name`, read through its range-value pattern (a

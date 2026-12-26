@@ -88,6 +88,23 @@ pub enum Submission {
     Answered(GeometryOutcome),
 }
 
+impl Submission {
+    /// Convert the ledger's answer into the operation driver's next action.
+    pub fn request_decision(self) -> crate::driver::RequestDecision<(), GeometryOutcome> {
+        use crate::driver::{Judgment, RequestDecision};
+        match self {
+            Self::Answered(outcome) if outcome.status == GeometryStatus::Suppressed => {
+                RequestDecision::ShortCircuit(Judgment::Partial {
+                    observed: Some(outcome),
+                    detail: crate::DiagnosticCode::IncompleteObservation,
+                })
+            }
+            Self::Answered(outcome) => RequestDecision::ShortCircuit(Judgment::Applied(outcome)),
+            Self::Send | Self::Held | Self::Pending => RequestDecision::Continue(()),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Phase {
     Held {

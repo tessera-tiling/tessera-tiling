@@ -14,6 +14,7 @@ Parts of the daemon loop (`../shell.rs`).
 | `drag.rs` | A cycle row dragged in a pane window: grab, carry, drop or cancel. |
 | `card_window.rs` | The window of a HUD card: its place, its shape, its dress and the window of its badge. |
 | `tests/conformance.rs` | The card window keeps the shared HUD rules, badge included. |
+| `stepper.rs` | The text in the box of a stepper, held by the window until it counts or a step starts from it |
 | `tests.rs` | Tests of pane windows, dialogs, theme and the HUD window settings. |
 
 ## For AI Agents

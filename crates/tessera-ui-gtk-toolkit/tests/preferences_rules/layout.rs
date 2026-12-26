@@ -265,6 +265,15 @@ fn the_order_keys_are_key_caps_in_one_row() {
         while let Some(widget) = child {
             let label = widget.downcast_ref::<gtk4::Label>().expect("a label");
             parts.push((label.text().to_string(), label.has_css_class("keycap")));
+            // Half a pixel is lost above, never below, when the row is an odd number taller.
+            let part = label.compute_bounds(&row).expect("allocated");
+            let below = row.height() as f32 - part.y() - part.height();
+            assert!(
+                (0.0..=1.0).contains(&(below - part.y())),
+                "{:?} is not in the middle of its row: {} above, {below} below",
+                label.text(),
+                part.y()
+            );
             child = widget.next_sibling();
         }
         let localizer = Rc::new(Localizer::with_locale("en"));

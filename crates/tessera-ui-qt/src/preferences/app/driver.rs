@@ -243,6 +243,7 @@ impl QtApp {
             }
             WindowCommand::CloseQuestion => bridge::announce(Announcement::Rendered),
             WindowCommand::Close => bridge::announce(Announcement::Close),
+            WindowCommand::ClearSearch => bridge::announce(Announcement::ClearSearch),
             WindowCommand::Refresh(node) => self.renderer.borrow_mut().refresh(node),
             WindowCommand::ArmTimer(id, after) => {
                 let me = self.me.clone();

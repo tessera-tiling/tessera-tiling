@@ -40,6 +40,15 @@ const RATE_PER_SECOND = POLICY.limits.rate_per_second; // sustained requests per
 const BYTES_BURST = POLICY.limits.bytes_burst; // request bytes a peer may send back to back; at least one maximal frame
 const BYTES_PER_SECOND = POLICY.limits.bytes_per_second; // sustained request bytes per second (each frame is parsed synchronously in the Shell main loop)
 
+// The twin of `tessera_backend::limits::admit_peer`: the position of the tracked peer to drop for
+// a newcomer, -1 when none has to go, null when the newcomer is refused. `handshaken` lists the
+// tracked peers oldest first.
+export function admitPeer(handshaken, cap) {
+    if (handshaken.length < cap) return -1;
+    const pending = handshaken.indexOf(false);
+    return pending < 0 ? null : pending;
+}
+
 // Pure bucket step (twin of `tessera_backend::admit`): refill by `elapsed` seconds, then charge one request and `bytes`.
 // Returns the new buckets, or null when over budget (the peer is then dropped).
 export function admit(tokens, byteTokens, elapsed, bytes) {
@@ -225,10 +234,13 @@ export class Transport {
         // Bounded peers: the Shell tracks every accepted connection. At the cap the oldest peer
         // that has not handshaken makes room (the one handshaken peer is the controller and is
         // never evicted for a newcomer). Otherwise the newcomer is refused.
-        if (this._connections.size >= MAX_CONNECTIONS && !this._evictOldestPending()) {
+        const peers = Array.from(this._connections.keys());
+        const evicted = admitPeer(peers.map(peer => this._isHandshaken(peer)), MAX_CONNECTIONS);
+        if (evicted === null) {
             connection.close(null);
             return;
         }
+        if (evicted >= 0) this.drop(peers[evicted]);
 
         const now = this._nowSeconds();
         const link = {
@@ -283,16 +295,6 @@ export class Transport {
             else this._armDeadline(connection, link);
             return GLib.SOURCE_REMOVE;
         });
-    }
-
-    _evictOldestPending() {
-        for (const connection of this._connections.keys()) {
-            if (!this._isHandshaken(connection)) {
-                this.drop(connection);
-                return true;
-            }
-        }
-        return false;
     }
 
     // Token buckets per peer: every request costs one token and its frame length in byte tokens.
